@@ -363,8 +363,8 @@
    * Wire the Wind switch on the page.
    *
    * @param {Document} doc
-   * @returns {?{setOn: function(boolean): Promise<void>,
-   *     state: function(): {on: boolean, failed: boolean, hour: string, hourly: boolean,
+   * @returns {?{setOn: (wanted: boolean) => Promise<void>,
+   *     state: () => {on: boolean, failed: boolean, hour: string, hourly: boolean,
    *     looping: boolean, moving: boolean, drawn: number, particles: number, any: boolean}}}
    *     The controller, or null when the page has no switch.
    */

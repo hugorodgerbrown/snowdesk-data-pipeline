@@ -286,9 +286,9 @@
    * Wire the timeline on the page.
    *
    * @param {Document} doc
-   * @returns {?{play: function(): Promise<void>, pause: function(): void,
-   *     scrub: function(number): Promise<void>,
-   *     state: function(): {mode: string, index: number, playing: boolean, failed: boolean,
+   * @returns {?{play: () => Promise<void>, pause: () => void,
+   *     scrub: (hour: number) => Promise<void>,
+   *     state: () => {mode: string, index: number, playing: boolean, failed: boolean,
    *     offAxis: boolean}}}
    *     The controller, or null when the page has no timeline.
    */

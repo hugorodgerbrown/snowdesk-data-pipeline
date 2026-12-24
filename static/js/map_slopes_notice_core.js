@@ -53,9 +53,9 @@
 
   /**
    * @typedef {Object} NoticeStorage
-   * @property {function(string): ?string} getItem
-   * @property {function(string, string): void} setItem
-   * @property {function(string): void} [removeItem]
+   * @property {(key: string) => string | null} getItem
+   * @property {(key: string, value: string) => void} setItem
+   * @property {(key: string) => void} [removeItem]
    */
 
   /**

@@ -214,7 +214,7 @@
    *
    * @param {Array<{properties?: {name?: string, region_id?: string,
    *   region_name?: string}}>} features The resorts feed's features.
-   * @param {{has: function(string): boolean}} indexed The region ids
+   * @param {{has: (regionID: string) => boolean}} indexed The region ids
    *   already indexed, whose resorts already have rows.
    * @returns {Object<string, SearchEntry[]>} Rows by region id, so the
    *   caller can drop a region's rows when the region itself is indexed.

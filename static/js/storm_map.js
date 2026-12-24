@@ -1236,8 +1236,8 @@
         return px ? { x: rect.left + px.x, y: rect.top + px.y } : null;
       },
       /**
-       * @param {function(): void} fn Called on every camera move and resize.
-       * @returns {function(): void} Removes the listeners.
+       * @param {() => void} fn Called on every camera move and resize.
+       * @returns {() => void} Removes the listeners.
        */
       onChange: function (fn) {
         map.on('move', fn);

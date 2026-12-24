@@ -148,7 +148,7 @@
    *
    * @param {{
    *   featureById: Object<string, {id: (number|string)}>,
-   *   setRating: function((number|string), string): void,
+   *   setRating: (id: number|string, rating: string) => void,
    *   intToRating: string[],
    * }} deps
    *   `featureById` — map.js's `FEATURE_BY_REGION_ID`, every region the map

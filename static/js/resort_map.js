@@ -139,7 +139,7 @@
    * show; this folds it as soon as it opens and then lets go, so a tap on
    * the ⓘ still opens it (`explorer_core.collapseAttribution`'s rule).
    *
-   * @param {{getContainer: function(): HTMLElement, on: function(string, Function): void, off: function(string, Function): void}} map
+   * @param {{getContainer: () => HTMLElement, on: (type: string, listener: Function) => void, off: (type: string, listener: Function) => void}} map
    */
   function collapseAttribution(map) {
     var container = map.getContainer();

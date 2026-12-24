@@ -388,7 +388,7 @@ def test_a_failed_page_keeps_its_good_items_lookups_shared(
     a, b = LocationFactory.create(), LocationFactory.create()
     region = MicroRegionFactory.create(centroid_location=a)
     item_b = feeds.serialise_location(b) | {"centroid_of": [region.region_id]}
-    item_a = feeds.serialise_location(a) | {"centroid_of": []}
+    item_a: dict[str, Any] = feeds.serialise_location(a) | {"centroid_of": []}
     no_uuid = {k: v for k, v in item_a.items() if k != "uuid"}
     capture: dict[tuple[str, str | None], dict] = {
         (f"/api/data/v1/{feed}/", None): {"results": [], "next_cursor": None}

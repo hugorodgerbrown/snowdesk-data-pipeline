@@ -95,7 +95,7 @@
    * single tap — one index — spans nothing.
    *
    * @param {number} sampleCount
-   * @returns {{record: function(?number): boolean, reset: function(): void, span: function(): number}}
+   * @returns {{record: (index: number | null) => boolean, reset: () => void, span: () => number}}
    */
   function createDragTracker(sampleCount) {
     /** @type {?number} */

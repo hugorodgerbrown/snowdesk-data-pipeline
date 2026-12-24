@@ -477,7 +477,7 @@
    * (Hugo, 23 Nov).
    *
    * @param {any} map A MapLibre map, or null before it has loaded.
-   * @param {?{highlight: function(Object): void, clearHighlight: function(): void}} view
+   * @param {?{highlight: (feature: Object) => void, clearHighlight: () => void}} view
    *   The profile view, or null.
    * @param {?Object<string, any>} feature The payload's route Feature.
    * @param {?Object<string, any>} row A payload `breakdown` row; null clears.
@@ -585,7 +585,7 @@
    * This folds it as soon as it opens, the way that drag does, and then lets
    * go, so a tap on the ⓘ still opens it.
    *
-   * @param {{getContainer: function(): HTMLElement, on: function(string, Function): void, off: function(string, Function): void}} map
+   * @param {{getContainer: () => HTMLElement, on: (type: string, listener: Function) => void, off: (type: string, listener: Function) => void}} map
    */
   function collapseAttribution(map) {
     var container = map.getContainer();
@@ -716,8 +716,8 @@
    * it is the one already selected, and `clear` drops it. Each change is
    * passed to `onChange`, the row or null.
    *
-   * @param {function(?Object<string, any>): void} onChange
-   * @returns {{select: function(?Object<string, any>): void, clear: function(): void, current: function(): ?Object<string, any>}}
+   * @param {(selected: Object<string, any> | null) => void} onChange
+   * @returns {{select: (target: Object<string, any> | null) => void, clear: () => void, current: () => Object<string, any> | null}}
    */
   function createLegSelection(onChange) {
     /** @type {?Object<string, any>} */
@@ -756,10 +756,10 @@
    * Wire a tap on the profile to the leg under it: a click on the lane
    * passes the segment there to `onIndex`.
    *
-   * @param {{indexAt: function(number): ?number}} view A `pwaRouteProfile` view.
+   * @param {{indexAt: (clientX: number) => number | null}} view A `pwaRouteProfile` view.
    * @param {Element} lane The view's lane.
-   * @param {function(?number): void} onIndex
-   * @returns {function(): void} Unbinds the lane.
+   * @param {(index: number | null) => void} onIndex
+   * @returns {() => void} Unbinds the lane.
    */
   function bindProfilePick(view, lane, onIndex) {
     /** @param {Event} event */
@@ -796,9 +796,9 @@
    *
    * @param {Element} lane The profile view's lane.
    * @param {Array<Object<string, any>>} rows The payload's `breakdown`.
-   * @param {{select: function(?Object<string, any>): void, clear: function(): void, current: function(): ?Object<string, any>}} selection
+   * @param {{select: (target: Object<string, any> | null) => void, clear: () => void, current: () => Object<string, any> | null}} selection
    * @param {string} label The lane's accessible name, from the page's strings.
-   * @returns {function(): void} Unbinds the lane.
+   * @returns {() => void} Unbinds the lane.
    */
   function bindProfileKeys(lane, rows, selection, label) {
     lane.setAttribute('tabindex', '0');
@@ -910,7 +910,7 @@
    * @param {Array<{start_s: number, duration_s: number, leg: ?number}>} blocks
    * @param {number} sampleCount The profile's segments.
    * @param {number} totalS The day's length, seconds.
-   * @param {function(number): number} [at] Where a second of the day falls
+   * @param {(second: number) => number} [at] Where a second of the day falls
    *   on the bar, 0 to 1, as the timeline is laid out; by the clock if left out.
    * @returns {?{top: Array<number>, bottom: Array<number>}} Fractions of the
    *   width, 0 to 1; null with no leg, no blocks of it or no scale.
@@ -1031,7 +1031,7 @@
    * @param {number} clockS The start, in seconds past local midnight.
    * @param {number} totalS The day's length.
    * @param {number} stepH Hours between ticks: 1, or 2 when narrow.
-   * @param {function(number): number} [at] Where a second after the start
+   * @param {(second: number) => number} [at] Where a second after the start
    *   falls on the bar, 0 to 1; by the clock if left out. With the stops
    *   squeezed, a tick too close to the one before it is dropped too.
    * @returns {Array<{at: number, label: string}>} `at` is a share of the bar, 0 to 1.
@@ -1257,12 +1257,12 @@
    * the milliseconds between them, in place of the even `totalS / playMs`:
    * Skip stops paces the legs alone and jumps each stop.
    *
-   * @param {{totalS: number, playMs?: number, onFrame: function(number): void,
-   *   onState?: function(boolean): void, raf?: function(FrameRequestCallback): number,
-   *   cancel?: function(number): void, step?: function(number, number): number}} options
-   * @returns {{play: function(): void, pause: function(): void, toggle: function(): void,
-   *   playing: function(): boolean, reset: function(): void, time: function(): number,
-   *   seek: function(number): void}}
+   * @param {{totalS: number, playMs?: number, onFrame: (time: number) => void,
+   *   onState?: (playing: boolean) => void, raf?: (callback: FrameRequestCallback) => number,
+   *   cancel?: (handle: number) => void, step?: (at: number, ms: number) => number}} options
+   * @returns {{play: () => void, pause: () => void, toggle: () => void,
+   *   playing: () => boolean, reset: () => void, time: () => number,
+   *   seek: (time: number) => void}}
    */
   function createPlayback(options) {
     const raf = options.raf || ((cb) => requestAnimationFrame(cb));
@@ -1540,8 +1540,8 @@
    * again (SNOW-1560): a new file must not inherit the last one's trim.
    *
    * @param {HTMLInputElement} input The drop zone's file input.
-   * @param {function(): void} onFresh Called on a change the page did not make.
-   * @returns {{repost: function(): void, unbind: function(): void}} `repost`
+   * @param {() => void} onFresh Called on a change the page did not make.
+   * @returns {{repost: () => void, unbind: () => void}} `repost`
    *   posts the file again, through the form's `change`, without onFresh.
    */
   function bindFreshFile(input, onFresh) {

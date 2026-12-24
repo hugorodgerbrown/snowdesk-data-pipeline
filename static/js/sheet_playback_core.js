@@ -49,8 +49,8 @@
    * keeps a late answer from painting, and the request simply runs out.
    *
    * @returns {{
-   *   begin: function(): {signal: (AbortSignal|undefined), isCurrent: function(): boolean},
-   *   invalidate: function(): void,
+   *   begin: () => {signal: (AbortSignal|undefined), isCurrent: () => boolean},
+   *   invalidate: () => void,
    * }}
    */
   function createGuard() {
@@ -68,7 +68,7 @@
       /**
        * Start a request, superseding the one before it.
        *
-       * @returns {{signal: (AbortSignal|undefined), isCurrent: function(): boolean}}
+       * @returns {{signal: (AbortSignal|undefined), isCurrent: () => boolean}}
        */
       begin() {
         abort();
