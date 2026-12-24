@@ -49,17 +49,27 @@
  * an instruction about that arrival and nothing else. map.js opens the
  * trip's panel and starts its Add observation.
  *
+ * ## `&tool=edit|runs` (SNOW-1732)
+ *
+ * Edit route and Choose runs on the trip page, a Saved row or an upload
+ * card link to `/map/?trip=<uuid>&tool=runs` (or `?route=<uuid>&tool=…`).
+ * `read` reports it as `tool` on a `trip` link, `readTool` names it for a
+ * `?route=` arrival, and `strip` / `stripRoute` remove it with the line's
+ * parameter. map.js opens the line's panel and then the tool.
+ *
  * ## Exports (frozen `self.pwaTripDeepLinkCore`)
  *
  *   PARAMS                        — the two parameter names, in read order
  *   ROUTE_PARAM                   — `'route'` (SNOW-1568)
  *   OBSERVE_PARAM                 — `'observe'` (SNOW-1570)
- *   read(search)                  → {param, kind, value, observe} or null
+ *   TOOL_PARAM                    — `'tool'` (SNOW-1732)
+ *   read(search)                  → {param, kind, value, observe, tool} or null
  *   endpointFor(link, templates)  → the geojson URL, or null
  *   strip(search)                 → the query string with both, and
  *                                   `observe`, removed
  *   readRoute(search)             → the `?route=` uuid, or null
  *   stripRoute(search)            → the query string without it
+ *   readTool(search)              → `'edit'`, `'runs'` or null
  *
  * Every function here is pure, so it is unit-tested directly
  * (tests/js/test_trip_deeplink_core.js) with no browser and no map.
@@ -105,10 +115,30 @@
    * @property {string} value The identifier itself, still attacker-controlled.
    * @property {boolean} observe Whether the arrival should start Add
    *   observation (SNOW-1570): `observe=1` on a `trip` link only.
+   * @property {?string} tool The tool to open (SNOW-1732): `'edit'` or
+   *   `'runs'` on a `trip` link only, else null.
    */
 
   /** Add observation on arrival (SNOW-1570). */
   var OBSERVE_PARAM = 'observe';
+
+  /** Edit route or Choose runs on arrival (SNOW-1732). */
+  var TOOL_PARAM = 'tool';
+
+  /** The tools an arrival may open; anything else is no tool. */
+  var TOOLS = Object.freeze(['edit', 'runs']);
+
+  /**
+   * Read `&tool=`.
+   *
+   * @param {string} search A `location.search`, with or without its `?`.
+   * @returns {?string} `'edit'` or `'runs'`, or null.
+   */
+  function readTool(search) {
+    if (typeof search !== 'string' || !search) return null;
+    var value = new URLSearchParams(search).get(TOOL_PARAM);
+    return value && TOOLS.indexOf(value) !== -1 ? value : null;
+  }
 
   /**
    * Read whichever trip parameter a query string carries.
@@ -130,6 +160,7 @@
           kind: PARAMS[i].kind,
           value: value,
           observe: PARAMS[i].param === 'trip' && params.get(OBSERVE_PARAM) === '1',
+          tool: PARAMS[i].param === 'trip' ? readTool(search) : null,
         };
       }
     }
@@ -175,6 +206,7 @@
     var params = new URLSearchParams(search);
     for (var i = 0; i < PARAMS.length; i += 1) params.delete(PARAMS[i].param);
     params.delete(OBSERVE_PARAM);
+    params.delete(TOOL_PARAM);
     var rest = params.toString();
     return rest ? '?' + rest : '';
   }
@@ -205,6 +237,7 @@
     if (typeof search !== 'string' || !search) return '';
     var params = new URLSearchParams(search);
     params.delete(ROUTE_PARAM);
+    params.delete(TOOL_PARAM);
     var rest = params.toString();
     return rest ? '?' + rest : '';
   }
@@ -213,10 +246,12 @@
     PARAMS: PARAMS,
     ROUTE_PARAM: ROUTE_PARAM,
     OBSERVE_PARAM: OBSERVE_PARAM,
+    TOOL_PARAM: TOOL_PARAM,
     read: read,
     endpointFor: endpointFor,
     strip: strip,
     readRoute: readRoute,
     stripRoute: stripRoute,
+    readTool: readTool,
   });
 })();

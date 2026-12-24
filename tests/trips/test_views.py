@@ -1630,9 +1630,32 @@ class TestTripPageActions:
             "Share trip",
             "Share track",
             "Upload GPX",
+            # SNOW-1732: both open the trip on the map with the tool.
+            "Edit route",
+            "Choose runs",
             "Rename",
             "Delete",
         ]
+
+    def test_an_untimed_upload_offers_both_edits_on_the_map(
+        self, client: Client
+    ) -> None:
+        """SNOW-1732: a plan holding a file links to its tools on the map."""
+        plan = TripFactory.create(gpx_element="TRK")
+        html = _page_html(client, plan)
+
+        assert _page_menu_items(html) == [
+            "Plan again",
+            "Share trip",
+            "Upload GPX",
+            "Edit route",
+            "Choose runs",
+            "Rename",
+            "Delete",
+        ]
+        map_url = reverse("public:map")
+        assert f"{map_url}?trip={plan.uuid}&amp;tool=edit" in html
+        assert f"{map_url}?trip={plan.uuid}&amp;tool=runs" in html
 
     def test_a_tour_with_a_same_day_plan_offers_add_to(
         self, client: Client, settings: Settings
@@ -1649,6 +1672,8 @@ class TestTripPageActions:
             "Share track",
             "Upload GPX",
             "Add to Mont Fort",
+            "Edit route",
+            "Choose runs",
             "Rename",
             "Delete",
         ]

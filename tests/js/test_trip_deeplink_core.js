@@ -32,6 +32,7 @@ describe('read', () => {
       kind: 'uuid',
       value: UUID,
       observe: false,
+      tool: null,
     });
   });
 
@@ -41,6 +42,7 @@ describe('read', () => {
       kind: 'token',
       value: TOKEN,
       observe: false,
+      tool: null,
     });
   });
 
@@ -180,5 +182,28 @@ describe('&observe=1 (SNOW-1570)', () => {
 
   it('names its parameter', () => {
     expect(core.OBSERVE_PARAM).toBe('observe');
+  });
+});
+
+describe('tool (SNOW-1732)', () => {
+  it('reads Edit route or Choose runs on a trip arrival', () => {
+    expect(core.read(`?trip=${UUID}&tool=runs`).tool).toBe('runs');
+    expect(core.read(`?trip=${UUID}&tool=edit`).tool).toBe('edit');
+  });
+
+  it('ignores a tool it does not know, and on a link-holder arrival', () => {
+    expect(core.read(`?trip=${UUID}&tool=delete`).tool).toBeNull();
+    expect(core.read(`?trip_share=${TOKEN}&tool=runs`).tool).toBeNull();
+  });
+
+  it('reads the tool beside a route arrival', () => {
+    expect(core.readTool(`?route=${UUID}&tool=runs`)).toBe('runs');
+    expect(core.readTool(`?route=${UUID}`)).toBeNull();
+    expect(core.readTool('')).toBeNull();
+  });
+
+  it('strips the tool with the line it was for', () => {
+    expect(core.strip(`?trip=${UUID}&tool=runs&d=2026-02-16`)).toBe('?d=2026-02-16');
+    expect(core.stripRoute(`?route=${UUID}&tool=edit`)).toBe('');
   });
 });

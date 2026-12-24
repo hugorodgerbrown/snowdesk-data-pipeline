@@ -3016,6 +3016,8 @@ def trip_panel_list(request: HttpRequest) -> HttpResponse:
         "has_happened",
         # SNOW-1568: a recorded line, which decides Share track and Add to.
         "started_at",
+        # SNOW-1732: a line from a file, which offers Choose runs.
+        "gpx_element",
         *_PANEL_ROW_FIELDS,
     )
     trips = with_from_suunto(Trip.objects.for_user(request.user).only(*fields))
