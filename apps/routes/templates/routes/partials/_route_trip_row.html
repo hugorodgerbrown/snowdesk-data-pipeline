@@ -18,8 +18,11 @@ The figures are spelt as every row spells them (SNOW-830): units closed up,
 the climb from ``trip.climb`` (SNOW-1043), each left out when unknown.
 
 THE NAME FRAMES THE LINE AND OPENS THE TRIP'S SHEET. It is a focus button
-(the trip's bounds), carrying ``data-trip-open``; static/js/routes.js opens
-the trip on the map through window.pwaTripOpener without moving the date.
+(the trip's bounds), carrying ``data-trip-open`` and the line's kind
+(``data-trip-kind``); static/js/routes.js opens the trip on the map through
+window.pwaTripOpener. A Planned line leaves the date where it is; a
+Recorded day moves the date row to its day, where it is drawn, and leaves
+the Routes switch alone (SNOW-1742).
 
 NO "…" MENU. The trip's sheet and the Trips tab hold its actions, and
 static/js/trips_panel.js binds them to the Trips sheet only. SNOW-1733
@@ -56,6 +59,6 @@ Context:
         {# Inside the inner `with`: an `asvar` lives in the context it was set in. #}
         {% focus_target trip.bounds.0 trip.bounds.1 trip.bounds.2 trip.bounds.3 as row_focus_target %}
         {% blocktrans trimmed with name=row_label asvar row_focus_label %}Open {{ name }}{% endblocktrans %}
-        {% include "includes/_ugc_panel_row.html" with row_id="route-trip-"|add:uuid line_sample=kind trip_open=uuid label=row_label label_testid="route-list-trip-label" meta=row_meta focus_target=row_focus_target focus_label=row_focus_label actions_template="routes/partials/_route_trip_row_actions.html" trip=trip only %}
+        {% include "includes/_ugc_panel_row.html" with row_id="route-trip-"|add:uuid line_sample=kind trip_open=uuid trip_kind=kind label=row_label label_testid="route-list-trip-label" meta=row_meta focus_target=row_focus_target focus_label=row_focus_label actions_template="routes/partials/_route_trip_row_actions.html" trip=trip only %}
     {% endwith %}
 {% endwith %}

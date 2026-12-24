@@ -153,6 +153,9 @@ Parameters (passed via {% include … with … %}):
   trip_open     (string, optional) — a trip's uuid, as `data-trip-open`,
                 for a trip's line listed in Saved → Routes: a press opens
                 the trip's sheet on the map (SNOW-1731).
+  trip_kind     (string, optional) — with `trip_open`, the line's kind,
+                "planned" or "recorded", as `data-trip-kind`: a recorded
+                day opens on its own day (SNOW-1742).
   status_dot    (bool, optional) — render a leading `[data-row-status]`
                 dot and, on a `js_filled` row, an empty `[data-row-notice]`
                 for the owning module to fill (SNOW-1420: the Downloads
@@ -322,6 +325,7 @@ buildRow still finds its hooks by attribute, not by depth.
                     aria-label="{{ focus_label }}"
                     {% if route_open %}data-route-open="{{ route_open }}"{% endif %}
                     {% if trip_open %}data-trip-open="{{ trip_open }}"{% endif %}
+                    {% if trip_open and trip_kind %}data-trip-kind="{{ trip_kind }}"{% endif %}
                     {% if label_testid %}data-testid="{{ label_testid }}"{% endif %}
                     {% if rename_value %}data-rename-value="{{ rename_value }}"{% endif %}
                     class="hover-affordance -mx-1.5 truncate rounded-pill border border-transparent px-1.5 py-0.5 text-left {% if label_size %}{{ label_size }}{% else %}text-label{% endif %} font-medium text-text-1"
