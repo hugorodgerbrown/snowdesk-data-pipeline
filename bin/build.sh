@@ -52,6 +52,11 @@ node bin/minify-css
 ./bin/fetch-geoip-data
 
 uv run --no-sync python manage.py collectstatic --no-input
+# SNOW-1739 squashed the migration history. On the first deploy after it, this
+# records the squashed migrations as applied (the schema is already there), and
+# refuses a database that had not applied every old migration, which stops the
+# deploy here before migrate touches anything. Every later deploy it does nothing.
+SNOWDESK_INVOKED_VIA=BUILD uv run --no-sync python manage.py adopt_squashed_migrations --commit
 uv run --no-sync python manage.py migrate
 
 # NO BULK DATA WRITES ON DEPLOY.

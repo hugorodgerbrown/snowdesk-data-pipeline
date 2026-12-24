@@ -2016,6 +2016,22 @@ uv run python manage.py make_tours            # preview
 uv run python manage.py make_tours --commit   # convert
 ```
 
+### `adopt_squashed_migrations` — move a pre-squash database onto the squash
+
+SNOW-1739. Records the squashed migrations (`NNNN_squashed`) as applied on a
+database built before the migration squash, without running them, so
+`migrate` has nothing to redo. Only a database that applied every old
+migration is adopted; one that stopped short is refused with a non-zero
+exit. A fresh or already adopted database is left alone, so `build.sh` and
+`bin/init-worktree` run it before every `migrate`. Old rows are kept.
+Tallies `recorded`. Why and how it was proved safe:
+[`docs/decisions/migrations-were-squashed-by-adoption.md`](decisions/migrations-were-squashed-by-adoption.md).
+
+```bash
+uv run python manage.py adopt_squashed_migrations            # preview
+uv run python manage.py adopt_squashed_migrations --commit   # record the rows
+```
+
 ### `sync_waffle_switches` — reconcile waffle.Switch rows to the manifest
 
 SNOW-1201. The switch counterpart of `sync_waffle_flags` below: reconciles

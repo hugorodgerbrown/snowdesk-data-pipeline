@@ -122,8 +122,8 @@ class Route(BaseModel):
     Rows created before it could not be given a full-resolution figure —
     the source ``.gpx`` is parsed and discarded, so the only geometry left
     for them is the simplified ``points``. Their backfilled ``descent_m``
-    is therefore measured on that coarser track; see
-    ``apps/routes/migrations/0002_route_descent_m.py`` for what that costs.
+    is therefore measured on that coarser track; see the pre-squash
+    migration ``0002_route_descent_m`` (in git history) for what that costs.
 
     ``started_at`` and ``finished_at`` are the first and last track
     point's own ``<time>``, and their span is the tour's **elapsed**

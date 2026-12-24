@@ -61,12 +61,18 @@ three never do (SNOW-997). A third command runs after them (SNOW-1023),
 a fourth after that (SNOW-1273) and a fifth last (SNOW-1604):
 
 ```bash
+uv run python manage.py adopt_squashed_migrations --commit
 uv run python manage.py migrate --noinput
 uv run python manage.py sync_waffle_flags --commit
 uv run python manage.py seed_canonical_routes --commit
 uv run python manage.py set_example_route --commit
 uv run python manage.py set_example_trip --commit
 ```
+
+`adopt_squashed_migrations` (SNOW-1739) moves a database built before the
+migration squash onto it and does nothing after that. It refuses a database
+that stopped short of the squash; delete `db.sqlite3` and the next session
+reseeds it ([why](decisions/migrations-were-squashed-by-adoption.md)).
 
 `migrate --noinput` and `sync_waffle_flags --commit` are idempotent and
 authoritative, so they are safe to run unconditionally and they are what
