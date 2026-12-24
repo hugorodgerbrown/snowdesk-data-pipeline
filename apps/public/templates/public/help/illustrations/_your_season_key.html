@@ -1,0 +1,21 @@
+{% comment %}
+public/help/illustrations/_your_season_key.html — the map's line key with a
+day's recordings, for /help/'s routes topic (SNOW-1742).
+
+The REAL key (public/partials/_map_line_key.html), shown, its Your season
+item filled with one Sunday's figures beside Planned and Other. Its id is
+`help-illustration-map-line-key`, so nothing answers to the live
+`map-line-key`, and it renders no strings template. Its styles are
+utilities, and its samples' are in output.css, so it draws on /help/;
+map.css's `.map-line-key` (its place in the map's corner) is not loaded
+here, so it sits in the flow.
+
+Context expected:
+  your_season_key — apps.public.component_previews.
+{% endcomment %}
+{# A flex row, so the key is as wide as its items, as on the map. #}
+<div class="flex">
+    {% with key=your_season_key %}
+        {% include "public/partials/_map_line_key.html" with shown=key.shown key_id=key.key_id season_day=key.season_day season_km=key.season_km season_descent=key.season_descent only %}
+    {% endwith %}
+</div>

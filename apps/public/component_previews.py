@@ -33,6 +33,7 @@ import dataclasses
 import datetime
 from typing import Any
 
+from django.utils import formats
 from django.utils.translation import gettext_lazy as _
 
 from apps.public.season_calendar import (
@@ -352,7 +353,9 @@ def help_illustrations() -> dict[str, Any]:
         A mapping consumed by ``public/help.html``: ``season_months`` and
         ``season_summary`` for the season calendar topic, ``panels`` keyed
         by topic for the four that share the UGC panel shell, and
-        ``weather_panel`` for the weather topic.
+        ``weather_panel`` for the weather topic. SNOW-1742: and
+        ``your_season_row`` and ``your_season_key`` for the routes topic's
+        Recordings and Your season section.
 
         The season scrubber is deliberately absent — its styles live in
         ``static/css/map.css``, which ``/help/`` does not load. See that
@@ -365,7 +368,69 @@ def help_illustrations() -> dict[str, Any]:
     }
     context.update(synthetic_season_calendar())
     context.update(_bulletin_illustrations())
+    context.update(_your_season_illustrations())
     return context
+
+
+# ---------------------------------------------------------------------------
+# Your season (SNOW-1742)
+#
+# The routes topic's two pictures: the layers menu's Your season row,
+# ticked, with its second line, under Observations; and the map's line key
+# naming one day's recordings beside Planned and Other. Both are the real
+# partials (public/partials/_map_layers_switch_row.html and
+# _map_line_key.html), styled from output.css alone: the menu row's rules
+# moved there from map.css for this, and the key's are utilities.
+# ---------------------------------------------------------------------------
+
+# A Sunday's two recordings, summed as the key sums them: 12.0 km and
+# 10.8 km, 1,200 m and 1,122 m down.
+_SEASON_DAY = datetime.date(2025, 12, 21)
+_SEASON_KM = 22.8
+_SEASON_DESCENT_M = 2322
+
+
+def _your_season_illustrations() -> dict[str, Any]:
+    """
+    Build the routes topic's Your season pictures.
+
+    Formatted at request time, in the reader's language, as the map
+    formats them: the day as the date row writes it, the figures with the
+    locale's separators.
+
+    Returns:
+        ``your_season_row``, the context of the Observations and Your
+        season rows (``observations`` and ``season``), and
+        ``your_season_key``, the line key's, with a ``help-illustration-``
+        id so nothing answers to the live ``map-line-key``.
+
+    """
+    return {
+        "your_season_row": {
+            "observations": {
+                "key": "community_reports",
+                "label": _("Observations"),
+                "icon": "observation",
+                "checked": True,
+            },
+            "season": {
+                "key": "your_season",
+                "label": _("Your season"),
+                "hint": _("Your recording on the day"),
+                "icon": "route",
+                "checked": True,
+            },
+        },
+        "your_season_key": {
+            "shown": True,
+            "key_id": "help-illustration-map-line-key",
+            "season_day": formats.date_format(_SEASON_DAY, "D j M"),
+            "season_km": formats.number_format(_SEASON_KM, 1),
+            "season_descent": formats.number_format(
+                _SEASON_DESCENT_M, 0, force_grouping=True
+            ),
+        },
+    }
 
 
 # ---------------------------------------------------------------------------

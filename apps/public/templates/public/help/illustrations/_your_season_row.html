@@ -1,0 +1,31 @@
+{% comment %}
+public/help/illustrations/_your_season_row.html — the layers menu's Your
+season row, for /help/'s routes topic (SNOW-1742).
+
+The REAL row (public/partials/_map_layers_switch_row.html), ticked and with
+its second line, under Observations, as the menu draws them: ticks inside
+the Conditions group with the map_modes flag, switches beside each other
+without it. The rows' styles are in output.css (src/css/main.css, moved
+from map.css for this), so the picture draws on /help/.
+
+Nothing binds a listener here, and the caller wraps it `inert` and
+`aria-hidden` (docs/decisions/help-illustrations-are-live-mocks.md). The
+rows carry no id.
+
+Context expected:
+  your_season_row   — apps.public.component_previews: `observations` and
+                      `season`, each a row's context.
+  map_modes_visible — draw them as Conditions' ticks.
+{% endcomment %}
+{% load i18n %}
+{% with row=your_season_row %}
+    <div class="max-w-xs rounded-card border border-border bg-card p-1 text-text-1">
+        {% if map_modes_visible %}
+            <p class="m-0 px-3 pt-2 pb-1 text-label font-semibold">{% trans "Conditions" %}</p>
+        {% endif %}
+        <ul class="m-0 list-none p-0 {% if map_modes_visible %}pl-7{% endif %}" role="presentation">
+            {% include "public/partials/_map_layers_switch_row.html" with key=row.observations.key label=row.observations.label icon=row.observations.icon checked=row.observations.checked tick=map_modes_visible only %}
+            {% include "public/partials/_map_layers_switch_row.html" with key=row.season.key label=row.season.label hint=row.season.hint icon=row.season.icon checked=row.season.checked tick=map_modes_visible only %}
+        </ul>
+    </div>
+{% endwith %}
