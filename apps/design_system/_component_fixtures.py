@@ -3518,6 +3518,58 @@ ROUTE_EDIT_SNAP_CHIP_VARIANTS: tuple[dict[str, Any], ...] = (
     },
 )
 
+# Choose runs (SNOW-1732) -----------------------------------------------------
+# The chooser, rendered once, empty and hidden inside the route rail and
+# filled by static/js/route_runs.js. Shown ``static`` with what the script
+# would write for a timed day: three runs, two ticked, the foot's totals.
+
+_ROUTE_RUNS_ROWS: tuple[dict[str, Any], ...] = (
+    {
+        "kind": "descent",
+        "label": "Descent 3",
+        "figures": "923m · 6.1km · 12:36",
+        "checked": True,
+    },
+    {
+        "kind": "descent",
+        "label": "Descent 4",
+        "figures": "148m · 1.4km · 13:28",
+        "checked": False,
+    },
+    {
+        "kind": "climb",
+        "label": "Climb 2",
+        "figures": "320m · 2.2km · 14:02",
+        "checked": True,
+    },
+)
+
+ROUTE_RUNS_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "A timed day — filled by route_runs.js when Choose runs opens",
+        "context": {
+            "static": True,
+            "sample": {
+                "name": "Verbier · Sun 20 Dec",
+                "count": "2 of 3",
+                "totals": "8.3km · 343m ↑ · 923m ↓ · 1h14",
+                "rows": _ROUTE_RUNS_ROWS,
+            },
+        },
+    },
+)
+
+# One row of the chooser: ticked, and unticked (faded).
+
+ROUTE_RUNS_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
+    {"caption": "Ticked descent", "context": _ROUTE_RUNS_ROWS[0]},
+    {"caption": "Unticked descent — faded", "context": _ROUTE_RUNS_ROWS[1]},
+    {
+        "caption": "Untimed climb — no start time",
+        "context": {**_ROUTE_RUNS_ROWS[2], "figures": "320m · 2.2km"},
+    },
+)
+
 # Aspect wheel (SNOW-1063) -----------------------------------------------------
 # One route segment's heading (inner ring) and the way the ground under it
 # faces (outer ring), drawn client-side by static/js/aspect_wheel.js from
