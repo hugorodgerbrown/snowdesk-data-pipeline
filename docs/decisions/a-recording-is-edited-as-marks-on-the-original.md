@@ -53,9 +53,23 @@ hides every leg is refused.
 **Marks apply to a copy of the original timing.** `apply_marks` writes the
 added lifts as ride entries (timed) or `lift_ranges` (untimed) and drops
 the removed rides, before the existing cut and rebase. Figures, render,
-profile, pace and copies then read `timing` as they always have, and the
-ride windows stored in `original["timing"]` never change, so a later
-re-detection (SNOW-1740) stays underneath the owner's marks.
+profile, pace and copies then read `timing` as they always have, and no
+edit changes the ride windows stored in `original["timing"]`, so a later
+re-detection stays underneath the owner's marks.
+
+**One command adds missed rides to the original timing** (SNOW-1740).
+`find_missed_lifts --commit` appends a ride the upload missed in a signal
+gap to `original["timing"]["lifts"]` (`edits.add_missed_rides`), or to
+the live timing of a recording never edited, with no `original` written.
+It is the one writer of the original's rides after upload, and it only
+adds: a stored ride is never removed, moved or renamed, and the marks are
+read but never written. A stretch the owner marked as a lift, or a ride
+they turned back into runs, overlaps the new ride, which is then not
+added. The live fields are rebuilt from the original with the current
+windows and marks (`_cut_fields`, or `_marked_fields` for the whole line)
+only when the ride lies in the kept line; otherwise only `original` is
+written, so a hidden leg stays hidden and its trimmed ends stay trimmed.
+Restore reads `original["timing"]`, so it keeps the ride.
 
 **Three saves.** The whole line with no marks is Restore, as before. The
 whole line with marks is `_marked_fields`: the line and its slope and

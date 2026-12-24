@@ -2,7 +2,7 @@
 name: management-commands
 description: Commands — RegisteredCommand / CommandRun, fetch_*, purge_*, backfill_*, make_tours, prepare/publish_social_briefing
 status: current
-last-reviewed: 2026-12-23
+last-reviewed: 2026-12-24
 ---
 
 # Management commands
@@ -1983,6 +1983,40 @@ under a lock. Tallies `routes`, `trips`, `tours`, `already_queued` and
 ```bash
 uv run python manage.py rebuild_track_renders            # preview
 uv run python manage.py rebuild_track_renders --commit   # enqueue
+```
+
+### `find_missed_lifts` — give saved days the lifts they missed in a signal gap
+
+SNOW-1740. A day saved before the stale-fix and queued-gap rules (PR #2080)
+can hold a lift ridden out of signal as runs, its climb counted. The file
+is gone, so the command looks again on the stored points: for each timed
+recording — an uploaded Route, and a Trip holding a file or a Suunto
+workout (`gpx_element` set) — it runs `edits.missed_lifts` read-only
+(`track.lifts.missed_rides` over the original's points, or the live ones
+for a day never edited). Only a ride up a signal gap the upload recorded,
+which no stored ride and no lift the owner marked already covers, is
+found. Untimed rows are filtered out in the query.
+
+The scan streams the rows with `iterate_rows`, newest first, `.only()` the
+fields the check reads, and keeps the matching primary keys as two lists
+of ints. Without `--commit` it prints how many routes and tours it would
+update and how many rides it would add (none created or deleted), with no
+line per row below `--verbosity 2`. With it, it enqueues one task per kept
+row through `enqueue_each` at `BULK_TASK_PRIORITY`:
+`add_missed_route_lifts_task` (`apps/routes/services/missed_lifts.py`) and
+`add_missed_tour_lifts_task` (`apps/trips/services/tours.py`, which also
+refreshes the tour's pace). Each locks its row, checks it again and writes
+in one transaction (`edits.add_missed_rides`), then queues the terrain
+walk when a cut dropped the terrain record, and the lift naming. A second
+run finds nothing. Pure computation, so no `--delay`; `mcp_runnable`.
+Tallies `routes`, `tours`, `rides`, `created`, `deleted`, `enqueued`,
+`already_queued` and `failed`; a row the check fails on, or a task that
+fails to enqueue, exits non-zero. Run once per environment, as the
+`Deploy-Step: find_missed_lifts --commit` trailer on its commit.
+
+```bash
+uv run python manage.py find_missed_lifts            # preview
+uv run python manage.py find_missed_lifts --commit   # enqueue
 ```
 
 ### `make_tours` — turn stored routes with times into tours

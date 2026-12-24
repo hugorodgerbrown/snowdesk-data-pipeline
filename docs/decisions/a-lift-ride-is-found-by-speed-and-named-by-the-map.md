@@ -62,6 +62,23 @@ re-detection stays underneath. An added ride is named by the same lookup
 on save, and its kind is written back into the mark
 ([why](a-recording-is-edited-as-marks-on-the-original.md)).
 
+**Days saved before the gap rules** (SNOW-1740). Rides are found at
+upload, and the file is not kept, so a day saved before the two rules
+above keeps its cable car as runs. `find_missed_lifts --commit` runs
+`detect_lifts` again on each recording's stored points (the original's,
+for an edited one), one stretch at a time (`missed_rides` in
+`track/lifts.py`). The stored line is thinned, and a wide spacing looks
+like a gap to the detector, so a ride is added only when it climbs, a gap
+the upload recorded (`timing["gaps"]`, from the full series) lies inside
+it, the climb across those gaps is at least half the ride's, and it
+overlaps no stored ride (one the owner removed included) and no marked
+lift. It is APPENDED to the original's `timing["lifts"]`, unnamed, with
+`lifts_checked` False; no ride is ever removed, moved or renamed. This is
+the one change to an original's rides after upload
+([why](a-recording-is-edited-as-marks-on-the-original.md)). Naming then
+looks up only rides with no kind (`named_timing`), so a name stored before
+is never lost to a failed fetch or a different answer.
+
 The rides are stored on `Route.timing` as
 `lifts: [[t_from, t_to, kind, lon_from, lat_from, lon_to, lat_to]]`:
 seconds from the route's start, the kind, and the two **station anchors**,
@@ -158,6 +175,11 @@ ends of one aerialway line. A ride no line matches stays unnamed and reads
   time-placed ends; nothing re-examines them. Their renders are unchanged.
 - Rides are found at upload only, so routes saved before SNOW-1559 keep
   their rides up alone, and their descent still counts any ride down.
+  `find_missed_lifts` adds only rides up a recorded signal gap; it finds
+  no ride down.
+- A day `find_missed_lifts` adds a ride to has its climb and drop summed
+  again over the stored line, as an edit sums them, rather than the
+  upload's full-resolution figure.
 - Leaving a ride's drop out of the descent also removes the small drops
   inside rides up, so day descent totals fall slightly.
 - The upload's `ascent_m` is read off the full-resolution series by the
