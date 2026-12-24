@@ -7,6 +7,9 @@ organised or joined, as its line at rest. Recorded when the trip has
 recorded line is cut at its lift rides into a ``line`` and a ``lift``
 Feature. 403 signed out, ``private, no-store``, and one query for the
 trips however many there are, plus one for every trip whose render is stale.
+
+SNOW-1742: every Feature carries its trip's ``date``; a recorded ``line``
+Feature also carries ``distance_m`` and the render's ``descent_m``.
 """
 
 from __future__ import annotations
@@ -69,6 +72,7 @@ class TestTripLinesGeojson:
             "trip_uuid": str(trip.uuid),
             "kind": "planned",
             "role": "line",
+            "date": trip.date.isoformat(),
         }
         assert feature["geometry"] == {
             "type": "MultiLineString",
@@ -120,6 +124,64 @@ class TestTripLinesGeojson:
         lines = by_role["line"]["geometry"]["coordinates"]
         assert lines[0][0] == geometry[0]
         assert lines[-1][-1] == geometry[-1]
+
+    def test_every_feature_carries_its_day(self, client: Client) -> None:
+        """SNOW-1742: the trip's own date, as stored, on line and lift alike."""
+        trip = verbier_trip()
+        client.force_login(trip.created_by)
+
+        features = _of(_features(client), trip)
+
+        assert {f["properties"]["role"] for f in features} == {"line", "lift"}
+        assert {f["properties"]["date"] for f in features} == {trip.date.isoformat()}
+
+    def test_a_recorded_line_carries_its_figures(self, client: Client) -> None:
+        """SNOW-1742: length and the render's descent; the lift carries neither."""
+        trip = verbier_trip()
+        client.force_login(trip.created_by)
+
+        by_role = {f["properties"]["role"]: f for f in _of(_features(client), trip)}
+
+        line = by_role["line"]["properties"]
+        assert line["distance_m"] == trip.distance_m
+        assert line["descent_m"] == _render(trip)["descent_m"]
+        assert "distance_m" not in by_role["lift"]["properties"]
+        assert "descent_m" not in by_role["lift"]["properties"]
+
+    def test_the_descent_is_the_renders_not_the_stored_column(
+        self, client: Client
+    ) -> None:
+        """SNOW-1742: the figure the trip's sheet shows, from the terrain model."""
+        trip = TripFactory.create(tour=True)
+        render = _render(trip)
+        Trip.objects.filter(pk=trip.pk).update(
+            descent_m=(render["descent_m"] or 0) + 500.0
+        )
+        client.force_login(trip.created_by)
+
+        [feature] = _of(_features(client), trip)
+
+        assert feature["properties"]["descent_m"] == render["descent_m"]
+
+    def test_an_unknown_descent_is_null(self, client: Client) -> None:
+        """SNOW-1742: a render with no descent sends null, not zero."""
+        trip = TripFactory.create(tour=True)
+        render = {**_render(trip), "descent_m": None}
+        Trip.objects.filter(pk=trip.pk).update(track_render=render)
+        client.force_login(trip.created_by)
+
+        [feature] = _of(_features(client), trip)
+
+        assert feature["properties"]["descent_m"] is None
+
+    def test_a_planned_line_carries_no_figures(self, client: Client) -> None:
+        """SNOW-1742: only a recorded line is summed by the key."""
+        trip = TripFactory.create()
+        client.force_login(trip.created_by)
+
+        [feature] = _of(_features(client), trip)
+
+        assert "distance_m" not in feature["properties"]
 
     def test_a_joined_trip_is_included(self, client: Client) -> None:
         """Scoped by participation, not authorship."""
@@ -186,8 +248,8 @@ class TestTripLinesGeojson:
 
         assert _of(features, first)[0]["geometry"]["coordinates"] == [expected]
 
-        for _ in range(2):
-            trip = TripFactory.create(created_by=user)
+        for tour in (False, True):
+            trip = TripFactory.create(created_by=user, tour=tour)
             Trip.objects.filter(pk=trip.pk).update(track_render=None)
         with CaptureQueriesContext(connection) as three:
             features = _features(client)
