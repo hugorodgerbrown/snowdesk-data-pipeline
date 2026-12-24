@@ -822,7 +822,7 @@
 
   /* —— Overlay z-index scale (SNOW-486) ————————————
      Ordered so a higher-priority surface always wins the
-     stacking order: modal > popup > toast > banner. Applies
+     stacking order: modal > toast > popup > banner. Applies
      to the shell banners/toasts/sheets/modals below (Tailwind
      arbitrary z-[var(--z-*)] syntax). Map-INTERNAL overlays
      (#map-help-menu, #map-help-overlay — positioned against map
@@ -831,8 +831,8 @@
      map-scoped 0-7 band documented in static/css/map.css.
      ————————————————————————————————————————— */
   --z-banner: 40;   /* persistent banners: sw-update, install prompts, off-season bar */
-  --z-toast:  50;   /* transient toasts: share, mutation-queue, htmx-error            */
   --z-popup:  60;   /* sheets: favourite / report fly-outs                            */
+  --z-toast:  65;   /* transient toasts, over an open sheet so Undo stays reachable   */
   --z-modal:  70;   /* full-screen modals: forced update, reset required              */
 
   /* Grid breakpoints */
