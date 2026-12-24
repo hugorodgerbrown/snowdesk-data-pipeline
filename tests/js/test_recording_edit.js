@@ -351,6 +351,9 @@ describe('selecting and the actions', () => {
     press('lift');
 
     expect(labels()).toEqual(['Descent 1', 'Lift', 'Descent 2']);
+    const liftRow = panel.querySelector('[data-recording-edit-row="1"]');
+    expect(liftRow.querySelector('[data-recording-edit-glyph="lift"]').hidden).toBe(false);
+    expect(liftRow.querySelector('[data-recording-edit-glyph="climb"]').hidden).toBe(true);
     expect(rowButton(1).hasAttribute('data-fresh')).toBe(true);
     expect(saveButton.disabled).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
