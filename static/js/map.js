@@ -7691,7 +7691,7 @@
   //
   // Resolves true when the feed answered, i.e. when the country's dot may
   // honestly go green. Never throws.
-  const loadCountryRatings = async (code) => {
+  const fetchCountryRatings = async (code) => {
     // Guarded here as well as at the ``ensureCountryLoaded`` call site: the
     // country-toggle path calls this directly, and a page with no
     // ``data-ratings-url`` would otherwise fetch the string "null".
@@ -7791,6 +7791,20 @@
     // so the offline dot — which needs both — can go green. After the
     // paint, so the colours never wait on it.
     return ok && ensureSubdivisionsCached(code);
+  };
+  // SNOW-1745: one fetch per country at a time. A country link switches the
+  // provider row on, whose toggle asks for the ratings once the geometry is
+  // in, and waits for them itself before it frames the country; without
+  // this the two asks crossed in flight and fetched the season twice. A
+  // second caller joins the first and gets the same answer.
+  const ratingsInFlight = new Map();
+  const loadCountryRatings = (code) => {
+    let pending = ratingsInFlight.get(code);
+    if (!pending) {
+      pending = fetchCountryRatings(code).finally(() => ratingsInFlight.delete(code));
+      ratingsInFlight.set(code, pending);
+    }
+    return pending;
   };
 
   // SNOW-524: ``isBootCountry`` marks the one country the boot block has
@@ -12513,6 +12527,88 @@
     };
 
     openWeatherDeepLink();
+
+    /**
+     * Read ``?country=`` and strip it from the address bar (SNOW-1745).
+     *
+     * Consumed for the reasons ``consumeResortDeepLink`` gives. A code the
+     * map does not draw reads as none.
+     *
+     * @returns {?string} The lowercase country code, or null.
+     */
+    const consumeCountryDeepLink = () => {
+      const params = new URLSearchParams(location.search);
+      if (!params.has('country')) return null;
+      const code = String(params.get('country') || '').toLowerCase();
+      params.delete('country');
+      const query = params.toString();
+      history.replaceState(
+        history.state,
+        '',
+        location.pathname + (query ? `?${query}` : '') + location.hash,
+      );
+      return COUNTRY_KEYS.includes(code) ? code : null;
+    };
+
+    /**
+     * Switch a country's bulletins on as a Layers tap would.
+     *
+     * The provider's row is clicked, so its tick, the menu's readout, the
+     * stored preference, the sync dots and the toggle's own loads are the
+     * picker's (map_basemap_picker.js), and a grouped provider (ALBINA)
+     * switches every country it publishes for. A page with no picker gets
+     * the toggle events directly, one per code, as the picker sends them.
+     *
+     * @param {string} code A lowercase country code.
+     * @returns {void}
+     */
+    const switchCountryOn = (code) => {
+      if (countryState[code]) return;
+      const key = overlayKeyForCountry(code);
+      const row = document.querySelector(
+        `.basemap-menu-item--overlay[data-overlay-key="${key}"]`,
+      );
+      if (row && row.getAttribute('aria-checked') !== 'true'
+        && row.getAttribute('aria-disabled') !== 'true') {
+        row.click();
+        return;
+      }
+      for (const each of countryCodesFor(key)) {
+        if (countryState[each]) continue;
+        document.dispatchEvent(new CustomEvent('snowdesk:country-toggle', {
+          detail: { code: each, next: true },
+        }));
+      }
+    };
+
+    /**
+     * Honour a ``/map/?country=<code>`` arrival: the homepage's "Open
+     * today's map" for one country (SNOW-1745). The country's bulletins
+     * are switched on, and once its regions AND its ratings have landed
+     * the map frames every region it has. Waiting on both matters: a
+     * country boot loaded for its outlines alone has its geometry already,
+     * so the geometry's promise settles before there is anything coloured
+     * to look at. This runs after the stored camera was restored, so it
+     * wins over where the map was left.
+     *
+     * @returns {void}
+     */
+    const openCountryDeepLink = () => {
+      const code = consumeCountryDeepLink();
+      if (!code) return;
+      switchCountryOn(code);
+      Promise.all([
+        ensureCountryLoaded(code).catch(() => {}),
+        loadCountryRatings(code).catch(() => false),
+      ]).then(() => {
+        const bbox = self.pwaCountryLoadCore?.countryBounds(
+          Object.values(FEATURE_BY_REGION_ID), code,
+        );
+        if (bbox) focusBounds(bbox, REGION_FIT_MAX_ZOOM);
+      });
+    };
+
+    openCountryDeepLink();
 
     /**
      * Read ``?route_share=`` and strip it from the address bar in one step.

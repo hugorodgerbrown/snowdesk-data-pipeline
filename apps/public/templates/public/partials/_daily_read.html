@@ -36,7 +36,8 @@ Context:
                (the country's provider chip strings),
                peak_level, peak_word, total, ticks, columns, key, snow_chip,
                problem_type, problem_chip, chart_label}.
-  map_url    — the map's url, for the closing button.
+  map_url    — the map's url; each country's closing button adds
+               ?country=<code> (SNOW-1745).
 {% endcomment %}
 {% load i18n static components snowdesk_time hazard_icons %}
 <section
@@ -286,7 +287,12 @@ Context:
                             {% trans "Every level is the provider's own. Read the bulletin before you go." %}
                         </p>
                         {% trans "Open today's map" as map_label %}
-                        {% include "includes/_button.html" with label=map_label href=map_url variant="primary" size="standard" full_width=False extra_classes="whitespace-nowrap text-center" %}
+                        {# SNOW-1745: the map opens on this country, its bulletins on. #}
+                        {% with country_code=country.country|lower %}
+                            {% with country_map_url=map_url|add:"?country="|add:country_code %}
+                                {% include "includes/_button.html" with label=map_label href=country_map_url variant="primary" size="standard" full_width=False extra_classes="whitespace-nowrap text-center" %}
+                            {% endwith %}
+                        {% endwith %}
                     </div>
                     {% endcard %}
                 </div>

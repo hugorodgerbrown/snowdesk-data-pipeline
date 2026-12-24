@@ -53,6 +53,8 @@
     'resort',
     'panel',
     'weather',
+    // SNOW-1745: the homepage's "Open today's map" for one country.
+    'country',
     'example',
     'layers',
     'downloads',
