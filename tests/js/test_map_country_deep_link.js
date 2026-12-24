@@ -12,6 +12,7 @@
  *   - France already on: nothing is toggled, the map still frames it;
  *   - Austria: the ALBINA row switches Austria and Italy together;
  *   - no Layers menu: the toggle events go out directly, one per code;
+ *   - ratings that land before the regions still colour them;
  *   - an unknown code is ignored and nothing is framed;
  *   - every case strips ?country= from the address.
  *
@@ -89,7 +90,9 @@ function stubMapLibre(record) {
     },
     setPaintProperty: () => {},
     setFilter: (id, filter) => { filters.set(id, filter); },
-    setFeatureState: () => {},
+    setFeatureState: (target, state) => {
+      if (state && state.rating && state.rating !== 'no_rating') record.coloured.add(target.id);
+    },
     removeFeatureState: () => {},
     setStyle: () => {},
     isStyleLoaded: () => true,
@@ -146,6 +149,7 @@ function buildFixture(withMenu) {
     <div id="map"
          data-regions-url="/api/regions.geojson"
          data-ratings-url="/api/ratings/"
+         data-rating-subdivisions-url="/api/subdivisions/"
          data-default-basemap-key="swisstopo_winter"
          data-season-end="2027-05-31"></div>
     <div id="season-scrubber"
@@ -212,7 +216,7 @@ async function waitFor(predicate, timeoutMs = 1000) {
 async function bootAt(url, { withMenu = true } = {}) {
   window.history.replaceState({}, '', url);
   buildFixture(withMenu);
-  const record = { fits: [], requests: [], toggles: [] };
+  const record = { fits: [], requests: [], toggles: [], coloured: new Set() };
   const mapStub = stubMapLibre(record);
   const gate = () => {
     let open;
@@ -220,6 +224,9 @@ async function bootAt(url, { withMenu = true } = {}) {
     return { promise, open };
   };
   const regionsGate = gate();
+  // A country's sub-level feed rides with its ratings; it answers only
+  // after the regions have, holding a ratings load open across them.
+  const subdivisionsGate = gate();
   const ratingsGate = gate();
   const answer = (body) => ({ ok: true, json: () => Promise.resolve(body) });
   vi.stubGlobal('fetch', vi.fn((input) => {
@@ -229,6 +236,10 @@ async function bootAt(url, { withMenu = true } = {}) {
     if (href.startsWith('/api/ratings/')) {
       if (code === 'ch') return Promise.resolve(answer(ratingsFor(code)));
       return ratingsGate.promise.then(() => answer(ratingsFor(code)));
+    }
+    if (href.startsWith('/api/subdivisions/')) {
+      if (code === 'ch') return Promise.resolve(answer({}));
+      return subdivisionsGate.promise.then(() => answer({}));
     }
     if (href.startsWith('/api/regions.geojson')) {
       if (code === 'ch') return Promise.resolve(answer(REGIONS.ch));
@@ -250,7 +261,10 @@ async function bootAt(url, { withMenu = true } = {}) {
   await new Promise((resolve) => setTimeout(resolve, 50));
   return {
     record,
-    releaseRegions: regionsGate.open,
+    releaseRegions: () => {
+      regionsGate.open();
+      setTimeout(subdivisionsGate.open, 30);
+    },
     releaseRatings: ratingsGate.open,
   };
 }
@@ -303,6 +317,19 @@ describe('a link to a country', () => {
     releaseRatings();
     expect(await waitFor(() => framed(record.fits, FRANCE))).toBe(true);
     expect(record.requests.filter((r) => r === '/api/ratings/?country=fr')).toHaveLength(1);
+  });
+
+  // Codex's PR review: ratings that land before the regions must still
+  // colour them once they arrive; sharing one fetch must not share away
+  // the paint that follows the geometry.
+  it('colours France when its ratings land before its regions', async () => {
+    const { record, releaseRegions, releaseRatings } = await bootAt('/map/?country=fr');
+    releaseRatings();
+    await settle();
+    const before = record.coloured.size;
+    releaseRegions();
+    expect(await waitFor(() => framed(record.fits, FRANCE))).toBe(true);
+    expect(record.coloured.size).toBeGreaterThan(before);
   });
 
   it('frames France without toggling it when it is already on', async () => {

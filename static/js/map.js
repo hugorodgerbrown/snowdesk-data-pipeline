@@ -7682,6 +7682,26 @@
     return fetch(url).then(r => r.ok).catch(() => false);
   };
 
+  // SNOW-1745: one network fetch per country at a time. A country link
+  // switches the provider row on, whose toggle asks for the ratings once
+  // the geometry is in, while the link waits for them itself before it
+  // frames the country; without this the two asks fetched the season
+  // twice. Only the fetch is shared: every caller still paints the
+  // payload, so a caller that runs after the geometry lands colours the
+  // regions an earlier one could not see.
+  const ratingsInFlight = new Map();
+  const fetchRatingsPayload = (code) => {
+    let pending = ratingsInFlight.get(code);
+    if (!pending) {
+      pending = fetch(RATINGS_URL + '?country=' + code)
+        .then(r => { if (!r.ok) throw new Error('ratings fetch failed'); return r.json(); })
+        .catch(() => null)
+        .finally(() => ratingsInFlight.delete(code));
+      ratingsInFlight.set(code, pending);
+    }
+    return pending;
+  };
+
   // SNOW-891: fetch one country's season ratings, merge them into the shared
   // season cache, and paint the day on screen with them. Lifted out of
   // ``ensureCountryLoaded`` unchanged, because a country can now be LOADED
@@ -7691,7 +7711,7 @@
   //
   // Resolves true when the feed answered, i.e. when the country's dot may
   // honestly go green. Never throws.
-  const fetchCountryRatings = async (code) => {
+  const loadCountryRatings = async (code) => {
     // Guarded here as well as at the ``ensureCountryLoaded`` call site: the
     // country-toggle path calls this directly, and a page with no
     // ``data-ratings-url`` would otherwise fetch the string "null".
@@ -7704,10 +7724,7 @@
     // session already holds is the cost this memo removes; it is not
     // ``loadedCountries``' job, which answers about geometry and is set
     // before any provider row claims the country.
-    const memoised = COUNTRY_RATINGS.get(code);
-    const countryRatings = memoised || await fetch(RATINGS_URL + '?country=' + code)
-      .then(r => { if (!r.ok) throw new Error('ratings fetch failed'); return r.json(); })
-      .catch(() => null);
+    const countryRatings = COUNTRY_RATINGS.get(code) || await fetchRatingsPayload(code);
     const ok = !!countryRatings;
     if (countryRatings) {
       COUNTRY_RATINGS.set(code, countryRatings);
@@ -7791,20 +7808,6 @@
     // so the offline dot — which needs both — can go green. After the
     // paint, so the colours never wait on it.
     return ok && ensureSubdivisionsCached(code);
-  };
-  // SNOW-1745: one fetch per country at a time. A country link switches the
-  // provider row on, whose toggle asks for the ratings once the geometry is
-  // in, and waits for them itself before it frames the country; without
-  // this the two asks crossed in flight and fetched the season twice. A
-  // second caller joins the first and gets the same answer.
-  const ratingsInFlight = new Map();
-  const loadCountryRatings = (code) => {
-    let pending = ratingsInFlight.get(code);
-    if (!pending) {
-      pending = fetchCountryRatings(code).finally(() => ratingsInFlight.delete(code));
-      ratingsInFlight.set(code, pending);
-    }
-    return pending;
   };
 
   // SNOW-524: ``isBootCountry`` marks the one country the boot block has
@@ -12597,15 +12600,16 @@
       const code = consumeCountryDeepLink();
       if (!code) return;
       switchCountryOn(code);
-      Promise.all([
-        ensureCountryLoaded(code).catch(() => {}),
-        loadCountryRatings(code).catch(() => false),
-      ]).then(() => {
-        const bbox = self.pwaCountryLoadCore?.countryBounds(
-          Object.values(FEATURE_BY_REGION_ID), code,
-        );
-        if (bbox) focusBounds(bbox, REGION_FIT_MAX_ZOOM);
-      });
+      // Geometry first, then the ratings: this call's own paint then
+      // reaches every region, whichever toggle or loader asked first.
+      ensureCountryLoaded(code).catch(() => {})
+        .then(() => loadCountryRatings(code).catch(() => false))
+        .then(() => {
+          const bbox = self.pwaCountryLoadCore?.countryBounds(
+            Object.values(FEATURE_BY_REGION_ID), code,
+          );
+          if (bbox) focusBounds(bbox, REGION_FIT_MAX_ZOOM);
+        });
     };
 
     openCountryDeepLink();
