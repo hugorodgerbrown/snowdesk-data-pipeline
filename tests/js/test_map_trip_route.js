@@ -1511,3 +1511,69 @@ describe('a first read superseded before anything is held (SNOW-1742)', () => {
     expect(shownOf('trip-lines-recorded')).toBe('visible');
   });
 });
+
+describe('a trip opened before Your season lands, with Routes off (SNOW-1742)', () => {
+  // The trip lines' read is held until the trip's sheet is open, as a slow
+  // feed does behind a deep link: their install must fade the other
+  // recordings for the open selection (design rule 8), as the routes'
+  // install did before Your season could install them alone.
+  const held = [];
+  let answer;
+
+  beforeAll(async () => {
+    localStorage.clear();
+    localStorage.setItem(ROUTES_KEY, 'false');
+    layers.clear();
+    sources.clear();
+    rail.reset();
+    tripLinesAnswer = SEASON_FC;
+    history.replaceState(null, '', '/map/');
+    answer = fetch.getMockImplementation();
+    fetch.mockImplementation((url) => (
+      String(url).includes('/trips/lines.geojson')
+        ? new Promise((resolve) => { held.push(resolve); })
+        : answer(url)
+    ));
+    mapStub = stubMapLibre();
+    mapStub.getStyle = () => ({
+      layers: [...layers.keys()].map((id) => ({ id })),
+      sources: Object.fromEntries([...sources.keys()].map((id) => [id, {}])),
+    });
+    loadMapBundle();
+    for (const handler of mapStub.handlers.load || []) await handler();
+    await settle();
+    commitDay(DAY);
+  });
+
+  afterAll(() => {
+    fetch.mockImplementation(answer);
+    tripLinesAnswer = TRIP_LINES_FC;
+    window.pwaRouteRail.close();
+  });
+
+  it('fades the other recordings once the lines land under the open sheet', async () => {
+    await openTrip(SEASON_A, tripWith({ trip_uuid: SEASON_A, trip_date: DAY, recorded: true }));
+    expect(rail.state.open).toBe(true);
+    expect(layers.has('trip-lines-recorded')).toBe(false);
+
+    for (const resolve of held.splice(0)) {
+      resolve({ ok: true, json: () => Promise.resolve(tripLinesAnswer) });
+    }
+    await settle();
+    await settle();
+
+    expect(layers.has('routes-line')).toBe(false);
+    expect(drawnBy('trip-lines-recorded')).toEqual([`${SEASON_B}:line`]);
+    const drawing = window.pwaRouteDrawingCore;
+    const defs = drawing.kindLineLayers({
+      prefix: 'trip-lines', source: 'trip-lines', plannedVisible: false, recordedVisible: true,
+    });
+    const faded = drawing.selectionPaint(defs, {});
+    for (const id of ['trip-lines-recorded', 'trip-lines-recorded-casing']) {
+      const [, property, value] = faded.find(([layer]) => layer === id);
+      expect(mapStub.getPaintProperty(id, property)).toEqual(value);
+      expect(value).not.toEqual(defs.find((layer) => layer.id === id).paint[property]);
+    }
+    expect(localStorage.getItem(ROUTES_KEY)).toBe('false');
+  });
+});

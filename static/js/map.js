@@ -3172,6 +3172,10 @@
       id: layer.id, type: layer.type, filter: layer.filter, paint: { ...(layer.paint || {}) },
     }));
     syncRecordedDay();
+    // SNOW-1742: Your season installs these with Routes off, so no routes'
+    // install paints the selection after them: a sheet already open fades
+    // every other line here (design rule 8).
+    paintRouteSelection();
   };
 
   /**
