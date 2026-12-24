@@ -103,7 +103,7 @@ from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.formats import date_format, number_format
+from django.utils.formats import number_format
 from django.utils.http import urlencode
 from django.utils.translation import gettext
 from django.views.decorators.http import (
@@ -134,6 +134,7 @@ from apps.trips.forms import TripForm
 from apps.trips.models import Trip
 from apps.trips.services import meeting_place
 from apps.trips.services.example import example_trip
+from apps.trips.services.line_links import trip_eyebrow
 from apps.trips.services.pace import own_pace
 from apps.trips.services.participants import (
     OrganiserCannotLeave,
@@ -572,11 +573,9 @@ def _saved_route_url(trip: Trip, viewer: Any) -> str:
 def _trip_eyebrow(trip: Trip) -> str:
     """Return a trip's kind line, "Planned trip · Sat 5 Dec" or "Trip · …".
 
-    A trip is a day (docs/decisions/a-trip-is-a-day-a-route-is-a-line.md),
-    so the line names the day for every trip, recorded or not (SNOW-1568).
-    SNOW-1584 says which side of it the trip is on: "Planned trip" until it
-    has happened (``Trip.has_happened``), then "Trip". The trip page and
-    the Saved panel's rows both read it.
+    ``apps.trips.services.line_links.trip_eyebrow``'s, which a line link's
+    sheet reads too (SNOW-1733): the trip page and the Saved rows read it
+    here.
 
     Args:
         trip: The trip.
@@ -585,10 +584,7 @@ def _trip_eyebrow(trip: Trip) -> str:
         The translated line, the day in the reader's locale.
 
     """
-    day = date_format(trip.date, "D j M")
-    if not trip.has_happened:
-        return gettext("Planned trip · %(date)s") % {"date": day}
-    return gettext("Trip · %(date)s") % {"date": day}
+    return trip_eyebrow(trip)
 
 
 def _spell(seconds: float | None) -> str:
@@ -3037,7 +3033,8 @@ def trip_panel_list(request: HttpRequest) -> HttpResponse:
 
 # SNOW-1652: what ``_dress_rows`` reads, beyond the row's own fields: the
 # figures (distance, ``climb`` and its render, the duration), the place
-# (bounds, regions) and Add to's refusal (notes, share link).
+# (bounds, regions) and Add to's refusal (notes, share link, and since
+# SNOW-1733 a shared line, whose state the row's menu reads too).
 _PANEL_ROW_FIELDS = (
     "points",
     "breaks",
@@ -3051,6 +3048,8 @@ _PANEL_ROW_FIELDS = (
     "crossed_regions",
     "notes",
     "share_token",
+    "line_token",
+    "line_off_at",
 )
 
 

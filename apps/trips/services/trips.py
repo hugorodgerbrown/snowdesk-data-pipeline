@@ -90,7 +90,7 @@ from apps.routes.services.track_render import (
     stamped_fields,
 )
 from apps.suunto.models import SuuntoImportedWorkout
-from apps.trips.models import TrackShare, Trip, TripParticipant
+from apps.trips.models import Trip, TripParticipant
 from apps.trips.services.happened import recompute_has_happened
 from apps.trips.services.pace import refresh_trip_pace
 from apps.trips.services.shares import share_expiry_for
@@ -924,23 +924,27 @@ def _pks_holding_more(trips: Sequence[Trip]) -> set[int]:
     of every row at once (``add_to_offers``, SNOW-1652), in three queries
     however many rows there are.
 
+    SNOW-1733: a shared line (``line_token``, on or off) counts, so a link
+    already sent never dies because its trip was added to a plan. The live
+    track shares it read before all minted a line token.
+
     Args:
-        trips: The source trips, with ``notes`` and ``share_token`` loaded.
+        trips: The source trips, with ``notes``, ``share_token`` and
+            ``line_token`` loaded.
 
     Returns:
-        The pks of those with notes, a share link, a live track share,
+        The pks of those with notes, a share link, a shared line,
         observations or a participant other than their organiser.
 
     """
-    holding = {trip.pk for trip in trips if trip.notes.strip() or trip.share_token}
+    holding = {
+        trip.pk
+        for trip in trips
+        if trip.notes.strip() or trip.share_token or trip.line_token
+    }
     rest = [trip.pk for trip in trips if trip.pk not in holding]
     if not rest:
         return holding
-    holding.update(
-        TrackShare.objects.live()
-        .filter(trip_id__in=rest)
-        .values_list("trip_id", flat=True)
-    )
     holding.update(
         FieldObservation.objects.filter(trip_id__in=rest).values_list(
             "trip_id", flat=True
@@ -961,7 +965,7 @@ def _holds_more_than_its_recording(trip: Trip) -> bool:
         trip: The source trip, locked.
 
     Returns:
-        True when it has notes, a share link, a live track share, observations
+        True when it has notes, a share link, a shared line, observations
         or a participant other than its organiser.
 
     """
@@ -981,7 +985,7 @@ def add_to_offers(user: "User", trips: Sequence[Trip]) -> dict[int, list[Trip]]:
     Args:
         user: The viewer; only their own recorded trips are offered.
         trips: The trips on the page, with ``created_by_id``, ``date``,
-            ``started_at``, ``notes`` and ``share_token`` loaded.
+            ``started_at``, ``notes``, ``share_token`` and ``line_token`` loaded.
 
     Returns:
         ``{trip pk: [plan, …]}``, earliest plan first, for each trip that
