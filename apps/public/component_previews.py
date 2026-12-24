@@ -34,7 +34,7 @@ import datetime
 from typing import Any
 
 from django.utils import formats
-from django.utils.translation import gettext_lazy as _
+from django.utils.translation import gettext, gettext_lazy as _
 
 from apps.public.season_calendar import (
     SeasonCell,
@@ -345,6 +345,49 @@ _WEATHER_PANEL: dict[str, Any] = {
 }
 
 
+def _recording_save_line() -> dict[str, Any]:
+    """Return Edit recording with one leg selected, for Help (SNOW-1743).
+
+    The real includes/_recording_edit_panel.html, ``static``, as the map
+    shows it with one descent selected: the selection bar's Lift · Combine
+    · Hide and, under them, Save as line. Built per request with
+    ``gettext`` so the legs' names and the day read in the reader's
+    language. Its styles are all in output.css; nothing here is a link.
+
+    Returns:
+        The panel's ``static`` and ``sample`` context.
+
+    """
+    descent = gettext("Descent %(n)s")
+    lift = gettext("Lift")
+    rows = (
+        {"kind": "lift", "label": lift, "figures": "529m ↑ · 1.5km", "start": "10:37"},
+        {
+            "kind": "descent",
+            "label": descent % {"n": 5},
+            "figures": "423m · 1.9km",
+            "start": "10:52",
+        },
+        {"kind": "lift", "label": lift, "figures": "412m ↑ · 1.2km", "start": "11:10"},
+        {
+            "kind": "descent",
+            "label": descent % {"n": 6},
+            "figures": "503m · 2.5km",
+            "start": "11:24",
+            "selected": True,
+        },
+    )
+    return {
+        "static": True,
+        "sample": {
+            "name": "Verbier · "
+            + formats.date_format(datetime.date(2026, 2, 18), "D j M"),
+            "selected": 1,
+            "rows": rows,
+        },
+    }
+
+
 def help_illustrations() -> dict[str, Any]:
     """
     Build the illustration context for the /help/ page.
@@ -355,7 +398,8 @@ def help_illustrations() -> dict[str, Any]:
         by topic for the four that share the UGC panel shell, and
         ``weather_panel`` for the weather topic. SNOW-1742: and
         ``your_season_row`` and ``your_season_key`` for the routes topic's
-        Recordings and Your season section.
+        Recordings and Your season section. SNOW-1743: and
+        ``recording_save_line`` for the routes topic's Edit recording.
 
         The season scrubber is deliberately absent — its styles live in
         ``static/css/map.css``, which ``/help/`` does not load. See that
@@ -365,6 +409,7 @@ def help_illustrations() -> dict[str, Any]:
     context: dict[str, Any] = {
         "panels": _PANELS,
         "weather_panel": _WEATHER_PANEL,
+        "recording_save_line": _recording_save_line(),
     }
     context.update(synthetic_season_calendar())
     context.update(_bulletin_illustrations())

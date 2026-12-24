@@ -42,7 +42,10 @@ to the edit endpoint (routes:edit / trips:edit_route); the toast says
 "Recording saved" with an Undo. Restore original stays in the "…" menu.
 
 RENDERED ONCE, EMPTY, AND HIDDEN, like the edit panel beside it, and
-filled by static/js/recording_edit.js for the open line. On a phone it is
+filled by static/js/recording_edit.js for the open line. A ``static``
+render (the component library, and Help's live picture of Save as line,
+SNOW-1743) leaves out the two templates the script reads, so it carries
+no id a live surface looks for. On a phone it is
 the sheet's HALF marker while it shows, and a form panel
 (`data-sheet-fit`, design rule 6), as the edit panel is.
 
@@ -202,41 +205,45 @@ Context:
             {% include "includes/_button.html" with label=view_label button_type="button" variant="secondary" size="compact" data_action="recording-edit-view-line" only %}
         </span>
     </div>
-    <template id="recording-edit-row-template">
-        {% include "includes/_recording_edit_row.html" only %}
-    </template>
-    {# Server-translated copy for static/js/recording_edit.js (static/js/i18n_strings.js). #}
-    <template id="recording-edit-strings-template">
-        <span data-string="climb">{% blocktrans %}Climb %(n)s{% endblocktrans %}</span>
-        <span data-string="descent">{% blocktrans %}Descent %(n)s{% endblocktrans %}</span>
-        <span data-string="lift">{% trans "Lift" %}</span>
-        <span data-string="runs-one">{% trans "1 run" %}</span>
-        <span data-string="runs-many">{% blocktrans %}%(n)s runs{% endblocktrans %}</span>
-        <span data-string="legs-one">{% trans "1 leg" %}</span>
-        <span data-string="legs-many">{% blocktrans %}%(n)s legs{% endblocktrans %}</span>
-        <span data-string="hidden-count">{% blocktrans %}%(n)s hidden{% endblocktrans %}</span>
-        <span data-string="selected">{% blocktrans %}%(n)s selected{% endblocktrans %}</span>
-        <span data-string="saved">{% trans "Recording saved" %}</span>
-        <span data-string="undo">{% trans "Undo" %}</span>
-        <span data-string="loading">{% trans "Finding legs…" %}</span>
-        <span data-string="not-ready">{% trans "Heights not ready yet. Try again soon." %}</span>
-        <span data-string="none">{% trans "No legs found." %}</span>
-        <span data-string="load-failed">{% trans "Legs couldn't be loaded." %}</span>
-        <span data-string="failed">{% trans "The recording couldn't be saved. Try again." %}</span>
-        <span data-string="figure-km">{% blocktrans %}%(value)skm{% endblocktrans %}</span>
-        <span data-string="figure-m">{% blocktrans %}%(value)sm{% endblocktrans %}</span>
-        <span data-string="figure-up">{% blocktrans %}%(value)sm ↑{% endblocktrans %}</span>
-        <span data-string="figure-down">{% blocktrans %}%(value)sm ↓{% endblocktrans %}</span>
-        <span data-string="untitled">{% trans "Untitled route" %}</span>
-        <span data-string="line-range">{% blocktrans %}%(first)s – %(last)s{% endblocktrans %}</span>
-        <span data-string="line-saved">{% trans "Line saved" %}</span>
-        <span
-            data-string="line-limit"
-        >{% trans "You've reached your saved-route limit. Delete one to save another." %}</span>
-        <span data-string="line-failed">{% trans "The line couldn't be saved. Try again." %}</span>
-        <span data-string="line-open-failed">{% trans "The line couldn't be opened yet. Try again." %}</span>
-        <span
-            data-string="leave-confirm"
-        >{% trans "Open the line and leave Edit recording? Changes not saved here will be lost." %}</span>
-    </template>
+    {# A static render (the component library, Help's picture) runs no  #}
+    {# script, so it ships neither template nor the ids the script reads. #}
+    {% if not static %}
+        <template id="recording-edit-row-template">
+            {% include "includes/_recording_edit_row.html" only %}
+        </template>
+        {# Server-translated copy for static/js/recording_edit.js (static/js/i18n_strings.js). #}
+        <template id="recording-edit-strings-template">
+            <span data-string="climb">{% blocktrans %}Climb %(n)s{% endblocktrans %}</span>
+            <span data-string="descent">{% blocktrans %}Descent %(n)s{% endblocktrans %}</span>
+            <span data-string="lift">{% trans "Lift" %}</span>
+            <span data-string="runs-one">{% trans "1 run" %}</span>
+            <span data-string="runs-many">{% blocktrans %}%(n)s runs{% endblocktrans %}</span>
+            <span data-string="legs-one">{% trans "1 leg" %}</span>
+            <span data-string="legs-many">{% blocktrans %}%(n)s legs{% endblocktrans %}</span>
+            <span data-string="hidden-count">{% blocktrans %}%(n)s hidden{% endblocktrans %}</span>
+            <span data-string="selected">{% blocktrans %}%(n)s selected{% endblocktrans %}</span>
+            <span data-string="saved">{% trans "Recording saved" %}</span>
+            <span data-string="undo">{% trans "Undo" %}</span>
+            <span data-string="loading">{% trans "Finding legs…" %}</span>
+            <span data-string="not-ready">{% trans "Heights not ready yet. Try again soon." %}</span>
+            <span data-string="none">{% trans "No legs found." %}</span>
+            <span data-string="load-failed">{% trans "Legs couldn't be loaded." %}</span>
+            <span data-string="failed">{% trans "The recording couldn't be saved. Try again." %}</span>
+            <span data-string="figure-km">{% blocktrans %}%(value)skm{% endblocktrans %}</span>
+            <span data-string="figure-m">{% blocktrans %}%(value)sm{% endblocktrans %}</span>
+            <span data-string="figure-up">{% blocktrans %}%(value)sm ↑{% endblocktrans %}</span>
+            <span data-string="figure-down">{% blocktrans %}%(value)sm ↓{% endblocktrans %}</span>
+            <span data-string="untitled">{% trans "Untitled route" %}</span>
+            <span data-string="line-range">{% blocktrans %}%(first)s – %(last)s{% endblocktrans %}</span>
+            <span data-string="line-saved">{% trans "Line saved" %}</span>
+            <span
+                data-string="line-limit"
+            >{% trans "You've reached your saved-route limit. Delete one to save another." %}</span>
+            <span data-string="line-failed">{% trans "The line couldn't be saved. Try again." %}</span>
+            <span data-string="line-open-failed">{% trans "The line couldn't be opened yet. Try again." %}</span>
+            <span
+                data-string="leave-confirm"
+            >{% trans "Open the line and leave Edit recording? Changes not saved here will be lost." %}</span>
+        </template>
+    {% endif %}
 </div>
