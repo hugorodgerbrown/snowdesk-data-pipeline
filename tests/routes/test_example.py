@@ -140,6 +140,7 @@ class TestSetExample:
 
         assert new.pk != old.pk
         assert not old.is_example
+        assert old.expires_at is not None
         assert old.expires_at > timezone.now()
         assert example_share() == new
 

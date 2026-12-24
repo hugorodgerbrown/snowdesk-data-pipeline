@@ -80,7 +80,8 @@ def _properties(response: Any) -> dict[str, Any]:
     """Return the one Feature's properties."""
     features = response.json()["features"]
     assert len(features) == 1
-    return features[0]["properties"]
+    properties: dict[str, Any] = features[0]["properties"]
+    return properties
 
 
 class TestLineLink:

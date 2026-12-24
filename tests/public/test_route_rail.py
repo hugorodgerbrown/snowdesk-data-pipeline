@@ -411,7 +411,8 @@ class TestTheActionsAreAMenu:
 
     def test_the_order_is_the_routes_rows(self, client: Client) -> None:
         """Plan a trip → Share line → Share trip → Stop sharing → Rename →
-        Delete (SNOW-1095; SNOW-1733)."""
+        Delete (SNOW-1095; SNOW-1733).
+        """
         menu = _MENU_RE.search(_rail(_home(client)))
         assert menu is not None
 

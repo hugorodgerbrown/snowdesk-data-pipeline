@@ -290,7 +290,7 @@ def line_save(request: HttpRequest, token: str) -> HttpResponse:
     if not line.line_is_live:
         return HttpResponse("This line is no longer shared.", status=410)
     try:
-        route = save_copy(request.user, line)  # type: ignore[arg-type]
+        route = save_copy(request.user, line)
     except RouteLimitReached:
         logger.info("Line copy blocked: user=%s hit the cap", request.user.pk)
         return render(request, "routes/partials/_route_limit.html", {}, status=409)

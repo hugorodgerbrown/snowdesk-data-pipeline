@@ -183,7 +183,8 @@ def _plain(html: str) -> str:
 @pytest.mark.django_db
 class TestPrivacySharedLines:
     """SNOW-1733: §2i, on shared lines (SNOW-1596's shared tracks), and the
-    version it arrives in."""
+    version it arrives in.
+    """
 
     def test_has_section_2i_word_for_word(self, client: Client) -> None:
         """The signed-off sentence, after §2h."""

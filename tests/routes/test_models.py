@@ -377,12 +377,13 @@ class TestRouteLineIsLive:
 
     def test_a_token_is_live_until_stopped(self) -> None:
         """No token is not live; a token is; line_off_at turns it off."""
-        route = RouteFactory.create()
-        assert route.line_is_live is False
-        route.line_token = "tok"
-        assert route.line_is_live is True
-        route.line_off_at = timezone.now()
-        assert route.line_is_live is False
+        unshared = RouteFactory.create()
+        shared = RouteFactory.create(line_token="tok")
+        stopped = RouteFactory.create(line_token="tok2", line_off_at=timezone.now())
+
+        assert unshared.line_is_live is False
+        assert shared.line_is_live is True
+        assert stopped.line_is_live is False
 
 
 @pytest.mark.django_db
