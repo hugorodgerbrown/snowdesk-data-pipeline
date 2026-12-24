@@ -3310,7 +3310,7 @@
    */
   const seasonFigures = (figures) => {
     const strings = self.pwaStrings;
-    const words = strings.read('map-line-key-strings-template', {
+    const words = self.pwaStrings.read('map-line-key-strings-template', {
       season: 'Your season',
       km: '%(km)s km',
       descent: '%(m)s m ↓',
