@@ -23,6 +23,12 @@ trip_legs (SNOW-1741): the organiser's recording answers its legs; a
   participant 403, a stranger 404, a drawn plan none. An untimed upload
   into a plan offers Edit recording and takes an edit.
 
+trip_save_line (SNOW-1743): the organiser's recording saves a line on
+  their routes, 201, and the trip is unchanged; its URL rides in the
+  Feature's ``urls`` beside ``legs``; a participant 403, a stranger 404,
+  anonymous 403, the organiser's trip whose line is no recording 404; a
+  bad body 400, the routes limit 409, a spent budget 429.
+
 trip_new / trip_create with ``trip``: a tour plans a time-free plan; a
   plan or a stranger's tour is 404.
 
@@ -57,6 +63,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.routes.models import Route
 from apps.trips.models import Trip
 from apps.trips.services.participants import join_trip
 from tests.factories import RouteFactory, TripFactory, UserFactory
@@ -112,6 +119,15 @@ class TestTourFeature:
         assert "uuid" not in props
         assert "provenance" not in props
 
+    def test_a_recorded_day_says_so_for_share_line(self, client: Client) -> None:
+        """SNOW-1743: ``line_recorded`` hides Share line on the map's sheet."""
+        tour = TripFactory.create(tour=True)
+        plan = TripFactory.create(created_by=tour.created_by)
+        client.force_login(tour.created_by)
+
+        assert _feature(client, tour)["properties"]["line_recorded"] is True
+        assert "line_recorded" not in _feature(client, plan)["properties"]
+
     def test_a_plan_names_its_day_too(self, client: Client) -> None:
         plan = TripFactory.create()
         client.force_login(plan.created_by)
@@ -148,6 +164,8 @@ class TestTourFeature:
             "restore",
             # SNOW-1741: a recording offers Edit recording.
             "legs",
+            # SNOW-1743: and Save as line inside it.
+            "save_line",
             # SNOW-1563: Edit trip notes and Upload GPX.
             "notes",
             "upload",
@@ -394,6 +412,104 @@ class TestTourLegs:
             )
         assert edited.status_code == 200
         assert edited.json()["properties"]["edited"] is True
+
+
+class TestTourSaveLine:
+    """trips:save_line, Edit recording's Save as line (SNOW-1743)."""
+
+    _BODY = {"stretches": [[200.0, 600.0]], "label": "Climb 1"}
+
+    def _post(self, client: Client, trip: Trip, body: Any) -> Any:
+        return client.post(
+            reverse("trips:save_line", args=[trip.uuid]),
+            data=json.dumps(body),
+            content_type="application/json",
+        )
+
+    def test_the_organiser_saves_a_line(self, client: Client) -> None:
+        """201; the line is the organiser's route, the trip unchanged."""
+        tour = _meridian_tour()
+        before = tour.points
+        client.force_login(tour.created_by)
+
+        response = self._post(client, tour, self._BODY)
+
+        assert response.status_code == 201
+        part = Route.objects.get(uuid=response.json()["uuid"])
+        assert part.user == tour.created_by
+        assert part.source == Route.Source.RECORDING_PART
+        assert part.name.startswith("Climb 1 · ")
+        assert part.name.endswith(" · Fri 13 Mar")
+        tour.refresh_from_db()
+        assert tour.points == before
+        assert tour.original is None
+
+    def test_the_feature_carries_the_url(self, client: Client) -> None:
+        """Beside legs, for the organiser of a recording."""
+        tour = _meridian_tour()
+        client.force_login(tour.created_by)
+
+        urls = _feature(client, tour)["properties"]["urls"]
+
+        assert urls["save_line"] == reverse("trips:save_line", args=[tour.uuid])
+
+    def test_a_participant_is_refused_403(self, client: Client) -> None:
+        tour = _meridian_tour()
+        joiner = UserFactory.create()
+        join_trip(joiner, tour)
+        client.force_login(joiner)
+
+        assert self._post(client, tour, self._BODY).status_code == 403
+        assert not Route.objects.filter(user=joiner).exists()
+
+    def test_a_stranger_is_refused_404(self, client: Client) -> None:
+        tour = _meridian_tour()
+        client.force_login(UserFactory.create())
+
+        assert self._post(client, tour, self._BODY).status_code == 404
+
+    def test_anonymous_is_refused_403(self, client: Client) -> None:
+        tour = _meridian_tour()
+
+        assert self._post(client, tour, self._BODY).status_code == 403
+
+    def test_a_line_that_is_not_a_recording_is_404(self, client: Client) -> None:
+        """The organiser's drawn plan has no legs to save."""
+        plan = TripFactory.create()
+        client.force_login(plan.created_by)
+
+        assert self._post(client, plan, self._BODY).status_code == 404
+
+    def test_a_bad_body_is_400(self, client: Client) -> None:
+        tour = _meridian_tour()
+        client.force_login(tour.created_by)
+
+        assert self._post(client, tour, [1]).status_code == 400
+        assert self._post(client, tour, {"stretches": [[600, 200]]}).status_code == 400
+        not_json = client.post(
+            reverse("trips:save_line", args=[tour.uuid]),
+            data="{",
+            content_type="application/json",
+        )
+        assert not_json.status_code == 400
+
+    def test_the_routes_limit_is_409(self, client: Client, settings: Any) -> None:
+        settings.ROUTES_MAX_PER_USER = 1
+        tour = _meridian_tour()
+        RouteFactory.create(user=tour.created_by)
+        client.force_login(tour.created_by)
+
+        response = self._post(client, tour, self._BODY)
+
+        assert response.status_code == 409
+        assert response.json() == {"error": "route_limit_reached"}
+
+    def test_a_save_is_rate_limited(self, client: Client) -> None:
+        tour = _meridian_tour()
+        client.force_login(tour.created_by)
+        with patch("django_ratelimit.decorators.is_ratelimited", return_value=True):
+            response = self._post(client, tour, self._BODY)
+        assert response.status_code == 429
 
 
 class TestPlanFromATour:

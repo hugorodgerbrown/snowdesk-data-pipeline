@@ -119,11 +119,12 @@ from apps.locations.services.what3words import fill_what3words, what3words_map_u
 from apps.public.map_shared import basemap_context
 from apps.regions.services.track_regions import track_regions
 from apps.routes.models import Route
-from apps.routes.services.edits import EditResult, RouteEditError
+from apps.routes.services.edits import EditResult, RouteEditError, line_is_recorded
 from apps.routes.services.estimate import estimate_for
 from apps.routes.services.gpx import GPXParseError, parse_gpx
 from apps.routes.services.gpx_export import build_gpx, gpx_filename
 from apps.routes.services.lift_kinds import needs_lift_kinds
+from apps.routes.services.routes import RouteLimitReached, save_recording_part
 from apps.routes.services.track_render import current_render, is_current
 from apps.trips.forms import TripForm
 from apps.trips.models import Trip
@@ -151,7 +152,7 @@ from apps.trips.services.tours import (
     restore_tour,
     tour_legs,
 )
-from apps.trips.services.trip_naming import PlaceNames, plan_again_name
+from apps.trips.services.trip_naming import PlaceNames, place_name, plan_again_name
 from apps.trips.services.trip_weather import (
     TripWeather,
     meeting_point_weather,
@@ -698,6 +699,8 @@ def _tour_urls(trip: Trip, viewer: Any) -> dict[str, str]:
             # SNOW-1741: a recording's line offers Edit recording, not
             # Edit route; ``edit`` stays, the endpoint its Save posts to.
             urls["legs"] = reverse("trips:legs", args=[uuid])
+            # SNOW-1743: where Edit recording's Save as line posts.
+            urls["save_line"] = reverse("trips:save_line", args=[uuid])
     return urls
 
 
@@ -789,7 +792,10 @@ def _line_share_properties(trip: Trip, viewer: Any) -> dict[str, Any]:
     For anyone on the trip, addressing it by uuid: the line's Share and
     Stop sharing endpoints, and ``line_shared``, whether its link is live,
     which shows Stop sharing on the map's sheet. A link-holder's Feature
-    carries none: every endpoint here is uuid-addressed.
+    carries none: every endpoint here is uuid-addressed. SNOW-1743:
+    ``line_recorded`` on a recorded day, which hides Share line
+    (docs/decisions/only-a-saved-line-is-shared.md); Stop sharing stays
+    while its link is live.
 
     Args:
         trip: The trip.
@@ -805,6 +811,7 @@ def _line_share_properties(trip: Trip, viewer: Any) -> dict[str, Any]:
         "line_share_url": reverse("lines:trip_share", args=[trip.uuid]),
         "line_stop_url": reverse("lines:trip_stop", args=[trip.uuid]),
         "line_shared": trip.line_is_live,
+        **({"line_recorded": True} if line_is_recorded(trip) else {}),
     }
 
 
@@ -3291,6 +3298,87 @@ def trip_restore_route(request: HttpRequest, uuid: UUID) -> JsonResponse:
         logger.info("Tour restore rejected: user=%s %s", request.user.pk, exc)
         return JsonResponse({"error": _TOUR_EDIT_REJECTED_MESSAGE}, status=400)
     return _tour_edited_response(request, result)
+
+
+def _organised_recording(request: HttpRequest, uuid: UUID) -> Trip | JsonResponse:
+    """Return the organiser's trip whose line is a recording, or the refusal.
+
+    SNOW-1743. A trip whose line came from a file or a Suunto workout
+    (``gpx_element``, as ``tour_legs`` reads it); the organiser's own trip
+    without one is a 404, as a stranger's is; a participant's is a 403.
+
+    Args:
+        request: The request, its user signed in.
+        uuid: The trip's uuid.
+
+    Returns:
+        The trip, or the JsonResponse refusing it.
+
+    """
+    organised = Trip.objects.filter(uuid=uuid, created_by_id=request.user.pk)
+    trip = organised.exclude(gpx_element="").first()
+    if trip is not None:
+        return trip
+    if organised.exists():
+        return JsonResponse({"error": "not_found"}, status=404)
+    return _tour_write_refusal(request, uuid)
+
+
+@require_POST
+@ratelimit(key="user", rate=_TOUR_EDIT_RATE, block=False)
+def trip_save_line(request: HttpRequest, uuid: UUID) -> JsonResponse:
+    """Save part of one of the organiser's recorded trips as a line.
+
+    ``routes:save_line``'s twin (SNOW-1743), body and answer alike:
+    ``{"stretches", "label"}`` in, ``{"uuid", "name", "bounds"}`` out with
+    201. The line is the organiser's route; the trip is not changed. Not
+    ``@require_htmx``: the caller is Edit recording's ``fetch``.
+
+    Errors:
+        400 — the body is not JSON, or not stretches of this recording.
+        403 — anonymous, or a participant who is not the organiser.
+        404 — not a trip this user is on, or its line is not a recording.
+        409 — the organiser is at the routes limit.
+        429 — rate limit exceeded.
+
+    Args:
+        request: The incoming POST request.
+        uuid: The trip's uuid.
+
+    Returns:
+        A JsonResponse.
+
+    """
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "authentication_required"}, status=403)
+    if getattr(request, "limited", False):
+        return JsonResponse({"error": "rate_limit_exceeded"}, status=429)
+    try:
+        body = json.loads(request.body or b"null")
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        return JsonResponse({"error": _TOUR_EDIT_REJECTED_MESSAGE}, status=400)
+    trip = _organised_recording(request, uuid)
+    if isinstance(trip, JsonResponse):
+        return trip
+    try:
+        part = save_recording_part(
+            request.user,
+            trip,
+            body.get("stretches"),
+            body.get("label"),
+            place_of=place_name,
+        )
+    except RouteLimitReached:
+        return JsonResponse({"error": "route_limit_reached"}, status=409)
+    except RouteEditError as exc:
+        logger.info("Save as line rejected: user=%s %s", request.user.pk, exc)
+        return JsonResponse({"error": _TOUR_EDIT_REJECTED_MESSAGE}, status=400)
+    return JsonResponse(
+        {"uuid": str(part.uuid), "name": part.name, "bounds": part.bounds},
+        status=201,
+    )
 
 
 @require_GET

@@ -22,6 +22,8 @@ URL structure:
   routes/<uuid>/restore/             POST — restore the original (SNOW-1536)
   routes/<uuid>/legs.json            GET  — the legs Edit recording lists
                                             (SNOW-1741)
+  routes/<uuid>/save-line/           POST — save part of a recording as a
+                                            line (SNOW-1743)
   routes/s/<token>/                  GET  — follow a share link (SNOW-764)
   routes/s/<token>/3d/               GET  — follow a share link into the
                                             3-D map
@@ -171,6 +173,12 @@ urlpatterns = [
         "<uuid:uuid>/legs.json",
         views.route_legs,
         name="legs",
+    ),
+    # SNOW-1743: Edit recording's Save as line, plain JSON for its fetch.
+    path(
+        "<uuid:uuid>/save-line/",
+        views.route_save_line,
+        name="save_line",
     ),
     path(
         "s/<str:token>/",

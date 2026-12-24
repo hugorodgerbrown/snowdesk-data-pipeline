@@ -16,6 +16,11 @@ routes:edit and routes:restore:
 routes:legs (SNOW-1741): the owner's recording answers its legs, never
   cached; anonymous is 403; another user's route and a drawn one 404.
 
+routes:save_line (SNOW-1743): the owner's recording answers 201 with the
+  new line's uuid, name and bounds, the recording unchanged; anonymous is
+  403, another user's route and a line that is not a recording 404, a bad
+  body 400, the routes limit 409, and the rate limit 429.
+
 The terrain walk the edit enqueues runs inline (ImmediateBackend) against
 the closed port tests/conftest.py points the tile origin at, and learns
 nothing — which leaves the interim drawing in place, as production does
@@ -354,3 +359,104 @@ class TestRecordingSave:
                 client, "edit", route.uuid, {"kept": [[0.0, 100.0]], "marks": None}
             )
         assert response.status_code == 429
+
+
+class TestRouteSaveLine:
+    """routes:save_line — Save as line, from Edit recording (SNOW-1743)."""
+
+    _BODY = {"stretches": [[200.0, 600.0]], "label": "Climb 1"}
+
+    def test_the_owner_saves_a_line(self, client: Client) -> None:
+        """201 with the new line; the recording itself is unchanged."""
+        route = _meridian_route(started_at=None, finished_at=None)
+        before = route.points
+        client.force_login(route.user)
+
+        response = _post(client, "save_line", route.uuid, self._BODY)
+
+        assert response.status_code == 201
+        body = response.json()
+        part = Route.objects.get(uuid=body["uuid"])
+        assert part.user == route.user
+        assert part.source == Route.Source.RECORDING_PART
+        assert body["name"] == part.name
+        assert part.name.startswith("Climb 1 · ")
+        assert body["bounds"] == part.bounds
+        route.refresh_from_db()
+        assert route.points == before
+        assert route.original is None
+
+    def test_anonymous_is_forbidden(self, client: Client) -> None:
+        """No account, no line."""
+        route = _meridian_route()
+        response = _post(client, "save_line", route.uuid, self._BODY)
+        assert response.status_code == 403
+
+    def test_another_users_route_is_not_found(self, client: Client) -> None:
+        """Owner-scoped."""
+        route = _meridian_route()
+        client.force_login(UserFactory.create())
+        response = _post(client, "save_line", route.uuid, self._BODY)
+        assert response.status_code == 404
+        assert Route.objects.count() == 1
+
+    def test_a_line_that_is_not_a_recording_is_not_found(self, client: Client) -> None:
+        """A drawn route has no legs to save."""
+        route = _meridian_route(source=Route.Source.DRAWN)
+        client.force_login(route.user)
+        response = _post(client, "save_line", route.uuid, self._BODY)
+        assert response.status_code == 404
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            [1, 2],
+            {"label": "Climb 1"},
+            {"stretches": [[600.0, 200.0]], "label": "Climb 1"},
+            {"stretches": [[200.0, 600.0]], "label": 5},
+        ],
+    )
+    def test_a_bad_body_is_refused(self, client: Client, body: Any) -> None:
+        """Not an object, no stretches, a backwards one, a label not text."""
+        route = _meridian_route()
+        client.force_login(route.user)
+        response = _post(client, "save_line", route.uuid, body)
+        assert response.status_code == 400
+
+    def test_a_body_that_is_not_json_is_refused(self, client: Client) -> None:
+        """400, not 500."""
+        route = _meridian_route()
+        client.force_login(route.user)
+        response = client.post(
+            reverse("routes:save_line", args=[route.uuid]),
+            data="{",
+            content_type="application/json",
+        )
+        assert response.status_code == 400
+
+    def test_the_routes_limit_is_409(self, client: Client, settings: Any) -> None:
+        """At the cap the line is not saved, and the panel says so."""
+        settings.ROUTES_MAX_PER_USER = 1
+        route = _meridian_route()
+        client.force_login(route.user)
+
+        response = _post(client, "save_line", route.uuid, self._BODY)
+
+        assert response.status_code == 409
+        assert response.json() == {"error": "route_limit_reached"}
+        assert Route.objects.count() == 1
+
+    def test_a_save_is_rate_limited(self, client: Client) -> None:
+        """429 once the user has spent the edit budget."""
+        route = _meridian_route()
+        client.force_login(route.user)
+        with patch("django_ratelimit.decorators.is_ratelimited", return_value=True):
+            response = _post(client, "save_line", route.uuid, self._BODY)
+        assert response.status_code == 429
+
+    def test_get_is_refused(self, client: Client) -> None:
+        """POST only."""
+        route = _meridian_route()
+        client.force_login(route.user)
+        response = client.get(reverse("routes:save_line", args=[route.uuid]))
+        assert response.status_code == 405

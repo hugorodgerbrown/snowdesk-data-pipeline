@@ -144,6 +144,8 @@ from apps.routes.services.edits import (
     EditResult,
     RouteEditError,
     edit_route,
+    is_recording,
+    line_is_recorded,
     owned_route_legs,
     restore_route,
 )
@@ -167,6 +169,7 @@ from apps.routes.services.routes import (
     create_drawn_route,
     delete_route,
     save_parsed_route,
+    save_recording_part,
 )
 from apps.routes.services.shares import (
     SHARE_FOLLOW_GROUP,
@@ -190,6 +193,7 @@ from apps.routes.services.track_render import current_render
 from apps.suunto.services import has_connection as has_suunto_connection, suunto_enabled
 from apps.trips.models import Trip
 from apps.trips.services.pace import own_pace
+from apps.trips.services.trip_naming import place_name
 from apps.trips.services.trips import create_tour, recorded_trip_offers
 
 logger = logging.getLogger(__name__)
@@ -535,7 +539,9 @@ def _provenance(route: Route, *, owner: bool = True) -> dict[str, str]:
     """Return where a route came from, for the route panel's label.
 
     SNOW-1537, reworded by SNOW-1568: everything on the map is a route, so
-    the kind says only how it arrived. ``kind`` is one of four: ``skied``
+    the kind says only how it arrived. ``kind`` is one of five: ``part``
+    (SNOW-1743: part of a recording, saved from Edit recording by Save as
+    line), ``skied``
     (saved from a recorded trip by Save to my routes, with ``day``, that
     trip's date, "Fri 13 Mar"; SNOW-1738 retired the action, and the copies
     made before it keep the label), ``sac`` (a copy of an SAC tour, or the tour
@@ -561,6 +567,8 @@ def _provenance(route: Route, *, owner: bool = True) -> dict[str, str]:
         return {"kind": "sac"}
     if route.source == Route.Source.DRAWN:
         return {"kind": "drawn"}
+    if route.source == Route.Source.RECORDING_PART:
+        return {"kind": "part"}
     return {"kind": "uploaded"}
 
 
@@ -635,6 +643,13 @@ def _route_feature(route: Route, identity: dict[str, Any]) -> dict[str, Any]:
             # SNOW-1733: whether the line's link is live, which shows Stop
             # sharing in the rail's menu, for the owner alone.
             **({"line_shared": route.line_is_live} if "uuid" in identity else {}),
+            # SNOW-1743: a line with a recorded time offers no Share line
+            # (``line_is_recorded``); Stop sharing stays while its link is live.
+            **(
+                {"line_recorded": True}
+                if "uuid" in identity and line_is_recorded(route)
+                else {}
+            ),
             # Each OMITTED ENTIRELY when there is none, not passed through
             # as a null like the figures above — the record omits them
             # already (track_render.build_track_render), and these notes
@@ -2009,6 +2024,72 @@ def route_legs(request: HttpRequest, uuid: UUID) -> JsonResponse:
     except Route.DoesNotExist:
         return JsonResponse({"error": "not_found"}, status=404)
     return JsonResponse(answer)
+
+
+@require_POST
+@ratelimit(key="user", rate=_EDIT_RATE, block=False)
+def route_save_line(request: HttpRequest, uuid: UUID) -> JsonResponse:
+    """Save part of one of the user's recordings as a line (SNOW-1743).
+
+    Edit recording's Save as line. JSON in, JSON out, for the panel's
+    ``fetch`` (static/js/recording_edit.js), so NOT ``@require_htmx``, as
+    ``route_edit`` is not. The recording itself is not changed.
+
+    Body::
+
+        {"stretches": [[from_m, to_m], …], "label": "Climb 4 – Descent 6"}
+
+    ``stretches`` are metres along the recording's original, as Edit
+    recording's ``kept`` is. See ``apps.routes.services.routes.
+    save_recording_part``.
+
+    Response (201): ``{"uuid", "name", "bounds"}`` of the new line.
+
+    Errors:
+        400 — the body is not JSON, or not stretches of this recording.
+        403 — anonymous request.
+        404 — not this user's route, or not a recording.
+        409 — the user is at the routes limit.
+        429 — rate limit exceeded.
+
+    Args:
+        request: The incoming POST request.
+        uuid: The recording's uuid, from the URL.
+
+    Returns:
+        A JsonResponse.
+
+    """
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "authentication_required"}, status=403)
+    if getattr(request, "limited", False):
+        return JsonResponse({"error": "rate_limit_exceeded"}, status=429)
+    try:
+        body = json.loads(request.body or b"null")
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        return JsonResponse({"error": _EDIT_REJECTED_MESSAGE}, status=400)
+    route = Route.objects.for_user(request.user).filter(uuid=uuid).first()
+    if route is None or not is_recording(route):
+        return JsonResponse({"error": "not_found"}, status=404)
+    try:
+        part = save_recording_part(
+            request.user,
+            route,
+            body.get("stretches"),
+            body.get("label"),
+            place_of=place_name,
+        )
+    except RouteLimitReached:
+        return JsonResponse({"error": "route_limit_reached"}, status=409)
+    except RouteEditError as exc:
+        logger.info("Save as line rejected: user=%s %s", request.user.pk, exc)
+        return JsonResponse({"error": _EDIT_REJECTED_MESSAGE}, status=400)
+    return JsonResponse(
+        {"uuid": str(part.uuid), "name": part.name, "bounds": part.bounds},
+        status=201,
+    )
 
 
 # ---------------------------------------------------------------------------
