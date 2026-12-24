@@ -1462,17 +1462,7 @@ ROUTE_UPLOAD_MAX_BYTES = config(
     "ROUTE_UPLOAD_MAX_BYTES", default=5 * 1024 * 1024, cast=int
 )
 
-# SNOW-764 — route sharing.
-#
-# How long a RouteShare link stays claimable, in days. A share link is
-# reusable (a group chat is the ordinary case, and a single-use token would
-# work for the first person to tap it and nobody else), so the window is
-# the only thing that ever revokes it — an unbounded token would leave a
-# standing grant on the user's own data alive forever. 30 days is longer
-# than a trip is planned and shorter than a season, so a link shared in
-# March cannot still be claimed the following winter.
-
-ROUTE_SHARE_MAX_AGE_DAYS = config("ROUTE_SHARE_MAX_AGE_DAYS", default=30, cast=int)
+# SNOW-1733 retired ROUTE_SHARE_MAX_AGE_DAYS: a line's link never expires.
 
 # ---------------------------------------------------------------------------
 # GPX Explorer (SNOW-1540)

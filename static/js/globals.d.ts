@@ -66,7 +66,7 @@ interface Window {
     };
   };
   pwaStaleDayCore: any;
-  /** static/js/map_3d_core.js — the 3D map's pure parts (terrain, routeShare3dUrl), the probe's frameStats and /map/'s frame watchdog (frameWindowFails, createFrameWatch; SNOW-1455). */
+  /** static/js/map_3d_core.js — the 3D map's pure parts (terrain), the probe's frameStats and /map/'s frame watchdog (frameWindowFails, createFrameWatch; SNOW-1455). */
   pwaMap3dCore: any;
   /** static/js/sheet_playback_core.js — an object sheet pauses while the timeline plays (SNOW-1239). */
   pwaSheetPlayback: {

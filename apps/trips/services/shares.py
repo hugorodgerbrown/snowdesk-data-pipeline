@@ -22,9 +22,9 @@ later, for 24 hours from the share. A trip planned three months out keeps
 its link until it has happened, and a link forwarded out of a group chat
 stops working within a day or two of the trip rather than weeks later.
 
-Token minting follows ``apps.routes.services.shares.create_route_share``
-exactly: ``secrets.token_urlsafe(8)`` — eleven URL-safe characters, ~66 bits
-— behind the same collision-retry loop and the same ceiling.
+Token minting followed the route's own Share mint (``create_route_share``,
+retired by SNOW-1733): ``secrets.token_urlsafe(8)`` — eleven URL-safe
+characters, ~66 bits — behind a collision-retry loop with a ceiling.
 """
 
 from __future__ import annotations

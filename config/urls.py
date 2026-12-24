@@ -172,6 +172,9 @@ urlpatterns.append(path("routes/", include("apps.routes.urls")))
 # trips/ (SNOW-819) — same ordering constraint as routes/ above: the public
 # catch-all would otherwise resolve "trips" as a region_id.
 urlpatterns.append(path("trips/", include("apps.trips.urls")))
+# l/ (SNOW-1733) — a line's one permanent link, for trips and routes alike.
+# Same ordering constraint: the public catch-all would otherwise take "l".
+urlpatterns.append(path("l/", include("apps.trips.line_link_urls")))
 # downloads/ (SNOW-749) — same ordering constraint as favourites/ and
 # routes/ above: the public catch-all would otherwise resolve "downloads"
 # as a region_id.

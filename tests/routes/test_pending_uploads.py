@@ -69,7 +69,7 @@ from apps.routes.services.track_render import (
     store_terrain,
 )
 from apps.trips.models import Trip
-from apps.trips.services.track_shares import untimed_track
+from apps.trips.services.line_links import untimed_line
 from apps.trips.services.trips import create_tour
 from tests.factories import RouteFactory, TripFactory, UserFactory
 from tests.routes.terrain import terrain_of
@@ -440,7 +440,7 @@ class TestClaimASharedTrack:
         trip = verbier_trip(name="Friday on Mont Fort")
         viewer = UserFactory.create()
         session = SessionStore()
-        stash_pending_upload(session, untimed_track(trip), "friday.gpx")
+        stash_pending_upload(session, untimed_line(trip), "friday.gpx")
 
         with patch("apps.routes.services.routes.enqueue_route_slope_sampling"):
             saved = claim_pending_upload(
@@ -463,7 +463,7 @@ class TestClaimASharedTrack:
         """SNOW-1736: drawn as lifts, and out of the climb once terrain lands."""
         trip = verbier_trip()
         session = SessionStore()
-        stash_pending_upload(session, untimed_track(trip), "friday.gpx")
+        stash_pending_upload(session, untimed_line(trip), "friday.gpx")
         with patch("apps.routes.services.routes.enqueue_route_slope_sampling"):
             saved = claim_pending_upload(UserFactory.create(), _reloaded(session))
         assert saved.track_render is not None

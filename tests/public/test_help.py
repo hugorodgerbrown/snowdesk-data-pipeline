@@ -29,8 +29,8 @@ Covers:
     with times becomes a trip named by place and date, offers Save to my
     routes and Add to, names observations, keeps its anchor, and the map's
     help mode sends Trips to it; trip notes are saved with Save and
-    nothing closes a trip (SNOW-1569); it explains Share track where the
-    GPX Explorer is served (SNOW-1596).
+    nothing closes a trip (SNOW-1569); it explains Share line, and Share
+    track is gone (SNOW-1733).
   * The bulletin-guide cross-link is present in the page content.
   * The footer and top nav (both rendered on the homepage) independently
     link to /help/.
@@ -259,21 +259,24 @@ class TestHelpPage:
         """With no explorer to point at, the paragraph is left out."""
         body = client.get(reverse("public:help")).content.decode()
         assert 'data-testid="help-routes-editing"' not in body
-        assert 'data-testid="help-routes-share-track"' not in body
 
     @override_settings(
         SITE_BASE_URL="https://snowdesk.example", EXPLORER_HOST=EXPLORER_HOST
     )
-    def test_routes_topic_explains_share_track(self, client: Client) -> None:
-        """SNOW-1596: Share track, word for word, where the Explorer is served."""
+    def test_routes_topic_explains_share_line(self, client: Client) -> None:
+        """SNOW-1733: Share line, its one link, and Stop sharing; no Share track."""
         body = client.get(reverse("public:help")).content.decode()
-        paragraph = body[body.index('data-testid="help-routes-share-track"') :]
-        paragraph = paragraph[paragraph.index(">") + 1 : paragraph.index("</p>")]
-        assert html_module.unescape(_text(paragraph)) == (
-            "Share track, in a recorded trip's \u2026 menu, gives a link to its "
-            "line and times on GPX Explorer. Anyone with it can see the track "
-            "until you stop sharing it or delete the trip."
-        )
+        assert 'data-testid="help-routes-share-track"' not in body
+        assert "Share track" not in body
+        sharing = body[body.index('data-testid="help-routes-sharing"') :]
+        sharing = html_module.unescape(_text(sharing[: sharing.index("</p>")]))
+        assert "Share line" in sharing
+        assert "it never changes" in sharing
+        assert "Anyone on a trip can share its line" in sharing
+        copy = body[body.index('data-testid="help-routes-sharing-copy"') :]
+        copy = html_module.unescape(_text(copy[: copy.index("</p>")]))
+        assert "Stop sharing" in copy
+        assert "few weeks" not in copy
 
     def test_routes_topic_is_routes_and_trips(self, client: Client) -> None:
         """One topic tells a route and a trip apart (SNOW-1568).

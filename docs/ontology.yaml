@@ -373,7 +373,8 @@ concepts:
       made_of: Leg (derived on read)
       sampled_as: SlopeSegment
       skied_on: Trip (Route.skied_on_trip — only a skied route)
-      shared_as: RouteShare (a share is a copy, the recipient owns theirs)
+      shared_as: RouteShare (a share is a copy, the recipient owns theirs) — legacy links only since SNOW-1733
+      has_link: LineLink (Route.line_token, its owner's)
     say: [route]
     not: [track (for the saved thing), tour, plan, itinerary]
     align: GPX rte; schema:Trip has no line equivalent
@@ -436,10 +437,22 @@ concepts:
       crosses: MicroRegion (copied from the route)
       has_observation: FieldObservation
       saved_as: Route (the skied route)
+      has_link: LineLink (Trip.line_token, anyone on the trip's)
     rule: A trip is one row with a roster, never copied per person. A trip's line never changes under the people who joined it.
     say: [trip, planned trip, recorded trip]
     not: [tour, plan (as a noun for a trip), outing, excursion]
     align: schema:Trip / schema:Event
+
+  LineLink:
+    is: A line's one permanent link, /l/<token>/ — a trip's line, planned or recorded, or a route. Minted on the first Share line, never rotated or expired; Stop sharing turns it off and sharing again turns the same link back on.
+    code: Trip.line_token / Route.line_token, line_off_at; apps.trips.services.line_links
+    rel:
+      of: Trip | Route (one token namespace across both)
+      opens: the map (/map/?line=<token>) for anyone but the line's owner or organiser
+    rule: It shows the line, its name and figures; a trip's also its date and, once recorded, its times and organiser's name. Never notes, observations, people or the meeting point. Save a copy makes an untimed Route.
+    say: [line link, the line's link, Share line]
+    not: [track share, share link (bare), trip link (that is Trip.share_token)]
+    why: docs/decisions/a-line-has-one-permanent-link.md
 
   TripParticipant:
     is: One account on a trip's roster.

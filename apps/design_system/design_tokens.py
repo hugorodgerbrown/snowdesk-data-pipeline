@@ -741,7 +741,15 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         17,
         why="the design's row-action glyph size",
     ),
-    _icon("share", "Share", 17, why="the design's row-action glyph size"),
+    _icon(
+        "share", "Share, and Share trip", 17, why="the design's row-action glyph size"
+    ),
+    _icon(
+        "share_line",
+        "Share line — a track leaving as an arrow, above Share trip (SNOW-1733)",
+        17,
+        why="the design's row-action glyph size",
+    ),
     _icon(
         "skip",
         "Skip stops — the GPX Explorer's toggle beside Play",

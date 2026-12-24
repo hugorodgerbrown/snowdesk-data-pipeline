@@ -20,6 +20,7 @@ const core = self.pwaTripDeepLinkCore;
 const TEMPLATES = {
   uuid: '/trips/__UUID__/route.geojson',
   token: '/trips/s/__TOKEN__/route.geojson',
+  line: '/l/__TOKEN__/line.geojson',
 };
 
 const UUID = '3f7a1c2e-9d64-4b1a-8f0e-5c2b7a9d1e34';
@@ -205,5 +206,43 @@ describe('tool (SNOW-1732)', () => {
   it('strips the tool with the line it was for', () => {
     expect(core.strip(`?trip=${UUID}&tool=runs&d=2026-02-16`)).toBe('?d=2026-02-16');
     expect(core.stripRoute(`?route=${UUID}&tool=edit`)).toBe('');
+  });
+});
+
+describe('?line= (SNOW-1733)', () => {
+  const LINE = 'aBcD-eFgH_iJkLmNoPqRsT';
+
+  it("reads a line's own link as a line token", () => {
+    expect(core.read(`?line=${LINE}`)).toEqual({
+      param: 'line',
+      kind: 'line',
+      value: LINE,
+      observe: false,
+      tool: null,
+    });
+  });
+
+  it('never observes and opens no tool', () => {
+    const link = core.read(`?line=${LINE}&observe=1&tool=runs`);
+    expect(link.observe).toBe(false);
+    expect(link.tool).toBeNull();
+  });
+
+  it('is read after the trip parameters', () => {
+    expect(core.read(`?line=${LINE}&trip=${UUID}`).kind).toBe('uuid');
+  });
+
+  it("builds lines:geojson's URL from its own template", () => {
+    expect(core.endpointFor(core.read(`?line=${LINE}`), TEMPLATES)).toBe(
+      `/l/${LINE}/line.geojson`,
+    );
+  });
+
+  it('is stripped with the trip parameters', () => {
+    expect(core.strip(`?line=${LINE}&d=2026-02-16`)).toBe('?d=2026-02-16');
+  });
+
+  it('is one of PARAMS', () => {
+    expect(core.PARAMS.map((p) => p.param)).toContain('line');
   });
 });

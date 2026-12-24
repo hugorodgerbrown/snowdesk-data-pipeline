@@ -111,6 +111,10 @@ class RouteAdmin(admin.ModelAdmin):
         # SNOW-1738; older copies keep it); provenance, read-only on the same
         # rule.
         "skied_on_trip",
+        # SNOW-1733: the line's link, minted by Share line and never
+        # replaced; turned off and on by its owner's Stop sharing.
+        "line_token",
+        "line_off_at",
         "terrain_detail_link",
         "created_at",
         "updated_at",

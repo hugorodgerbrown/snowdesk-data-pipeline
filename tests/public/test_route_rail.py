@@ -237,6 +237,8 @@ class TestTheRailShipsWithTheMap:
         for attribute in (
             "data-route-rename-url-template",
             "data-route-share-url-template",
+            # SNOW-1733: Share line's Stop sharing.
+            "data-route-stop-url-template",
             "data-route-delete-url-template",
         ):
             value = re.search(rf'{attribute}="([^"]*)"', tag)
@@ -408,7 +410,9 @@ class TestTheActionsAreAMenu:
         assert "data-route-rail-trip-page" in menu.group(0)
 
     def test_the_order_is_the_routes_rows(self, client: Client) -> None:
-        """Plan a trip → Share → Rename → Delete (SNOW-1095)."""
+        """Plan a trip → Share line → Share trip → Stop sharing → Rename →
+        Delete (SNOW-1095; SNOW-1733).
+        """
         menu = _MENU_RE.search(_rail(_home(client)))
         assert menu is not None
 
@@ -416,12 +420,17 @@ class TestTheActionsAreAMenu:
             menu.group(0).index(label)
             for label in (
                 "Plan a trip",
-                "Share",
+                "Share line",
+                "Share trip",
+                "Stop sharing",
                 "Rename",
                 "Delete",
             )
         ]
         assert positions == sorted(positions)
+        assert "_icon_share_line" not in menu.group(0)
+        assert "data-route-rail-share-trip" in menu.group(0)
+        assert "data-route-rail-stop" in menu.group(0)
 
     def test_the_terrain_item_is_gone(self, client: Client) -> None:
         """SNOW-1095 removed Terrain and the route detail sheet it opened."""

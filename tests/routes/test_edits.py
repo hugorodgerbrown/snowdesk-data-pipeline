@@ -84,10 +84,10 @@ from apps.routes.services.edits import (
 )
 from apps.routes.services.gpx import parse_gpx
 from apps.routes.services.gpx_export import build_gpx
-from apps.routes.services.shares import claim_route_share, create_route_share
+from apps.routes.services.shares import claim_route_share
 from apps.trips.models import Trip
 from apps.trips.services.trips import create_trip
-from tests.factories import RouteFactory, TripFactory, UserFactory
+from tests.factories import RouteFactory, RouteShareFactory, TripFactory, UserFactory
 from track.render import is_current
 from track.terrain_heights import terrain_points
 from track.trim import cut_line, cut_profile, line_length_m
@@ -807,7 +807,7 @@ class TestReadersOfAnEditedRoute:
     def test_the_3d_follow_frames_the_kept_line(self, client: Client) -> None:
         """A share minted before the edit opens on the route as it is now."""
         route = _route()
-        share = create_route_share(route.user, route.uuid)
+        share = RouteShareFactory.create(route=route, created_by=route.user)
         with patch(_ENQUEUE):
             edit_route(route.user, route.uuid, side="start", cut_m=600.0)
         route.refresh_from_db()
@@ -822,7 +822,7 @@ class TestReadersOfAnEditedRoute:
     def test_an_unclaimed_share_draws_the_kept_line(self, client: Client) -> None:
         """The pending feature is the edited route's drawing."""
         route = _route()
-        share = create_route_share(route.user, route.uuid)
+        share = RouteShareFactory.create(route=route, created_by=route.user)
         with patch(_ENQUEUE):
             edit_route(route.user, route.uuid, side="start", cut_m=300.0)
         route.refresh_from_db()
@@ -863,7 +863,7 @@ class TestReadersOfAnEditedRoute:
         """The claimer's copy is their own row; the sharer's edit leaves it."""
         route = _route()
         before = [list(point) for point in route.points]
-        share = create_route_share(route.user, route.uuid)
+        share = RouteShareFactory.create(route=route, created_by=route.user)
         copy = claim_route_share(UserFactory.create(), share.token)
         with patch(_ENQUEUE):
             edit_route(route.user, route.uuid, side="start", cut_m=300.0)
@@ -875,7 +875,7 @@ class TestReadersOfAnEditedRoute:
     def test_a_share_claimed_after_the_edit_copies_the_kept_line(self) -> None:
         """The copy is the route as it now is, not its original."""
         route = self._edited()
-        share = create_route_share(route.user, route.uuid)
+        share = RouteShareFactory.create(route=route, created_by=route.user)
 
         copy = claim_route_share(UserFactory.create(), share.token)
 
@@ -1264,7 +1264,7 @@ class TestCopiesOfAKeptLine:
     def test_a_claimed_share_keeps_its_breaks(self) -> None:
         """The claimer's copy is the same line, gaps and all."""
         route = self._gapped()
-        share = create_route_share(route.user, route.uuid)
+        share = RouteShareFactory.create(route=route, created_by=route.user)
         claimer = UserFactory.create()
         copy = claim_route_share(claimer, share.token)
         assert copy.breaks == route.breaks

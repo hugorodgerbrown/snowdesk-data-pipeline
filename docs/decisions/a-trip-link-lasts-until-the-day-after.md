@@ -66,4 +66,6 @@ share on or after the day lasts 24 hours from the share.
 - A dead link is still one 404, whether its token never existed, was
   rotated, revoked or ran out (`TripQuerySet.shared()`).
 - A revoked track share answers 410 on the GPX Explorer; since SNOW-1596
-  the band's Shared track row revokes one again (`revoke_track_share`).
+  the band's Shared track row revoked one again. SNOW-1733 replaced Share
+  track with Share line ([a-line-has-one-permanent-link](a-line-has-one-permanent-link.md)):
+  the band's row is "Shared line", shown to anyone on the trip.

@@ -32,6 +32,10 @@
  * sheet closes. The trip's own line is always the one selected: the
  * viewer's saved route no longer takes its place.
  *
+ * SNOW-1733: a line's own link, `?line=<token>`, draws the line from
+ * lines:geojson through the same arrival, moves the day only for a trip's
+ * line, and opens the panel with Save a copy in its claim slot.
+ *
  * Booting map.js in jsdom follows tests/js/test_map_route_leg_layers.js's
  * pattern — see its header.
  */
@@ -233,6 +237,7 @@ beforeAll(async () => {
          data-resorts-geojson-url="/api/resorts.geojson"
          data-community-reports-url="/api/community-reports.geojson"
          data-trip-route-url-template="/trips/__UUID__/route.geojson"
+         data-line-route-url-template="/l/__TOKEN__/line.geojson"
          data-trip-lines-url="/trips/lines.geojson"
          data-routes-url="/api/routes.geojson"
          data-routes-eligible="true"
@@ -904,5 +909,82 @@ describe('an Add observation arrival the opener cannot draw (SNOW-1570)', () => 
     // SNOW-1579: the plain arrival opens the trip's panel too.
     expect(rail.last().feature.properties.name).toBe('Saturday tour');
     expect(location.search).toBe('');
+  });
+});
+
+describe("a line's own link, ?line=<token> (SNOW-1733)", () => {
+  // Booted again, last, as the link's redirect arrives.
+  const TOKEN = 'line-tok-abc';
+
+  /**
+   * Boot the map on `?line=` with lines:geojson answering `properties`.
+   *
+   * @param {object} properties The line Feature's properties.
+   * @returns {Promise<void>}
+   */
+  async function arrive(properties) {
+    rail.reset();
+    scrubs.length = 0;
+    history.replaceState(null, '', `/map/?line=${TOKEN}&keep=1`);
+    const answer = fetch.getMockImplementation();
+    fetch.mockImplementation((url) => {
+      if (String(url).startsWith('/l/')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            type: 'FeatureCollection',
+            features: [{ ...TRIP_FC.features[0], properties }],
+          }),
+        });
+      }
+      return answer(url);
+    });
+    mapStub = stubMapLibre();
+    mapStub.getStyle = () => ({
+      layers: [...layers.keys()].map((id) => ({ id })),
+      sources: Object.fromEntries([...sources.keys()].map((id) => [id, {}])),
+    });
+    loadMapBundle();
+    for (const handler of mapStub.handlers.load || []) await handler();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fetch.mockImplementation(answer);
+  }
+
+  const ROUTE_PROPS = {
+    kind: 'route',
+    line_token: TOKEN,
+    name: 'Haute Route',
+    bounds: [7.0, 46.0, 7.0, 46.01],
+    distance_m: 1100,
+    urls: { terrain: `/l/${TOKEN}/terrain.json` },
+    save_url: `/l/partials/${TOKEN}/save/`,
+    signin_url: `/account/sign-in/?next=%2Fmap%2F%3Fline%3D${TOKEN}`,
+  };
+
+  it("draws a route's line from lines:geojson, strips ?line= and moves no day", async () => {
+    await arrive(ROUTE_PROPS);
+
+    expect(fetch).toHaveBeenCalledWith(`/l/${TOKEN}/line.geojson`, { credentials: 'same-origin' });
+    expect(sources.get('trip-route').data.features[0].properties.name).toBe('Haute Route');
+    expect(location.search).toBe('?keep=1');
+    expect(scrubs).toEqual([]);
+  });
+
+  it('opens the panel with Save a copy, signed out a sign-in back to the line', async () => {
+    await arrive(ROUTE_PROPS);
+
+    const call = rail.last();
+    expect(call.feature.properties.line_token).toBe(TOKEN);
+    const claim = call.options.claim;
+    expect(claim).toBeInstanceOf(HTMLAnchorElement);
+    expect(claim.textContent).toBe('Sign in to save a copy');
+    expect(claim.getAttribute('href')).toBe(ROUTE_PROPS.signin_url);
+  });
+
+  it("moves the date row to a trip's day", async () => {
+    await arrive({ ...ROUTE_PROPS, name: 'Pigne', trip_date: '2026-12-20' });
+
+    expect(scrubs[0]).toEqual({ date: '2026-12-20', silent: true });
   });
 });

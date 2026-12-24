@@ -48,7 +48,6 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from freezegun import freeze_time
-from pytest_django.fixtures import Settings
 from waffle.testutils import override_flag
 
 from apps.trips.services.participants import join_trip
@@ -253,11 +252,12 @@ class TestOrganisingIsNotLabelled:
         html = client.get(reverse("trips:list")).content.decode()
 
         assert 'data-testid="trip-list-organiser-chip"' not in html
-        assert 'data-testid="trip-list-share"' in html
+        assert f'id="trip-card-share-{trip.uuid}"' in html
+        assert f'data-trip-share="{trip.uuid}"' in html
 
     def test_a_saved_trip_carries_neither(self, client: Client) -> None:
-        """Minting is organiser-scoped, so a card for somebody else's trip
-        gets no Share button rather than a disabled one.
+        """Minting the trip's link is organiser-scoped, so a card for somebody
+        else's trip offers Share line alone, not a disabled Share trip.
         """
         trip = TripFactory.create()
         joiner = UserFactory.create()
@@ -267,7 +267,8 @@ class TestOrganisingIsNotLabelled:
         html = client.get(reverse("trips:list")).content.decode()
 
         assert 'data-testid="trip-list-organiser-chip"' not in html
-        assert 'data-testid="trip-list-share"' not in html
+        assert f'data-trip-share="{trip.uuid}"' not in html
+        assert f'data-trip-line-share="{trip.uuid}"' in html
 
     def test_both_kinds_sit_in_one_date_ordered_list(self, client: Client) -> None:
         """Two trips on consecutive days read in date order, not by author."""
@@ -541,53 +542,34 @@ class TestTripListShareControl:
 
 @freeze_time(_TODAY)
 @pytest.mark.django_db
-class TestTripCardShareTrack:
-    """SNOW-1572: a recorded trip's card offers Share trip and Share track."""
+class TestTripCardShareLine:
+    """SNOW-1733: a card's Share is a menu of Share line and Share trip."""
 
-    @pytest.fixture(autouse=True)
-    def _explorer(self, settings: Settings) -> None:
-        """Serve the GPX Explorer, which Share track links to."""
-        settings.EXPLORER_HOST = "gpx.example.test"
-
-    def test_a_recorded_trip_offers_both(self, client: Client) -> None:
-        """Share is a menu of Share trip and Share track."""
-        trip = TripFactory.create(tour=True, date=datetime.date(2026, 3, 14))
+    def test_the_organiser_has_both_share_line_first(self, client: Client) -> None:
+        """Share line above Share trip, the line titled with the trip's name."""
+        trip = TripFactory.create(
+            tour=True, date=datetime.date(2026, 3, 14), name="Pigne"
+        )
         client.force_login(trip.created_by)
 
         html = client.get(reverse("trips:list")).content.decode()
 
-        assert f'data-trip-share="{trip.uuid}"' in html
-        assert f'data-trip-track-share="{trip.uuid}"' in html
-        assert "Share trip" in html
-        assert "Share track" in html
-        assert 'data-trip-track-share-url="/trips/__UUID__/track-share/"' in html
+        assert html.index(f'data-trip-line-share="{trip.uuid}"') < html.index(
+            f'data-trip-share="{trip.uuid}"'
+        )
+        assert 'data-share-title="Pigne"' in html
+        assert 'data-trip-line-share-url="/l/trip/__UUID__/share/"' in html
         assert "overflow_menu.js" in html
 
-    def test_a_plan_keeps_the_single_share(self, client: Client) -> None:
-        """No recorded track, nothing to share on the Explorer."""
+    def test_a_plan_offers_share_line_too(self, client: Client) -> None:
+        """A planned line has its link as well."""
         trip = TripFactory.create()
         client.force_login(trip.created_by)
 
         html = client.get(reverse("trips:list")).content.decode()
 
-        assert 'data-testid="trip-list-share"' in html
+        assert f'data-trip-line-share="{trip.uuid}"' in html
         assert f'data-trip-share="{trip.uuid}"' in html
-        assert "data-trip-track-share=" not in html
-        assert "Share track" not in html
-
-    def test_no_explorer_keeps_the_single_share(
-        self, client: Client, settings: Settings
-    ) -> None:
-        """Where no Explorer is served there is no link to hand out."""
-        settings.EXPLORER_HOST = ""
-        settings.EXPLORER_AT_PATH = False
-        trip = TripFactory.create(tour=True, date=datetime.date(2026, 3, 14))
-        client.force_login(trip.created_by)
-
-        html = client.get(reverse("trips:list")).content.decode()
-
-        assert "data-trip-track-share=" not in html
-        assert 'data-testid="trip-list-share"' in html
 
 
 @freeze_time(_TODAY)

@@ -13,7 +13,12 @@
  * leg with its direction, an unsampled route still cut into legs, a
  * pending share without its menu (SNOW-1095: it has no item it could
  * use), the rail outliving a sheet opened over it, Delete confirming
- * before it posts, and Share handing on the 3d/ link in 3D (SNOW-1450).
+ * before it posts.
+ *
+ * SNOW-1733: Share line (the line's one permanent link, titled with its
+ * name), Share trip under it on the organiser's trip, Stop sharing while
+ * the link is live, and a line opened from its own link: read-only, with
+ * its times and who recorded it, and its Save a copy in the claim slot.
  *
  * SNOW-1562: a tour, addressed by the URLs its feature carries — its
  * eyebrow, its menu for the organiser and a participant, and its Share.
@@ -43,8 +48,6 @@ import '../../static/js/route_slope_core.js';
 import '../../static/js/route_rail_core.js';
 import '../../static/js/route_risk_core.js';
 import '../../static/js/route_profile.js';
-// SNOW-1450: routeShare3dUrl, for a Share in the 3D view.
-import '../../static/js/map_3d_core.js';
 
 const UUID = '11111111-2222-3333-4444-555555555555';
 
@@ -52,7 +55,8 @@ document.body.innerHTML = `
   <div id="map">
     <section id="route-rail" data-route-rail hidden
              data-route-rename-url-template="/routes/partials/__UUID__/rename/"
-             data-route-share-url-template="/routes/__UUID__/share/"
+             data-route-share-url-template="/l/route/__UUID__/share/"
+             data-route-stop-url-template="/l/route/__UUID__/stop/"
              data-route-delete-url-template="/routes/partials/__UUID__/delete/"
              data-route-plan-trip-url="/trips/new/">
       <div data-row-renameable>
@@ -69,7 +73,9 @@ document.body.innerHTML = `
               <li data-route-rail-trip-page-item hidden><a role="menuitem" data-route-rail-trip-page>Open the trip</a></li>
               <li data-route-rail-owner aria-hidden="true"></li>
               <li data-route-rail-owner><a role="menuitem" data-route-rail-plan-trip>Plan a trip</a></li>
-              <li data-route-rail-owner><button role="menuitem" data-route-rail-share>Share</button></li>
+              <li data-route-rail-owner><button role="menuitem" data-route-rail-share>Share line</button></li>
+              <li data-route-rail-owner data-route-rail-share-trip-item><button role="menuitem" data-route-rail-share-trip>Share trip</button></li>
+              <li data-route-rail-owner data-route-rail-stop-item><button role="menuitem" data-route-rail-stop>Stop sharing</button></li>
               <li data-route-rail-owner aria-hidden="true"></li>
               <li data-route-rail-owner><button role="menuitem" data-row-rename data-route-rename="">Rename</button></li>
               <li data-route-rail-owner><button role="menuitem" data-route-rail-delete>Delete</button></li>
@@ -371,7 +377,7 @@ describe('open', () => {
     expect(visibleMenuItems()).toEqual([
       'Zoom to route',
       'Plan a trip',
-      'Share',
+      'Share line',
       'Rename',
       'Delete',
     ]);
@@ -1151,51 +1157,99 @@ describe('Delete', () => {
   });
 });
 
-describe('Share (SNOW-1450)', () => {
-  const LINK = 'https://snowdesk.info/routes/s/tok/';
+describe('Share line (SNOW-1733)', () => {
+  const LINK = 'https://snowdesk.info/l/tok/';
 
-  /**
-   * Stub the share helper and the map's view, then press Share.
-   *
-   * @param {string} view What window.pwaMapView.get() answers.
-   * @returns {Promise<import('vitest').Mock>} shareOrCopy, once called.
-   */
-  async function shareIn(view) {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("asks for the route's link and shares it titled with its name", async () => {
+    const createShare = vi.fn(() => Promise.resolve(LINK));
     const shareOrCopy = vi.fn(() => Promise.resolve('shared'));
-    vi.stubGlobal('pwaShare', {
-      createShare: vi.fn(() => Promise.resolve(LINK)),
-      shareOrCopy,
-    });
-    vi.stubGlobal('pwaMapView', { get: () => view });
-    window.pwaRouteRail.open(feature());
+    vi.stubGlobal('pwaShare', { createShare, shareOrCopy });
+    window.pwaRouteRail.open(feature({ name: 'Haute Route' }));
+
     rail.querySelector('[data-route-rail-share]').click();
     await vi.waitFor(() => expect(shareOrCopy).toHaveBeenCalled());
-    return shareOrCopy;
+
+    expect(createShare).toHaveBeenCalledWith(`/l/route/${UUID}/share/`, 'tok');
+    expect(shareOrCopy).toHaveBeenCalledWith(LINK, 'Haute Route');
+  });
+
+  it('offers Stop sharing only while the link is live, and after a share', async () => {
+    vi.stubGlobal('pwaShare', {
+      createShare: vi.fn(() => Promise.resolve(LINK)),
+      shareOrCopy: vi.fn(() => Promise.resolve('shared')),
+    });
+    window.pwaRouteRail.open(feature());
+    expect(visibleMenuItems()).not.toContain('Stop sharing');
+    expect(visibleMenuItems()).not.toContain('Share trip');
+
+    rail.querySelector('[data-route-rail-share]').click();
+
+    await vi.waitFor(() => expect(visibleMenuItems()).toContain('Stop sharing'));
+  });
+
+  it('Stop sharing posts to the route\'s stop URL and hides itself', async () => {
+    globalThis.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({}) }));
+    window.pwaRouteRail.open(feature({ line_shared: true }));
+    expect(visibleMenuItems()).toContain('Stop sharing');
+
+    rail.querySelector('[data-route-rail-stop]').click();
+
+    await vi.waitFor(() => expect(visibleMenuItems()).not.toContain('Stop sharing'));
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      `/l/route/${UUID}/stop/`,
+      expect.objectContaining({ method: 'POST' }),
+    );
+  });
+
+  it('keeps Stop sharing when the stop fails', async () => {
+    globalThis.fetch = vi.fn(() => Promise.resolve({ ok: false, status: 503 }));
+    window.pwaRouteRail.open(feature({ line_shared: true }));
+
+    rail.querySelector('[data-route-rail-stop]').click();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(visibleMenuItems()).toContain('Stop sharing');
+  });
+});
+
+describe('a line opened from its own link (SNOW-1733)', () => {
+  /**
+   * The Feature lines:geojson answers: a token, no uuid.
+   *
+   * @param {object} [overrides]
+   * @returns {object}
+   */
+  function linked(overrides) {
+    return feature({
+      uuid: undefined,
+      line_token: 'tok123',
+      name: 'Pigne',
+      trip_label: 'Trip · Sun 20 Dec',
+      urls: { terrain: '/l/tok123/terrain.json' },
+      save_url: '/l/partials/tok123/save/',
+      ...overrides,
+    });
   }
 
-  it('hands on the 3d/ link while the map is in 3D', async () => {
-    const shareOrCopy = await shareIn('3d');
+  it('offers none of its owner\'s actions', () => {
+    window.pwaRouteRail.open(linked());
 
-    expect(shareOrCopy).toHaveBeenCalledWith(`${LINK}3d/`);
+    expect(visibleMenuItems()).toEqual(['Zoom to route']);
   });
 
-  it('hands on the plain link while the map is flat', async () => {
-    const shareOrCopy = await shareIn('flat');
+  it('seats Save a copy in the claim slot', () => {
+    const save = document.createElement('button');
+    save.textContent = 'Save a copy';
+    window.pwaRouteRail.open(linked(), { claim: save });
 
-    expect(shareOrCopy).toHaveBeenCalledWith(LINK);
-  });
-
-  it('hands on the plain link where there is no 3D view at all', async () => {
-    const shareOrCopy = vi.fn(() => Promise.resolve('shared'));
-    vi.stubGlobal('pwaShare', {
-      createShare: vi.fn(() => Promise.resolve(LINK)),
-      shareOrCopy,
-    });
-    window.pwaRouteRail.open(feature());
-    rail.querySelector('[data-route-rail-share]').click();
-    await vi.waitFor(() => expect(shareOrCopy).toHaveBeenCalled());
-
-    expect(shareOrCopy).toHaveBeenCalledWith(LINK);
+    const claim = rail.querySelector('[data-route-rail-claim]');
+    expect(claim.hidden).toBe(false);
+    expect(claim.textContent).toBe('Save a copy');
   });
 });
 
@@ -1238,10 +1292,11 @@ describe('a tour (SNOW-1562)', () => {
     expect(document.getElementById('route-rail-eyebrow').textContent).toBe('Trip · Sat 14 Mar');
   });
 
-  it('offers the organiser Plan a trip and Share, and no Rename or Delete', () => {
+  it('offers the organiser Plan a trip and Share trip, and no Rename or Delete', () => {
     window.pwaRouteRail.open(tour(ORGANISER_URLS));
 
-    expect(visibleMenuItems()).toEqual(['Zoom to route', 'Plan a trip', 'Share']);
+    // No `line_share_url` on this feature, so no Share line.
+    expect(visibleMenuItems()).toEqual(['Zoom to route', 'Plan a trip', 'Share trip']);
     expect(rail.querySelector('[data-route-rail-plan-trip]').getAttribute('href')).toBe(
       ORGANISER_URLS.plan,
     );
@@ -1254,22 +1309,61 @@ describe('a tour (SNOW-1562)', () => {
     expect(visibleMenuItems()).toEqual(['Zoom to route', 'Plan a trip']);
   });
 
+  it('offers a participant Share line, and Stop sharing while it is live', () => {
+    const { terrain, gpx, plan } = ORGANISER_URLS;
+    window.pwaRouteRail.open(feature({
+      uuid: undefined,
+      trip_kind: 'tour',
+      trip_uuid: TOUR,
+      urls: { terrain, gpx, plan },
+      line_share_url: `/l/trip/${TOUR}/share/`,
+      line_stop_url: `/l/trip/${TOUR}/stop/`,
+      line_shared: true,
+    }));
+
+    expect(visibleMenuItems()).toEqual([
+      'Zoom to route', 'Plan a trip', 'Share line', 'Stop sharing',
+    ]);
+  });
+
+  it("offers Share line on a participant's plan, which has no URLs", () => {
+    window.pwaRouteRail.open(feature({
+      uuid: undefined,
+      trip_uuid: TOUR,
+      line_share_url: `/l/trip/${TOUR}/share/`,
+      line_stop_url: `/l/trip/${TOUR}/stop/`,
+    }));
+
+    expect(visibleMenuItems()).toEqual(['Zoom to route', 'Share line']);
+  });
+
   it('reads the URLs when MapLibre hands them back JSON-encoded', () => {
     window.pwaRouteRail.open(tour(JSON.stringify(ORGANISER_URLS)));
 
-    expect(visibleMenuItems()).toEqual(['Zoom to route', 'Plan a trip', 'Share']);
+    expect(visibleMenuItems()).toEqual(['Zoom to route', 'Plan a trip', 'Share trip']);
   });
 
-  it('mints its link from the tour\'s own Share URL', async () => {
-    const createShare = vi.fn(() => Promise.resolve('https://snowdesk.info/trips/s/tok/'));
+  it("Share line asks for the trip's line link, Share trip for the trip's", async () => {
+    const createShare = vi.fn(() => Promise.resolve('https://snowdesk.info/l/tok/'));
     const shareOrCopy = vi.fn(() => Promise.resolve('shared'));
     vi.stubGlobal('pwaShare', { createShare, shareOrCopy });
-    window.pwaRouteRail.open(tour(ORGANISER_URLS));
+    window.pwaRouteRail.open(feature({
+      uuid: undefined,
+      name: 'Pigne',
+      trip_kind: 'tour',
+      trip_uuid: TOUR,
+      urls: ORGANISER_URLS,
+      line_share_url: `/l/trip/${TOUR}/share/`,
+    }));
 
     rail.querySelector('[data-route-rail-share]').click();
     await vi.waitFor(() => expect(shareOrCopy).toHaveBeenCalled());
+    expect(createShare).toHaveBeenCalledWith(`/l/trip/${TOUR}/share/`, 'tok');
+    expect(shareOrCopy).toHaveBeenCalledWith('https://snowdesk.info/l/tok/', 'Pigne');
 
-    expect(createShare).toHaveBeenCalledWith(ORGANISER_URLS.share, 'tok');
+    rail.querySelector('[data-route-rail-share-trip]').click();
+    await vi.waitFor(() => expect(createShare).toHaveBeenCalledTimes(2));
+    expect(createShare).toHaveBeenLastCalledWith(ORGANISER_URLS.share, 'tok');
   });
 
   it('gives a route opened after it its own menu back', () => {
@@ -1279,7 +1373,7 @@ describe('a tour (SNOW-1562)', () => {
     expect(visibleMenuItems()).toEqual([
       'Zoom to route',
       'Plan a trip',
-      'Share',
+      'Share line',
       'Rename',
       'Delete',
     ]);
@@ -1307,7 +1401,7 @@ describe('Open the trip (Hugo, 2026-11-25)', () => {
       urls: { plan: '/trips/new/?trip=x', share: '/trips/x/share/' },
     }));
 
-    expect(visibleMenuItems()).toEqual(['Zoom to route', 'Open the trip', 'Plan a trip', 'Share']);
+    expect(visibleMenuItems()).toEqual(['Zoom to route', 'Open the trip', 'Plan a trip', 'Share trip']);
   });
 
   it('is gone for a route, which has no page', () => {

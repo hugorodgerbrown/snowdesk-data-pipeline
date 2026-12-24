@@ -1285,6 +1285,15 @@ def test_map_page_renders_what_an_area_items_plan_is_composed_from() -> None:
 
 
 @pytest.mark.django_db
+def test_map_page_renders_a_lines_own_link_template() -> None:
+    """SNOW-1733: ``?line=<token>`` is drawn from lines:geojson, for anyone."""
+    content = Client().get(reverse("public:map")).content.decode()
+
+    assert 'data-line-route-url-template="/l/__TOKEN__/line.geojson"' in content
+    assert 'data-string="line-save"' in content
+
+
+@pytest.mark.django_db
 def test_map_page_renders_unified_time_controls() -> None:
     """
     The play button (#scrubber-play) must be rendered server-side so the JS

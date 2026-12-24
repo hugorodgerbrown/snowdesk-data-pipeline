@@ -24,13 +24,13 @@ Nobody sees who else is on it or how many. The data model is untouched —
 ``TripParticipant`` still records every save — this is what the page says
 about it.
 
-THE FOOTER'S RIGHT SLOT IS THE SHARE CONTROL, for a trip this reader
-organised. The design draws the footer as a space-between row with the
+THE FOOTER'S RIGHT SLOT IS THE SHARE CONTROL, for anyone on the trip
+(SNOW-1733; the organiser's alone until then). The design draws the footer as a space-between row with the
 meeting point alone on the left, and sharing is the entire journey a trip
 exists for — the organiser plans one and sends the link — so the slot the
 layout reserves is where that control belongs. Minting is organiser-scoped
-in ``mint_trip_share``, so a card for somebody else's trip carries no
-button at all rather than a disabled one: the site's "show controls, don't
+in ``mint_trip_share``, so a card for somebody else's trip offers Share
+line alone, never a disabled Share trip: the site's "show controls, don't
 hide them" rule is about a control the reader could earn the right to
 press, and this is not one.
 
@@ -39,11 +39,11 @@ chat working. The label says which press this is — "Share" for a trip with
 no live link, "Share again" for one that has — and the consequence rides in
 the button's title.
 
-SNOW-1572: ON A RECORDED TRIP (``started_at`` set) Share is a menu of two,
-where the GPX Explorer is served: Share trip, the press above with its
-title, and Share track (trips/partials/_trip_share_menu_items.html), which
-shares the line and its times on the Explorer. Same accent text, so the
-footer reads as it did.
+SNOW-1733: SHARE IS A MENU (trips/partials/_trip_share_menu_items.html):
+Share line, the line's one permanent link, for anyone on the trip, then
+Share trip, the press above with its title, for the organiser. Same
+accent text, so the footer reads as it did. SNOW-1572's Share track is
+gone.
 
 Context:
     trip         : Trip — the trip to render. ``trip_list`` selects
@@ -144,35 +144,22 @@ Context:
                     Anyone with the link can see this trip and save it.
                 {% endblocktrans %}
             {% endif %}
-            {% comment %}
-                A text control rather than includes/_button.html: the
-                design's footer strip carries link-weight accent text, not
-                a filled or outlined button, and a compact button here
-                would out-shout the title above it. The button ELEMENT is
-                still a button — it posts — and it carries the data
-                attribute static/js/trip_share.js reads.
-            {% endcomment %}
-            {% explorer_url as explorer_href %}
-            {% if trip.started_at and explorer_href %}
-                {% blocktrans trimmed with name=card_label asvar card_share_menu_label %}
-                    Share “{{ name }}” or its track
-                {% endblocktrans %}
-                {% with trip_uuid=trip.uuid|stringformat:"s" %}
-                    {% include "includes/_overflow_menu.html" with trigger_id="trip-card-share-"|add:trip_uuid menu_id="trip-card-share-menu-"|add:trip_uuid trigger_label=card_share_menu_label trigger_text=card_share_label trigger_class="shrink-0 cursor-pointer text-summary font-medium whitespace-nowrap text-accent hover:text-accent-hover" items_template="trips/partials/_trip_share_menu_items.html" share_trip_title=card_share_title open=False %}
-                {% endwith %}
-            {% else %}
-                <button
-                    type="button"
-                    data-trip-share="{{ trip.uuid }}"
-                    data-testid="trip-list-share"
-                    title="{{ card_share_title }}"
-                    aria-label="{% blocktrans trimmed with name=card_label %}Share “{{ name }}”{% endblocktrans %}"
-                    class="shrink-0 cursor-pointer text-summary font-medium whitespace-nowrap text-accent hover:text-accent-hover"
-                >
-                    {{ card_share_label }}
-                </button>
-            {% endif %}
+        {% else %}
+            {% trans "Share" as card_share_label %}
         {% endif %}
+        {% comment %}
+            A text trigger rather than includes/_button.html: the design's
+            footer strip carries link-weight accent text, not a filled or
+            outlined button, and a compact button here would out-shout the
+            title above it. SNOW-1733: a menu for anyone on the trip, Share
+            line then (the organiser's) Share trip.
+        {% endcomment %}
+        {% blocktrans trimmed with name=card_label asvar card_share_menu_label %}
+            Share “{{ name }}”
+        {% endblocktrans %}
+        {% with trip_uuid=trip.uuid|stringformat:"s" %}
+            {% include "includes/_overflow_menu.html" with trigger_id="trip-card-share-"|add:trip_uuid menu_id="trip-card-share-menu-"|add:trip_uuid trigger_label=card_share_menu_label trigger_text=card_share_label trigger_class="shrink-0 cursor-pointer text-summary font-medium whitespace-nowrap text-accent hover:text-accent-hover" items_template="trips/partials/_trip_share_menu_items.html" share_trip=trip.viewer_organises share_trip_title=card_share_title open=False %}
+        {% endwith %}
     </div>
     {% endcard %}
 </li>

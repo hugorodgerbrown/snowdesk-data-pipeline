@@ -51,7 +51,7 @@ from apps.routes.services.slope_segments import (
     build_slope_samples,
     partly_unsurveyed,
 )
-from tests.factories import RouteFactory, UserFactory
+from tests.factories import RouteFactory, RouteShareFactory, UserFactory
 from track.slope_samples import (
     _UNAVAILABLE_RUN_LIMIT,
     SAMPLE_STRIDE_M,
@@ -1000,7 +1000,7 @@ class TestClaimedCopiesCarryTheSamples:
 
     def test_the_copy_carries_the_sharer_s_record(self) -> None:
         """Same geometry, same ground — and no second walk of the origin."""
-        from apps.routes.services.shares import claim_route_share, create_route_share
+        from apps.routes.services.shares import claim_route_share
 
         record: dict[str, Any] = {
             "window_m": 10.0,
@@ -1011,7 +1011,7 @@ class TestClaimedCopiesCarryTheSamples:
         }
         owner = UserFactory.create()
         route = RouteFactory.create(user=owner, slope_samples=record)
-        share = create_route_share(owner, route.uuid)
+        share = RouteShareFactory.create(route=route, created_by=owner)
 
         claimer = UserFactory.create()
         copy = claim_route_share(claimer, share.token)

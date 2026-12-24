@@ -45,7 +45,8 @@ document.body.innerHTML = `
           <li><button role="menuitem" data-route-rail-centre>Zoom to route</button></li>
           <li data-route-rail-owner aria-hidden="true"></li>
           <li data-route-rail-owner><a role="menuitem" data-route-rail-plan-trip>Plan a trip</a></li>
-          <li data-route-rail-owner><button role="menuitem" data-route-rail-share>Share</button></li>
+          <li data-route-rail-owner><button role="menuitem" data-route-rail-share>Share line</button></li>
+          <li data-route-rail-owner data-route-rail-share-trip-item><button role="menuitem" data-route-rail-share-trip>Share trip</button></li>
           <li data-route-rail-owner><a role="menuitem" download data-route-rail-gpx>Download GPX</a></li>
           <li data-route-rail-owner><button type="button" role="menuitem" data-route-rail-suunto-send>Send to Suunto</button></li>
           <li data-route-rail-owner aria-hidden="true"></li>
@@ -119,7 +120,7 @@ describe('the menu', () => {
     expect(visibleMenuItems()).toEqual([
       'Zoom to route',
       'Plan a trip',
-      'Share',
+      'Share line',
       'Download GPX',
       'Send to Suunto',
       'Rename',
@@ -153,7 +154,7 @@ describe('the menu', () => {
       urls: { plan: '/trips/new/?trip=t', share: '/trips/t/share/', gpx: '/trips/t/tour.gpx' },
     }));
 
-    expect(visibleMenuItems()).toEqual(['Zoom to route', 'Plan a trip', 'Share']);
+    expect(visibleMenuItems()).toEqual(['Zoom to route', 'Plan a trip', 'Share trip']);
   });
 });
 

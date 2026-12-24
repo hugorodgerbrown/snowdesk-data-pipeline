@@ -1,0 +1,31 @@
+{% load i18n components %}
+{% comment %}
+routes/partials/_route_trip_row_actions.html — a trip's line's one action
+in Saved → Routes: Share line (SNOW-1733).
+
+includes/_ugc_panel_row.html's ``actions_template`` slot, reached from
+routes/partials/_route_trip_row.html, which passes ``trip`` and ``label``.
+
+ONE ACTION, SO A BARE ICON (design-system rule 5): the trip's sheet and
+the Trips tab hold its other actions. Anyone on the trip may share its
+line. The button carries the endpoint (lines:trip_share) and the share
+sheet's title, the row's name, and ``data-line-kind`` says which feed
+holds the line. static/js/routes.js hands the link it
+answers to static/js/share.js, as the route row's Share line does.
+
+Context:
+    trip  : Trip — the row's trip; ``uuid`` addresses the endpoint.
+    label : str — the row's display name, for the title and aria-label.
+{% endcomment %}
+{% blocktrans trimmed with name=label asvar share_line_aria_label %}Share the line of {{ name }}{% endblocktrans %}
+<button
+    type="button"
+    data-line-share-url="{% url 'lines:trip_share' trip.uuid %}"
+    data-share-title="{{ label }}"
+    data-line-kind="trip"
+    data-testid="route-trip-line-share"
+    aria-label="{{ share_line_aria_label }}"
+    class="{% icon_button_classes %}"
+>
+    {% include "includes/_icon_share_line.html" only %}
+</button>

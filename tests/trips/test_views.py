@@ -58,9 +58,9 @@ from waffle.testutils import override_flag
 from apps.bulletins.models import RegionDayRating
 from apps.locations.models import Location
 from apps.trips.models import Trip
+from apps.trips.services.line_links import share_trip_line, stop_trip_line
 from apps.trips.services.participants import join_trip
 from apps.trips.services.shares import mint_trip_share
-from apps.trips.services.track_shares import mint_track_share
 from tests.factories import (
     DRIFTING_TRACK,
     AccountFactory,
@@ -1592,7 +1592,7 @@ def _page_menu_items(html: str) -> list[str]:
 
 
 def _menu_on(settings: Settings) -> None:
-    """Serve the GPX Explorer, so a recorded trip's menu offers Share track."""
+    """Serve the GPX Explorer on its own host, as production does."""
     settings.EXPLORER_HOST = "gpx.example.test"
     settings.EXPLORER_AT_PATH = False
     settings.ALLOWED_HOSTS = ["gpx.example.test", "testserver"]
@@ -1612,6 +1612,7 @@ class TestTripPageActions:
 
         assert _page_menu_items(html) == [
             "Plan again",
+            "Share line",
             "Share trip",
             "Upload GPX",
             "Rename",
@@ -1621,14 +1622,14 @@ class TestTripPageActions:
     def test_a_recorded_trips_menu_holds_every_item_in_order(
         self, client: Client, settings: Settings
     ) -> None:
-        """Share track joins it; no Save to my routes (SNOW-1738). Delete last."""
+        """Share line above Share trip; no Save to my routes (SNOW-1738). Delete last."""
         _menu_on(settings)
         html = _page_html(client, TripFactory.create(tour=True))
 
         assert _page_menu_items(html) == [
             "Plan again",
+            "Share line",
             "Share trip",
-            "Share track",
             "Upload GPX",
             # SNOW-1732: both open the trip on the map with the tool.
             "Edit route",
@@ -1646,6 +1647,7 @@ class TestTripPageActions:
 
         assert _page_menu_items(html) == [
             "Plan again",
+            "Share line",
             "Share trip",
             "Upload GPX",
             "Edit route",
@@ -1668,8 +1670,8 @@ class TestTripPageActions:
 
         assert _page_menu_items(html) == [
             "Plan again",
+            "Share line",
             "Share trip",
-            "Share track",
             "Upload GPX",
             "Add to Mont Fort",
             "Edit route",
@@ -1787,7 +1789,7 @@ class TestTripPageActions:
         assert "Add observation" in observe.group(1)
 
     def test_a_participant_sees_no_organisers_action(self, client: Client) -> None:
-        """Whose trip it is, + Add observation, Plan again and Remove."""
+        """Whose trip it is, + Add observation, Plan again, Share line, Remove."""
         plan = TripFactory.create()
         joiner = UserFactory.create()
         join_trip(joiner, plan)
@@ -1795,7 +1797,7 @@ class TestTripPageActions:
         html = _page_html(client, plan, joiner)
 
         assert 'data-testid="trip-observe-action"' in html
-        assert _page_menu_items(html) == ["Plan again"]
+        assert _page_menu_items(html) == ["Plan again", "Share line"]
         attribution = re.search(
             r'data-testid="trip-attribution"[^>]*>(.*?)</p>', html, re.S
         )
@@ -1836,12 +1838,12 @@ class TestTripShareBand:
 
         assert _is_hidden(_band_tag(html, "trip-share-band"))
         assert _is_hidden(_band_tag(html, "trip-share-band-trip"))
-        assert _is_hidden(_band_tag(html, "trip-share-band-track"))
+        assert _is_hidden(_band_tag(html, "trip-share-band-line"))
 
     def test_the_trip_row_shows_while_its_link_is_live(
         self, client: Client, settings: Settings
     ) -> None:
-        """Shared trip, with its Stop sharing; the track row stays hidden."""
+        """Shared trip, with its Stop sharing; the line row stays hidden."""
         _menu_on(settings)
         trip = TripFactory.create(tour=True)
         mint_trip_share(trip.created_by, trip.uuid)
@@ -1850,25 +1852,39 @@ class TestTripShareBand:
 
         assert not _is_hidden(_band_tag(html, "trip-share-band"))
         assert not _is_hidden(_band_tag(html, "trip-share-band-trip"))
-        assert _is_hidden(_band_tag(html, "trip-share-band-track"))
+        assert _is_hidden(_band_tag(html, "trip-share-band-line"))
         assert f'data-trip-share-revoke="{trip.uuid}"' in html
         assert "Shared trip" in html
 
-    def test_the_track_row_shows_while_its_link_is_live(
+    def test_the_line_row_shows_while_its_link_is_live(
         self, client: Client, settings: Settings
     ) -> None:
-        """Shared track, with its own Stop sharing; the trip row hidden."""
+        """Shared line, with its own Stop sharing; the trip row hidden."""
         _menu_on(settings)
         trip = TripFactory.create(tour=True)
-        mint_track_share(trip.created_by, trip.uuid)
+        share_trip_line(trip.created_by, trip.uuid)
 
         html = _page_html(client, trip)
 
         assert not _is_hidden(_band_tag(html, "trip-share-band"))
         assert _is_hidden(_band_tag(html, "trip-share-band-trip"))
-        assert not _is_hidden(_band_tag(html, "trip-share-band-track"))
-        assert f'data-trip-track-share-revoke="{trip.uuid}"' in html
-        assert "Shared track" in html
+        assert not _is_hidden(_band_tag(html, "trip-share-band-line"))
+        assert f'data-trip-line-share-revoke="{trip.uuid}"' in html
+        assert "Shared line" in html
+
+    def test_a_stopped_line_hides_its_row(
+        self, client: Client, settings: Settings
+    ) -> None:
+        """Stop sharing keeps the token but the row goes."""
+        _menu_on(settings)
+        trip = TripFactory.create(tour=True)
+        share_trip_line(trip.created_by, trip.uuid)
+        stop_trip_line(trip.created_by, trip.uuid)
+
+        html = _page_html(client, trip)
+
+        assert _is_hidden(_band_tag(html, "trip-share-band"))
+        assert _is_hidden(_band_tag(html, "trip-share-band-line"))
 
     def test_both_rows_show_while_both_links_are_live(
         self, client: Client, settings: Settings
@@ -1877,15 +1893,15 @@ class TestTripShareBand:
         _menu_on(settings)
         trip = TripFactory.create(tour=True)
         mint_trip_share(trip.created_by, trip.uuid)
-        mint_track_share(trip.created_by, trip.uuid)
+        share_trip_line(trip.created_by, trip.uuid)
 
         html = _page_html(client, trip)
 
         assert not _is_hidden(_band_tag(html, "trip-share-band"))
         assert not _is_hidden(_band_tag(html, "trip-share-band-trip"))
-        assert not _is_hidden(_band_tag(html, "trip-share-band-track"))
+        assert not _is_hidden(_band_tag(html, "trip-share-band-line"))
         assert f'data-trip-share-revoke="{trip.uuid}"' in html
-        assert f'data-trip-track-share-revoke="{trip.uuid}"' in html
+        assert f'data-trip-line-share-revoke="{trip.uuid}"' in html
 
     def test_the_band_sits_above_the_page_shell(
         self, client: Client, settings: Settings
@@ -1899,28 +1915,83 @@ class TestTripShareBand:
 
         assert html.index('data-testid="trip-share-band"') < html.index("<main")
 
-    def test_a_participant_gets_no_band(
+    def test_a_participant_sees_the_line_row_alone(
         self, client: Client, settings: Settings
     ) -> None:
-        """Not even hidden markup: the band is the organiser's."""
+        """SNOW-1733: anyone on the trip can stop the line; the trip's link
+        stays the organiser's.
+        """
         _menu_on(settings)
         trip = TripFactory.create(tour=True)
         mint_trip_share(trip.created_by, trip.uuid)
-        mint_track_share(trip.created_by, trip.uuid)
+        share_trip_line(trip.created_by, trip.uuid)
         reader = UserFactory.create()
         join_trip(reader, trip)
 
         html = _page_html(client, trip, viewer=reader)
 
-        for absent in (
-            "data-trip-share-band",
-            "data-trip-share-revoke",
-            "data-trip-track-share-revoke",
-            "Stop sharing",
-            "Shared trip",
-            "Shared track",
-        ):
-            assert absent not in html, absent
+        assert not _is_hidden(_band_tag(html, "trip-share-band-line"))
+        assert _is_hidden(_band_tag(html, "trip-share-band-trip"))
+        assert f'data-trip-line-share-revoke="{trip.uuid}"' in html
+        assert "Shared line" in html
+
+
+@pytest.mark.django_db
+class TestTripPageShareChoices:
+    """SNOW-1733: the trip page's "…" menu, by who is reading it."""
+
+    def _menu(self, html: str) -> str:
+        """Return the page from the "…" menu on."""
+        return html[html.index('id="trip-page-actions-menu"') :]
+
+    def test_the_organiser_has_share_line_above_share_trip(
+        self, client: Client
+    ) -> None:
+        """Both, Share line first."""
+        trip = TripFactory.create(tour=True)
+
+        menu = self._menu(_page_html(client, trip))
+
+        assert f'data-trip-line-share="{trip.uuid}"' in menu
+        assert f'data-trip-share="{trip.uuid}"' in menu
+        assert menu.index("data-trip-line-share=") < menu.index("data-trip-share=")
+        assert 'data-trip-line-share-url="/l/trip/__UUID__/share/"' in _page_html(
+            client, trip
+        )
+
+    def test_a_plan_offers_share_line_too(self, client: Client) -> None:
+        """Every line has a link, planned ones included."""
+        trip = TripFactory.create()
+
+        menu = self._menu(_page_html(client, trip))
+
+        assert f'data-trip-line-share="{trip.uuid}"' in menu
+        assert 'data-testid="trip-share-trip"' in menu
+
+    def test_a_participant_has_share_line_alone(self, client: Client) -> None:
+        """Anyone on the trip can share its line, not the trip."""
+        trip = TripFactory.create(tour=True)
+        reader = UserFactory.create()
+        join_trip(reader, trip)
+
+        html = _page_html(client, trip, viewer=reader)
+
+        assert f'data-trip-line-share="{trip.uuid}"' in html
+        assert "data-trip-share=" not in html
+        assert "Share trip" not in html
+
+    def test_the_share_page_offers_neither(self, client: Client) -> None:
+        """Someone holding the trip's link is not on it: no Share at all."""
+        trip = TripFactory.create(tour=True)
+        share = mint_trip_share(trip.created_by, trip.uuid)
+        client.logout()
+
+        html = client.get(
+            reverse("trips:share_page", args=[share.share_token])
+        ).content.decode()
+
+        assert "data-trip-line-share" not in html
+        assert "data-trip-share=" not in html
 
 
 #: Up 600 m over 2.2 km and back down: 8.2 units each way (SNOW-1651).

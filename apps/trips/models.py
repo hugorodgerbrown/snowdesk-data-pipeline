@@ -11,7 +11,13 @@ Three models:
   their own at creation, so "everyone on this trip" is one relation with no
   union and no special case at the top of every roster query.
 - ``TrackShare`` (SNOW-1572): one link to a trip's recorded track on the
-  GPX Explorer, revocable on its own without touching ``Trip.share_token``.
+  GPX Explorer. Read-only since SNOW-1733: nothing mints one, and an old
+  ``/t/<token>/`` link redirects to the trip's line link (``line_token``).
+
+**A line has one permanent link** (SNOW-1733). ``line_token`` is minted by
+the first Share line and never changes, so a plan that later gets its
+recording keeps its link; ``line_off_at`` is Stop sharing. See
+``docs/decisions/a-line-has-one-permanent-link.md``.
 
 **A trip is one object with a roster, not a thing that gets copied.** A
 route can be handed out hundreds of times and each recipient sensibly gets
@@ -581,6 +587,34 @@ class Trip(BaseModel):
         ),
     )
 
+    # --- The line's own link (SNOW-1733) -----------------------------------
+    #
+    # Share line hands out ``/l/<line_token>/``: the line alone, with none
+    # of the trip's notes, people or meeting point. Minted on the first
+    # Share line, from one namespace shared with ``Route.line_token``
+    # (apps/trips/services/line_links.py), and NEVER replaced: a plan that
+    # later gets its recording keeps the same link. Stop sharing stamps
+    # ``line_off_at``; sharing again clears it, so the same link works again.
+    line_token = models.CharField(
+        max_length=32,
+        null=True,
+        blank=True,
+        unique=True,
+        help_text=(
+            "URL-safe random token in the line's /l/<token>/ link (SNOW-1733). "
+            "Null until someone on the trip first shares the line; never "
+            "changes after."
+        ),
+    )
+    line_off_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "When Stop sharing turned the line's link off; null while it "
+            "works. Sharing again clears it."
+        ),
+    )
+
     # --- The example trip (SNOW-1604) --------------------------------------
     #
     # The sample shared trip the homepage's Trips card opens. An ordinary
@@ -641,6 +675,17 @@ class Trip(BaseModel):
                 and self.share_expires_at > timezone.now()
             )
         )
+
+    @property
+    def line_is_live(self) -> bool:
+        """Whether the line's own link opens right now (SNOW-1733).
+
+        Returns:
+            True when a token was minted and Stop sharing has not turned it
+            off.
+
+        """
+        return self.line_token is not None and self.line_off_at is None
 
     @property
     def distance_km(self) -> float:
@@ -894,6 +939,11 @@ class TrackShareQuerySet(models.QuerySet["TrackShare"]):
 
 class TrackShare(BaseModel):
     """One link to a trip's track on the GPX Explorer (SNOW-1572).
+
+    READ-ONLY SINCE SNOW-1733. Nothing mints one any more: Share line hands
+    out the trip's own line link (``Trip.line_token``). The rows stay so an
+    old ``/t/<token>/`` link still resolves: a live row redirects to the
+    line's link, a revoked one still answers 410.
 
     Share track hands out ``/t/<token>/`` on gpx.snowdesk.info: the line and
     its times, with the trip's name, date and "Shared by", and nothing else
