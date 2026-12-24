@@ -301,8 +301,9 @@ interface Window {
   pwaResortGuideCore: any;
   /**
    * static/js/map.js — opens a route's sheet by its uuid or a pending
-   * share's token (SNOW-1230); `openWhenReady(uuid)` → Promise<boolean>
-   * waits for the routes read a write started (SNOW-1743, Save as line's View).
+   * share's token (SNOW-1230); `whenReady(uuid)` → Promise<boolean>
+   * waits for the routes read a write started, without opening the route
+   * (SNOW-1743, Save as line's View).
    */
   pwaRouteOpener: any;
   /** static/js/route_cursor_core.js — the cursor shared by the map and rails. */

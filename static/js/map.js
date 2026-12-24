@@ -13269,25 +13269,30 @@
     window.pwaRouteOpener = Object.freeze({
       open: openRoute,
       /**
-       * SNOW-1743: open a route the server has only just written (Save as
-       * line's View): at once if the routes layer holds it, else once the
-       * routes read the write started has landed, else after one more
-       * read (or the first load, with the overlay never loaded).
+       * SNOW-1743: wait until the routes layer holds a route the server
+       * has only just written (Save as line's View), without opening it:
+       * at once if it holds it, else once the routes read the write
+       * started has landed, else after one more read (or the first load,
+       * with the overlay never loaded). The caller opens it with `open`,
+       * after checking nothing changed while it waited.
        *
        * @param {string} id The route's uuid.
-       * @param {{frame?: boolean}} [options]
        * @returns {Promise<boolean>} False when it still cannot be found,
        *   or the read failed.
        */
-      openWhenReady: (id, options = {}) => {
-        if (openRoute(id, options)) return Promise.resolve(true);
+      whenReady: (id) => {
+        const key = String(id || '');
+        const holds = () => !!key && ((routesGeojsonCache && routesGeojsonCache.features) || []).some(
+          (f) => f && f.properties && f.properties.uuid === key,
+        );
+        if (holds()) return Promise.resolve(true);
         return Promise.resolve(latestRoutesRead)
           .then(() => {
-            if (openRoute(id, options)) return true;
+            if (holds()) return true;
             const read = overlayLoaded.routes
               ? refreshPanelOverlay('routes')
               : ensureOverlayLoaded('routes');
-            return Promise.resolve(read).then(() => openRoute(id, options));
+            return Promise.resolve(read).then(holds);
           })
           .catch(() => false);
       },

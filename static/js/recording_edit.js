@@ -45,10 +45,11 @@
  * changed. On 201 the selection clears, the panel stays open,
  * `snowdesk:routes-changed` announces `uploaded` (so Saved › Routes and
  * the map read the routes again and wait for the line's terrain) and the
- * notice says "Line saved" with View. View opens the line on the map
- * through window.pwaRouteOpener.openWhenReady, which waits for that read;
- * with edits not yet saved it asks first, since opening another line
- * closes this panel. A 409 says the routes limit has been reached, and
+ * notice says "Line saved" with View. View waits through
+ * window.pwaRouteOpener.whenReady until the map holds the line, then
+ * opens it with `open`; with edits not yet saved it asks first, since
+ * opening another line closes this panel, and asks again if they changed
+ * while it waited. Nothing opens once this edit has closed. A 409 says the routes limit has been reached, and
  * nothing else changes.
  *
  * ENTRY POINTS. The rail's menu calls `start` through route_rail.js. The
@@ -725,24 +726,37 @@
 
   /**
    * Open the line Save as line made, however soon after: the map's
-   * routes may not hold it yet (`openWhenReady` waits for them). Opening
-   * another line closes this panel, so edits not yet saved are asked
-   * about first, never dropped unseen.
+   * routes may not hold it yet (`whenReady` waits for them, opening
+   * nothing). Opening another line closes this panel, so edits not yet
+   * saved are asked about first, never dropped unseen; once the line is
+   * ready, nothing opens if this edit has closed meanwhile (Cancel), and
+   * edits made while waiting are asked about again.
    */
   function viewLine() {
     if (!edit || !edit.savedLine) return;
     var current = edit;
+    var line = current.savedLine;
     if (core().changed(current.state) && !window.confirm(STRINGS['leave-confirm'])) return;
+    var seen = JSON.stringify(core().payload(current.state));
     var opener = window.pwaRouteOpener;
-    var opening = opener && typeof opener.openWhenReady === 'function'
-      ? opener.openWhenReady(current.savedLine)
+    var ready = opener && typeof opener.whenReady === 'function'
+      && typeof opener.open === 'function'
+      ? opener.whenReady(line)
       : Promise.resolve(false);
-    Promise.resolve(opening).then(function (opened) {
-      if (opened) {
-        if (edit === current) cancel();
+    Promise.resolve(ready).then(function (held) {
+      if (edit !== current) return;
+      if (!held) {
+        notice(STRINGS['line-open-failed'], true);
         return;
       }
-      if (edit === current) notice(STRINGS['line-open-failed'], true);
+      var since = JSON.stringify(core().payload(current.state));
+      if (since !== seen && core().changed(current.state)
+        && !window.confirm(STRINGS['leave-confirm'])) return;
+      if (!opener.open(line, { frame: true })) {
+        notice(STRINGS['line-open-failed'], true);
+        return;
+      }
+      if (edit === current) cancel();
     }).catch(function () {
       if (edit === current) notice(STRINGS['line-open-failed'], true);
     });
