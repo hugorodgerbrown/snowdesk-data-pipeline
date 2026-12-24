@@ -299,7 +299,11 @@ interface Window {
   /** static/js/example_guide_core.js — the example route walkthrough's steps and tests (SNOW-1230). */
   pwaExampleGuideCore: any;
   pwaResortGuideCore: any;
-  /** static/js/map.js — opens a pending share's route by its token (SNOW-1230). */
+  /**
+   * static/js/map.js — opens a route's sheet by its uuid or a pending
+   * share's token (SNOW-1230); `openWhenReady(uuid)` → Promise<boolean>
+   * waits for the routes read a write started (SNOW-1743, Save as line's View).
+   */
   pwaRouteOpener: any;
   /** static/js/route_cursor_core.js — the cursor shared by the map and rails. */
   pwaRouteCursorCore: any;

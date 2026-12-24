@@ -106,7 +106,9 @@
  * window.pwaShare and window.pwaRowRenameCommit exactly as the routes
  * panel does (SNOW-1733: Share line sends the line's one permanent link,
  * titled with its name; Share trip, under it on the organiser's trip, the
- * trip's own; Stop sharing, while the line's link is live, turns it off); Delete confirms and posts to routes:delete. Each change
+ * trip's own; Stop sharing, while the line's link is live, turns it off;
+ * SNOW-1743: a line with a recorded time, `line_recorded`, has no Share
+ * line); Delete confirms and posts to routes:delete. Each change
  * announces `snowdesk:routes-changed`, which is what makes the map and an
  * open routes panel re-read the list. Zoom to route leads the menu for
  * every route (SNOW-1524; a bullseye beside it until then, Centre on route
@@ -303,6 +305,7 @@
     'eyebrow-uploaded': 'Route · Uploaded',
     'eyebrow-sac': 'Route · SAC',
     'eyebrow-drawn': 'Route · Drawn',
+    'eyebrow-part': 'Route · Part of a recording',
     // SNOW-1568: the link row.
     'skied-on': 'Skied on %(day)s',
     'the-route': 'The route',
@@ -348,6 +351,9 @@
   var actionsEl = rail.querySelector('[data-route-rail-actions]');
   var planTripEl = rail.querySelector('[data-route-rail-plan-trip]');
   // SNOW-1733: Share trip and Stop sharing, beside Share line.
+  var shareRow = /** @type {HTMLElement|null} */ (
+    rail.querySelector('[data-route-rail-share-item]')
+  );
   var shareTripRow = /** @type {HTMLElement|null} */ (
     rail.querySelector('[data-route-rail-share-trip-item]')
   );
@@ -442,7 +448,7 @@
   /** Redraws the open route's lane with the day's risk marks, or null (SNOW-1723). */
   var drawProfile = null;
   /** @type {{uuid: ?string, name: string}} */
-  var current = { uuid: null, token: null, upload: false, tour: null, name: '', edited: false, recording: false, tripTour: false, urls: {}, pageUrl: '', tripUuid: null, bounds: null, linked: false, lineShared: false, lineShareUrl: '', lineStopUrl: '' };
+  var current = { uuid: null, token: null, upload: false, tour: null, name: '', edited: false, recording: false, tripTour: false, urls: {}, pageUrl: '', tripUuid: null, bounds: null, linked: false, lineShared: false, lineRecorded: false, lineShareUrl: '', lineStopUrl: '' };
   /** The open route's feature, for the edit panel (SNOW-1536). */
   var currentFeature = null;
   /** The open route's line, for the centre button's fallback target. */
@@ -558,7 +564,9 @@
     });
     if (!owned) return;
     // SNOW-1733: a route has no Share trip, and Stop sharing only while
-    // its line's link is live.
+    // its line's link is live. SNOW-1743: a route with recorded times has
+    // no Share line.
+    if (shareRow) shareRow.hidden = current.lineRecorded;
     if (shareTripRow) shareTripRow.hidden = true;
     if (stopRow) stopRow.hidden = !current.lineShared;
     if (planTripEl && PLAN_TRIP_URL) {
@@ -587,7 +595,8 @@
    */
   function fillTourMenu() {
     var urls = current.urls;
-    var sharing = !!current.lineShareUrl;
+    // SNOW-1743: a recorded day has no Share line.
+    var sharing = !!current.lineShareUrl && !current.lineRecorded;
     if (actionsEl) actionsEl.hidden = false;
     /** @type {Array<[string, boolean]>} */
     var shown = [
@@ -1033,6 +1042,8 @@
       // rail, a trip's ride on its feature) and whether it is live.
       linked: !!props.line_token,
       lineShared: props.line_shared === true || props.line_shared === 'true',
+      // SNOW-1743: a line with a recorded time offers no Share line.
+      lineRecorded: props.line_recorded === true || props.line_recorded === 'true',
       lineShareUrl: '',
       lineStopUrl: '',
     };

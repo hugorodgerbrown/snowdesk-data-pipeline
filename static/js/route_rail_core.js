@@ -58,6 +58,8 @@
  *   uploaded                  → "Route · Uploaded" (any GPX, <trk> or <rte>)
  *   sac                       → "Route · SAC"
  *   drawn                     → "Route · Drawn"
+ *   part                      → "Route · Part of a recording" (SNOW-1743:
+ *                               saved from Edit recording by Save as line)
  *
  * "Recorded" and "Planned" went with SNOW-1568: a recording is a trip. A
  * cached feature from before still saying `recorded` reads "Route ·
@@ -240,6 +242,7 @@
     'eyebrow-uploaded': 'Route · Uploaded',
     'eyebrow-sac': 'Route · SAC',
     'eyebrow-drawn': 'Route · Drawn',
+    'eyebrow-part': 'Route · Part of a recording',
   });
 
   /**
@@ -582,6 +585,7 @@
     if (p.kind === 'uploaded' || p.kind === 'recorded') return t['eyebrow-uploaded'];
     if (p.kind === 'sac') return t['eyebrow-sac'];
     if (p.kind === 'drawn') return t['eyebrow-drawn'];
+    if (p.kind === 'part') return t['eyebrow-part'];
     return t['eyebrow-route'];
   }
 

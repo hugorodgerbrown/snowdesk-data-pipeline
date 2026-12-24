@@ -28,6 +28,14 @@ static/css/map.css swaps the two. Top to bottom it reads:
           swaps for the SELECTION BAR: "2 selected" and a × that clears
           it, then Lift · Combine · Hide. Lift becomes Run when one lift is
           selected; Hide becomes Show when every selected leg is hidden.
+          Below them, full width, SAVE AS LINE (SNOW-1743): the selected
+          legs, as the panel shows them now, saved as a new untimed line in
+          Saved › Routes (routes:save_line, or the trip's
+          ``urls.save_line``), a lift or hidden leg inside left out as a
+          gap. The recording and the panel's own edits are untouched;
+  the NOTICE — after Save as line, "Line saved" with View, which opens the
+          new line on the map; or the routes limit, or a failure. It stays
+          until the next save or the panel closes.
 
 Nothing is written until Save, which posts the kept windows and the marks
 to the edit endpoint (routes:edit / trips:edit_route); the toast says
@@ -44,12 +52,15 @@ Context:
     sample : dict, optional — with ``static``, what the script would fill:
              ``name``, ``count``, ``figures``, ``selected`` (a count; the
              selection bar shows instead of the foot when set), ``run``
-             and ``show`` (the swapped labels) and ``rows`` (each
-             includes/_recording_edit_row.html's context).
+             and ``show`` (the swapped labels), ``rows`` (each
+             includes/_recording_edit_row.html's context) and ``notice``
+             (Save as line's message; ``view`` shows View beside it).
 {% endcomment %}
 {% trans "Edit recording" as edit_eyebrow %}
 {% trans "Cancel" as cancel_label %}
 {% trans "Save" as save_label %}
+{% trans "Save as line" as save_line_label %}
+{% trans "View" as view_label %}
 <div
     data-recording-edit
     {% if not static %}hidden{% endif %}
@@ -57,6 +68,7 @@ Context:
     data-sheet-fit
     data-recording-legs-url-template="{% url 'routes:legs' uuid='00000000-0000-0000-0000-000000000000' %}"
     data-recording-edit-url-template="{% url 'routes:edit' uuid='00000000-0000-0000-0000-000000000000' %}"
+    data-recording-save-line-url-template="{% url 'routes:save_line' uuid='00000000-0000-0000-0000-000000000000' %}"
     class="grid min-w-0 gap-y-3"
 >
     {# The edit panel's header: tile, kind line and × on one row. #}
@@ -173,6 +185,22 @@ Context:
                 </span>
             </button>
         </div>
+        {# SNOW-1743: the selected legs as a line of their own. #}
+        {% include "includes/_button.html" with label=save_line_label button_type="button" variant="primary" full_width=True data_action="recording-edit-save-line" only %}
+    </div>
+    {# SNOW-1743: what Save as line did. #}
+    <div
+        data-recording-edit-notice
+        role="status"
+        class="flex min-w-0 items-center justify-between gap-3 border-t border-border pt-2 text-sm text-text-1"
+        {% if not static or not sample.notice %}hidden{% endif %}
+    >
+        <span data-recording-edit-notice-text class="min-w-0">
+            {% if static %}{{ sample.notice }}{% endif %}
+        </span>
+        <span data-recording-edit-view class="shrink-0" {% if not static or not sample.view %}hidden{% endif %}>
+            {% include "includes/_button.html" with label=view_label button_type="button" variant="secondary" size="compact" data_action="recording-edit-view-line" only %}
+        </span>
     </div>
     <template id="recording-edit-row-template">
         {% include "includes/_recording_edit_row.html" only %}
@@ -200,5 +228,15 @@ Context:
         <span data-string="figure-up">{% blocktrans %}%(value)sm ↑{% endblocktrans %}</span>
         <span data-string="figure-down">{% blocktrans %}%(value)sm ↓{% endblocktrans %}</span>
         <span data-string="untitled">{% trans "Untitled route" %}</span>
+        <span data-string="line-range">{% blocktrans %}%(first)s – %(last)s{% endblocktrans %}</span>
+        <span data-string="line-saved">{% trans "Line saved" %}</span>
+        <span
+            data-string="line-limit"
+        >{% trans "You've reached your saved-route limit. Delete one to save another." %}</span>
+        <span data-string="line-failed">{% trans "The line couldn't be saved. Try again." %}</span>
+        <span data-string="line-open-failed">{% trans "The line couldn't be opened yet. Try again." %}</span>
+        <span
+            data-string="leave-confirm"
+        >{% trans "Open the line and leave Edit recording? Changes not saved here will be lost." %}</span>
     </template>
 </div>

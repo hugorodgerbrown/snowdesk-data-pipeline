@@ -3567,7 +3567,9 @@ ROUTE_EDIT_SNAP_CHIP_VARIANTS: tuple[dict[str, Any], ...] = (
 # The panel, rendered once, empty and hidden inside the route rail and filled
 # by static/js/recording_edit.js. Shown ``static`` with what the script would
 # write for the Verbier day of Hugo's mockup: a lift, a descent selected with
-# the climb after it, a hidden descent, and a new lift tinted until Save.
+# the climb after it, a hidden descent, and a new lift tinted until Save. A
+# selection shows Save as line under the bar (SNOW-1743), and a saved line
+# its notice.
 
 _RECORDING_EDIT_ROWS: tuple[dict[str, Any], ...] = (
     {
@@ -3607,7 +3609,7 @@ _RECORDING_EDIT_ROWS: tuple[dict[str, Any], ...] = (
 
 RECORDING_EDIT_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "Two legs selected — Lift · Combine · Hide in the bar",
+        "caption": "Two legs selected — Lift · Combine · Hide, then Save as line",
         "context": {
             "static": True,
             "sample": {
@@ -3646,6 +3648,22 @@ RECORDING_EDIT_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
                 "rows": (
                     {**_RECORDING_EDIT_ROWS[0], "selected": False},
                     {**_RECORDING_EDIT_ROWS[4], "selected": True},
+                ),
+            },
+        },
+    },
+    {
+        "caption": "Line saved — Save as line's notice, with View (SNOW-1743)",
+        "context": {
+            "static": True,
+            "sample": {
+                "name": "Verbier · Tue 15 Dec",
+                "count": "8 runs · 14 legs · 1 hidden",
+                "figures": "2,931m ↓ · 18.3km",
+                "notice": "Line saved",
+                "view": True,
+                "rows": tuple(
+                    {**row, "selected": False} for row in _RECORDING_EDIT_ROWS
                 ),
             },
         },

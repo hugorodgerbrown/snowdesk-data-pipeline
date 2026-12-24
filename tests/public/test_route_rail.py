@@ -831,6 +831,39 @@ class TestEditRecording:
         assert 'id="recording-edit-strings-template"' in rail
         assert "data-route-runs" not in rail
 
+    def test_the_selection_bar_offers_save_as_line(self, client: Client) -> None:
+        """SNOW-1743: a full-width button under Lift · Combine · Hide, never a submit."""
+        nil = "00000000-0000-0000-0000-000000000000"
+        rail = _rail(_home(client))
+        start = rail.index("<div\n    data-recording-edit\n")
+        tag = rail[start : rail.index(">", start) + 1]
+        assert (
+            f'data-recording-save-line-url-template="/routes/{nil}/save-line/"' in tag
+        )
+        bar = rail[rail.index("data-recording-edit-selection") :]
+        bar = bar[: bar.index("data-recording-edit-notice")]
+        hide = bar.index('data-action="recording-edit-hide"')
+        save_line = re.search(
+            r"<button[^>]*data-action=\"recording-edit-save-line\"[^>]*>", bar
+        )
+        assert save_line is not None
+        assert bar.index("recording-edit-save-line") > hide
+        assert 'type="button"' in save_line.group(0)
+        assert "w-full" in save_line.group(0)
+        assert "Save as line" in bar
+        notice = rail[rail.index("data-recording-edit-notice") :]
+        assert 'data-action="recording-edit-view-line"' in notice
+        for key in ("line-saved", "line-limit", "line-failed", "line-open-failed"):
+            assert f'data-string="{key}"' in rail, key
+
+    def test_a_recorded_line_has_no_share_line_hook(self, client: Client) -> None:
+        """SNOW-1743: route_rail.js hides Share line's own row by its hook."""
+        menu = _MENU_RE.search(_rail(_home(client)))
+        assert menu is not None
+        item = re.search(r"<li\b[^>]*data-route-rail-share-item[^>]*>", menu.group(0))
+        assert item is not None
+        assert "data-route-rail-owner" in item.group(0)
+
 
 @pytest.mark.django_db
 class TestEditRoute:
@@ -966,6 +999,8 @@ class TestTheTimeLineAndTheEyebrow:
             "eyebrow-uploaded": "Route · Uploaded",
             "eyebrow-sac": "Route · SAC",
             "eyebrow-drawn": "Route · Drawn",
+            # SNOW-1743: saved from Edit recording by Save as line.
+            "eyebrow-part": "Route · Part of a recording",
             "time-recorded": "%(total)s total · %(moving)s moving",
             "time-planned": "≈%(estimate)s estimated",
             # SNOW-1651: an SAC tour's Time line.
