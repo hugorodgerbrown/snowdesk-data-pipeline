@@ -51,7 +51,7 @@ walking holds.
 
 **A stale fix after a gap is dropped.** The first fix a watch writes as
 it finds the sky again can carry the height of where it is but a
-position it has not caught up with: on the Mont Gelé cable car (15 Dec
+position it has not caught up with: on the Mont Gelée cable car (15 Dec
 2026) the fix after a 235 s gap sat 2,983 m up but only 220 m from the
 bottom station, and the next, 8 s later, 600 m on at the top. Judged as
 it stands, the gap moves too slowly to be a ride and the step after it
@@ -107,6 +107,15 @@ a time, for the kind lookup of a ride with no anchors. ``metres_at`` is
 the one time-to-metres rule; ``anchored_metres`` is the one projection,
 which ``track.timing_summary`` uses for a stop (SNOW-1537).
 
+## Rides missed in a signal gap
+
+``missed_rides`` (SNOW-1740) finds, on a day already saved, the rides up
+a signal gap that the rules above now see and the upload's did not. The
+file is gone, so it reads the stored, thinned points, and keeps a ride
+only where the timing record's own gaps hold at least
+``GAP_CLIMB_SHARE_MIN`` of its climb: a wide spacing the thinning left
+looks like a gap here, and is not one.
+
 Pure: no Django, no ``apps.*`` (``tests/track/test_boundary.py``).
 """
 
@@ -120,6 +129,7 @@ from typing import Any
 
 from track.geo import haversine_m
 from track.slope_samples import cumulative_distances
+from track.stretches import split
 
 logger = logging.getLogger(__name__)
 
@@ -1046,3 +1056,181 @@ def position_at(points: Sequence[Point], t: float) -> tuple[float, float] | None
         float(first[0]) + (float(second[0]) - float(first[0])) * fraction,
         float(first[1]) + (float(second[1]) - float(first[1])) * fraction,
     )
+
+
+#: SNOW-1740: the least share of a missed ride's climb that must fall
+#: across the recording's own signal gaps. Below it, the climb happened
+#: where the watch had a fix, and the upload's full-resolution detection
+#: already judged it.
+GAP_CLIMB_SHARE_MIN = 0.5
+
+
+def _height_at(points: Sequence[Point], times: list[float], t: float) -> float | None:
+    """Return a stored timed track's height at time ``t``, or None.
+
+    Linear between the two stored points either side, as ``metres_at``
+    places a distance; clamped to the track's ends.
+
+    Args:
+        points: The stored track, ``[lon, lat, ele, t]``.
+        times: Each point's ``t``.
+        t: The time, seconds.
+
+    Returns:
+        Metres; None when either point it is read between has no height.
+
+    """
+    after = bisect.bisect_right(times, t)
+    before = min(max(after - 1, 0), len(points) - 1)
+    after = min(after, len(points) - 1)
+    low, high = points[before][2], points[after][2]
+    if not (_is_number(low) and _is_number(high)):
+        return None
+    span = times[after] - times[before]
+    fraction = 0.0 if span <= 0 else (t - times[before]) / span
+    return float(low) + (float(high) - float(low)) * fraction
+
+
+def _gap_climb(
+    points: Sequence[Point],
+    times: list[float],
+    gaps: Sequence[Sequence[Any]],
+    t_from: float,
+    t_to: float,
+) -> float | None:
+    """Return the height gained across recorded gaps inside a ride.
+
+    Each gap is clipped to the ride's span, so a gap that starts at the
+    bottom station or ends past the top counts only its part on the ride.
+
+    Args:
+        points: The stored track.
+        times: Each point's ``t``.
+        gaps: The timing record's ``gaps``, ``[[t_from, t_to], …]``.
+        t_from: The ride's start.
+        t_to: Its end.
+
+    Returns:
+        Metres climbed across them; None when no recorded gap lies inside
+        the ride, or a height is missing.
+
+    """
+    climb = 0.0
+    found = False
+    for gap in gaps:
+        if not (
+            isinstance(gap, Sequence)
+            and len(gap) >= 2
+            and _is_number(gap[0])
+            and _is_number(gap[1])
+        ):
+            continue
+        low, high = max(float(gap[0]), t_from), min(float(gap[1]), t_to)
+        if high <= low:
+            continue
+        start, end = _height_at(points, times, low), _height_at(points, times, high)
+        if start is None or end is None:
+            return None
+        climb += end - start
+        found = True
+    return climb if found else None
+
+
+def _climbs_in_gaps(
+    points: Sequence[Point],
+    times: list[float],
+    gaps: Sequence[Sequence[Any]],
+    ride: Sequence[Any],
+) -> bool:
+    """Return whether a ride climbs, mostly across recorded signal gaps.
+
+    Args:
+        points: The stored stretch it was found on.
+        times: Each point's ``t``.
+        gaps: The timing record's ``gaps``.
+        ride: ``detect_lifts``' ride.
+
+    Returns:
+        True when it ends higher than it starts and the gaps inside it
+        hold at least ``GAP_CLIMB_SHARE_MIN`` of that climb.
+
+    """
+    t_from, t_to = float(ride[0]), float(ride[1])
+    bottom = _height_at(points, times, t_from)
+    top = _height_at(points, times, t_to)
+    if bottom is None or top is None or top <= bottom:
+        return False
+    gap_climb = _gap_climb(points, times, gaps, t_from, t_to)
+    return gap_climb is not None and gap_climb >= GAP_CLIMB_SHARE_MIN * (top - bottom)
+
+
+def _overlaps(
+    from_m: float, to_m: float, taken: Sequence[Sequence[float]], overlap_m: float
+) -> bool:
+    """Return whether a range overlaps any taken range by more than ``overlap_m``."""
+    return any(
+        min(to_m, float(other[1])) - max(from_m, float(other[0])) > overlap_m
+        for other in taken
+    )
+
+
+def missed_rides(
+    points: Sequence[Point],
+    breaks: Sequence[int] | None,
+    gaps: Sequence[Sequence[Any]] | None,
+    taken: Sequence[Sequence[float]],
+    *,
+    overlap_m: float,
+) -> list[dict[str, Any]]:
+    """Return the rides up a signal gap that a stored recording does not hold.
+
+    SNOW-1740. A day saved before the stale-fix and queued-gap rules
+    (PR #2080) can hold a lift ridden out of signal as runs. The file is
+    gone, so ``detect_lifts`` is run again on the STORED points, one
+    stretch between ``breaks`` at a time. The stored points are thinned,
+    and a wide spacing looks like a signal gap to it, so a ride found is
+    only taken when it is one the upload's own gaps explain:
+
+    * it climbs;
+    * a gap the timing record holds (``gaps``, from the full-resolution
+      series) lies inside it;
+    * the climb across those gaps is at least ``GAP_CLIMB_SHARE_MIN`` of
+      the ride's;
+    * it overlaps no range in ``taken`` (the rides already stored, removed
+      ones included, and the lifts the owner marked) by more than
+      ``overlap_m``.
+
+    Args:
+        points: The stored timed track, ``[lon, lat, ele, t]``.
+        breaks: Its gaps between stretches (SNOW-1732), already clean, or None.
+        gaps: The timing record's signal gaps, in the same ``t`` base.
+        taken: ``[[from_m, to_m], …]`` along the line, a break adding none.
+        overlap_m: How much a ride may overlap a taken range, metres.
+
+    Returns:
+        ``[{"ride", "from_m", "to_m"}, …]`` in order: ``ride`` is
+        ``detect_lifts``' ``[t_from, t_to, lon_from, lat_from, lon_to,
+        lat_to]``, and the metres are where ``ride_ranges_m`` places it.
+        Empty for an untimed track or one with no recorded gap.
+
+    """
+    if not gaps or not all(len(point) > 3 and _is_number(point[3]) for point in points):
+        return []
+    found: list[dict[str, Any]] = []
+    offset_m = 0.0
+    for stretch in split(points, breaks):
+        times = [float(point[3]) for point in stretch]
+        for ride in detect_lifts(stretch):
+            if not _climbs_in_gaps(stretch, times, gaps, ride):
+                continue
+            placed = ride_ranges_m(stretch, [[ride[0], ride[1], None, *ride[2:]]])
+            if not placed:
+                continue
+            from_m = round(placed[0]["from_m"] + offset_m, _METRE_PRECISION)
+            to_m = round(placed[0]["to_m"] + offset_m, _METRE_PRECISION)
+            if _overlaps(from_m, to_m, taken, overlap_m):
+                continue
+            found.append({"ride": ride, "from_m": from_m, "to_m": to_m})
+        lengths = cumulative_distances([list(point) for point in stretch])
+        offset_m += lengths[-1] if lengths else 0.0
+    return found

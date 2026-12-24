@@ -1941,7 +1941,7 @@ RESORT_FACTS_VARIANTS: tuple[dict[str, Any], ...] = (
                 website="https://www.verbier.ch/",
                 notes=(
                     "Lift-served access to Mont Fort; the Vallon d'Arbi and "
-                    "Mont Gelé faces are marked itineraries, not pistes."
+                    "Mont Gelée faces are marked itineraries, not pistes."
                 ),
                 num_lifts=34,
                 num_runs=92,

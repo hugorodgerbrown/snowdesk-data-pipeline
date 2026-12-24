@@ -16,6 +16,10 @@ because ``apps.routes`` may not import ``apps.trips``.
   stranger and 403 for a participant.
 - ``tour_legs`` — the legs Edit recording lists for a recorded trip
   (SNOW-1741), organiser-scoped the same way.
+- ``add_missed_tour_lifts_task`` — the tour twin of
+  ``apps.routes.services.missed_lifts.add_missed_route_lifts_task``
+  (SNOW-1740): adds the lift rides a saved tour missed in a signal gap,
+  queued by ``find_missed_lifts --commit``, and refreshes its pace.
 - ``resolve_trip_lift_kinds`` — the tour twin of
   ``apps.routes.services.lift_kinds.resolve_lift_kinds``: one task per tour
   with rides still to name, queued on commit by ``enqueue_tour_lift_kinds``.
@@ -33,9 +37,10 @@ from uuid import UUID
 from django.db.models import Q
 from django_tasks import task
 
-from apps.core.command_tasks import calls_outside
+from apps.core.command_tasks import BULK_TASK_PRIORITY, calls_outside
 from apps.routes.services.edits import (
     EditResult,
+    add_missed_rides,
     edit_recording,
     recording_legs,
     restore_recording,
@@ -198,3 +203,35 @@ def enqueue_tour_lift_kinds(trip: Trip) -> None:
 
     """
     enqueue_lift_kinds(trip, resolve_trip_lift_kinds)
+
+
+@task(priority=BULK_TASK_PRIORITY)
+def add_missed_tour_lifts_task(trip_pk: int) -> str:
+    """Background worker: add the lift rides one saved tour missed (SNOW-1740).
+
+    ``apps.routes.services.edits.add_missed_rides`` on the Trip, its walk
+    and its naming going to the trip's own tasks; a tour that gained a
+    ride has its pace record built again (SNOW-1650), since a lift is not
+    time on foot.
+
+    Args:
+        trip_pk: The ``Trip``'s primary key.
+
+    Returns:
+        ``"added"``, ``"unchanged"`` when nothing was missed, or ``"gone"``
+        when the trip was deleted; kept on the task result.
+
+    """
+    try:
+        result = add_missed_rides(
+            Trip,
+            trip_pk,
+            enqueue_walk=enqueue_trip_slope_sampling,
+            enqueue_kinds=enqueue_tour_lift_kinds,
+            # Inside the row lock: pace built from the row just written.
+            on_written=refresh_trip_pace,
+        )
+    except Trip.DoesNotExist:
+        logger.info("Missed lifts: trip pk=%s is gone", trip_pk)
+        return "gone"
+    return "added" if result.added else "unchanged"

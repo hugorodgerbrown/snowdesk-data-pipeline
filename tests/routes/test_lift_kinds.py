@@ -391,6 +391,30 @@ class TestNamedTiming:
         assert named["lifts"] == [[0, 300, None]]
         assert named["lifts_checked"] is True
 
+    def test_a_stored_kind_survives_a_failed_lookup(self) -> None:
+        """SNOW-1740: a ride named at upload keeps its name beside a new one."""
+
+        def refuse(url: str) -> bytes | None:
+            """Fail every tile, as a host that is down does."""
+            raise LiftTileError(url)
+
+        timing = {**_waiting(), "lifts": [[0, 300, "gondola"], [300, 400, None]]}
+        named = named_timing(
+            _timed_line(), timing, _Lookup(refuse, lambda url: {"tiles": []})
+        )
+        assert named is not None
+        assert named["lifts"] == [[0, 300, "gondola"], [300, 400, None]]
+        assert named["lifts_checked"] is True
+
+    def test_a_stored_kind_survives_a_lookup_answering_another(self) -> None:
+        """The map now draws a chair there: the stored gondola stays, unasked."""
+        tiles = _Tiles(swisstopo=[_swisstopo("chair_lift", [BOTTOM, TOP])])
+        timing = {**_waiting(), "lifts": [[0, 300, "gondola", *BOTTOM, *TOP]]}
+        named = named_timing(_timed_line(), timing, tiles.lookup())
+        assert named is not None
+        assert named["lifts"] == [[0, 300, "gondola", *BOTTOM, *TOP]]
+        assert tiles.urls == []
+
     def test_a_checked_record_is_left_alone(self) -> None:
         """Nothing to do, nothing fetched."""
         tiles = _Tiles()
@@ -625,6 +649,20 @@ class TestTask:
             assert len(callbacks) == 1
             callbacks[0]()
         task_.enqueue.assert_called_once_with(waiting.pk)
+
+    def test_a_ride_waiting_in_the_original_alone_enqueues(
+        self, django_capture_on_commit_callbacks: Any
+    ) -> None:
+        """SNOW-1740: a ride added outside the kept line is still named."""
+        route = RouteFactory.create(
+            points=_timed_line(),
+            timing={**_waiting(), "lifts": [], "lifts_checked": True},
+            original={"points": _timed_line(), "timing": _waiting(), "kept": [0, 1]},
+        )
+        with patch(_TASK) as task_:
+            with django_capture_on_commit_callbacks(execute=True):
+                enqueue_lift_kinds(route)
+        task_.enqueue.assert_called_once_with(route.pk)
 
     def test_an_enqueue_failure_is_logged_not_raised(
         self, django_capture_on_commit_callbacks: Any
