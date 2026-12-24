@@ -26,7 +26,9 @@ listener is delegated on the sheet or on document. Moving a control inside
 a menu inside the same `<li>` is therefore invisible to all of them.
 
 ORDER. Plan a trip, Share line (SNOW-1733), then — after a rule — Edit
-recording on an uploaded recording (SNOW-1741), Rename and Delete. The
+recording on an uploaded recording (SNOW-1741), Rename and Delete. A route
+with recorded times (``started_at``) has no Share line (SNOW-1743): only a
+saved line is shared. An untimed upload and a saved part keep it. The
 first two are the actions that involve somebody else, which is the pairing
 _route_row_actions.html already argued for when Share sat first in the
 inline cluster; the rule separates "do something with this route" from
@@ -102,7 +104,7 @@ Context (all from _route_row_actions.html's own):
         {% trans "Plan a trip" %}
     </a>
 </li>
-{% if sharing_enabled %}
+{% if sharing_enabled and not route.started_at %}
     {# SNOW-1733: Share line, the route's one permanent link. A button and  #}
     {# not a form because there is nothing to swap: lines:route_share       #}
     {# answers JSON, and static/js/share.js hands the URL it carries to the #}

@@ -547,9 +547,7 @@ class TestTripCardShareLine:
 
     def test_the_organiser_has_both_share_line_first(self, client: Client) -> None:
         """Share line above Share trip, the line titled with the trip's name."""
-        trip = TripFactory.create(
-            tour=True, date=datetime.date(2026, 3, 14), name="Pigne"
-        )
+        trip = TripFactory.create(date=datetime.date(2026, 3, 14), name="Pigne")
         client.force_login(trip.created_by)
 
         html = client.get(reverse("trips:list")).content.decode()
@@ -560,6 +558,31 @@ class TestTripCardShareLine:
         assert 'data-share-title="Pigne"' in html
         assert 'data-trip-line-share-url="/l/trip/__UUID__/share/"' in html
         assert "overflow_menu.js" in html
+
+    def test_a_recorded_day_keeps_share_trip_alone(self, client: Client) -> None:
+        """SNOW-1743: no Share line on a recording; the organiser's Share trip."""
+        trip = TripFactory.create(tour=True, date=datetime.date(2026, 3, 14))
+        client.force_login(trip.created_by)
+
+        html = client.get(reverse("trips:list")).content.decode()
+
+        assert f'data-trip-line-share="{trip.uuid}"' not in html
+        assert f'data-trip-share="{trip.uuid}"' in html
+
+    def test_a_participants_recorded_card_has_no_empty_share_menu(
+        self, client: Client
+    ) -> None:
+        """SNOW-1743: nothing to share, so no Share trigger at all."""
+        trip = TripFactory.create(tour=True, date=datetime.date(2026, 3, 14))
+        reader = UserFactory.create()
+        join_trip(reader, trip)
+        client.force_login(reader)
+
+        html = client.get(reverse("trips:list")).content.decode()
+
+        assert str(trip.uuid) in html
+        assert f'id="trip-card-share-{trip.uuid}"' not in html
+        assert f'data-trip-line-share="{trip.uuid}"' not in html
 
     def test_a_plan_offers_share_line_too(self, client: Client) -> None:
         """A planned line has its link as well."""

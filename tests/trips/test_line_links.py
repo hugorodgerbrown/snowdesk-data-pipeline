@@ -11,6 +11,9 @@ Covers ``apps/trips/services/line_links.py``:
 * a forced token collision retries, on the pre-check and on the unique
   index's IntegrityError, and gives up after every attempt collides;
 * ``resolve`` finds a trip, then a route, else None;
+* SNOW-1743: Share line refuses a recording (``RecordingNotShared``) and
+  leaves a never-shared one and a stopped one as they were; Stop sharing
+  still turns a recording's live link off;
 * ``save_copy`` writes an untimed route under the cap, gaps and all;
 * ``shared_by_name`` and ``untimed_line`` (moved from track_shares.py).
 """
@@ -33,6 +36,7 @@ from apps.trips.models import Trip
 from apps.trips.services import line_links
 from apps.trips.services.line_links import (
     LineLinkCollision,
+    RecordingNotShared,
     resolve,
     save_copy,
     share_route_line,
@@ -140,8 +144,11 @@ class TestShareTripLine:
         plan = TripFactory.create(
             created_by=user, date=datetime.date(2026, 3, 13), duration=None
         )
-        source = TripFactory.create(created_by=user, tour=True)
-        share_trip_line(user, source.uuid)
+        # SNOW-1743: a recording is no longer shared, so its link is one
+        # sent before: seeded directly.
+        source = TripFactory.create(
+            created_by=user, tour=True, line_token="sent-before-aaaaaaaaaa"
+        )
 
         with pytest.raises(RecordingTargetRefused):
             attach_recording(user, source, plan)
@@ -152,8 +159,8 @@ class TestShareRouteLine:
     """Share line on a route: its owner alone."""
 
     def test_the_owner_shares_and_stops(self) -> None:
-        """One token, kept through Stop sharing."""
-        route = RouteFactory.create()
+        """One token, kept through Stop sharing: an untimed route."""
+        route = RouteFactory.create(started_at=None, finished_at=None)
 
         token = share_route_line(route.user, route.uuid).line_token
         stop_route_line(route.user, route.uuid)
@@ -178,6 +185,44 @@ class TestShareRouteLine:
             share_route_line(UserFactory.create(), uuid.uuid4())
 
 
+class TestARecordingIsNotShared:
+    """SNOW-1743: only a saved line is shared."""
+
+    def test_a_never_shared_recording_is_refused_unchanged(self) -> None:
+        """No token is minted."""
+        trip = TripFactory.create(tour=True)
+
+        with pytest.raises(RecordingNotShared):
+            share_trip_line(trip.created_by, trip.uuid)
+        trip.refresh_from_db()
+        assert trip.line_token is None
+
+    def test_a_stopped_recording_stays_stopped(self) -> None:
+        """Share line does not turn a stopped link back on."""
+        route = RouteFactory.create(line_token="sent-before-bbbbbbbbbb")
+        stop_route_line(route.user, route.uuid)
+        route.refresh_from_db()
+        stopped_at = route.line_off_at
+
+        with pytest.raises(RecordingNotShared):
+            share_route_line(route.user, route.uuid)
+        route.refresh_from_db()
+        assert route.line_token == "sent-before-bbbbbbbbbb"
+        assert route.line_off_at == stopped_at
+        assert not route.line_is_live
+
+    def test_stop_sharing_still_works_on_a_live_recording(self) -> None:
+        """A link sent before can be stopped."""
+        trip = TripFactory.create(tour=True, line_token="sent-before-cccccccccc")
+        assert trip.line_is_live
+
+        stop_trip_line(trip.created_by, trip.uuid)
+
+        trip.refresh_from_db()
+        assert not trip.line_is_live
+        assert trip.line_token == "sent-before-cccccccccc"
+
+
 class TestTokenCollision:
     """One namespace: a token another line holds is never handed out."""
 
@@ -198,7 +243,7 @@ class TestTokenCollision:
     def test_an_integrity_error_retries(self) -> None:
         """A token that lands between the check and the write is retried."""
         RouteFactory.create(line_token="raced-token-ccccccccccc")
-        route = RouteFactory.create()
+        route = RouteFactory.create(started_at=None, finished_at=None)
 
         with (
             patch.object(line_links, "_token_taken", return_value=False),
@@ -224,7 +269,7 @@ class TestTokenCollision:
 
     def test_gives_up_after_every_insert_is_refused(self) -> None:
         """Every write refused by the index: the same guard."""
-        route = RouteFactory.create()
+        route = RouteFactory.create(started_at=None, finished_at=None)
 
         with (
             patch.object(line_links, "_token_taken", return_value=False),

@@ -838,6 +838,15 @@ class TestRouteListScoping:
         assert "Upload routes as GPX files." not in body
 
 
+def _shareable_route(**fields: Any) -> Route:
+    """Return an untimed route, which offers Share line (SNOW-1743).
+
+    The factory's route carries recorded times, and a recording offers no
+    Share line: only a saved line is shared.
+    """
+    return RouteFactory.create(started_at=None, finished_at=None, **fields)
+
+
 @pytest.mark.django_db
 class TestRouteRowOverflowMenu:
     """One "…" trigger, four items behind it (SNOW-830).
@@ -860,7 +869,7 @@ class TestRouteRowOverflowMenu:
         """The trigger names the row: "More actions" alone names nothing."""
         user = UserFactory.create()
         client.force_login(user)
-        route = RouteFactory.create(user=user, name="Haute Route")
+        route = _shareable_route(user=user, name="Haute Route")
 
         body = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
 
@@ -879,8 +888,8 @@ class TestRouteRowOverflowMenu:
         """
         user = UserFactory.create()
         client.force_login(user)
-        first = RouteFactory.create(user=user)
-        second = RouteFactory.create(user=user)
+        first = _shareable_route(user=user)
+        second = _shareable_route(user=user)
 
         body = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
 
@@ -900,7 +909,7 @@ class TestRouteRowOverflowMenu:
         """
         user = UserFactory.create()
         client.force_login(user)
-        route = RouteFactory.create(user=user)
+        route = _shareable_route(user=user)
 
         body = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
 
@@ -925,7 +934,7 @@ class TestRouteRowOverflowMenu:
         """
         user = UserFactory.create()
         client.force_login(user)
-        RouteFactory.create(user=user)
+        _shareable_route(user=user)
 
         body = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
 
@@ -941,7 +950,7 @@ class TestRouteRowOverflowMenu:
         """
         user = UserFactory.create()
         client.force_login(user)
-        RouteFactory.create(user=user, name="Haute Route")
+        _shareable_route(user=user, name="Haute Route")
 
         body = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
 
@@ -966,7 +975,7 @@ class TestRouteRowOverflowMenu:
         """
         user = UserFactory.create()
         client.force_login(user)
-        RouteFactory.create(user=user, name="Haute Route")
+        _shareable_route(user=user, name="Haute Route")
 
         body = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
         items = re.findall(r"role=\"menuitem\"(.*?)</(?:button|a)>", body, re.S)
@@ -980,8 +989,8 @@ class TestRouteRowOverflowMenu:
         """SNOW-1741: after the rule, before Rename; a drawn route has none."""
         user = UserFactory.create()
         client.force_login(user)
-        route = RouteFactory.create(user=user)
-        drawn = RouteFactory.create(user=user, source=Route.Source.DRAWN)
+        route = _shareable_route(user=user)
+        drawn = _shareable_route(user=user, source=Route.Source.DRAWN)
 
         body = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
 
@@ -1045,7 +1054,7 @@ class TestRouteRowOverflowMenu:
         """
         user = UserFactory.create()
         client.force_login(user)
-        RouteFactory.create(user=user, name="Haute Route")
+        _shareable_route(user=user, name="Haute Route")
 
         body = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
 
@@ -1083,7 +1092,7 @@ class TestRouteRowOverflowMenu:
 
 def _render_from_list(client: Client, user: User) -> str:
     """The route row as the panel's list renders it."""
-    RouteFactory.create(user=user)
+    _shareable_route(user=user)
     return client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
 
 
@@ -1094,7 +1103,7 @@ def _render_from_create(client: Client, user: User) -> str:
 
 def _render_from_rename(client: Client, user: User) -> str:
     """The route row a rename answers."""
-    route = RouteFactory.create(user=user)
+    route = _shareable_route(user=user)
     return client.post(
         _rename_url(route.uuid), {"name": "Renamed"}, **HTMX_HEADERS
     ).content.decode()
@@ -1237,7 +1246,7 @@ class TestRouteRowMenuSuuntoOrder:
     def test_connect_suunto_sits_after_download_gpx(self, client: Client) -> None:
         user = UserFactory.create()
         client.force_login(user)
-        RouteFactory.create(user=user)
+        _shareable_route(user=user)
         with (
             override_flag("route_drawing", active=True),
             override_flag("suunto_route_sync", active=True),
@@ -1251,7 +1260,7 @@ class TestRouteRowMenuSuuntoOrder:
     def test_send_to_suunto_sits_after_download_gpx(self, client: Client) -> None:
         connection = SuuntoConnectionFactory.create()
         client.force_login(connection.user)
-        RouteFactory.create(user=connection.user)
+        _shareable_route(user=connection.user)
         with (
             override_flag("route_drawing", active=True),
             override_flag("suunto_route_sync", active=True),
@@ -1267,7 +1276,7 @@ class TestRouteRowMenuSuuntoOrder:
         watch = 'd="M12 10v2l1.5 1.5"'
         user = UserFactory.create()
         client.force_login(user)
-        RouteFactory.create(user=user)
+        _shareable_route(user=user)
         with override_flag("suunto_route_sync", active=True):
             unconnected = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
             SuuntoConnectionFactory.create(user=user)
@@ -1284,7 +1293,7 @@ class TestRouteRowMenuSuuntoOrder:
         """Outside the flag the connection is never asked about."""
         user = UserFactory.create()
         client.force_login(user)
-        RouteFactory.create(user=user)
+        _shareable_route(user=user)
         with (
             override_flag("suunto_route_sync", active=False),
             CaptureQueriesContext(connection) as queries,
@@ -1721,6 +1730,9 @@ class TestRoutesGeojsonShape:
             "provenance": {"kind": "uploaded"},
             # SNOW-1733: its line's link is not live, so no Stop sharing.
             "line_shared": False,
+            # SNOW-1743: the factory's route has recorded times, so it
+            # offers no Share line.
+            "line_recorded": True,
             "legs": wire_legs(route.points, None),
         }
 
@@ -1733,6 +1745,8 @@ class TestRoutesGeojsonShape:
             ("GPX", "RTE", "Komoot", {"kind": "uploaded"}),
             ("DRAWN", "", "", {"kind": "drawn"}),
             ("SKI_TOUR", "", "", {"kind": "sac"}),
+            # SNOW-1743: part of a recording, saved by Save as line.
+            ("REC_PART", "", "", {"kind": "part"}),
         ],
     )
     def test_provenance_names_where_the_route_came_from(
@@ -3358,6 +3372,41 @@ class TestRouteListLines:
         assert f'data-line-share-url="/l/trip/{trip.uuid}/share/"' in row
         assert 'data-share-title="Their plan"' in row
         assert 'aria-label="Share the line of Their plan"' in row
+
+    def test_a_recorded_trip_row_has_no_action(self, client: Client) -> None:
+        """SNOW-1743: a recorded day is not shared, so its row has no icon."""
+        user = UserFactory.create()
+        client.force_login(user)
+        tour = TripFactory.create(created_by=user, tour=True)
+
+        body = self._body(client)
+
+        row = body[body.index(f'id="route-trip-{tour.uuid}"') :]
+        row = row[: row.index("</li>")]
+        assert "data-line-share-url" not in row
+
+    def test_a_saved_part_is_listed_under_other_with_its_actions(
+        self, client: Client
+    ) -> None:
+        """SNOW-1743: Save as line's route reads as Other, and shares."""
+        user = UserFactory.create()
+        client.force_login(user)
+        part = RouteFactory.create(
+            user=user,
+            source=Route.Source.RECORDING_PART,
+            started_at=None,
+            finished_at=None,
+            gpx_element="",
+        )
+
+        body = self._body(client)
+
+        row = body[body.index(f'id="route-{part.uuid}"') :]
+        assert row.index('data-line-sample="other"') < row.index("</li>")
+        assert f'data-route-share="{part.uuid}"' in body
+        assert f'data-route-rename="{part.uuid}"' in body
+        assert f"/routes/partials/{part.uuid}/delete/" in body
+        assert f'data-open-route="{part.uuid}"' not in body
 
     def test_a_route_row_opens_the_route(self, client: Client) -> None:
         """A press opens its sheet as well as framing it."""

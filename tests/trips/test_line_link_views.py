@@ -22,6 +22,12 @@ trip_line_share / trip_line_stop and route_line_share / route_line_stop:
   the absolute link; a participant may share and stop; a stranger gets
   404; signed out 403; a GET 405.
 
+Only a saved line is shared (SNOW-1743): Share line on a recorded trip or
+  route answers 409 and changes nothing; an untimed upload and a planned
+  trip still share; a recording's link minted before still resolves
+  through line_link and line_geojson, and so does a planned trip's once a
+  recording is added; Stop sharing still turns it off.
+
 The rate-limit tests patch ``is_ratelimited``, as tests/trips/test_share_views.py
 explains.
 """
@@ -38,6 +44,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.routes.models import Route
+from apps.trips.models import Trip
+from apps.trips.services.trips import attach_recording
 from tests.factories import (
     AccountFactory,
     RouteFactory,
@@ -334,8 +342,8 @@ class TestShareAndStop:
             assert client.post(reverse(name, args=[uuid])).status_code == 404
 
     def test_the_owner_shares_and_stops_a_route(self, client: Client) -> None:
-        """The same link before and after Stop sharing."""
-        route = RouteFactory.create()
+        """The same link before and after Stop sharing: an untimed route."""
+        route = RouteFactory.create(started_at=None, finished_at=None)
         client.force_login(route.user)
 
         first = client.post(reverse("lines:route_share", args=[route.uuid])).json()
@@ -361,7 +369,9 @@ class TestShareAndStop:
             )
         with patch("apps.trips.services.line_links._token_taken", return_value=True):
             assert client.post(url).status_code == 503
-            route = RouteFactory.create(user=trip.created_by)
+            route = RouteFactory.create(
+                user=trip.created_by, started_at=None, finished_at=None
+            )
             response = client.post(reverse("lines:route_share", args=[route.uuid]))
             assert response.status_code == 503
 
@@ -390,3 +400,88 @@ def test_a_trips_day_is_its_own(client: Client) -> None:
 
     assert props["trip_date"] == "2026-12-20"
     assert "20 Dec" in props["trip_label"]
+
+
+class TestOnlyASavedLineIsShared:
+    """SNOW-1743: a line with a recorded time offers no Share line."""
+
+    def test_a_recorded_trip_is_refused_409(self, client: Client) -> None:
+        """Nothing is minted."""
+        trip = TripFactory.create(tour=True)
+        client.force_login(trip.created_by)
+
+        response = client.post(reverse("lines:trip_share", args=[trip.uuid]))
+
+        assert response.status_code == 409
+        assert response.json() == {"error": "recording_not_shared"}
+        trip.refresh_from_db()
+        assert trip.line_token is None
+
+    def test_a_recorded_route_is_refused_409(self, client: Client) -> None:
+        """A Route with started_at."""
+        route = RouteFactory.create()
+        assert route.started_at is not None
+        client.force_login(route.user)
+
+        response = client.post(reverse("lines:route_share", args=[route.uuid]))
+
+        assert response.status_code == 409
+        route.refresh_from_db()
+        assert route.line_token is None
+
+    def test_an_untimed_upload_and_a_plan_still_share(self, client: Client) -> None:
+        """Hugo's answer: an untimed upload keeps Share line."""
+        route = RouteFactory.create(started_at=None, finished_at=None)
+        plan = TripFactory.create(created_by=route.user)
+        client.force_login(route.user)
+
+        assert (
+            client.post(reverse("lines:route_share", args=[route.uuid])).status_code
+            == 200
+        )
+        assert (
+            client.post(reverse("lines:trip_share", args=[plan.uuid])).status_code
+            == 200
+        )
+
+    def test_a_link_sent_before_keeps_working(self, client: Client) -> None:
+        """A recording's token minted before still opens the line."""
+        TripFactory.create(tour=True, line_token=_TOKEN)
+
+        assert _link(client).status_code == 302
+        assert _payload(client).status_code == 200
+
+    def test_stop_sharing_turns_it_off_for_good(self, client: Client) -> None:
+        """Stop works on a recording; Share line cannot turn it back on."""
+        trip = TripFactory.create(tour=True, line_token=_TOKEN)
+        client.force_login(trip.created_by)
+
+        assert client.post(reverse("lines:trip_stop", args=[trip.uuid])).json() == {
+            "ok": True
+        }
+        assert (
+            client.post(reverse("lines:trip_share", args=[trip.uuid])).status_code
+            == 409
+        )
+        client.logout()
+        assert _link(client).status_code == 410
+
+    def test_a_plans_link_follows_its_recording(self, client: Client) -> None:
+        """Shared as a plan, then given a recording: the link shows it."""
+        user = UserFactory.create()
+        plan = TripFactory.create(
+            created_by=user, date=datetime.date(2026, 3, 13), duration=None
+        )
+        source = TripFactory.create(created_by=user, tour=True)
+        client.force_login(user)
+        shared = client.post(reverse("lines:trip_share", args=[plan.uuid]))
+        assert shared.status_code == 200
+        token = Trip.objects.get(pk=plan.pk).line_token
+        assert token
+
+        attach_recording(user, source, plan)
+        client.logout()
+
+        assert _link(client, token).status_code == 302
+        payload = _properties(_payload(client, token))
+        assert "recorded" in payload

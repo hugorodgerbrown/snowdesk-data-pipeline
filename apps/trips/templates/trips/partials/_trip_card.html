@@ -43,7 +43,8 @@ SNOW-1733: SHARE IS A MENU (trips/partials/_trip_share_menu_items.html):
 Share line, the line's one permanent link, for anyone on the trip, then
 Share trip, the press above with its title, for the organiser. Same
 accent text, so the footer reads as it did. SNOW-1572's Share track is
-gone.
+gone. SNOW-1743: a recorded day has no Share line, so a participant's menu
+would be empty and is not rendered; the organiser keeps Share trip.
 
 Context:
     trip         : Trip — the trip to render. ``trip_list`` selects
@@ -157,9 +158,11 @@ Context:
         {% blocktrans trimmed with name=card_label asvar card_share_menu_label %}
             Share “{{ name }}”
         {% endblocktrans %}
-        {% with trip_uuid=trip.uuid|stringformat:"s" %}
-            {% include "includes/_overflow_menu.html" with trigger_id="trip-card-share-"|add:trip_uuid menu_id="trip-card-share-menu-"|add:trip_uuid trigger_label=card_share_menu_label trigger_text=card_share_label trigger_class="shrink-0 cursor-pointer text-summary font-medium whitespace-nowrap text-accent hover:text-accent-hover" items_template="trips/partials/_trip_share_menu_items.html" share_trip=trip.viewer_organises share_trip_title=card_share_title open=False %}
-        {% endwith %}
+        {% if trip.viewer_organises or not trip.started_at %}
+            {% with trip_uuid=trip.uuid|stringformat:"s" %}
+                {% include "includes/_overflow_menu.html" with trigger_id="trip-card-share-"|add:trip_uuid menu_id="trip-card-share-menu-"|add:trip_uuid trigger_label=card_share_menu_label trigger_text=card_share_label trigger_class="shrink-0 cursor-pointer text-summary font-medium whitespace-nowrap text-accent hover:text-accent-hover" items_template="trips/partials/_trip_share_menu_items.html" share_trip=trip.viewer_organises share_trip_title=card_share_title open=False %}
+            {% endwith %}
+        {% endif %}
     </div>
     {% endcard %}
 </li>

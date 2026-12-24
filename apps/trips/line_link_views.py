@@ -16,7 +16,9 @@ for trips and routes alike: the token namespace is one
   untimed route on the reader's account.
 * ``trip_line_share`` / ``trip_line_stop`` and ``route_line_share`` /
   ``route_line_stop`` (POST, JSON) — Share line and Stop sharing. A trip's
-  for anyone on it; a route's for its owner.
+  for anyone on it; a route's for its owner. SNOW-1743: Share line on a
+  line with a recorded time answers 409 ``recording_not_shared``; Stop
+  sharing still turns a live link off.
 
 THE TOKEN ENDPOINTS answer 404 for a token no line holds (unknown, or the
 line deleted) and 410 for one whose link was turned off: the holder of a
@@ -57,6 +59,7 @@ from apps.trips.models import Trip
 from apps.trips.services.line_links import (
     Line,
     LineLinkCollision,
+    RecordingNotShared,
     line_url,
     public_payload,
     resolve,
@@ -347,6 +350,7 @@ def trip_line_share(request: HttpRequest, uuid: UUID) -> JsonResponse:
     Errors:
         403 — anonymous request.
         404 — not a trip this user is on.
+        409 — the trip's line is a recording (SNOW-1743).
         429 — rate limit exceeded.
         503 — no token could be minted.
 
@@ -365,6 +369,8 @@ def trip_line_share(request: HttpRequest, uuid: UUID) -> JsonResponse:
         trip = share_trip_line(request.user, uuid)  # type: ignore[arg-type]
     except Trip.DoesNotExist:
         return JsonResponse({"error": "not_found"}, status=404)
+    except RecordingNotShared:
+        return JsonResponse({"error": "recording_not_shared"}, status=409)
     except LineLinkCollision:
         return JsonResponse({"error": "try_again"}, status=503)
     return _shared_answer(request, trip)
@@ -406,6 +412,7 @@ def route_line_share(request: HttpRequest, uuid: UUID) -> JsonResponse:
     Errors:
         403 — anonymous request.
         404 — not a route this user owns.
+        409 — the route is a recording (SNOW-1743).
         429 — rate limit exceeded.
         503 — no token could be minted.
 
@@ -424,6 +431,8 @@ def route_line_share(request: HttpRequest, uuid: UUID) -> JsonResponse:
         route = share_route_line(request.user, uuid)  # type: ignore[arg-type]
     except Route.DoesNotExist:
         return JsonResponse({"error": "not_found"}, status=404)
+    except RecordingNotShared:
+        return JsonResponse({"error": "recording_not_shared"}, status=409)
     except LineLinkCollision:
         return JsonResponse({"error": "try_again"}, status=503)
     return _shared_answer(request, route)

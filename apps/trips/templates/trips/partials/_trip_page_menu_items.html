@@ -10,14 +10,15 @@ scope. Not rendered on the share page (``public_view``).
 THE ORDER (SNOW-1584): Plan again, Share line (SNOW-1733), Share trip,
 Upload GPX, Add to <plan> (SNOW-1652), Edit route or Edit recording
 (SNOW-1741), Rename, rule, Delete. Delete is last as the destructive item (interaction
-principle 4). Share line is everyone's on the trip, plan or recording;
-Share trip, under it, the organiser's. There is no Save to my routes
+principle 4). Share line is everyone's on the trip, but not on a recorded
+day (SNOW-1743: only a saved line is shared); Share trip, under it, the
+organiser's. There is no Save to my routes
 (SNOW-1738): every line is already in Routes.
 
   Organiser:   Plan again → Share line → Share trip → Upload GPX →
                (Add to <plan>) → (Edit route | Edit recording) → Rename →
                rule → Delete.
-  Participant: Plan again → Share line.
+  Participant: Plan again → Share line (not on a recorded day).
 
   * Plan again links to trips:new?trip=<uuid>: the day planned again, as a
     time-free plan, from a plan or a trip.

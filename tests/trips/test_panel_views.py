@@ -313,7 +313,7 @@ class TestTripPanelPlansAndTours:
             "Upload GPX",
             # SNOW-1738: no Save to my routes; every line is in Routes.
             "Plan a trip",
-            "Share line",
+            # SNOW-1743: a recorded day has no Share line.
             "Share trip",
             # SNOW-1741: a recording's line offers one edit.
             "Edit recording",
@@ -355,7 +355,10 @@ class TestTripPanelPlansAndTours:
         assert len(more) == len(few)
 
     def test_a_participants_tour_row_is_a_menu_of_two(self, client: Client) -> None:
-        """Add observation, Plan a trip and Share line, so a "…" menu (rule 5)."""
+        """Add observation and Plan a trip, so a "…" menu (rule 5).
+
+        SNOW-1743: no Share line, a recorded day is not shared.
+        """
         tour = TripFactory.create(tour=True, name="Pigne")
         joiner = UserFactory.create()
         join_trip(joiner, tour)
@@ -367,7 +370,6 @@ class TestTripPanelPlansAndTours:
             "View on the map",
             "Add observation",
             "Plan a trip",
-            "Share line",
         ]
         assert f'href="/trips/new/?trip={tour.uuid}"' in content
         assert "data-row-renameable" not in content
@@ -474,13 +476,16 @@ class TestTripDeletePanelMode:
 
 @pytest.mark.django_db
 class TestTripPanelShareLine:
-    """SNOW-1733: every row offers Share line; Share trip is the organiser's."""
+    """SNOW-1733: every row offers Share line; Share trip is the organiser's.
+
+    SNOW-1743: but not a recorded day's.
+    """
 
     def test_the_organiser_has_share_line_above_share_trip(
         self, client: Client
     ) -> None:
         """Share line, then Share trip, titled with the trip's name."""
-        trip = TripFactory.create(tour=True, name="Pigne")
+        trip = TripFactory.create(name="Pigne")
         client.force_login(trip.created_by)
 
         content = client.get(LIST_URL, **_HTMX).content.decode()
@@ -501,7 +506,7 @@ class TestTripPanelShareLine:
 
     def test_a_participant_has_share_line_alone(self, client: Client) -> None:
         """Anyone on the trip shares the line; the trip stays the organiser's."""
-        trip = TripFactory.create(tour=True)
+        trip = TripFactory.create()
         reader = UserFactory.create()
         join_trip(reader, trip)
         client.force_login(reader)
@@ -511,6 +516,26 @@ class TestTripPanelShareLine:
         words = _items(content, trip.uuid)
         assert "Share line" in words
         assert "Share trip" not in words
+
+    def test_a_recorded_day_has_no_share_line(self, client: Client) -> None:
+        """SNOW-1743: for the organiser and a participant alike."""
+        trip = TripFactory.create(tour=True)
+        reader = UserFactory.create()
+        join_trip(reader, trip)
+        for viewer in (trip.created_by, reader):
+            client.force_login(viewer)
+            content = client.get(LIST_URL, **_HTMX).content.decode()
+            assert "Share line" not in _items(content, trip.uuid)
+            assert f'data-trip-panel-line-share="{trip.uuid}"' not in content
+
+    def test_an_untimed_upload_keeps_share_line(self, client: Client) -> None:
+        """Hugo's answer: a plan holding an untimed file still shares."""
+        trip = TripFactory.create(gpx_element="TRK")
+        client.force_login(trip.created_by)
+
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+
+        assert "Share line" in _items(content, trip.uuid)
 
 
 def _row(content: str, uuid: object) -> str:

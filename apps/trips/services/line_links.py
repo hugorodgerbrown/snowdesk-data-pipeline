@@ -11,7 +11,11 @@ Entry points:
 * ``share_trip_line`` / ``share_route_line`` — Share line. Mints the
   line's token the first time and turns a stopped link back on; the token
   never changes, so a plan that later gets its recording keeps its link.
-  Anyone on a trip may share its line; a route only its owner.
+  Anyone on a trip may share its line; a route only its owner. SNOW-1743:
+  a line with a recorded time (``line_is_recorded``) is refused,
+  ``RecordingNotShared``: only a saved line is shared
+  (docs/decisions/only-a-saved-line-is-shared.md). A link sent before
+  keeps working until Stop sharing, which then stays stopped.
 * ``stop_trip_line`` / ``stop_route_line`` — Stop sharing: stamps
   ``line_off_at``, so the link answers 410 until shared again.
 * ``resolve`` — the trip or route behind a token, or None.
@@ -46,6 +50,7 @@ from django.utils.formats import date_format
 from django.utils.translation import gettext
 
 from apps.routes.models import Route
+from apps.routes.services.edits import line_is_recorded
 from apps.routes.services.gpx import ParsedRoute
 from apps.routes.services.routes import _assert_under_cap, save_parsed_route
 from apps.routes.services.track_render import copied_timing, current_render
@@ -69,6 +74,14 @@ _DRAWING_KEYS = ("slope", "legs", "breaks", "lift_ranges", "terrain")
 
 class LineLinkCollision(Exception):
     """Raised when no unused token could be minted after every retry."""
+
+
+class RecordingNotShared(Exception):
+    """Raised for Share line on a line with a recorded time (SNOW-1743).
+
+    A recorded day is not shared; Save as line makes a line of it that is.
+    Nothing is minted and a stopped link stays stopped.
+    """
 
 
 Line = Trip | Route
@@ -101,7 +114,8 @@ def _share(model: type[Trip] | type[Route], pk: int) -> str:
     Locks the row, so two Share line presses at once mint one token. A
     token another line holds is skipped before the write; one that lands
     between the check and the write is refused by the unique index, and
-    retried.
+    retried. SNOW-1743: a line with a recorded time is refused under the
+    same lock, before anything is minted or turned back on.
 
     Args:
         model: ``Trip`` or ``Route``.
@@ -112,12 +126,19 @@ def _share(model: type[Trip] | type[Route], pk: int) -> str:
 
     Raises:
         LineLinkCollision: When every attempt collided.
+        RecordingNotShared: When the line carries a recorded time.
 
     """
     for attempt in range(_TOKEN_MAX_RETRIES):
         try:
             with transaction.atomic():
-                row = model.objects.select_for_update().only("line_token").get(pk=pk)
+                row = (
+                    model.objects.select_for_update()
+                    .only("line_token", "started_at")
+                    .get(pk=pk)
+                )
+                if line_is_recorded(row):
+                    raise RecordingNotShared(f"{model.__name__} {pk} is a recording.")
                 token = row.line_token
                 if token is None:
                     token = secrets.token_urlsafe(16)
@@ -153,6 +174,7 @@ def share_trip_line(user: "User", uuid: UUID) -> Trip:
     Raises:
         Trip.DoesNotExist: When ``user`` is not on a trip with that uuid.
         LineLinkCollision: When no token could be minted.
+        RecordingNotShared: When the trip's line has a recorded time.
 
     """
     trip = Trip.objects.for_user(user).only("pk").get(uuid=uuid)
@@ -174,6 +196,7 @@ def share_route_line(user: "User", uuid: UUID) -> Route:
     Raises:
         Route.DoesNotExist: When ``user`` owns no route with that uuid.
         LineLinkCollision: When no token could be minted.
+        RecordingNotShared: When the route has a recorded time.
 
     """
     route = Route.objects.for_user(user).only("pk").get(uuid=uuid)
