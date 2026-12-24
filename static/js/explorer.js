@@ -83,7 +83,8 @@
  * ## Download GPX
  *
  * Saves the file the drop zone's input still holds (`saveFile`). Nothing
- * is sent.
+ * is sent. When that file was FIT or a zip, the server renders the button
+ * as a submit to /download/ instead, which sends the GPX back.
  *
  * ## The leg strip (Hugo, 24 Nov 2026)
  *
@@ -139,14 +140,14 @@
   // Server-translated copy (templates/explorer/_strings.html); the
   // literals are the English fallback.
   var STRINGS = self.pwaStrings.read('explorer-strings-template', {
-    'drop-idle': 'Drop a GPX file here',
+    'drop-idle': 'Drop a GPX or FIT file here',
     'drop-over': 'Drop it to see it on the map',
     'drop-busy': 'Reading your file…',
     'map-failed': "The map couldn't be loaded. The profile below is unaffected.",
     'legs-keys': 'Elevation profile. Use the arrow keys to move from leg to leg.',
     play: 'Play',
     pause: 'Pause',
-    'start-again-confirm': 'Start again? This removes your GPX file from the page, along with any legs you have trimmed. The file on your device is not affected.',
+    'start-again-confirm': 'Start again? This removes your file from the page, along with any legs you have trimmed. The file on your device is not affected.',
   });
 
   var PROFILE_STRINGS = self.pwaStrings.read('route-profile-strings-template', {

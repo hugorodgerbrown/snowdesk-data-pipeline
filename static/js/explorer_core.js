@@ -194,7 +194,7 @@
 
   /**
    * The upload's failures, each of which answers with the error fragment
-   * (apps/explorer/views.py): no file or not a GPX file, too large, too
+   * (apps/explorer/views.py): no file or not a track file, too large, too
    * many at once. htmx swaps no 4xx by default.
    */
   const SWAPPED_ERROR_STATUSES = Object.freeze([400, 413, 429]);

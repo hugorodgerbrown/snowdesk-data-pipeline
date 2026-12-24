@@ -6,7 +6,8 @@ host: the landing page and its metadata, the upload fragment and every way
 it fails, the link on to Snowdesk and its fivebar goal, the "Open this route
 in Snowdesk" hand-off and every way it fails (SNOW-1542), the day summary,
 the breakdown's rows and the example day (SNOW-1545), the first or last
-leg trimmed and the trimmed download (SNOW-1560), the result rendered
+leg trimmed and the trimmed download (SNOW-1560), a FIT file and a zip
+taken through each of those, the result rendered
 through partials/_review.html with no meeting point and the landing's
 scripts loaded once each (SNOW-1571), an old shared track's link, which
 redirects to its trip's line link (SNOW-1572, SNOW-1733), and
@@ -17,8 +18,10 @@ terrain model's coverage.
 
 from __future__ import annotations
 
+import io
 import json
 import re
+import zipfile
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -57,6 +60,7 @@ from tests.factories import (
     TripFactory,
     UserFactory,
 )
+from tests.routes.fit_files import fit_activity
 
 _HOST = "gpx.example.test"
 _FIXTURES = Path(__file__).resolve().parents[1] / "routes" / "fixtures"
@@ -64,8 +68,8 @@ _SEND = "apps.explorer.views.fivebar.send"
 
 UPLOAD_URL = "/partials/upload/"
 
-_BAD_FILE = "That file isn't a GPX track we can read. Choose another file."
-_NO_FILE = "Choose a GPX file to see it on the map."
+_BAD_FILE = "That file isn't a GPX or FIT track we can read. Choose another file."
+_NO_FILE = "Choose a GPX or FIT file to see it on the map."
 
 # What only a drawn result carries: the map, the profile, the payload.
 _RESULT_MARKERS = ("data-explorer-map", "data-route-rail-lane", 'id="explorer-payload"')
@@ -232,7 +236,7 @@ class TestLanding:
 
         assert about > main_end
         assert "A GPX viewer built for ski days and ski tours" in html
-        assert "How do I get a GPX file from my watch or app?" in html
+        assert "How do I get a file from my watch or app?" in html
         assert "Does it work outside the Alps?" in html
         assert "Can I edit the route?" in html
 
@@ -2165,3 +2169,118 @@ class TestTrackShareRedirect:
             key = views._track_share_rate_limit_key("group", request)
 
         assert key == "abc|203.0.113.9"
+
+
+def _verbier_fit() -> bytes:
+    """Return the example day as a watch's FIT file."""
+    track = parse_gpx(views.EXAMPLE_GPX.read_bytes())
+    assert track.started_at is not None
+    points: list[Any] = track.points
+    return fit_activity([tuple(point) for point in points], start=track.started_at)
+
+
+def _garmin_zip() -> SimpleUploadedFile:
+    """Return the example day as Garmin Connect's Export File sends it."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("21345678901_ACTIVITY.fit", _verbier_fit())
+    return SimpleUploadedFile("21345678901.zip", buffer.getvalue())
+
+
+@pytest.mark.django_db
+class TestOtherFormats:
+    """A FIT file, or a zip, goes everywhere a GPX file does."""
+
+    def test_the_picker_offers_them(self, explorer: Client) -> None:
+        """Both suffixes, and the type a phone files .fit under."""
+        html = explorer.get("/").content.decode()
+        accept = re.search(r'accept="([^"]*)"', html)
+
+        assert accept is not None
+        types = accept.group(1).split(", ")
+        assert {".gpx", ".fit", ".zip", "application/octet-stream"} <= set(types)
+
+    def test_a_fit_day_is_drawn_with_its_legs(self, explorer: Client) -> None:
+        """Lifts and descents are found, as in the GPX of the day."""
+        upload = SimpleUploadedFile("Verbier day.fit", _verbier_fit())
+
+        response = _post(explorer, {"gpx": upload})
+
+        html = response.content.decode()
+        assert response.status_code == 200
+        assert _route_name(html) == "Verbier day"
+        assert 'data-kind="lift"' in html or "Lift" in html
+        assert "data-explorer-timeline" in html
+
+    def test_a_garmin_number_is_not_a_title(self, explorer: Client) -> None:
+        """The activity's number says nothing: "Your route" does."""
+        html = _post(explorer, {"gpx": _garmin_zip()}).content.decode()
+
+        assert _route_name(html) == "Your route"
+
+    def test_download_gpx_fetches_the_converted_file(self, explorer: Client) -> None:
+        """The browser holds the zip, so the button submits for the GPX."""
+        html = _post(explorer, {"gpx": _garmin_zip()}).content.decode()
+
+        cta = _cta(html)
+        assert 'formaction="/download/"' in cta
+        assert "Download GPX" in cta
+        assert 'data-action="download-gpx"' not in cta
+
+        response = explorer.post(DOWNLOAD_URL, {"gpx": _garmin_zip()})
+        assert response["Content-Disposition"] == (
+            'attachment; filename="21345678901.gpx"'
+        )
+        assert parse_gpx(response.content).timing is not None
+
+    def test_a_trimmed_fit_downloads_as_a_trimmed_gpx(self, explorer: Client) -> None:
+        """The window cuts the converted track."""
+        window = _verbier_window(start_legs=1)
+
+        response = explorer.post(DOWNLOAD_URL, {"gpx": _garmin_zip(), **window})
+
+        assert response["Content-Disposition"] == (
+            'attachment; filename="21345678901-trimmed.gpx"'
+        )
+        started_at = parse_gpx(response.content).started_at
+        assert started_at is not None
+        assert started_at >= datetime.fromisoformat(window["trim_from"])
+
+    def test_it_opens_in_snowdesk(self, explorer: Client) -> None:
+        """The parsed track is held for the map, timed."""
+        response = explorer.post(OPEN_URL, {"gpx": _garmin_zip()})
+
+        assert response.status_code == 302
+        entry = pending_upload(explorer.session)
+        assert entry is not None
+        assert entry.parsed.timing is not None
+
+    @pytest.mark.parametrize("url", [UPLOAD_URL, OPEN_URL, DOWNLOAD_URL])
+    def test_a_zip_of_two_tracks_says_so(self, explorer: Client, url: str) -> None:
+        """What to do about it, on every post."""
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("a.fit", b"x")
+            archive.writestr("b.fit", b"x")
+        upload = SimpleUploadedFile("export.zip", buffer.getvalue())
+
+        response = explorer.post(url, {"gpx": upload}, HTTP_HX_REQUEST="true")
+
+        assert response.status_code == 400
+        assert "That zip holds more than one track." in response.content.decode()
+
+    @pytest.mark.parametrize("url", [UPLOAD_URL, OPEN_URL, DOWNLOAD_URL])
+    def test_a_zip_that_unpacks_past_the_cap_is_a_413(
+        self, explorer: Client, settings: Settings, url: str
+    ) -> None:
+        """The cap is on the track, not on how well it packs."""
+        settings.EXPLORER_UPLOAD_MAX_BYTES = 1024 * 1024
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("a.gpx", b"0" * (1024 * 1024 + 1))
+        upload = SimpleUploadedFile("a.zip", buffer.getvalue())
+
+        response = explorer.post(url, {"gpx": upload}, HTTP_HX_REQUEST="true")
+
+        assert response.status_code == 413
+        assert "larger than 1 MB" in response.content.decode()

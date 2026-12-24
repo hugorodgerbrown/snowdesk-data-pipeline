@@ -1,13 +1,15 @@
 """
 apps/routes/services/fit.py — Parse a FIT activity file into a stored track (SNOW-1652).
 
-One public entry point, ``parse_fit``: raw ``.fit`` bytes in, the same
+``parse_fit`` is the entry point: raw ``.fit`` bytes in, the same
 ``ParsedRoute`` ``apps.routes.services.gpx.parse_gpx`` gives out. A Suunto
 workout reaches Snowdesk as FIT, because Suunto's workout API has no GPX
 export (``GET /v3/workouts/{key}/fit``), and the tour it becomes must be
 the tour a GPX upload of the same day would be: the measuring, timing and
 thinning are ``gpx.build_parsed_route``, shared, so only the reading is
-here.
+here. ``read_fit`` is that reading on its own, every positioned record at
+full resolution, for the GPX Explorer, which writes a dropped FIT file out
+as GPX (``apps.explorer.services.source``).
 
 What is read, and why:
 
@@ -39,6 +41,9 @@ from __future__ import annotations
 import io
 import logging
 import math
+import struct
+from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -60,6 +65,18 @@ _DEGREES_PER_SEMICIRCLE = 180.0 / 2**31
 
 # A polyline needs two ends, as in gpx.py.
 _MIN_POINTS = 2
+
+# What fitdecode lets out, besides its own FitError, for a field whose
+# declared size or type is damaged: it converts the value unchecked.
+_DAMAGED_FIELD_ERRORS = (
+    ArithmeticError,
+    AssertionError,
+    AttributeError,
+    LookupError,
+    TypeError,
+    ValueError,
+    struct.error,
+)
 
 
 class FITParseError(Exception):
@@ -162,6 +179,93 @@ def _creator(frame: Any) -> str:
     return manufacturer.replace("_", " ").strip().title()[:CREATOR_MAX_LENGTH]
 
 
+@dataclass(frozen=True)
+class FITTrack:
+    """The track a FIT file holds, as read and before any thinning.
+
+    Attributes:
+        points: Every positioned record's ``(lon, lat, ele)``, in order.
+        times: Each point's instant, or None where a record has none.
+        creator: The manufacturer, title-cased, or "".
+
+    """
+
+    points: list[tuple[float, float, float | None]]
+    times: list[datetime | None]
+    creator: str
+
+
+def _data_messages(raw: bytes, max_messages: int | None) -> Iterator[Any]:
+    """Yield a FIT file's data messages, in order.
+
+    Args:
+        raw: The file's bytes.
+        max_messages: As ``read_fit``'s.
+
+    Yields:
+        Each ``fitdecode.FitDataMessage``.
+
+    Raises:
+        FITParseError: When the bytes cannot be read, or hold more than
+            ``max_messages``.
+
+    """
+    count = 0
+    try:
+        with fitdecode.FitReader(
+            io.BytesIO(raw), check_crc=fitdecode.CrcCheck.RAISE
+        ) as reader:
+            for frame in reader:
+                if not isinstance(frame, fitdecode.FitDataMessage):
+                    continue
+                count += 1
+                if max_messages is not None and count > max_messages:
+                    raise FITParseError(f"More than {max_messages} messages.")
+                yield frame
+    except (fitdecode.FitError, *_DAMAGED_FIELD_ERRORS) as exc:
+        raise FITParseError(f"Not a readable FIT file: {exc}") from exc
+
+
+def read_fit(raw: bytes, *, max_messages: int | None = None) -> FITTrack:
+    """Read every positioned record of a FIT file.
+
+    Args:
+        raw: The bytes of one FIT activity file.
+        max_messages: The most data messages to read before refusing the
+            file, for a caller reading a stranger's file on the request
+            path; None for no bound. The bytes alone do not bound the work:
+            a message can be as short as a single byte.
+
+    Returns:
+        The track, at least two points long.
+
+    Raises:
+        FITParseError: When the bytes are not a FIT file, fail their CRC,
+            end early, hold more than ``max_messages`` or hold fewer than
+            two positioned records.
+
+    """
+    points: list[tuple[float, float, float | None]] = []
+    times: list[datetime | None] = []
+    creator = ""
+    for frame in _data_messages(raw, max_messages):
+        if frame.name == "file_id" and not creator:
+            creator = _creator(frame)
+        elif frame.name == "record":
+            read = _record_point(frame)
+            if read is not None:
+                points.append(read[0])
+                times.append(read[1])
+
+    if len(points) < _MIN_POINTS:
+        raise FITNoTrackError(
+            f"A track needs at least {_MIN_POINTS} positioned records; "
+            f"found {len(points)}."
+        )
+    logger.debug("FIT parsed: %d positioned records", len(points))
+    return FITTrack(points, times, creator)
+
+
 def parse_fit(raw: bytes) -> ParsedRoute:
     """Parse FIT bytes into a stored-shape track with its derived figures.
 
@@ -173,36 +277,10 @@ def parse_fit(raw: bytes) -> ParsedRoute:
         thinned as ``parse_gpx``'s is.
 
     Raises:
-        FITParseError: When the bytes are not a FIT file, fail their CRC,
-            end early, or hold fewer than two positioned records.
+        FITParseError: When ``read_fit`` refuses the bytes.
 
     """
-    source_points: list[tuple[float, float, float | None]] = []
-    times: list[datetime | None] = []
-    creator = ""
-    try:
-        with fitdecode.FitReader(
-            io.BytesIO(raw), check_crc=fitdecode.CrcCheck.RAISE
-        ) as reader:
-            for frame in reader:
-                if not isinstance(frame, fitdecode.FitDataMessage):
-                    continue
-                if frame.name == "file_id" and not creator:
-                    creator = _creator(frame)
-                elif frame.name == "record":
-                    read = _record_point(frame)
-                    if read is not None:
-                        source_points.append(read[0])
-                        times.append(read[1])
-    except fitdecode.FitError as exc:
-        raise FITParseError(f"Not a readable FIT file: {exc}") from exc
-
-    if len(source_points) < _MIN_POINTS:
-        raise FITNoTrackError(
-            f"A track needs at least {_MIN_POINTS} positioned records; "
-            f"found {len(source_points)}."
-        )
-    logger.debug("FIT parsed: %d positioned records", len(source_points))
+    track = read_fit(raw)
     return build_parsed_route(
-        source_points, time_span(times), element="trk", creator=creator
+        track.points, time_span(track.times), element="trk", creator=track.creator
     )
