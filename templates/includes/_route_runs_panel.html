@@ -18,7 +18,8 @@ bottom it reads:
           #route-runs-row-template: a checkbox, ↓ (descent) or ↑ (climb),
           "Descent 3", then its vertical, distance and start time (no time
           on an untimed line). An unticked row fades. Each row pairs with
-          the run's numbered tag on the map (↓3), dark while ticked;
+          the run's numbered tag on the map (↓3), dark while ticked. On a
+          phone it scrolls past 28dvh, so the sheet leaves the map in view;
   the FOOT — "2 of 8" and the ticked runs' totals (km · m↑ · m↓, and the
           time on a timed day);
   the ACTIONS — Cancel, and "Keep 2 runs" as the primary CTA, disabled
@@ -75,7 +76,7 @@ Context:
         </h2>
     </div>
     <p data-route-runs-status class="text-summary text-text-3" {% if static %}hidden{% endif %}></p>
-    <ul data-route-runs-list class="max-h-72 min-w-0 divide-y divide-border overflow-y-auto">
+    <ul data-route-runs-list class="max-h-[28dvh] min-w-0 sm:max-h-72 divide-y divide-border overflow-y-auto">
         {% if static %}
             {% for row in sample.rows %}
                 {% include "includes/_route_runs_row.html" with kind=row.kind label=row.label figures=row.figures checked=row.checked only %}
