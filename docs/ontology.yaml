@@ -365,7 +365,7 @@ concepts:
     is: A line someone might ski, owned by one account — about where, with no day and no time.
     code: apps.routes.models.Route
     facets:
-      source: GPX (uploaded, untimed) | DRAWN (waypoints on the map) | SKI_TOUR (a saved copy of an SAC tour)
+      source: GPX (uploaded, untimed) | DRAWN (waypoints on the map) | SKI_TOUR (a saved copy of an SAC tour) | REC_PART (part of a recording, saved untimed with Save as line, SNOW-1743)
       estimate: a drawn or SAC route carries an estimate (≈), never a duration
     rel:
       owned_by: Account
@@ -458,10 +458,10 @@ concepts:
     rel:
       of: Trip | Route (one token namespace across both)
       opens: the map (/map/?line=<token>) for anyone but the line's owner or organiser
-    rule: It shows the line, its name and figures; a trip's also its date and, once recorded, its times and organiser's name. Never notes, observations, people or the meeting point. Save a copy makes an untimed Route.
+    rule: It shows the line, its name and figures; a trip's also its date and, once recorded, its times and organiser's name. Never notes, observations, people or the meeting point. Save a copy makes an untimed Route. A recording (a line with times) offers no Share line since SNOW-1743; Save as line makes an untimed Route to share, and a recording's link sent before keeps working until Stop sharing.
     say: [line link, the line's link, Share line]
     not: [track share, share link (bare), trip link (that is Trip.share_token)]
-    why: docs/decisions/a-line-has-one-permanent-link.md
+    why: [docs/decisions/a-line-has-one-permanent-link.md, docs/decisions/only-a-saved-line-is-shared.md]
 
   TripParticipant:
     is: One account on a trip's roster.
@@ -575,7 +575,7 @@ ambiguous_words:
       - the bulletin page — one region on one day, the document a reader reads
     rule: In code talk say "Bulletin row" or "issue"; in product talk "the region's bulletin for <day>".
   source:
-    meanings: [Provider (Bulletin.source), the ingest service's Source* rows, Route.Source (GPX / DRAWN / SKI_TOUR)]
+    meanings: [Provider (Bulletin.source), the ingest service's Source* rows, Route.Source (GPX / DRAWN / SKI_TOUR / REC_PART)]
     rule: Say "provider" for the first, "service row" for the second, "route source" for the third.
   danger / rating / level:
     rule: A danger level is one value on the scale. A day rating is a region's range for a day. A resort has neither.

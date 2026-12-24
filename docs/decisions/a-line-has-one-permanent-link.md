@@ -1,6 +1,6 @@
 ---
 name: a-line-has-one-permanent-link
-description: Share line — line_token, /l/<token>/, ?line=<token>, Stop sharing (line_off_at), Save a copy; retires Share track and route Share
+description: Share line — line_token, /l/<token>/, ?line=<token>, Stop sharing (line_off_at), Save a copy; no Share line on a recording (SNOW-1743)
 status: current
 last-reviewed: 2026-12-24
 ---
@@ -8,6 +8,11 @@ last-reviewed: 2026-12-24
 # A line has one permanent link
 
 SNOW-1733. Accepted 2026-12-24.
+
+> **Amended by** [only-a-saved-line-is-shared](only-a-saved-line-is-shared.md)
+> (SNOW-1743): a recording, a line with times, no longer offers Share line.
+> Save as line in Edit recording makes an untimed line to share instead. A
+> recording's link sent before keeps working until Stop sharing.
 
 ## Decision
 
