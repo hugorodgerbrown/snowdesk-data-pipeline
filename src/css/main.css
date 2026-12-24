@@ -4027,7 +4027,7 @@ a.season-day:focus-visible {
    every probe. Colour comes from the --color-sync-* tokens (src/css/main.css
    @theme), never a literal here, so light/dark contrast is handled
    centrally. Data-attribute selector is the design-system's sanctioned
-   exception for state-driven styling (see CLAUDE.md "Design system"). */
+   exception for state-driven styling (see AGENTS.md "Design system"). */
 .sync-dot {
   display: inline-block;
   flex: 0 0 auto;
