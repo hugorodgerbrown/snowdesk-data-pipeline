@@ -79,6 +79,8 @@ class RouteAdmin(admin.ModelAdmin):
         "gpx_element",
         "gpx_creator",
         "points",
+        # SNOW-1732: where the kept line has a gap; written by an edit.
+        "breaks",
         "crossed_regions",
         "distance_m",
         "ascent_m",

@@ -372,3 +372,81 @@ describe('the colours', () => {
     expect(own).not.toContain(core.SAC_DESCENT_COLOUR);
   });
 });
+
+describe('a kept line with gaps (SNOW-1732)', () => {
+  /** Two stretches far apart: 0-2 and 3-5. */
+  const GAPPED = [
+    [7.0, 46.0, 1500],
+    [7.0, 46.001, 1550],
+    [7.0, 46.002, 1600],
+    [7.1, 46.0, 2500],
+    [7.1, 46.001, 2450],
+    [7.1, 46.002, 2400],
+  ];
+  const GAPPED_LEGS = [
+    { i: 1, from: 0, to: 1, climbing: true, point_from: 0, point_to: 2 },
+    { i: 2, from: 3, to: 4, climbing: false, point_from: 3, point_to: 5 },
+  ];
+  /** Five segments: two, the gap, two. */
+  const GAPPED_SLOPE = {
+    points: [[7.0, 46.0], [7.0, 46.001], [7.0, 46.002], [7.1, 46.0], [7.1, 46.001], [7.1, 46.002]],
+    angles: [20.0, 21.0, null, 30.0, 31.0],
+    gaps: [2],
+  };
+
+  function gapped(properties = {}) {
+    return {
+      type: 'FeatureCollection',
+      features: [{
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: GAPPED },
+        properties: { uuid: 'g-1', legs: GAPPED_LEGS, breaks: [3], ...properties },
+      }],
+    };
+  }
+
+  it('draws the flat line as one line per stretch, none across the gap', () => {
+    const [feature] = core.withDrawableLegs(gapped()).features;
+
+    expect(feature.geometry).toEqual({
+      type: 'MultiLineString',
+      coordinates: [GAPPED.slice(0, 3), GAPPED.slice(3)],
+    });
+  });
+
+  it('reads breaks that MapLibre handed back JSON-encoded', () => {
+    const [feature] = core.withDrawableLegs(gapped({ breaks: '[3]' })).features;
+
+    expect(feature.geometry.type).toBe('MultiLineString');
+    expect(core.breaksOf({ breaks: 'not json' })).toEqual([]);
+  });
+
+  it('leaves a line with no gap exactly as it was', () => {
+    const fc = routes();
+    expect(core.withDrawableLegs(fc).features[0]).toBe(fc.features[0]);
+  });
+
+  it('draws each leg on its own stretch', () => {
+    const features = core.legCollection(gapped()).features;
+
+    expect(features.map((f) => f.geometry.coordinates)).toEqual([
+      GAPPED.slice(0, 3),
+      GAPPED.slice(3),
+    ]);
+  });
+
+  it('never draws the gap segment', () => {
+    const features = core.slopeSegmentCollection(gapped({ slope: GAPPED_SLOPE })).features;
+
+    expect(features).toHaveLength(4);
+    expect(features.map((f) => f.properties.i)).toEqual([1, 1, 2, 2]);
+  });
+
+  it('splits coordinates at breaks, dropping a stretch too short to draw', () => {
+    expect(core.splitAtBreaks(GAPPED, [3])).toEqual([GAPPED.slice(0, 3), GAPPED.slice(3)]);
+    expect(core.splitAtBreaks(GAPPED, [])).toEqual([GAPPED]);
+    expect(core.splitAtBreaks(GAPPED, [5])).toEqual([GAPPED.slice(0, 5)]);
+    expect(core.gapsOf(JSON.stringify(GAPPED_SLOPE))).toEqual([2]);
+    expect(core.gapsOf(null)).toEqual([]);
+  });
+});

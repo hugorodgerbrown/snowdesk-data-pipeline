@@ -238,3 +238,43 @@ def wire_legs(
             spans, start=1
         )
     ]
+
+
+def join_legs(
+    parts: list[list[dict[str, Any]] | None],
+    segment_offsets: list[int],
+    point_offsets: list[int],
+) -> list[dict[str, Any]]:
+    """Return a kept line's legs, each stretch's own, re-indexed (SNOW-1732).
+
+    No leg runs across a gap: each stretch is cut into its own legs, and
+    they are moved on by the stretch's first segment and first vertex in
+    the joined line, and numbered again from 1. The gap's segment belongs
+    to no leg, and the last leg of one stretch ends on that stretch's last
+    vertex, so no leg's line is drawn across a gap.
+
+    Args:
+        parts: Each stretch's ``wire_legs`` answer, or None.
+        segment_offsets: Where each stretch's segments start.
+        point_offsets: Where each stretch's vertices start.
+
+    Returns:
+        The legs, in track order.
+
+    """
+    joined: list[dict[str, Any]] = []
+    for legs, segment_offset, point_offset in zip(
+        parts, segment_offsets, point_offsets, strict=True
+    ):
+        for leg in legs or []:
+            joined.append(
+                {
+                    **leg,
+                    "i": len(joined) + 1,
+                    "from": leg["from"] + segment_offset,
+                    "to": leg["to"] + segment_offset,
+                    "point_from": leg["point_from"] + point_offset,
+                    "point_to": leg["point_to"] + point_offset,
+                }
+            )
+    return joined

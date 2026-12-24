@@ -247,7 +247,9 @@
     if (!midpoints) {
       // Every share's midpoint at once, as map.js's bindRouteCursor does:
       // shareMidpoints walks the whole line, and a drag asks per move.
-      midpoints = core.shareMidpoints(coordinates, last.to + 1);
+      // SNOW-1732: shares of the kept length, none landing in a gap.
+      var breaks = Array.isArray(props.breaks) ? props.breaks : [];
+      midpoints = core.shareMidpoints(coordinates, last.to + 1, breaks);
       MIDPOINTS.set(feature, midpoints);
     }
     var middle = midpoints[index];

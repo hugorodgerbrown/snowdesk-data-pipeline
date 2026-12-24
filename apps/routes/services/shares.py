@@ -200,6 +200,9 @@ _COPIED_FIELDS = (
     "gpx_element",
     "gpx_creator",
     "points",
+    # SNOW-1732: a kept line's gaps, so the copy is the same line and is
+    # drawn and measured stretch by stretch as the sharer's is.
+    "breaks",
     # SNOW-945. The copy has the same track, so it crosses the same
     # regions; carried rather than re-resolved.
     "crossed_regions",
@@ -290,7 +293,9 @@ def with_crossed_regions(fields: dict[str, object]) -> dict[str, object]:
     return {
         **fields,
         "crossed_regions": resolve_track_regions(
-            cast("list[list[float]] | None", fields.get("points"))
+            cast("list[list[float]] | None", fields.get("points")),
+            # SNOW-1732: never across a kept line's gaps.
+            cast("list[int] | None", fields.get("breaks")),
         ),
     }
 

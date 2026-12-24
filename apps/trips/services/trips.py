@@ -84,7 +84,11 @@ from apps.locations.services.orphans import delete_location_if_orphaned
 from apps.observations.models import FieldObservation
 from apps.regions.services.track_regions import resolve_track_regions
 from apps.routes.models import Route
-from apps.routes.services.track_render import copied_timing, stamped_fields
+from apps.routes.services.track_render import (
+    copied_timing,
+    kept_duration,
+    stamped_fields,
+)
 from apps.suunto.models import SuuntoImportedWorkout
 from apps.trips.models import TrackShare, Trip, TripParticipant
 from apps.trips.services.happened import recompute_has_happened
@@ -144,6 +148,9 @@ _SNAPSHOT_FIELDS = (
     # timestamps rather than stored. Null when the source route was
     # untimed, which is the common case.
     "duration",
+    # SNOW-1732: a kept line's gaps, so Plan again keeps them: the copy
+    # is the same line, drawn and measured stretch by stretch.
+    "breaks",
 )
 
 
@@ -174,7 +181,9 @@ def _snapshot_of(route: "Tracked") -> dict[str, Any]:
     # SNOW-1736: the source's lift rides, placed in metres on its timed
     # points BEFORE ``strip_time`` takes the clock away, so the plan's
     # climb leaves them out, even once its terrain heights are stored.
-    fields["timing"] = copied_timing(route.points, getattr(route, "timing", None))
+    fields["timing"] = copied_timing(
+        route.points, getattr(route, "timing", None), getattr(route, "breaks", None)
+    )
     fields["points"] = strip_time(route.points)
     return fields
 
@@ -195,7 +204,10 @@ def _planned_estimate(route: "Tracked") -> dict[str, timedelta | None]:
         ``planned_duration`` and ``planned_moving``, either possibly None.
 
     """
-    summary = timing_summary(route.points, getattr(route, "timing", None))
+    # SNOW-1732: a kept line's gaps are no time on it.
+    summary = timing_summary(
+        route.points, getattr(route, "timing", None), getattr(route, "breaks", None)
+    )
     if summary is not None:
         total = timedelta(seconds=summary["total_s"])
         moving = timedelta(seconds=summary["moving_s"])
@@ -469,7 +481,16 @@ def write_tour(
             route_name=name[:_NAME_MAX_LENGTH],
             crossed_regions=crossed_regions,
             has_happened=True,
-            duration=finished_at - started_at if finished_at else None,
+            # SNOW-1732: a kept line's gaps are no time on it.
+            duration=(
+                (
+                    fields.get("breaks")
+                    and kept_duration(fields["points"], fields["breaks"])
+                )
+                or finished_at - started_at
+                if finished_at
+                else None
+            ),
             # The render is built from the recording, its rides placed on
             # the timed points (SNOW-994), as an upload's is.
             **stamped_fields({"slope_samples": None, **fields}),
@@ -518,7 +539,7 @@ def create_tour(
     if parsed.started_at is None or not parsed.points:
         raise ValueError("A tour needs a recording with times.")
     # Outside the transaction, as an upload's is: no geometry walk holds a lock.
-    crossed = resolve_track_regions(strip_time(parsed.points))
+    crossed = resolve_track_regions(strip_time(parsed.points), parsed.breaks)
     # SNOW-1568: "Verbier · Fri 13 Mar", on the day write_tour gives it.
     name = trip_name(recording_day(parsed.started_at), parsed.bounds, crossed)
     trip = write_tour(
@@ -627,7 +648,8 @@ def replace_trip_line(trip: Trip, parsed: "ParsedRoute") -> Trip:
     The snapshot is rewritten from the file. A file with times keeps them:
     every point's ``t``, the timing record, the two ends, the length and
     the file's provenance, so the tour shows its Time line as any tour
-    does. A file without them clears all of those. Either way the edit's
+    does. A file without them clears all of those but ``gpx_element``,
+    which says the line came from a file (SNOW-1732). Either way the edit's
     ``original`` goes, since it described the old line, and the terrain
     record with it: the render is re-stamped from the new line at once,
     and the walk and, for a timed file, the lift naming are queued after
@@ -656,6 +678,8 @@ def replace_trip_line(trip: Trip, parsed: "ParsedRoute") -> Trip:
     crossed = resolve_track_regions(strip_time(parsed.points))
     fields: dict[str, Any] = {
         "points": parsed.points if timed else strip_time(parsed.points),
+        # A new line, whole: no gap (SNOW-1732).
+        "breaks": [],
         "bounds": parsed.bounds,
         "distance_m": parsed.distance_m,
         "ascent_m": parsed.ascent_m,
@@ -668,7 +692,9 @@ def replace_trip_line(trip: Trip, parsed: "ParsedRoute") -> Trip:
         "duration": (
             finished - started if started is not None and finished is not None else None
         ),
-        "gpx_element": parsed.element.upper() if timed else "",
+        # SNOW-1732: kept for an untimed file too, so the trip's line
+        # still reads as one that came from a file.
+        "gpx_element": parsed.element.upper(),
         "gpx_creator": parsed.creator if timed else "",
         "crossed_regions": crossed,
         "original": None,
@@ -811,6 +837,9 @@ def _write_recording(target: Trip, fields: dict[str, Any]) -> None:
     """Write a recording onto ``target``, as ``replace_trip_line`` does.
 
     The target keeps its name, its date, its notes and its meeting point.
+    The recording's ``original`` and ``breaks`` travel with it (SNOW-1732):
+    an edited recording added to a plan can still be Restored there, and
+    a kept line with gaps stays one.
     A plan's meeting time becomes the recording's start; a trip that had
     already happened keeps its time. The render is re-stamped from the new
     line, and the target's ``has_happened`` is recomputed (SNOW-1569).
@@ -829,7 +858,6 @@ def _write_recording(target: Trip, fields: dict[str, Any]) -> None:
             ``recording_target_filter``.
 
     """
-    fields = {**fields, "original": None}
     started = fields["started_at"]
     if not target.has_happened:
         local_start = started.astimezone(_TOUR_ZONE)
@@ -881,6 +909,10 @@ _RECORDING_FIELDS = (
     "gpx_creator",
     "crossed_regions",
     "slope_samples",
+    # SNOW-1732: the edit's original and the kept line's gaps, so Add to
+    # keeps what the organiser edited and can still Restore.
+    "original",
+    "breaks",
 )
 
 

@@ -142,7 +142,7 @@ from track.bank import bank_angle_deg
 from track.geo import initial_bearing_deg
 from track.leg_wire import wire_legs
 from track.passages import fall_line_alignment
-from track.slope_samples import cumulative_distances, stride_distances
+from track.slope_samples import GAP_REASON, cumulative_distances, stride_distances
 from track.slope_summary import segment_lengths_m
 from track.terrain_heights import boundary_heights, terrain_points
 
@@ -504,3 +504,58 @@ def _rounded(value: float | None) -> float | None:
 
     """
     return None if value is None else round(value, _ANGLE_PRECISION)
+
+
+def join_rows(parts: list[list[dict[str, Any]] | None]) -> list[dict[str, Any]]:
+    """Return a kept line's rows, each stretch's own, joined (SNOW-1732).
+
+    One row per segment of the joined record, so one row stands for each
+    gap: no length, no height, no figure, and ``unknown`` set to
+    ``slope_samples.GAP_REASON``. Each stretch's rows are numbered on and
+    their ``from_m`` moved on by the kept metres before them; a gap adds
+    none. Each stretch was smoothed on its own, so no gradient window
+    reaches across a gap.
+
+    Args:
+        parts: Each stretch's ``terrain_detail`` answer, or None.
+
+    Returns:
+        The rows; empty when any stretch has none, as a line that was
+        never walked has none.
+
+    """
+    if any(not rows for rows in parts):
+        return []
+    joined: list[dict[str, Any]] = []
+    from_m = 0.0
+    for rows in parts:
+        if joined:
+            gap = dict.fromkeys(COLUMNS)
+            gap.update(
+                {
+                    "i": len(joined),
+                    "from_m": round(from_m, _LENGTH_PRECISION),
+                    "length_m": 0.0,
+                    "track_gradient_rejected": None,
+                    "unknown": GAP_REASON,
+                }
+            )
+            joined.append(gap)
+        offset = len(joined)
+        for row in rows or []:
+            joined.append(
+                {
+                    **row,
+                    "i": row["i"] + offset,
+                    "from_m": round(row["from_m"] + from_m, _LENGTH_PRECISION),
+                    "track_gradient_from": _moved(row["track_gradient_from"], offset),
+                    "track_gradient_to": _moved(row["track_gradient_to"], offset),
+                }
+            )
+        from_m += sum(float(row["length_m"]) for row in rows or [])
+    return joined
+
+
+def _moved(index: Any, offset: int) -> Any:
+    """Return a row index moved on by ``offset``; None stays None."""
+    return index + offset if isinstance(index, int) else index

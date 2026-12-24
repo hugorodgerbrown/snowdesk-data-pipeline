@@ -23,6 +23,7 @@ import pytest
 
 from apps.routes.services.canonical import recording_documents
 from apps.routes.services.gpx import parse_gpx
+from tests.track import gapped
 from track.day_breakdown import LEFTOVER_MIN_SEGMENTS, day_breakdown, time_at
 from track.geo import EARTH_RADIUS_M
 from track.lifts import metres_at, ride_ranges_m
@@ -507,3 +508,52 @@ class TestVerbierDay:
         assert line[-1]["to"] == render["legs"][-1]["to"]
         for before, after in zip(line, line[1:], strict=False):
             assert after["from"] == before["to"] + 1
+
+
+class TestAKeptLineWithGaps:
+    """SNOW-1732: a gapped day is cut stretch by stretch."""
+
+    FIRST = gapped.stretch(7.0, 2000.0, t0=0)
+    SECOND = gapped.stretch(7.1, 3000.0, t0=3600)
+    LINE = FIRST + SECOND
+
+    def test_no_row_runs_across_the_gap_and_none_holds_its_time(self) -> None:
+        """Two climbs, one per stretch, eight minutes between them."""
+        timing = {"pauses": [], "gaps": [], "paused_s": 0}
+        record = gapped.joined_record()
+        render = build_track_render(
+            strip_time(self.LINE),
+            record,
+            ascent_m=None,
+            descent_m=None,
+            breaks=gapped.BREAKS,
+        )
+        summary = timing_summary(self.LINE, timing, gapped.BREAKS)
+        rows = day_breakdown(
+            self.LINE,
+            render,
+            samples=record,
+            timing=timing,
+            summary=summary,
+            breaks=gapped.BREAKS,
+        )
+        assert [row["kind"] for row in rows] == ["climb", "climb"]
+        assert sum(row["duration_s"] for row in rows) == 480
+        assert sum(row["moving_s"] for row in rows) == 480
+        first, second = rows
+        assert first["point_to"] < render["breaks"][0] <= second["point_from"]
+        assert second["from"] == render["slope"]["gaps"][0] + 1
+        assert second["from_m"] == pytest.approx(first["to_m"], abs=0.2)
+        # No climb across the gap: 40 m a stretch.
+        assert first["ascent_m"] + second["ascent_m"] == pytest.approx(80.0, abs=1)
+
+    def test_an_untimed_gapped_day_is_its_legs(self) -> None:
+        """No clock: each stretch's legs, untimed."""
+        line = strip_time(self.LINE)
+        render = build_track_render(
+            line, None, ascent_m=None, descent_m=None, breaks=gapped.BREAKS
+        )
+        rows = day_breakdown(line, render, samples=None, timing=None, summary=None)
+        assert len(rows) == 2
+        assert rows[1]["point_from"] == render["breaks"][0]
+        assert all(row["duration_s"] is None for row in rows)

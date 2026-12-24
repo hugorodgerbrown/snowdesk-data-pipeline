@@ -167,7 +167,8 @@ class TestRouteRestore:
     def test_the_owner_gets_the_original_feature(self, client: Client) -> None:
         """The original's Feature, still edited, and the window it was."""
         route = RouteFactory.create(edited=True)
-        kept = route.original["kept"]  # type: ignore[index]
+        # One window, answered as the pair Undo has always sent back.
+        (kept,) = route.original["kept"]  # type: ignore[index]
         client.force_login(route.user)
 
         response = _post(client, "restore", route.uuid)

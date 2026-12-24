@@ -70,8 +70,10 @@
  *   cursorSegment(slope, index, coords, lifts)
  *                                        → LineString Feature along the
  *                                          segment's path, or null
- *   segmentMidpoints(slope, coords)      → [[lon, lat]] per segment
- *   shareMidpoints(coords, count)        → [[lon, lat]] per equal share
+ *   segmentMidpoints(slope, coords)      → [[lon, lat]] per segment; null
+ *                                          for a gap (SNOW-1732)
+ *   shareMidpoints(coords, count, breaks) → [[lon, lat]] per equal share
+ *                                          of the kept length
  *   lineBounds(coords)                   → [w, s, e, n]; the bullseye's frame
  *   centreTarget(point, coords)          → where "Zoom to point" aims
  *   columnRect(canvas, column, topInset) → the map a desktop column leaves
@@ -84,6 +86,13 @@
  *   isInside(point, rect)                → whether a point is in a rect
  *   isVisible(point, rect, covers)       → in rect and under none of covers
  *   panOffset(point, rect, margin)       → the pan that brings it in, or null
+ *
+ * ## A kept line with gaps (SNOW-1732)
+ *
+ * A trimmed line can keep several windows of one track. Its slope record
+ * carries a `gap` segment between each two stretches, listed in `gaps`;
+ * the cursor has no place on one (null midpoint, no dot, no line), so the
+ * map never draws or picks a point across a gap.
  *
  * ## The visible map (SNOW-1019)
  *
@@ -103,9 +112,11 @@
 
   /**
    * @typedef {{points?: Array<Array<number>>, angles?: Array<?number>,
-   *   seams?: Array<number>}} Slope
+   *   seams?: Array<number>, gaps?: Array<number>}} Slope
    *   The slope record off a route feature, already parsed. `seams`
-   *   (SNOW-1053) index each boundary into the feature's coordinates.
+   *   (SNOW-1053) index each boundary into the feature's coordinates;
+   *   `gaps` (SNOW-1732) list the segments that join two stretches of a
+   *   kept line with gaps.
    */
 
   /**
@@ -147,17 +158,21 @@
    *
    * @param {Array<Array<number>>} path Usable [lon, lat] points, two or more.
    * @param {number} share How far along, 0 (the start) to 1 (the end).
+   * @param {Array<number>} [breaks] Indices into `path` of the first point
+   *   after each gap (SNOW-1732); the step into one counts no length.
    * @returns {Array<number>} The [lon, lat] that far along it.
    */
-  function along(path, share) {
+  function along(path, share, breaks) {
     const scale = Math.cos((path[0][1] * Math.PI) / 180);
+    const gaps = new Set(Array.isArray(breaks) ? breaks : []);
     /** @type {Array<number>} */
     const lengths = [];
     let total = 0;
     for (let i = 1; i < path.length; i += 1) {
       const dx = (path[i][0] - path[i - 1][0]) * scale;
       const dy = path[i][1] - path[i - 1][1];
-      const length = Math.hypot(dx, dy);
+      // A gap (SNOW-1732) measures nothing: no share of the line lies in it.
+      const length = gaps.has(i) ? 0 : Math.hypot(dx, dy);
       lengths.push(length);
       total += length;
     }
@@ -197,18 +212,41 @@
    * panel draws at that place.
    *
    * @param {*} coordinates The feature's `geometry.coordinates`.
+   * A kept line with gaps (SNOW-1732) passes its `breaks`, vertex
+   * indices into `coordinates`: the shares are then of the kept length
+   * alone, so no middle lands in a gap. Breaks are honoured only when
+   * every coordinate is usable, as dropping one would shift them.
+   *
    * @param {number} count How many segments the cursor runs over.
+   * @param {Array<number>} [breaks] The feature's `breaks`, if any.
    * @returns {Array<Array<number>>} One per segment; empty with no usable
    *   line or no count.
    */
-  function shareMidpoints(coordinates, count) {
+  function shareMidpoints(coordinates, count, breaks) {
     if (!Array.isArray(coordinates) || !Number.isInteger(count) || count < 1) return [];
     const path = coordinates.filter(isPoint);
     if (path.length < 2) return [];
+    const gaps = path.length === coordinates.length && Array.isArray(breaks) ? breaks : [];
     /** @type {Array<Array<number>>} */
     const out = [];
-    for (let i = 0; i < count; i += 1) out.push(along(path, (i + 0.5) / count));
+    for (let i = 0; i < count; i += 1) out.push(along(path, (i + 0.5) / count, gaps));
     return out;
+  }
+
+  /**
+   * Whether a segment is a gap in a kept line (SNOW-1732).
+   *
+   * The render joins a line's stretches with one `gap` segment between
+   * each two and lists their indices in the record's `gaps`; such a
+   * segment is not ground anyone covered, so it has no middle, no cursor
+   * dot and no cursor line.
+   *
+   * @param {?Slope} slope
+   * @param {number} index
+   * @returns {boolean}
+   */
+  function isGap(slope, index) {
+    return !!slope && Array.isArray(slope.gaps) && slope.gaps.indexOf(index) !== -1;
   }
 
   /**
@@ -267,7 +305,9 @@
     const paths = segmentPathsOf(slope, coordinates);
     /** @type {Array<?Array<number>>} */
     const out = [];
-    for (let i = 0; i < count; i += 1) out.push(midpointOf(points, i, paths));
+    for (let i = 0; i < count; i += 1) {
+      out.push(isGap(slope, i) ? null : midpointOf(points, i, paths));
+    }
     return out;
   }
 
@@ -311,6 +351,7 @@
     const count = sampleCount(slope);
     if (index === null || !Number.isInteger(index) || !count) return null;
     if (index < 0 || index >= count || !slope || !slope.points) return null;
+    if (isGap(slope, index)) return null;
     const middle = midpointOf(slope.points, index, segmentPathsOf(slope, coordinates));
     if (!middle) return null;
     /** @type {Object<string, *>} */
@@ -344,6 +385,7 @@
     const count = sampleCount(slope);
     if (index === null || !Number.isInteger(index) || !count) return null;
     if (index < 0 || index >= count || !slope || !slope.points) return null;
+    if (isGap(slope, index)) return null;
     const a = slope.points[index];
     const b = slope.points[index + 1];
     if (!isPoint(a) || !isPoint(b)) return null;

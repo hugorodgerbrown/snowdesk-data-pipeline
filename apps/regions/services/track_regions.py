@@ -32,6 +32,7 @@ from typing import Any
 from apps.regions.models import MicroRegion
 from apps.regions.services.point_match import regions_for_points
 from track.slope_samples import stride_coordinates
+from track.stretches import clean_breaks, split
 
 logger = logging.getLogger(__name__)
 
@@ -41,11 +42,17 @@ logger = logging.getLogger(__name__)
 REGION_STRIDE_M = 50.0
 
 
-def _samples(points: Sequence[Sequence[Any]]) -> list[tuple[float, float]]:
+def _samples(
+    points: Sequence[Sequence[Any]], breaks: Sequence[int] | None = None
+) -> list[tuple[float, float]]:
     """Return the ``(lat, lon)`` samples to test along a stored track.
+
+    A kept line with gaps (SNOW-1732) is sampled stretch by stretch, so
+    nothing is sampled along a gap.
 
     Args:
         points: The stored track as ``[[lon, lat, ele], …]``.
+        breaks: The line's gaps, or None for a line with none.
 
     Returns:
         ``(latitude, longitude)`` pairs, start first. A one-point track
@@ -56,6 +63,11 @@ def _samples(points: Sequence[Sequence[Any]]) -> list[tuple[float, float]]:
     """
     if not points:
         return []
+    cleaned = clean_breaks(breaks, len(points)) if breaks else []
+    if cleaned:
+        return [
+            sample for stretch in split(points, cleaned) for sample in _samples(stretch)
+        ]
     if len(points) == 1:
         lon, lat = points[0][0], points[0][1]
         return [(float(lat), float(lon))]
@@ -63,11 +75,15 @@ def _samples(points: Sequence[Sequence[Any]]) -> list[tuple[float, float]]:
     return [(lat, lon) for lon, lat in stride_coordinates(track, REGION_STRIDE_M)]
 
 
-def resolve_track_regions(points: Sequence[Sequence[Any]] | None) -> list[str]:
+def resolve_track_regions(
+    points: Sequence[Sequence[Any]] | None, breaks: Sequence[int] | None = None
+) -> list[str]:
     """Return the region ids a stored track crosses, in first-entered order.
 
     Args:
         points: The stored track as ``[[lon, lat, ele], …]``, or None.
+        breaks: A kept line's gaps (SNOW-1732). A region only a gap passes
+            through is not crossed.
 
     Returns:
         ``MicroRegion.region_id`` values, de-duplicated in the order the
@@ -75,7 +91,7 @@ def resolve_track_regions(points: Sequence[Sequence[Any]] | None) -> list[str]:
         when the track is empty or outside every region.
 
     """
-    samples = _samples(points or [])
+    samples = _samples(points or [], breaks)
     ordered: list[str] = []
     seen: set[str] = set()
     for region in regions_for_points(samples):

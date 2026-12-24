@@ -327,6 +327,19 @@ class Trip(BaseModel):
             "re-read from the route."
         ),
     )
+    # SNOW-1732: where the kept line has a gap. Default [] is a line with
+    # none, which every trip is until an edit keeps more than one window.
+    breaks = models.JSONField(
+        default=list,
+        blank=True,
+        help_text=(
+            "Where the kept line has a gap (SNOW-1732): the index in points "
+            "of the first kept point after each gap, ascending. A gap is not "
+            "ground: it has no length, climb, time, slope segment or drawn "
+            "line, and every reader works the line stretch by stretch "
+            "(track/stretches.py). [] means a line with no gap."
+        ),
+    )
     crossed_regions = models.JSONField(
         null=True,
         blank=True,
@@ -514,7 +527,8 @@ class Trip(BaseModel):
         default="",
         help_text=(
             "Which GPX element a tour's points came from, as "
-            "Route.gpx_element. Blank for a plan."
+            "Route.gpx_element; kept too for an untimed GPX uploaded into "
+            "a trip (SNOW-1732). Blank for any other plan."
         ),
     )
     source_point_count = models.PositiveIntegerField(
@@ -530,8 +544,8 @@ class Trip(BaseModel):
         blank=True,
         help_text=(
             "The tour before its organiser first removed its start or its "
-            "end, in Route.original's shape (apps/routes/services/edits.py). "
-            "Null means never edited."
+            "end, in Route.original's shape (apps/routes/services/edits.py), "
+            "kept windows and all (SNOW-1732). Null means never edited."
         ),
     )
 
@@ -705,12 +719,14 @@ class Trip(BaseModel):
 
         # SNOW-1736: the climb ridden on a lift is left out, as the render's
         # is: a tour's rides by time, a copy's in metres.
+        # SNOW-1732: and no pair across a gap counts.
         return climb_figures(
             self.points,
             self.slope_samples,
             self.ascent_m,
             self.descent_m,
-            lift_ranges_of(self.points, self.timing),
+            lift_ranges_of(self.points, self.timing, self.breaks),
+            self.breaks,
         )
 
     def to_string(self) -> str:

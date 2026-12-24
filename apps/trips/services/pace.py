@@ -72,7 +72,9 @@ def trip_pace_record(trip: Trip) -> dict[str, Any] | None:
         The record, or None for a plan or an untimed tour.
 
     """
-    summary = timing_summary(trip.points, trip.timing)
+    # SNOW-1732: a kept line with gaps is cut stretch by stretch, so no row
+    # holds the time a gap stood for.
+    summary = timing_summary(trip.points, trip.timing, trip.breaks)
     if summary is None:
         return None
     rows = day_breakdown(
@@ -81,6 +83,7 @@ def trip_pace_record(trip: Trip) -> dict[str, Any] | None:
         samples=trip.slope_samples,
         timing=trip.timing,
         summary=summary,
+        breaks=trip.breaks,
     )
     return pace_record(rows)
 

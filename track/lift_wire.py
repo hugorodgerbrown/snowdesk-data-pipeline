@@ -198,3 +198,41 @@ def wire_lifts(
             }
         )
     return wired
+
+
+def join_lifts(
+    parts: list[list[dict[str, Any]]],
+    segment_offsets: list[int],
+    point_offsets: list[int],
+) -> list[dict[str, Any]]:
+    """Return a kept line's rides, each stretch's own, re-indexed (SNOW-1732).
+
+    A ride is placed on one stretch (a window keeps a ride's part inside
+    it), so no ride's line is drawn across a gap; each is moved on by its
+    stretch's first segment and first vertex, and numbered again from 1.
+
+    Args:
+        parts: Each stretch's ``wire_lifts`` answer.
+        segment_offsets: Where each stretch's segments start.
+        point_offsets: Where each stretch's vertices start.
+
+    Returns:
+        The rides, in track order.
+
+    """
+    joined: list[dict[str, Any]] = []
+    for rides, segment_offset, point_offset in zip(
+        parts, segment_offsets, point_offsets, strict=True
+    ):
+        for ride in rides:
+            joined.append(
+                {
+                    **ride,
+                    "i": len(joined) + 1,
+                    "from": ride["from"] + segment_offset,
+                    "to": ride["to"] + segment_offset,
+                    "point_from": ride["point_from"] + point_offset,
+                    "point_to": ride["point_to"] + point_offset,
+                }
+            )
+    return joined

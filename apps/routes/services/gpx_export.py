@@ -50,6 +50,9 @@ the kept part with the whole file. The ``<desc>`` says it was edited, how
 many of the points stored at upload were kept, and states the source
 count against those, not against the cut.
 
+**A kept line with gaps is one ``<trkseg>`` per stretch** (SNOW-1732), so
+nothing reading the file joins the two ends of a gap.
+
 **A tour exports as a route does** (SNOW-1562). A tour is a ``Trip``
 carrying the recorded fields a Route carries (``track_render.Recording``),
 so the same document is built for it, named for the trip and described as
@@ -75,6 +78,7 @@ from typing import TYPE_CHECKING, Any
 from xml.sax.saxutils import escape
 
 from apps.routes.services.track_render import Recording, recording_label
+from track.stretches import clean_breaks, split
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -236,6 +240,33 @@ def _describe(route: Recording) -> str:
     return " ".join(parts)
 
 
+def _export_segments(route: Recording) -> list[list[list[float | None]]]:
+    """Return the points to write for one route, one list per ``<trkseg>``.
+
+    SNOW-1732: a kept line with gaps is written one track segment per
+    stretch, so a reader draws no line across a gap and counts no length
+    or climb over it. A line with no gap is one segment, as before.
+
+    Args:
+        route: The route being exported.
+
+    Returns:
+        One point list per stretch.
+
+    """
+    points = _export_points(route)
+    breaks = clean_breaks(getattr(route, "breaks", None), len(route.points))
+    if not breaks:
+        return [points]
+    if points is route.points:
+        return split(points, breaks)
+    # A drawn line's terrain track has more vertices than its stored
+    # points: built again stretch by stretch.
+    from track.terrain_heights import terrain_stretches  # noqa: PLC0415 — see _export_points
+
+    return terrain_stretches(route.points, route.slope_samples, breaks)
+
+
 def _export_points(route: Recording) -> list[list[float | None]]:
     """Return the points to write for one route.
 
@@ -305,29 +336,43 @@ def build_gpx(route: Recording) -> str:
         "  </metadata>",
         "  <trk>",
         f"    <name>{escape(label)}</name>",
-        "    <trkseg>",
     ]
 
     # SNOW-751: a timed route's points carry their own time back out.
     started_at = route.started_at if _is_timed(route) else None
-    for point in _export_points(route):
-        lon, lat = point[0], point[1]
-        ele = point[2] if len(point) > 2 else None
-        head = f'      <trkpt lat="{lat:.{_COORD_DP}f}" lon="{lon:.{_COORD_DP}f}">'
-        body = "" if ele is None else f"<ele>{ele:.{_ELE_DP}f}</ele>"
-        offset = point[3] if len(point) > 3 else None
-        if started_at is not None and offset is not None:
-            moment = started_at + timedelta(seconds=float(offset))
-            body += f"<time>{_timestamp(moment)}</time>"
-        lines.append(f"{head}{body}</trkpt>")
+    for segment in _export_segments(route):
+        lines.append("    <trkseg>")
+        lines.extend(_trkpt(point, started_at) for point in segment)
+        lines.append("    </trkseg>")
 
     lines += [
-        "    </trkseg>",
         "  </trk>",
         "</gpx>",
         "",
     ]
     return "\n".join(lines)
+
+
+def _trkpt(point: list[float | None], started_at: "datetime | None") -> str:
+    """Return one ``<trkpt>`` line.
+
+    Args:
+        point: ``[lon, lat, ele]`` or, timed, ``[lon, lat, ele, t]``.
+        started_at: The route's start, for a timed route; else None.
+
+    Returns:
+        The element, indented.
+
+    """
+    lon, lat = point[0], point[1]
+    ele = point[2] if len(point) > 2 else None
+    head = f'      <trkpt lat="{lat:.{_COORD_DP}f}" lon="{lon:.{_COORD_DP}f}">'
+    body = "" if ele is None else f"<ele>{ele:.{_ELE_DP}f}</ele>"
+    offset = point[3] if len(point) > 3 else None
+    if started_at is not None and offset is not None:
+        moment = started_at + timedelta(seconds=float(offset))
+        body += f"<time>{_timestamp(moment)}</time>"
+    return f"{head}{body}</trkpt>"
 
 
 def gpx_filename(route: Recording) -> str:

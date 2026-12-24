@@ -93,9 +93,11 @@ from __future__ import annotations
 
 import bisect
 import statistics
+from collections.abc import Sequence
 from typing import Any, NamedTuple
 
-from track.slope_samples import cumulative_distances, stride_distances
+from track.slope_samples import cumulative_distances, split_record, stride_distances
+from track.stretches import clean_breaks, offsets, split
 
 # Decimal places kept on an interpolated height — the record's own
 # precision (``track.slope_samples._HEIGHT_PRECISION``).
@@ -170,6 +172,7 @@ def climb_figures(
     stored_ascent_m: float | None,
     stored_descent_m: float | None,
     lifts_m: list[dict[str, Any]] | None = None,
+    breaks: Sequence[int] | None = None,
 ) -> ClimbFigures:
     """Return the ascent and descent every surface shows for one track.
 
@@ -190,6 +193,8 @@ def climb_figures(
         stored_descent_m: The row's ``descent_m``.
         lifts_m: The route's lift rides in metres along ``points``
             (``track.lifts.ride_ranges_m``), or None.
+        breaks: The line's gaps (SNOW-1732), or None. The terrain track
+            is built stretch by stretch and no pair across a gap counts.
 
     Returns:
         The two figures.
@@ -197,8 +202,45 @@ def climb_figures(
     """
     if not has_terrain_heights(samples):
         return ClimbFigures(stored_ascent_m, stored_descent_m)
-    ascent_m, descent_m = climb_totals(terrain_points(points, samples), lifts_m)
+    cleaned = clean_breaks(list(breaks or ()), len(points))
+    if not cleaned:
+        ascent_m, descent_m = climb_totals(terrain_points(points, samples), lifts_m)
+        return ClimbFigures(ascent_m, descent_m)
+    parts = terrain_stretches(points, samples, cleaned)
+    geometry = [point for part in parts for point in part]
+    ascent_m, descent_m = climb_totals(
+        geometry, lifts_m, offsets([len(part) for part in parts])[1:]
+    )
     return ClimbFigures(ascent_m, descent_m)
+
+
+def terrain_stretches(
+    points: list[list[float | None]],
+    samples: dict[str, Any] | None,
+    breaks: Sequence[int],
+) -> list[list[list[float | None]]]:
+    """Return the terrain track of a kept line with gaps, one per stretch.
+
+    SNOW-1732. Each stretch is merged with its own part of the record
+    (``slope_samples.split_record``), so no boundary of one stretch is
+    placed on another, and a record walked along another line leaves
+    every stretch on its stored heights.
+
+    Args:
+        points: The stored track.
+        samples: Its slope record, or None.
+        breaks: Its breaks, already clean.
+
+    Returns:
+        One terrain track per stretch, in order.
+
+    """
+    stretches = split(points, breaks)
+    records = split_record(samples, len(stretches))
+    return [
+        terrain_points(stretch, record)
+        for stretch, record in zip(stretches, records, strict=True)
+    ]
 
 
 def has_terrain_heights(samples: dict[str, Any] | None) -> bool:
@@ -602,6 +644,7 @@ def _repeat_walk(
 def climb_totals(
     points: list[list[float | None]],
     excluded_m: list[dict[str, Any]] | None = None,
+    breaks: Sequence[int] | None = None,
 ) -> tuple[float | None, float | None]:
     """Return a track's total climb and total drop, in metres.
 
@@ -626,6 +669,8 @@ def climb_totals(
         excluded_m: Stretches whose climb and drop are not counted, each
             ``{"from_m", "to_m", …}`` in along-track metres
             (``track.slope_samples.cumulative_distances``), or None.
+        breaks: The line's gaps (SNOW-1732), or None: the pair across one
+            is not ground, and adds nothing to either total.
 
     Returns:
         ``(ascent_m, descent_m)``, descent as a positive magnitude, each
@@ -636,13 +681,16 @@ def climb_totals(
     elevations = [point[2] if len(point) > 2 else None for point in points]
     if not any(_is_number(elevation) for elevation in elevations):
         return None, None
-    cumulative = cumulative_distances(points) if excluded_m else []
+    gaps = set(breaks or ())
+    cumulative = cumulative_distances(points, breaks) if excluded_m else []
     ascent = 0.0
     descent = 0.0
     for index, (previous, current) in enumerate(
         zip(elevations, elevations[1:], strict=False)
     ):
         if not _is_number(previous) or not _is_number(current):
+            continue
+        if index + 1 in gaps:
             continue
         delta = float(current) - float(previous)  # type: ignore[arg-type]
         if cumulative:

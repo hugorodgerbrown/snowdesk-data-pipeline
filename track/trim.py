@@ -40,10 +40,12 @@ from __future__ import annotations
 
 import bisect
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from track.slope_samples import cumulative_distances
+from track.stretches import clean_breaks, split
 from track.terrain_heights import climb_totals
 
 logger = logging.getLogger(__name__)
@@ -104,17 +106,20 @@ class CutProfile:
     descent_m: float | None
 
 
-def line_length_m(points: list[list[Any]]) -> float:
+def line_length_m(
+    points: list[list[Any]], breaks: Sequence[int] | None = None
+) -> float:
     """Return a track's length along its stored points, in metres.
 
     Args:
         points: The track, ``[[lon, lat, …], …]``.
+        breaks: Its gaps (SNOW-1732), or None. A gap adds nothing.
 
     Returns:
         The summed leg length; 0.0 for fewer than two points.
 
     """
-    cumulative = cumulative_distances(points)
+    cumulative = cumulative_distances(points, breaks)
     return cumulative[-1] if cumulative else 0.0
 
 
@@ -249,6 +254,215 @@ def cut_line(points: list[list[Any]], from_m: float, to_m: float) -> Cut:
             if len(point) > _T_INDEX and _is_number(point[_T_INDEX]):
                 point[_T_INDEX] = int(point[_T_INDEX]) - t_from
     return Cut(points=kept, t_from=t_from, t_to=t_to)
+
+
+@dataclass(frozen=True)
+class WindowsCut:
+    """One track cut to several windows: a kept line with gaps (SNOW-1732).
+
+    Attributes:
+        points: Every window's kept points, in order, as one list. A timed
+            track is re-based so its first point is at ``t = 0``; a later
+            window's points keep their own clock on the same base, so the
+            time a gap stood for is still readable off the points either
+            side of it, and is never counted (``track.timing_summary``).
+        breaks: The index of each window's first point after the first.
+        spans: Each window's ORIGINAL ``(t_from, t_to)``, or None for an
+            untimed track — what ``rebase_windows`` cuts the timing to.
+
+    """
+
+    points: list[list[Any]]
+    breaks: list[int]
+    spans: list[tuple[int, int]] | None
+
+    @property
+    def t_from(self) -> int | None:
+        """Return the original time of the first kept point, or None."""
+        return self.spans[0][0] if self.spans else None
+
+    @property
+    def t_to(self) -> int | None:
+        """Return the original time of the last kept point, or None."""
+        return self.spans[-1][1] if self.spans else None
+
+
+def cut_windows(
+    points: list[list[Any]],
+    windows: Sequence[Sequence[float]],
+    breaks: Sequence[int] | None = None,
+) -> WindowsCut:
+    """Return a track cut to an ordered list of windows (SNOW-1732).
+
+    Each window is ``cut_line``'s, ends interpolated; the cuts are
+    concatenated and ``breaks`` records where each later one starts. A
+    single window is ``cut_line`` with no break.
+
+    A track that has gaps already (``breaks``) is measured in kept metres,
+    a gap adding none, and cut stretch by stretch: a window reaching over
+    one of its gaps keeps that gap.
+
+    Args:
+        points: The track.
+        windows: ``[[from_m, to_m], …]`` in metres along it, ascending and
+            not overlapping.
+        breaks: The track's own gaps, or None.
+
+    Returns:
+        The ``WindowsCut``.
+
+    Raises:
+        TrimError: When there is no window, one is empty, or they overlap
+            or run backwards.
+
+    """
+    _check_windows(windows)
+    cuts = [
+        cut_line(stretch, start, end)
+        for stretch, start, end in _stretch_windows(points, windows, breaks)
+    ]
+    if not cuts:
+        raise TrimError("the kept stretch is empty")
+    timed = all(cut.t_from is not None and cut.t_to is not None for cut in cuts)
+    base = cuts[0].t_from if timed else None
+    kept: list[list[Any]] = []
+    cut_breaks: list[int] = []
+    for cut in cuts:
+        if kept:
+            cut_breaks.append(len(kept))
+        shift = (cut.t_from or 0) - (base or 0)
+        for point in cut.points:
+            if shift and len(point) > _T_INDEX and _is_number(point[_T_INDEX]):
+                point[_T_INDEX] = int(point[_T_INDEX]) + shift
+            kept.append(point)
+    spans = (
+        [(int(cut.t_from), int(cut.t_to)) for cut in cuts]  # type: ignore[arg-type]
+        if timed
+        else None
+    )
+    return WindowsCut(points=kept, breaks=cut_breaks, spans=spans)
+
+
+def _check_windows(windows: Sequence[Sequence[float]]) -> None:
+    """Raise ``TrimError`` unless the windows are some, in order, apart.
+
+    Args:
+        windows: ``[[from_m, to_m], …]``.
+
+    Raises:
+        TrimError: For no window, or two that overlap or run backwards.
+
+    """
+    if not windows:
+        raise TrimError("no window to keep")
+    for previous, following in zip(windows, windows[1:], strict=False):
+        if float(following[0]) < float(previous[1]):
+            raise TrimError("the kept windows overlap or run backwards")
+
+
+def _stretch_windows(
+    points: list[list[Any]],
+    windows: Sequence[Sequence[float]],
+    breaks: Sequence[int] | None,
+) -> list[tuple[list[list[Any]], float, float]]:
+    """Return each window as cuts of the track's own stretches.
+
+    Args:
+        points: The track.
+        windows: Kept metres along it, a gap adding none.
+        breaks: Its gaps, or None.
+
+    Returns:
+        ``(stretch, from_m, to_m)`` per piece, in order, in metres along
+        that stretch; a piece shorter than a cut can hold is dropped. A
+        track with no gap answers each window on the whole track.
+
+    """
+    cleaned = clean_breaks(list(breaks or ()), len(points))
+    if not cleaned:
+        return [(points, float(start), float(end)) for start, end in windows]
+    pieces: list[tuple[list[list[Any]], float, float]] = []
+    offset_m = 0.0
+    for stretch in split(points, cleaned):
+        length_m = line_length_m(stretch)
+        for start, end in windows:
+            low = max(float(start), offset_m) - offset_m
+            high = min(float(end), offset_m + length_m) - offset_m
+            if high - low > _ON_VERTEX_M:
+                pieces.append((stretch, low, high))
+        offset_m += length_m
+    return pieces
+
+
+def rebase_windows(
+    timing: dict[str, Any] | None, spans: Sequence[tuple[int, int]]
+) -> dict[str, Any] | None:
+    """Return a timing record cut to several windows (SNOW-1732).
+
+    ``rebase_timing`` per window, every window moved onto the first
+    window's base, and the lists concatenated: a pause, a signal gap or a
+    ride in the time a gap stood for is dropped, and one crossing a
+    window's edge is clipped to it. ``paused_s`` is summed again.
+
+    Args:
+        timing: The record, or None for an untimed route.
+        spans: Each window's original ``(t_from, t_to)``, in order.
+
+    Returns:
+        A new record, or None when ``timing`` is None.
+
+    """
+    if timing is None or not spans:
+        return None
+    if len(spans) == 1:
+        return rebase_timing(timing, spans[0][0], spans[0][1])
+    base = spans[0][0]
+    joined: dict[str, Any] = {**timing, "pauses": [], "gaps": []}
+    if "lifts" in timing:
+        joined["lifts"] = []
+    for t_from, t_to in spans:
+        part = rebase_timing(timing, t_from, t_to) or {}
+        shift = t_from - base
+        for key in ("pauses", "gaps", "lifts"):
+            if key not in joined:
+                continue
+            joined[key].extend(
+                [span[0] + shift, span[1] + shift, *span[2:]]
+                for span in part.get(key) or []
+            )
+    joined["paused_s"] = sum(end - start for start, end, *_ in joined["pauses"])
+    return joined
+
+
+def cut_metre_windows(
+    ranges: list[dict[str, Any]] | None, windows: Sequence[Sequence[float]]
+) -> list[dict[str, Any]]:
+    """Return lift rides in metres cut to several windows (SNOW-1732).
+
+    ``cut_metre_ranges`` per window, each window's rides moved on by the
+    kept length of the windows before it: a gap adds no metre.
+
+    Args:
+        ranges: ``[{"from_m", "to_m", …}, …]``, or None.
+        windows: ``[[from_m, to_m], …]`` along the line the ranges are on.
+
+    Returns:
+        The rides left, in metres along the kept line.
+
+    """
+    kept: list[dict[str, Any]] = []
+    offset_m = 0.0
+    for start, end in windows:
+        for ride in cut_metre_ranges(ranges, float(start), float(end)):
+            kept.append(
+                {
+                    **ride,
+                    "from_m": round(ride["from_m"] + offset_m, 1),
+                    "to_m": round(ride["to_m"] + offset_m, 1),
+                }
+            )
+        offset_m += float(end) - float(start)
+    return kept
 
 
 def rebase_timing(

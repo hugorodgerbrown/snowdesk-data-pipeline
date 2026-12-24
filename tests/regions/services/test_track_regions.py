@@ -75,6 +75,18 @@ class TestResolveTrackRegions:
         track = [[7.4, 46.2, 0.0], [7.6, 46.2, 0.0], [7.4, 46.3, 0.0]]
         assert resolve_track_regions(track) == ["CH-1111", "CH-2222"]
 
+    def test_a_gap_crosses_nothing(self, regions: dict[str, MicroRegion]) -> None:
+        """SNOW-1732: a region only a kept line's gap passes through is not crossed."""
+        # A stretch in A, then one east of B: the gap between them runs over B.
+        track = [
+            [7.1, 46.2, 0.0],
+            [7.2, 46.2, 0.0],
+            [8.5, 46.2, 0.0],
+            [8.6, 46.2, 0.0],
+        ]
+        assert resolve_track_regions(track) == ["CH-1111", "CH-2222"]
+        assert resolve_track_regions(track, [2]) == ["CH-1111"]
+
     def test_outside_coverage_is_empty(self, regions: dict[str, MicroRegion]) -> None:
         """No region is an answer about coverage."""
         assert resolve_track_regions([[9.0, 47.0, 0.0], [9.1, 47.1, 0.0]]) == []

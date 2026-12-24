@@ -398,3 +398,39 @@ class TestBuildGpxForATour:
         assert gpx_filename(tour) == "Pigne.gpx"
         unnamed = TripFactory.create(tour=True, name="", route_name="Col de Mille")
         assert gpx_filename(unnamed) == "Col-de-Mille.gpx"
+
+
+class TestAKeptLineWithGaps:
+    """SNOW-1732: one ``<trkseg>`` per stretch."""
+
+    def test_each_stretch_is_its_own_segment(self) -> None:
+        """Two windows kept: two segments, nothing joins the gap."""
+        route = RouteFactory.create(
+            points=[[7.0, 46.0 + index * 0.001, 1000.0] for index in range(11)],
+            point_count=11,
+        )
+        with patch("apps.routes.services.edits.enqueue_route_slope_sampling"):
+            edit_route(route.user, route.uuid, kept=[[0.0, 250.0], [550.0, 1000.0]])
+        route.refresh_from_db()
+
+        document = build_gpx(route)
+
+        segments = re.findall(r"<trkseg>(.*?)</trkseg>", document, re.S)
+        assert len(segments) == 2
+        first, second = (segment.count("<trkpt") for segment in segments)
+        assert (first, second) == (route.breaks[0], len(route.points) - route.breaks[0])
+
+    def test_a_whole_route_is_one_segment(self) -> None:
+        """No gap, as before."""
+        assert build_gpx(RouteFactory.create()).count("<trkseg>") == 1
+
+    def test_a_drawn_line_with_gaps_writes_its_terrain_in_stretches(self) -> None:
+        """A drawn route's terrain track is cut at the same gaps."""
+        route = RouteFactory.create(
+            source=Route.Source.DRAWN,
+            points=[[7.0, 46.0 + index * 0.001, None] for index in range(11)],
+            point_count=11,
+            breaks=[5],
+        )
+
+        assert build_gpx(route).count("<trkseg>") == 2

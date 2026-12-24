@@ -39,7 +39,7 @@ def trip_review(trip: Trip) -> Analysis | None:
         The analysis, or None for a plan or a trip whose line has no times.
 
     """
-    if timing_summary(trip.points, trip.timing) is None:
+    if timing_summary(trip.points, trip.timing, trip.breaks) is None:
         return None
     return analyse_recording(
         name=trip.route_name,
@@ -50,4 +50,6 @@ def trip_review(trip: Trip) -> Analysis | None:
         slope_samples=trip.slope_samples,
         bounds=trip.bounds,
         distance_m=trip.distance_m,
+        # SNOW-1732: a kept line with gaps is reviewed stretch by stretch.
+        breaks=trip.breaks,
     )

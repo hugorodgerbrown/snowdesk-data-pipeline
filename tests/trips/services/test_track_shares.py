@@ -26,6 +26,7 @@ from unittest.mock import patch
 import pytest
 from freezegun import freeze_time
 
+from apps.routes.services.edits import edit_recording
 from apps.routes.services.track_render import copied_timing, lift_ranges_of
 from apps.trips.models import TrackShare, Trip
 from apps.trips.services.shares import (
@@ -271,6 +272,21 @@ class TestUntimedTrack:
         assert parsed.distance_m == trip.distance_m
         assert parsed.bounds == trip.bounds
         assert parsed.creator == ""
+
+    def test_a_kept_lines_breaks_travel_with_it(self) -> None:
+        """SNOW-1732: the saved route has the same gaps."""
+        trip = TripFactory.create(tour=True)
+        edit_recording(
+            Trip,
+            trip.pk,
+            enqueue_walk=lambda _: None,
+            kept=[[0.0, 800.0], [1500.0, 2500.0]],
+        )
+        trip.refresh_from_db()
+
+        parsed = untimed_track(trip)
+
+        assert parsed.breaks == trip.breaks == [2]
 
     def test_carries_the_days_lift_rides_in_metres(self) -> None:
         """SNOW-1736: the rides alone, placed on the line, no ride time."""

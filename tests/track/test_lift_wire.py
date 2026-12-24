@@ -12,8 +12,9 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from tests.track.gapped import FIRST, SECOND
 from track.geo import EARTH_RADIUS_M
-from track.lift_wire import wire_lifts, with_ride_stations
+from track.lift_wire import join_lifts, wire_lifts, with_ride_stations
 from track.slope_samples import cumulative_distances, stride_coordinates
 
 _M_PER_DEG = EARTH_RADIUS_M * math.pi / 180
@@ -156,3 +157,15 @@ class TestStations:
         line = _meridian(0, 100)
         assert with_ride_stations(line, None) is line
         assert with_ride_stations(line, []) is line
+
+
+def test_join_lifts_keeps_each_ride_on_its_stretch() -> None:
+    """SNOW-1732: a ride is re-indexed onto its stretch, numbered again."""
+    ride = [{"from_m": 50.0, "to_m": 300.0, "kind": "gondola", "duration_s": 60}]
+    first = wire_lifts(FIRST, None, ride)
+    second = wire_lifts(SECOND, None, ride)
+    joined = join_lifts([first, second], [0, 20], [0, 5])
+    assert [item["i"] for item in joined] == [1, 2]
+    assert joined[1]["point_from"] == first[0]["point_from"] + 5
+    assert joined[1]["from"] == first[0]["from"] + 20
+    assert joined[0]["point_to"] < 5

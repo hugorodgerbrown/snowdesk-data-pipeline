@@ -312,6 +312,19 @@ class Route(BaseModel):
             "time in whole seconds since started_at (SNOW-751)."
         ),
     )
+    # SNOW-1732: where the kept line has a gap. Default [] is a line with
+    # none, which every row is until an edit keeps more than one window.
+    breaks = models.JSONField(
+        default=list,
+        blank=True,
+        help_text=(
+            "Where the kept line has a gap (SNOW-1732): the index in points "
+            "of the first kept point after each gap, ascending. A gap is not "
+            "ground: it has no length, climb, time, slope segment or drawn "
+            "line, and every reader works the line stretch by stretch "
+            "(track/stretches.py). [] means a line with no gap."
+        ),
+    )
     timing = models.JSONField(
         null=True,
         blank=True,
@@ -426,11 +439,12 @@ class Route(BaseModel):
             "The route as it was before its owner first removed its start "
             "or its end (SNOW-1536): the stored points and the figures "
             "they carried, plus 'kept', the stretch of them the route now "
-            "is, in metres along those points, which each edit moves. "
-            "Written on the first edit and never cleared: Restore original "
-            "rewrites the route from it and sets kept to the whole. Null "
-            "means never edited. Not the uploaded file, which is never "
-            "stored."
+            "is, in metres along those points, which each edit moves: an "
+            "ordered list of [from_m, to_m] windows since SNOW-1732 (v 2; a "
+            "v 1 original holds one pair and is still read). Written on the "
+            "first edit and never cleared: Restore original rewrites the "
+            "route from it and sets kept to the whole. Null means never "
+            "edited. Not the uploaded file, which is never stored."
         ),
     )
     # SNOW-1568: the trip this route's line was skied on, set by Save to my
@@ -478,6 +492,15 @@ class Route(BaseModel):
         """
         if self.started_at is None or self.finished_at is None:
             return None
+        if self.breaks:
+            # SNOW-1732: a gap is not time on the line; the stretches' sum.
+            from apps.routes.services.track_render import (  # noqa: PLC0415 — the service imports this module
+                kept_duration,
+            )
+
+            return kept_duration(self.points, self.breaks) or (
+                self.finished_at - self.started_at
+            )
         return self.finished_at - self.started_at
 
     @property
@@ -537,12 +560,14 @@ class Route(BaseModel):
         )
 
         # SNOW-994: the climb ridden on a lift is left out, as the render's is.
+        # SNOW-1732: and no pair across a gap counts.
         return climb_figures(
             self.points,
             self.slope_samples,
             self.ascent_m,
             self.descent_m,
-            lift_ranges_of(self.points, self.timing),
+            lift_ranges_of(self.points, self.timing, self.breaks),
+            self.breaks,
         )
 
     def to_string(self) -> str:

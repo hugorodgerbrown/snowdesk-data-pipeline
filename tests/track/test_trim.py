@@ -44,9 +44,12 @@ from track.trim import (
     TrimError,
     cut_line,
     cut_metre_ranges,
+    cut_metre_windows,
     cut_profile,
+    cut_windows,
     line_length_m,
     rebase_timing,
+    rebase_windows,
 )
 
 
@@ -356,3 +359,91 @@ class TestCutMetreRanges:
         """None and an empty list both answer nothing."""
         assert cut_metre_ranges(None, 0.0, 100.0) == []
         assert cut_metre_ranges(self._RIDES, 300.0, 600.0) == []
+
+
+class TestCutWindows:
+    """SNOW-1732: a track cut to several windows, a gap between each."""
+
+    TIMED: list[list[Any]] = [
+        [7.0, 46.0 + 0.001 * index, 2000.0 + 10.0 * index, 60 * index]
+        for index in range(10)
+    ]
+
+    def test_two_windows_leave_one_break(self) -> None:
+        """Each window's points, concatenated; the break starts the second."""
+        length = line_length_m(self.TIMED)
+        cut = cut_windows(self.TIMED, [[0.0, length * 0.3], [length * 0.6, length]])
+        assert cut.breaks and 0 < cut.breaks[0] < len(cut.points)
+        # A gap adds no length: the kept line is its two windows.
+        assert line_length_m(cut.points, cut.breaks) == pytest.approx(
+            length * 0.7, abs=0.5
+        )
+        assert line_length_m(cut.points) > length * 0.7 + 100
+
+    def test_the_clock_runs_on_across_the_gap(self) -> None:
+        """Times re-base to the first window; the second keeps its own."""
+        length = line_length_m(self.TIMED)
+        cut = cut_windows(self.TIMED, [[0.0, length / 3], [length * 2 / 3, length]])
+        assert cut.points[0][3] == 0
+        assert cut.points[-1][3] == 540
+        assert cut.spans == [(0, 180), (360, 540)]
+        assert (cut.t_from, cut.t_to) == (0, 540)
+
+    def test_one_window_is_a_cut(self) -> None:
+        """No break, the same points as ``cut_line``."""
+        cut = cut_windows(self.TIMED, [[100.0, 600.0]])
+        assert cut.breaks == []
+        assert cut.points == cut_line(self.TIMED, 100.0, 600.0).points
+
+    @pytest.mark.parametrize("windows", [[], [[0.0, 300.0], [200.0, 500.0]]])
+    def test_no_window_or_overlapping_ones_are_refused(
+        self, windows: list[list[float]]
+    ) -> None:
+        """Nothing to keep, or windows that overlap."""
+        with pytest.raises(TrimError):
+            cut_windows(self.TIMED, windows)
+
+    def test_an_untimed_track_has_no_spans(self) -> None:
+        """No clock, no spans."""
+        untimed = [point[:3] for point in self.TIMED]
+        assert cut_windows(untimed, [[0.0, 300.0], [600.0, 900.0]]).spans is None
+
+
+class TestRebaseWindows:
+    """SNOW-1732: the timing record cut to several windows."""
+
+    def test_what_the_gap_held_is_dropped(self) -> None:
+        """A pause and a ride in removed time go; the rest re-base."""
+        timing = {
+            "v": 1,
+            "grain": {"pause_s": 120, "gap_s": 60},
+            "pauses": [[100, 300, 7.0, 46.0], [1500, 1700, 7.0, 46.0]],
+            "gaps": [],
+            "paused_s": 400,
+            "lifts": [[700, 900, "gondola"], [2100, 2400, "chair_lift"]],
+        }
+        cut = rebase_windows(timing, [(0, 1000), (2000, 3000)])
+        assert cut is not None
+        assert cut["pauses"] == [[100, 300, 7.0, 46.0]]
+        assert cut["lifts"] == [[700, 900, "gondola"], [2100, 2400, "chair_lift"]]
+        assert cut["paused_s"] == 200
+
+    def test_one_window_is_rebase_timing(self) -> None:
+        """The single-window path is unchanged."""
+        timing = {"pauses": [[100, 300, 7.0, 46.0]], "gaps": [], "paused_s": 200}
+        assert rebase_windows(timing, [(50, 400)]) == rebase_timing(timing, 50, 400)
+        assert rebase_windows(None, [(0, 1)]) is None
+
+
+def test_cut_metre_windows_moves_rides_onto_the_kept_line() -> None:
+    """SNOW-1732: a ride in the second window moves back by the gap."""
+    rides: list[dict[str, Any]] = [
+        {"from_m": 100.0, "to_m": 200.0, "kind": "gondola"},
+        {"from_m": 450.0, "to_m": 550.0, "kind": None},
+        {"from_m": 800.0, "to_m": 900.0, "kind": None},
+    ]
+    kept = cut_metre_windows(rides, [[0.0, 300.0], [700.0, 1000.0]])
+    assert [(ride["from_m"], ride["to_m"]) for ride in kept] == [
+        (100.0, 200.0),
+        (400.0, 500.0),
+    ]

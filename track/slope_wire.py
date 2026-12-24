@@ -279,3 +279,81 @@ def _seams(
     seams[0] = 0
     seams[-1] = last
     return seams
+
+
+def join_slopes(
+    parts: list[dict[str, Any]], geometry_offsets: list[int]
+) -> dict[str, Any]:
+    """Return one wire ``slope`` for a kept line with gaps (SNOW-1732).
+
+    Each stretch's ``compact_slope``, concatenated, with ONE segment
+    standing for each gap, as the stored record holds one
+    (``slope_samples.join_records``): ``points`` keep their ``N + 1`` to
+    the ``N`` ``angles``. The gap's angle, bank, aspect and steepest are
+    null, and ``gaps`` names its index, so the client draws nothing there
+    and counts nothing across it. ``passages`` and ``fall_lines`` are
+    each stretch's own, re-indexed: none runs across a gap. ``seams`` are
+    moved on by each stretch's start in the joined geometry, and kept
+    only when every stretch has them, as ``steepest`` is.
+
+    Args:
+        parts: One ``compact_slope`` answer per stretch, in order.
+        geometry_offsets: Where each stretch starts in the joined
+            geometry.
+
+    Returns:
+        The joined wire ``slope``.
+
+    """
+    # Where each stretch's segments start: one gap segment between each.
+    starts: list[int] = []
+    total = 0
+    for part in parts:
+        starts.append(total)
+        total += len(part["angles"]) + 1
+    joined: dict[str, Any] = {
+        "points": [point for part in parts for point in part["points"]],
+        "angles": _with_gaps(parts, "angles"),
+        "gaps": [start - 1 for start in starts[1:]],
+    }
+    for key in ("banks", "aspects", "steepest"):
+        if all(isinstance(part.get(key), list) for part in parts):
+            joined[key] = _with_gaps(parts, key)
+    if all(isinstance(part.get("passages"), list) for part in parts):
+        joined["passages"] = [
+            {**passage, "from": passage["from"] + start, "to": passage["to"] + start}
+            for part, start in zip(parts, starts, strict=True)
+            for passage in part["passages"]
+        ]
+    if all(isinstance(part.get("fall_lines"), list) for part in parts):
+        joined["fall_lines"] = [
+            {**mark, "i": mark["i"] + start}
+            for part, start in zip(parts, starts, strict=True)
+            for mark in part["fall_lines"]
+        ]
+    if all(isinstance(part.get("seams"), list) for part in parts):
+        joined["seams"] = [
+            seam + offset
+            for part, offset in zip(parts, geometry_offsets, strict=True)
+            for seam in part["seams"]
+        ]
+    return joined
+
+
+def _with_gaps(parts: list[dict[str, Any]], key: str) -> list[Any]:
+    """Return one per-segment list joined, a null standing for each gap.
+
+    Args:
+        parts: The stretches' wire slopes.
+        key: The per-segment list to join.
+
+    Returns:
+        The joined list.
+
+    """
+    joined: list[Any] = []
+    for index, part in enumerate(parts):
+        if index:
+            joined.append(None)
+        joined.extend(part[key])
+    return joined

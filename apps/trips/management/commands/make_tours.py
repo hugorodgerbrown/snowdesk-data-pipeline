@@ -81,6 +81,8 @@ _COPIED_FIELDS = (
     "gpx_creator",
     "slope_samples",
     "original",
+    # SNOW-1732: a kept line's gaps, so the tour is the same line.
+    "breaks",
 )
 
 

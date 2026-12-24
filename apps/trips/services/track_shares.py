@@ -232,6 +232,8 @@ def untimed_track(trip: Trip) -> ParsedRoute:
     the trip. SNOW-1736: ``timing`` holds the day's lift rides alone, in
     metres along the line (``copied_timing``), so the saved route leaves
     them out of its climb, even once its terrain heights are stored.
+    SNOW-1732: a kept line's ``breaks`` travel with it, so the saved route
+    has the same gaps.
 
     Args:
         trip: The shared trip.
@@ -252,5 +254,7 @@ def untimed_track(trip: Trip) -> ParsedRoute:
         bounds=list(trip.bounds),
         track_count=1,
         source_point_count=trip.source_point_count or trip.point_count,
-        timing=copied_timing(trip.points, trip.timing),
+        timing=copied_timing(trip.points, trip.timing, trip.breaks),
+        # SNOW-1732: a kept line's gaps travel with it.
+        breaks=list(trip.breaks or []),
     )

@@ -242,7 +242,8 @@ def save_parsed_route(
     """
     # SNOW-945: the regions the track crosses, resolved outside the
     # transaction for the same reason the parse is.
-    crossed = resolve_track_regions(strip_time(parsed.points))
+    # SNOW-1732: a copy of a kept line is resolved stretch by stretch.
+    crossed = resolve_track_regions(strip_time(parsed.points), parsed.breaks)
 
     with transaction.atomic():
         _locked_cap_recheck(user)
@@ -251,6 +252,8 @@ def save_parsed_route(
             name=parsed.name[:_NAME_MAX_LENGTH],
             source_filename=source_filename[:_FILENAME_MAX_LENGTH],
             points=parsed.points,
+            # SNOW-1732: a copy of a kept line keeps its gaps.
+            breaks=list(parsed.breaks),
             crossed_regions=crossed,
             distance_m=parsed.distance_m,
             ascent_m=parsed.ascent_m,
@@ -273,7 +276,8 @@ def save_parsed_route(
                 ascent_m=parsed.ascent_m,
                 descent_m=parsed.descent_m,
                 # SNOW-994: the rides, placed on the timed points.
-                lifts=lift_ranges_of(parsed.points, parsed.timing),
+                lifts=lift_ranges_of(parsed.points, parsed.timing, parsed.breaks),
+                breaks=parsed.breaks,
             ),
         )
 

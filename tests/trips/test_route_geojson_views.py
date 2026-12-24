@@ -52,6 +52,7 @@ from freezegun import freeze_time
 
 from apps.accounts.identity import PRINCIPAL_RESPONSE_HEADER
 from apps.routes.services.canonical import CANONICAL_DIR
+from apps.routes.services.edits import edit_recording
 from apps.routes.services.gpx import parse_gpx
 from apps.trips.models import Trip
 from apps.trips.services.participants import join_trip
@@ -563,3 +564,53 @@ class TestTheSavedRoute:
         client.force_login(tour.created_by)
 
         assert "saved_route_uuid" not in _uuid_props(client, tour)
+
+
+@freeze_time(_NOW)
+@pytest.mark.django_db
+class TestAKeptLineWithGaps:
+    """SNOW-1732: the trip's route Feature and its share carry ``breaks``."""
+
+    def _gapped(self) -> Any:
+        """Return a tour edited to two windows."""
+        trip = TripFactory.create(tour=True, date=datetime.date(2026, 3, 13))
+        edit_recording(
+            Trip,
+            trip.pk,
+            enqueue_walk=lambda _: None,
+            kept=[[0.0, 800.0], [1500.0, 2500.0]],
+        )
+        trip.refresh_from_db()
+        return trip
+
+    def test_the_route_feature_carries_its_breaks(self, client: Client) -> None:
+        """In the geometry's vertex indices, as the render holds them."""
+        trip = self._gapped()
+        client.force_login(trip.created_by)
+
+        response = client.get(reverse("trips:route_geojson", args=[trip.uuid]))
+
+        feature = _route_feature(response.json())
+        assert feature["properties"]["breaks"] == trip.track_render["breaks"]
+
+    def test_the_shared_route_carries_them_too(self, client: Client) -> None:
+        """A link-holder's drawing joins no two stretches either."""
+        trip = self._gapped()
+        mint_trip_share(trip.created_by, trip.uuid)
+        trip.refresh_from_db()
+
+        response = client.get(
+            reverse("trips:share_route_geojson", args=[trip.share_token])
+        )
+
+        feature = _route_feature(response.json())
+        assert feature["properties"]["breaks"] == trip.track_render["breaks"]
+
+    def test_a_line_with_no_gap_has_no_key(self, client: Client) -> None:
+        """Every line before SNOW-1732 is drawn as it was."""
+        trip = TripFactory.create()
+        client.force_login(trip.created_by)
+
+        response = client.get(reverse("trips:route_geojson", args=[trip.uuid]))
+
+        assert "breaks" not in _route_feature(response.json())["properties"]

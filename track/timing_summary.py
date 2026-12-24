@@ -56,6 +56,7 @@ from typing import Any
 
 from track.lifts import anchored_metres
 from track.slope_samples import cumulative_distances
+from track.stretches import clean_breaks, stretch_bounds
 from track.timing import stops
 
 logger = logging.getLogger(__name__)
@@ -116,14 +117,43 @@ def merged_s(spans: list[tuple[float, float]], start: float, end: float) -> floa
     return covered
 
 
+def kept_spans(
+    points: Sequence[Point], breaks: Sequence[int] | None
+) -> list[tuple[float, float]]:
+    """Return the ``(t_from, t_to)`` of each stretch of a timed line.
+
+    SNOW-1732: a gap is not time on the line. The clock keeps running
+    across one (the points either side of it carry their own ``t``), and
+    the time between them is the part nobody kept.
+
+    Args:
+        points: The stored track, every point timed.
+        breaks: Its gaps, already clean, or None.
+
+    Returns:
+        One span per stretch, in order.
+
+    """
+    return [
+        (float(points[start][3]), float(points[end - 1][3]))
+        for start, end in stretch_bounds(len(points), breaks)
+    ]
+
+
 def timing_summary(
-    points: Sequence[Point], timing: dict[str, Any] | None
+    points: Sequence[Point],
+    timing: dict[str, Any] | None,
+    breaks: Sequence[int] | None = None,
 ) -> dict[str, Any] | None:
     """Return a recorded route's total and moving time and its stops.
 
     Args:
         points: The stored track, ``[lon, lat, ele, t]``.
         timing: The route's timing record (``track.timing``), or None.
+        breaks: The line's gaps (SNOW-1732), or None. Total and moving
+            time are summed stretch by stretch, so the time a gap stood
+            for counts in neither, and a stop's ``along_m`` is in metres
+            along the kept line, a gap adding none.
 
     Returns:
         The summary described in this module's header, or None for an
@@ -134,15 +164,19 @@ def timing_summary(
         return None
     if not all(len(point) > 3 and _is_time(point[3]) for point in points):
         return None
+    cleaned = clean_breaks(list(breaks or ()), len(points))
     times = [float(point[3]) for point in points]
-    start, end = times[0], times[-1]
-    total_s = max(int(round(end - start)), 0)
     excluded = [
         (float(span[0]), float(span[1]))
         for span in [*timing.get("pauses", []), *(timing.get("lifts") or [])]
     ]
-    moving_s = max(int(round(total_s - merged_s(excluded, start, end))), 0)
-    cumulative = cumulative_distances([list(point) for point in points])
+    total_s = 0
+    moving_s = 0
+    for start, end in kept_spans(points, cleaned):
+        span_s = max(int(round(end - start)), 0)
+        total_s += span_s
+        moving_s += max(int(round(span_s - merged_s(excluded, start, end))), 0)
+    cumulative = cumulative_distances([list(point) for point in points], cleaned)
     return {
         "total_s": total_s,
         "moving_s": moving_s,
