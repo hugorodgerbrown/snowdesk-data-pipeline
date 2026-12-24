@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("routes", "0021_timing_lift_ranges_help_text"),
+        ("routes", "0002_squashed"),
     ]
 
     operations = [

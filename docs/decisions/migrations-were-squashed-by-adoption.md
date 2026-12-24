@@ -43,6 +43,7 @@ migrations went with them.
 
 **Consequences.**
 
+- A migration written after the squash point but merged before it (`routes.0022_breaks`, `trips.0017_breaks`) stays an ordinary migration, repointed at the squash. An adopted database that lacks it applies it as normal.
 - The old `django_migrations` rows stay. Old code ignores the squash rows,
   so a rolled-back release still recognises the database.
 - Production had to run every old migration before the release carrying the
