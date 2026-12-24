@@ -1223,6 +1223,20 @@ class TestSaveRecordingPart:
         assert part.user == trip.created_by
         assert part.name == "Climb 1 – Descent 1 · Verbier · Wed 18 Feb"
 
+    def test_an_untimed_upload_into_a_planned_trip_has_no_day(self) -> None:
+        """The trip's date is a plan, not a recorded day, so it is left out."""
+        points = _day_points(timed=False)
+        trip = TripFactory.create(
+            points=points,
+            point_count=len(points),
+            date=datetime(2026, 2, 18, tzinfo=UTC).date(),
+            started_at=None,
+        )
+
+        part = _part(trip, [[700.0, 1300.0]], user=trip.created_by)
+
+        assert part.name == "Descent 1 · Verbier"
+
     def test_the_place_is_shortened_to_fit(self) -> None:
         """A long place gives way; the legs and the day stay whole."""
         part = _part(_day(), [[700.0, 1300.0]], place_of=lambda _b, _c: "P" * 200)

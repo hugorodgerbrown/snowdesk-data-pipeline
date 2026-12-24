@@ -354,7 +354,8 @@ def _part_day(recording: Recording, original: dict[str, Any]) -> datetime.date |
     """Return the day a saved part is named for, or None (SNOW-1743).
 
     A Trip's own ``date``; a Route's original start, read in Swiss
-    wall-clock. An untimed upload has no day.
+    wall-clock. An untimed upload has no day, also when it was uploaded
+    into a planned trip: that trip's date is a plan, not a recorded day.
 
     Args:
         recording: The Route or Trip the part is cut from.
@@ -364,12 +365,12 @@ def _part_day(recording: Recording, original: dict[str, Any]) -> datetime.date |
         The day, or None.
 
     """
-    if not isinstance(recording, Route):
-        day: datetime.date | None = getattr(recording, "date", None)
-        return day
     started = original.get("started_at")
     if not started:
         return None
+    if not isinstance(recording, Route):
+        day: datetime.date | None = getattr(recording, "date", None)
+        return day
     return datetime.datetime.fromisoformat(started).astimezone(_PART_ZONE).date()
 
 
