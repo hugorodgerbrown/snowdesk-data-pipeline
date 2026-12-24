@@ -2,7 +2,7 @@
 name: the-social-briefing-is-photographed-in-ci
 description: Social briefing posting — SocialPost, Hold, claim, publish_social_briefing, render-social-briefing in CI, R2, Meta Graph API
 status: current
-last-reviewed: 2026-12-09
+last-reviewed: 2026-12-24
 ---
 
 # The social briefing is photographed in CI and posted by Django
@@ -54,10 +54,16 @@ Rules that hold throughout:
   left by a run that died (no write for ten minutes) may be taken again.
 - **Every Meta id is saved the moment it exists**, and a retry skips each
   step whose id is saved, so a run cut off after Meta answered never posts
-  Instagram twice. If `media_publish` went through but its answer was lost,
-  the carousel container reads `PUBLISHED`; the retry finds the live carousel
-  among the account's latest media (same caption, posted since the row) and
-  does not publish again.
+  Instagram twice. Meta can publish the carousel and still answer
+  `media_publish` with an error, or not at all: on 24 Dec 2026 "Application
+  request limit reached" came back for a post that was live. So a failed
+  `media_publish` looks for the carousel among the account's latest media
+  (same caption, posted since the row) before the row fails; if it is there,
+  the run saves it and goes on to Facebook. A later retry whose container
+  reads `PUBLISHED` finds it the same way. Neither publishes again.
+- **Meta's error numbers are kept with its message.** "Application request
+  limit reached" is code 4 whatever its subcode; the code, subcode and trace
+  id in `error` say which problem it was.
 - **Instagram failing posts nothing**; Facebook failing after Instagram went
   live leaves `PARTIAL` ("Posted to Instagram only") with Retry Facebook.
 - **Every failure reaches Hugo once per row**: `logger.error` (Sentry) and

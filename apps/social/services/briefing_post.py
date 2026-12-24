@@ -13,10 +13,11 @@ ids then let the new run resume.
 
 **Idempotency.** Each Meta step's id is saved the moment Meta returns it, and
 a retry skips every step whose id is already saved, so a run cut off after
-Meta answered never posts Instagram twice. If ``media_publish`` went through
-but its answer was lost, the carousel container reads ``PUBLISHED``; the
-retry then finds the live carousel among the account's latest media instead
-of publishing again. Repeating an action is a no-op
+Meta answered never posts Instagram twice. Meta can publish the carousel and
+still answer ``media_publish`` with an error, or not at all, so a failure is
+believed only once the live carousel is not among the account's latest media.
+A retry whose container reads ``PUBLISHED`` finds it the same way instead of
+publishing again. Repeating an action is a no-op
 that returns the row as it is.
 
 **Order.** Instagram first; Facebook only once Instagram is live. An
@@ -656,6 +657,41 @@ def claim(post_id: int, *, manual: bool) -> SocialPost | None:
     return post
 
 
+def _publish_carousel(post: SocialPost, client: MetaClient, ig_user_id: str) -> str:
+    """Publish the row's finished carousel; return the live media's id.
+
+    A failed ``media_publish`` does not mean nothing was posted, so the
+    account's latest media are read before the failure is believed.
+
+    Args:
+        post: The claimed row, whose container is ready.
+        client: The Graph API client.
+        ig_user_id: The Instagram account.
+
+    Returns:
+        The live media's id.
+
+    Raises:
+        MetaError: Publishing failed and the carousel is not live.
+
+    """
+    try:
+        return client.publish_media(ig_user_id, post.ig_carousel_id)
+    except MetaError as exc:
+        media_id = client.find_after_failed_publish(
+            ig_user_id, post.caption, post.created_at
+        )
+        if media_id is None:
+            raise
+        logger.warning(
+            "social: post %s is live as Instagram media %s although Meta answered: %s",
+            post.pk,
+            media_id,
+            exc,
+        )
+        return media_id
+
+
 def _publish_instagram(post: SocialPost, client: MetaClient, ig_user_id: str) -> None:
     """Run every Instagram step ``post`` has not done yet, saving each id.
 
@@ -692,7 +728,7 @@ def _publish_instagram(post: SocialPost, client: MetaClient, ig_user_id: str) ->
                 media_id,
             )
         else:
-            media_id = client.publish_media(ig_user_id, post.ig_carousel_id)
+            media_id = _publish_carousel(post, client, ig_user_id)
         _save(post, ig_media_id=media_id)
     if not post.ig_permalink:
         _save(post, ig_permalink=client.media_permalink(post.ig_media_id))

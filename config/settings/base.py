@@ -1687,6 +1687,10 @@ MAILERS = {
 
 DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default="noreply@mail.snowdesk.info")
 
+# The sender of ``mail_admins``. Django's default, root@localhost, is refused
+# by Resend, so no admin alert could be delivered.
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
+
 # SNOW-1327: bulletin alerts go from their own address, so a person can
 # filter them, and so a complaint about an alert never lands on the address
 # that carries sign-in links. Its domain must pass SPF/DKIM/DMARC alongside

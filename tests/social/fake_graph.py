@@ -5,7 +5,8 @@ tests/social/fake_graph.py — A stand-in for Meta's Graph API (SNOW-1631).
 ``apps.social.services.meta.MetaClient`` calls: it answers each Graph call
 the social briefing makes as Meta would, records every call in order, fails
 the steps a test names, and loses the answer to the steps a test names in
-``lose`` (Meta does the work; the caller sees a timeout). Once the carousel
+``lose`` (Meta does the work; the caller sees a timeout) or ``misreport``
+(Meta does the work; the caller sees Meta's rate-limit error). Once the carousel
 is published its container reads ``PUBLISHED`` and it appears in the
 account's recent media. ``client()`` returns a ``MetaClient`` on it
 that never sleeps.
@@ -66,6 +67,7 @@ class FakeGraph:
 
     fail: set[str] = field(default_factory=set)
     lose: set[str] = field(default_factory=set)
+    misreport: set[str] = field(default_factory=set)
     caption: str = ""
     published_at: datetime.datetime | None = None
     status_codes: list[str] = field(default_factory=lambda: ["FINISHED"])
@@ -171,6 +173,18 @@ class FakeGraph:
         if step in self.lose:
             self.lose.discard(step)
             raise requests.ReadTimeout(f"{step}: read timed out")
+        if step in self.misreport:
+            return FakeResponse(
+                {
+                    "error": {
+                        "message": "Application request limit reached",
+                        "code": 4,
+                        "error_subcode": 2207051,
+                        "fbtrace_id": "Abc123",
+                    }
+                },
+                403,
+            )
         return FakeResponse(self._answer(step))
 
     def get(

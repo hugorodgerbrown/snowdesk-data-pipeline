@@ -49,6 +49,10 @@ REQUEST_TIMEOUT_S = 30
 POLL_INTERVAL_S = 3.0
 POLL_ATTEMPTS = 10
 
+# How many times the account's media are read, after media_publish failed, for
+# a carousel that went live all the same.
+PUBLISH_CHECK_ATTEMPTS = 3
+
 # A carousel container's status_code: ready to publish, or already published.
 CONTAINER_FINISHED = "FINISHED"
 CONTAINER_PUBLISHED = "PUBLISHED"
@@ -105,6 +109,36 @@ def require_settings(names: Sequence[str] = PUBLISH_SETTINGS) -> None:
     missing = missing_settings(names)
     if missing:
         raise MetaNotConfigured(missing)
+
+
+def _error_message(error: Any, status_code: int) -> str:
+    """Return Meta's message with the numbers that say which error it was.
+
+    One message covers several problems ("Application request limit reached"
+    is code 4 whatever its subcode), so the code, subcode and trace id are
+    kept with it.
+
+    Args:
+        error: The answer's ``error`` value, if any.
+        status_code: The HTTP status.
+
+    Returns:
+        The message, e.g. ``"Limit reached (code 4, subcode 2207051)"``.
+
+    """
+    if not isinstance(error, dict):
+        return f"HTTP {status_code}"
+    message = str(error.get("message") or f"HTTP {status_code}")
+    details = [
+        f"{label} {error[key]}"
+        for key, label in (
+            ("code", "code"),
+            ("error_subcode", "subcode"),
+            ("fbtrace_id", "trace"),
+        )
+        if error.get(key)
+    ]
+    return f"{message} ({', '.join(details)})" if details else message
 
 
 def _is_the_carousel(
@@ -212,9 +246,7 @@ class MetaClient:
             raise MetaError(f"{method} {path}: HTTP {response.status_code}, not JSON")
         error = body.get("error")
         if error or not 200 <= response.status_code < 300:
-            message = (
-                error.get("message") if isinstance(error, dict) else None
-            ) or f"HTTP {response.status_code}"
+            message = _error_message(error, response.status_code)
             raise MetaError(f"{method} {path}: {message}")
         return body
 
@@ -327,6 +359,35 @@ class MetaClient:
             "Instagram: the carousel was published but its media could not be "
             "found among the account's latest posts"
         )
+
+    def find_after_failed_publish(
+        self, ig_user_id: str, caption: str, since: datetime.datetime
+    ) -> str | None:
+        """Return the carousel's id if it went live although publishing failed.
+
+        Meta can answer ``media_publish`` with an error, or not at all, and
+        publish the post anyway: on 24 Dec 2026 "Application request limit
+        reached" came back for a carousel that was live. The account's own
+        media are the record, and are read a few times in case the post
+        takes a moment to appear.
+
+        Args:
+            ig_user_id: The Instagram account.
+            caption: The carousel's caption.
+            since: The earliest it can have been posted.
+
+        Returns:
+            The live media's id, or None when it is not there or the media
+            cannot be read.
+
+        """
+        for _ in range(PUBLISH_CHECK_ATTEMPTS):
+            self._sleep(POLL_INTERVAL_S)
+            try:
+                return self.find_published_carousel(ig_user_id, caption, since)
+            except MetaError as exc:
+                logger.info("social: no live carousel after a failed publish: %s", exc)
+        return None
 
     def publish_media(self, ig_user_id: str, creation_id: str) -> str:
         """Publish a finished container; return the live media's id."""
