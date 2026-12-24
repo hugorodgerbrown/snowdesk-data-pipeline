@@ -644,9 +644,10 @@ describe("the trip's day (SNOW-1579)", () => {
     expect(sources.has('trip-route')).toBe(false);
   });
 
-  it('picking a day while it is open keeps it open; closing keeps the day picked (SNOW-1742)', async () => {
+  it('picking a day while it is open keeps it open; closing still restores the first day', async () => {
     history.replaceState(null, '', '/map/?d=2026-02-01');
-    await openTrip(TRIP_A, tripWith({ name: 'A' }));
+    // A planned trip (SNOW-1742 keeps the picked day for a recording only).
+    await openTrip(TRIP_A, tripWith({ name: 'A', recorded: false }));
     scrubs.length = 0;
 
     // A pick from the date row: the calendar's dispatch, then the
@@ -665,9 +666,42 @@ describe("the trip's day (SNOW-1579)", () => {
     window.pwaRouteRail.close();
     await settle();
 
-    // The reader moved the day while the trip was open: it stays.
+    expect(scrubs.at(-1)).toEqual({ date: '2026-02-01' });
+  });
+
+  it('a recording keeps the day picked while it is open (SNOW-1742)', async () => {
+    history.replaceState(null, '', '/map/?d=2026-02-01');
+    await openTrip(TRIP_A, tripWith({ name: 'A', recorded: true }));
+    scrubs.length = 0;
+
+    document.dispatchEvent(new CustomEvent('snowdesk:scrub-to', { detail: { date: '2026-03-20' } }));
+    history.replaceState(null, '', '/map/?d=2026-03-20');
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', {
+      detail: { date: '2026-03-20', source: 'scrubber' },
+    }));
+    await settle();
+
+    window.pwaRouteRail.close();
+    await settle();
+
+    // The reader moved the day while the recording was open: it stays.
     expect(scrubs).toEqual([{ date: '2026-03-20' }]);
     expect(sources.has('trip-route')).toBe(false);
+  });
+
+  it('a recording opened and closed without a pick still restores the first day (SNOW-1742)', async () => {
+    history.replaceState(null, '', '/map/?d=2026-02-01');
+    await openTrip(TRIP_A, tripWith({ name: 'A', recorded: true }));
+    // The scrubber's commit of the silent move is not the reader's pick.
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', {
+      detail: { date: '2026-03-13', source: 'scrubber' },
+    }));
+    scrubs.length = 0;
+
+    window.pwaRouteRail.close();
+    await settle();
+
+    expect(scrubs).toEqual([{ date: '2026-02-01' }]);
   });
 
   it('the Add observation round trip neither restores nor clears', async () => {
@@ -1035,7 +1069,7 @@ describe('Your season (SNOW-1742)', () => {
   it('keeps an open recording drawn until its sheet closes, and closing keeps the new day', async () => {
     history.replaceState(null, '', '/map/?d=2026-12-01');
     scrubs.length = 0;
-    await openTrip(SEASON_A, tripWith({ trip_uuid: SEASON_A, trip_date: DAY }));
+    await openTrip(SEASON_A, tripWith({ trip_uuid: SEASON_A, trip_date: DAY, recorded: true }));
     // The scrubber commits the silent move.
     commitDay(DAY);
     expect(scrubs).toEqual([{ date: DAY, silent: true }]);

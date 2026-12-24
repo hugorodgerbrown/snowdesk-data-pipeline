@@ -4867,9 +4867,11 @@
   // `?d=`, or null when the address bar named no day (a bare URL, today).
   // A second trip opened over the first keeps this record, so closing
   // returns to the day before either.
-  // SNOW-1742: `movedTo` is the day the last trip moved the row to, and
-  // `readerMoved` turns true once the reader picks another day while the
-  // trip is open: closing it then keeps the day they moved to.
+  // SNOW-1742: `movedTo` is the day the last trip moved the row to,
+  // `recorded` says whether that trip is a recording (its Feature's
+  // `recorded`), and `readerMoved` turns true once the reader picks another
+  // day while a recording is open: closing it then keeps the day they moved
+  // to. A planned trip still puts the earlier day back (SNOW-1579).
   let tripDayRecord = null;
   // True while showTripRoute swaps one trip for the next: the close of the
   // first trip's panel is not the reader leaving the trip.
@@ -4910,15 +4912,16 @@
    * address bar meant today: today is committed silently and `?d=` is
    * removed, so a reload is bare again (`clear`).
    *
-   * SNOW-1742: unless the reader changed the day while the trip was open:
-   * the day they moved to stays.
+   * SNOW-1742: unless the trip is a recording and the reader changed the
+   * day while it was open: the day they moved to stays. A planned trip
+   * puts the earlier day back whatever the reader did.
    *
    * @returns {void}
    */
   const restoreTripDay = () => {
     const record = tripDayRecord;
     tripDayRecord = null;
-    if (!record || record.readerMoved) return;
+    if (!record || (record.recorded && record.readerMoved)) return;
     if (record.date) {
       scrubTo(record.date);
       return;
@@ -4927,11 +4930,11 @@
     if (today) scrubTo(today, { clear: true });
   };
 
-  // SNOW-1742: a day committed while a trip's day is recorded, other than
-  // the one the trip moved to, is the reader's: closing keeps it.
+  // SNOW-1742: a day committed while a recording is open, other than the
+  // one it moved to, is the reader's: closing keeps it. Recordings only.
   document.addEventListener('snowdesk:date-changed', (event) => {
     const record = tripDayRecord;
-    if (!record || !record.movedTo) return;
+    if (!record || !record.movedTo || !record.recorded) return;
     const date = (event && event.detail && event.detail.date) || null;
     if (date !== record.movedTo) record.readerMoved = true;
   });
@@ -5080,6 +5083,7 @@
       if (moveDate && typeof props.trip_date === 'string' && DATE_KEY_RE.test(props.trip_date)) {
         if (!tripDayRecord) tripDayRecord = { date: readUrlDateParam() };
         tripDayRecord.movedTo = props.trip_date;
+        tripDayRecord.recorded = props.recorded === true;
         tripDayRecord.readerMoved = false;
         scrubTo(props.trip_date, { silent: true });
       }

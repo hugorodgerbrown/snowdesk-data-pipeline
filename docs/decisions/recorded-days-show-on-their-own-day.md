@@ -44,7 +44,9 @@ nothing in it shows. It wraps on a phone.
 switching Conditions off or unticking the row leaves it drawn. Closing the
 sheet keeps the day the reader moved to: `restoreTripDay` moves the date
 back only when the reader did not pick another day meanwhile. That holds for
-any trip's sheet, planned ones too.
+recordings only: the trip's route Feature carries `recorded`
+(`started_at` is set), on the uuid and the share endpoint alike. A planned
+trip's sheet still puts the earlier day back on close (SNOW-1579).
 
 **Opening a recorded day moves the date row to it.** `?trip=`, `?line=`
 and Saved › Trips already did. A Saved › Routes row under Recorded now does

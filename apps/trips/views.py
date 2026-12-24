@@ -883,6 +883,10 @@ def _trip_route_collection(
                     "descent_m": descent_m,
                     # SNOW-1579: the day the map's date row moves to.
                     "trip_date": trip.date.isoformat(),
+                    # SNOW-1742: a recording keeps a day the reader picks
+                    # while its sheet is open; a planned trip does not.
+                    # The same test as a trip line's ``recorded`` kind.
+                    "recorded": trip.started_at is not None,
                     **drawing,
                     **(
                         _tour_properties(trip, render)
