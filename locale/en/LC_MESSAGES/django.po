@@ -2513,6 +2513,12 @@ msgstr ""
 msgid "Sync problem terrain"
 msgstr ""
 
+msgid "Your season"
+msgstr ""
+
+msgid "Your recording on the day"
+msgstr ""
+
 msgid "Wildlife rest zones"
 msgstr ""
 
@@ -7228,16 +7234,29 @@ msgid ""
 msgstr ""
 
 msgid ""
-"Places draws your own saved places, and Routes draws every track you have "
-"uploaded. Both need an account: tapping one while you are signed out offers "
-"you the way in rather than switching on a layer with nothing in it. Each "
-"panel has its own \"Show on the map\" switch, which is the same setting as "
-"the switch here."
+"Places draws your own saved places, and Routes draws your routes and your "
+"planned trips. Both need an account: tapping one while you are signed out "
+"offers you the way in rather than switching on a layer with nothing in it. "
+"Each panel has its own \"Show on the map\" switch, which is the same setting "
+"as the switch here. Your recordings are not part of Routes: Your season "
+"draws them, each on its own day."
 msgstr ""
 
 msgid ""
 "Observations draws what people have reported from the ground, fading as each "
 "report ages. It is public, so it works whether or not you are signed in."
+msgstr ""
+
+msgid ""
+"Your season, in Conditions under Observations, draws your recordings from "
+"the day the date row shows, and none while Conditions is off. It is ticked "
+"to start with, needs an account, and works whether Routes is on or off."
+msgstr ""
+
+msgid ""
+"Your season, under Observations, draws your recordings from the day the date "
+"row shows. It is ticked to start with, needs an account, and works whether "
+"Routes is on or off."
 msgstr ""
 
 msgid ""
@@ -12174,6 +12193,9 @@ msgstr ""
 msgid "2i. Shared lines"
 msgstr ""
 
+msgid "Recorded"
+msgstr ""
+
 #, python-format
 msgid "Share the line of %(name)s"
 msgstr ""
@@ -12211,4 +12233,89 @@ msgstr ""
 
 #, python-format
 msgid "%(times)s · Recorded by %(name)s"
+msgstr ""
+
+#, python-format
+msgid "Your season · %(day)s · %(km)s km · %(m)s m ↓"
+msgstr ""
+
+#, python-format
+msgid "Your season · %(day)s · %(km)s km"
+msgstr ""
+
+#, python-format
+msgid "%%(km)s km"
+msgstr ""
+
+#, python-format
+msgid "%%(m)s m ↓"
+msgstr ""
+
+msgid ""
+"Your planned trips and routes are on the map while Routes is on: a planned "
+"trip is dashed blue, any other route magenta. A recorded trip is solid "
+"green, its lift rides thin, dashed and grey, and it is drawn only on its own "
+"day, through Your season. A small key beside the (i) button names them."
+msgstr ""
+
+msgid ""
+"With Conditions on, while the day the map shows has a recording, the key "
+"reads Your season with that day, its distance and its descent, added "
+"together on a day you recorded more than once."
+msgstr ""
+
+msgid ""
+"While the day the map shows has a recording, the key reads Your season with "
+"that day, its distance and its descent, added together on a day you recorded "
+"more than once."
+msgstr ""
+
+msgid ""
+"The Routes panel lists every line you have under Planned, Recorded and "
+"Other: your trips, then your routes. Each row starts with a sample of its "
+"line and gives its distance and climb. Pressing a row opens its line on the "
+"map; a recorded day opens on its own day. The button at the end of a "
+"route&apos;s row opens the things you can do with it &mdash; plan a trip, "
+"share its line, rename it or remove it. The \"Show on the map\" switch at "
+"the foot of the panel, or the Routes row in the layers menu &mdash; one "
+"setting, two places &mdash; draws your planned trips and your routes as "
+"lines. It is on until you turn it off. Your recordings are not drawn with "
+"them: each shows on its own day, as Recordings and Your season below "
+"explains."
+msgstr ""
+
+msgid "Recordings and Your season"
+msgstr ""
+
+msgid ""
+"A recording is the whole day as your watch kept it: where you went, when, "
+"and every lift you rode. It is a trip&apos;s recorded line, listed under "
+"Recorded in Saved &rsaquo; Routes, and it includes the trips you joined that "
+"someone else recorded."
+msgstr ""
+
+msgid ""
+"The map shows a recording only on its own day, with the calendar on. Switch "
+"Conditions on, and the Your season row in Layers &rsaquo; Conditions, under "
+"Observations, draws your recordings from the day the date row shows. Change "
+"the day with &lsaquo; &rsaquo;, the calendar or &#9654; and the recording "
+"changes with it; a day you did not record draws none. Your season is ticked "
+"to start with, and the map remembers if you untick it."
+msgstr ""
+
+msgid ""
+"The map shows a recording only on its own day. The Your season row in the "
+"layers menu, under Observations, draws your recordings from the day the date "
+"row shows. Change the day with &lsaquo; &rsaquo;, the calendar or &#9654; "
+"and the recording changes with it; a day you did not record draws none. Your "
+"season is ticked to start with, and the map remembers if you untick it."
+msgstr ""
+
+msgid ""
+"While a day&apos;s recording shows, the key beside the (i) button names it "
+"with the day, its distance and its descent, added together on a day you "
+"recorded more than once. Tap the line to open its panel: it stays on the map "
+"until you close it, even if you change the day, and closing it keeps the day "
+"you moved to. Opening a recorded day from Saved, from its trip page or from "
+"its link moves the date row to its day."
 msgstr ""
