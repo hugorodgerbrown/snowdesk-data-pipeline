@@ -33,7 +33,7 @@ dependencies = [
     "apscheduler>=3.10,<4",
     "cryptography>=50.0.0,<52",
     "shapely>=2.1.2,<3",
-    "rapidfuzz>=3.14.5,<4",
+    "rapidfuzz>=3.14.5,<5",
     "django-persistent-messages>=0.5",
     # sentry-sdk 3.x ships no `django` extra (the integration is built in);
     # requesting it only made uv warn on every lock.
