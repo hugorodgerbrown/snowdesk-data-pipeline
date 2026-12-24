@@ -1766,6 +1766,7 @@ def add_missed_rides(
     *,
     enqueue_walk: Callable[[Any], None],
     enqueue_kinds: Callable[[Any], None],
+    on_written: Callable[[Any], None] | None = None,
 ) -> MissedLifts:
     """Add the rides a saved recording missed in a signal gap (SNOW-1740).
 
@@ -1780,6 +1781,10 @@ def add_missed_rides(
         enqueue_walk: Queues the line's terrain walk: the model's sampler.
         enqueue_kinds: Queues the naming of the new rides: the model's
             lift task.
+        on_written: Called with the row inside the same locked transaction,
+            after the write, for a record derived from it (a tour's pace),
+            so no later writer's newer row can be overwritten with one
+            built from this stale copy. None for nothing.
 
     Returns:
         The ``MissedLifts``; ``added`` is 0 when nothing was missed, or
@@ -1797,6 +1802,8 @@ def add_missed_rides(
             return MissedLifts(route=route, added=0)
         fields = _missed_fields(route, found)
         _write(route, fields)
+        if on_written is not None:
+            on_written(route)
 
     logger.info(
         "Missed lifts added: %s pk=%s rides=%s",

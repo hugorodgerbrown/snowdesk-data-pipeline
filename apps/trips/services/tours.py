@@ -228,11 +228,10 @@ def add_missed_tour_lifts_task(trip_pk: int) -> str:
             trip_pk,
             enqueue_walk=enqueue_trip_slope_sampling,
             enqueue_kinds=enqueue_tour_lift_kinds,
+            # Inside the row lock: pace built from the row just written.
+            on_written=refresh_trip_pace,
         )
     except Trip.DoesNotExist:
         logger.info("Missed lifts: trip pk=%s is gone", trip_pk)
         return "gone"
-    if not result.added:
-        return "unchanged"
-    refresh_trip_pace(result.route)
-    return "added"
+    return "added" if result.added else "unchanged"

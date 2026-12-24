@@ -2000,6 +2000,52 @@ class TestMissedRides:
         route.refresh_from_db()
         assert route.original == original
 
+    def test_on_written_gets_the_written_row(self) -> None:
+        """The derived record is built from the row as just written."""
+        route = _gap_day()
+        on_written = MagicMock()
+        result = add_missed_rides(
+            Route,
+            route.pk,
+            enqueue_walk=MagicMock(),
+            enqueue_kinds=MagicMock(),
+            on_written=on_written,
+        )
+        assert result.added == 1
+        on_written.assert_called_once()
+        written = on_written.call_args.args[0]
+        route.refresh_from_db()
+        assert written.timing == route.timing
+
+    def test_on_written_shares_the_write_transaction(self) -> None:
+        """A failure in it rolls the write back, so it ran inside the lock."""
+        route = _gap_day()
+        before = route.timing
+        with pytest.raises(RuntimeError):
+            add_missed_rides(
+                Route,
+                route.pk,
+                enqueue_walk=MagicMock(),
+                enqueue_kinds=MagicMock(),
+                on_written=MagicMock(side_effect=RuntimeError("pace")),
+            )
+        route.refresh_from_db()
+        assert route.timing == before
+
+    def test_on_written_is_not_called_when_nothing_was_missed(self) -> None:
+        """No write, no derived record."""
+        route = _gap_day()
+        _add(route)
+        on_written = MagicMock()
+        add_missed_rides(
+            Route,
+            route.pk,
+            enqueue_walk=MagicMock(),
+            enqueue_kinds=MagicMock(),
+            on_written=on_written,
+        )
+        on_written.assert_not_called()
+
     def test_a_deleted_route_is_not_found(self) -> None:
         """The row went between the command and the task."""
         route = _gap_day()
