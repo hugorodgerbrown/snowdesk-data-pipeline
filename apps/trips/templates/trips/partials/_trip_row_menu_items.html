@@ -45,7 +45,7 @@ organiser's alone, since minting or rotating the trip's link is theirs.
                     Upload GPX → Share line → Share trip → Rename → Delete.
   Organiser's tour: View on the map → Add observation → Edit trip notes →
                     Upload GPX → (Add to <plan>) → Plan a trip → Share line
-                    → Share trip → Edit route → (Choose runs) → Rename →
+                    → Share trip → Edit route | Edit recording → Rename →
                     Delete.
   Participant's tour: View on the map → Add observation → Plan a trip →
                     Share line.
@@ -60,11 +60,12 @@ organiser's alone, since minting or rotating the trip's link is theirs.
     trips:share_create and hands it to the share sheet. It ROTATES a live
     link, as the trip list's own Share does.
   * Edit route opens the map on the tour (``?trip=<uuid>&tool=edit``),
-    with the edit panel open. SNOW-1732: offered on a plan holding an
-    untimed upload too, and followed by Choose runs (``&tool=runs``) on any
-    trip whose line came from a file or a Suunto workout (``gpx_element``).
-    A plain click is taken by static/js/trips_panel.js, which opens the
-    trip and the tool with no page load.
+    with the edit panel open. SNOW-1741: a trip whose line came from a file
+    or a Suunto workout (``gpx_element``), a plan holding an untimed upload
+    included, offers Edit recording in its place, the same arrival, which
+    opens the recording's panel. A plain click is taken by
+    static/js/trips_panel.js, which opens the trip and the tool with no
+    page load.
   * Rename (``data-row-rename`` + ``data-trip-rename``) opens the row's
     inline editor; static/js/row_rename_commit.js posts to trips:rename.
   * Delete posts to trips:delete with ``?panel=1``, which answers an empty
@@ -75,8 +76,11 @@ organiser's alone, since minting or rotating the trip's link is theirs.
 {% blocktrans trimmed with name=label asvar observe_aria_label %}Add an observation to {{ name }}{% endblocktrans %}
 {% blocktrans trimmed with name=label asvar notes_aria_label %}Trip notes for {{ name }}{% endblocktrans %}
 {% blocktrans trimmed with name=label asvar plan_aria_label %}Plan a trip from {{ name }}{% endblocktrans %}
-{% blocktrans trimmed with name=label asvar edit_aria_label %}Edit route of {{ name }}{% endblocktrans %}
-{% blocktrans trimmed with name=label asvar runs_aria_label %}Choose runs of {{ name }}{% endblocktrans %}
+{% if trip.gpx_element %}
+    {% blocktrans trimmed with name=label asvar edit_aria_label %}Edit recording of {{ name }}{% endblocktrans %}
+{% else %}
+    {% blocktrans trimmed with name=label asvar edit_aria_label %}Edit route of {{ name }}{% endblocktrans %}
+{% endif %}
 {% blocktrans trimmed with name=label asvar share_aria_label %}Share {{ name }}{% endblocktrans %}
 {% blocktrans trimmed with name=label asvar share_line_aria_label %}Share the line of {{ name }}{% endblocktrans %}
 {% blocktrans trimmed with name=label asvar rename_aria_label %}Rename {{ name }}{% endblocktrans %}
@@ -184,22 +188,11 @@ organiser's alone, since minting or rotating the trip's link is theirs.
                 class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
             >
                 {% include "includes/_icon_crop.html" only %}
-                {% trans "Edit route" %}
-            </a>
-        </li>
-    {% endif %}
-    {% if trip.gpx_element %}
-        <li role="none">
-            <a
-                role="menuitem"
-                href="{% url 'public:map' %}?trip={{ trip.uuid }}&amp;tool=runs"
-                data-open-tool="runs"
-                data-open-trip="{{ trip.uuid }}"
-                aria-label="{{ runs_aria_label }}"
-                class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
-            >
-                {% include "includes/_icon_checklist.html" only %}
-                {% trans "Choose runs" %}
+                {% if trip.gpx_element %}
+                    {% trans "Edit recording" %}
+                {% else %}
+                    {% trans "Edit route" %}
+                {% endif %}
             </a>
         </li>
     {% endif %}

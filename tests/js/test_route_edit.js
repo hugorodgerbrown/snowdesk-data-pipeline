@@ -421,6 +421,23 @@ describe('removing', () => {
     expect(JSON.parse(init.body)).toEqual({ kept: [0, 1000] });
   });
 
+  it('undoes with the marks the line had, when the answer carries them (SNOW-1741)', async () => {
+    const marks = { lifts_added: [[100, 300, null]], lifts_removed: [], joins: [] };
+    const fetchMock = answer({
+      ...feature({ edited: true }),
+      previous_kept: [0, 1000],
+      previous_marks: marks,
+    });
+    openEdit(30);
+    applyButton.click();
+    await settle();
+
+    toasts.at(-1).options.action.onPress();
+    await settle();
+
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ kept: [0, 1000], marks });
+  });
+
   it('keeps the panel open and says so when the edit fails', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: false, status: 400 })));
     openEdit();
@@ -489,6 +506,23 @@ describe('restore original', () => {
     toasts.at(-1).options.action.onPress();
     await settle();
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ kept: [100, 900] });
+  });
+
+  it("undoes a restore with the recording's marks (SNOW-1741)", async () => {
+    const marks = { lifts_added: [], lifts_removed: [[200, 400]], joins: [600] };
+    const fetchMock = answer({
+      ...feature({ edited: true }),
+      previous_kept: [[100, 900]],
+      previous_marks: marks,
+    });
+    window.pwaRouteRail.open(feature({ edited: true }));
+
+    rail.querySelector('[data-route-rail-restore]').click();
+    await settle();
+    toasts.at(-1).options.action.onPress();
+    await settle();
+
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ kept: [[100, 900]], marks });
   });
 });
 

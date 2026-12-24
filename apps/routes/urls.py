@@ -20,8 +20,8 @@ URL structure:
   routes/<uuid>/edit/                POST — remove the start or the end
                                             (SNOW-1536)
   routes/<uuid>/restore/             POST — restore the original (SNOW-1536)
-  routes/<uuid>/runs.json            GET  — the runs Choose runs lists
-                                            (SNOW-1732)
+  routes/<uuid>/legs.json            GET  — the legs Edit recording lists
+                                            (SNOW-1741)
   routes/s/<token>/                  GET  — follow a share link (SNOW-764)
   routes/s/<token>/3d/               GET  — follow a share link into the
                                             3-D map
@@ -166,11 +166,11 @@ urlpatterns = [
         views.route_restore,
         name="restore",
     ),
-    # SNOW-1732: the runs Choose runs lists, plain JSON for its fetch.
+    # SNOW-1741: the legs Edit recording lists, plain JSON for its fetch.
     path(
-        "<uuid:uuid>/runs.json",
-        views.route_runs,
-        name="runs",
+        "<uuid:uuid>/legs.json",
+        views.route_legs,
+        name="legs",
     ),
     path(
         "s/<str:token>/",

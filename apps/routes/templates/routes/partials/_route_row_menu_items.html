@@ -25,8 +25,8 @@ row-scoped `querySelector`, never by depth or sibling position, and every
 listener is delegated on the sheet or on document. Moving a control inside
 a menu inside the same `<li>` is therefore invisible to all of them.
 
-ORDER. Plan a trip, Share line (SNOW-1733), then — after a rule — Edit route and Choose
-runs on an uploaded recording (SNOW-1732), Rename and Delete. The
+ORDER. Plan a trip, Share line (SNOW-1733), then — after a rule — Edit
+recording on an uploaded recording (SNOW-1741), Rename and Delete. The
 first two are the actions that involve somebody else, which is the pairing
 _route_row_actions.html already argued for when Share sat first in the
 inline cluster; the rule separates "do something with this route" from
@@ -195,14 +195,13 @@ Context (all from _route_row_actions.html's own):
 {# it groups the items visually and says nothing a screen reader needs,    #}
 {# which would otherwise be an extra stop between Share and Rename.        #}
 <li aria-hidden="true" class="my-1 border-t border-border"></li>
-{# SNOW-1732: Edit route and Choose runs, on an uploaded recording, after #}
-{# the rule and before Rename, the rail's own order (design rule 4). Each #}
-{# links to the map on the route with its tool open (``&tool=``); a plain #}
-{# click is taken by static/js/routes.js, which opens the route's sheet   #}
-{# and the tool with no page load.                                        #}
+{# SNOW-1741: Edit recording, on an uploaded recording, after the rule  #}
+{# and before Rename, the rail's own order (design rule 4). It links to #}
+{# the map on the route with its panel open (``&tool=edit``); a plain   #}
+{# click is taken by static/js/routes.js, which opens the route's sheet #}
+{# and the panel with no page load.                                     #}
 {% if route.source == "GPX" %}
-    {% blocktrans trimmed with name=label asvar edit_aria_label %}Edit route of {{ name }}{% endblocktrans %}
-    {% blocktrans trimmed with name=label asvar runs_aria_label %}Choose runs of {{ name }}{% endblocktrans %}
+    {% blocktrans trimmed with name=label asvar edit_aria_label %}Edit recording of {{ name }}{% endblocktrans %}
     <li role="none">
         <a
             href="{% url 'public:map' %}?route={{ route.uuid }}&amp;tool=edit"
@@ -213,20 +212,7 @@ Context (all from _route_row_actions.html's own):
             class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
         >
             {% include "includes/_icon_crop.html" only %}
-            {% trans "Edit route" %}
-        </a>
-    </li>
-    <li role="none">
-        <a
-            href="{% url 'public:map' %}?route={{ route.uuid }}&amp;tool=runs"
-            role="menuitem"
-            aria-label="{{ runs_aria_label }}"
-            data-open-tool="runs"
-            data-open-route="{{ route.uuid }}"
-            class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
-        >
-            {% include "includes/_icon_checklist.html" only %}
-            {% trans "Choose runs" %}
+            {% trans "Edit recording" %}
         </a>
     </li>
 {% endif %}

@@ -1,0 +1,204 @@
+{% load i18n components %}
+{% comment %}
+includes/_recording_edit_panel.html — Edit recording (SNOW-1741): one place
+to edit a recorded day, inside the route panel (_route_rail.html).
+
+The "…" menu's Edit recording opens THIS in place of the panel's own
+header, profile and point header, as Edit route opens
+includes/_route_edit_panel.html for a drawn or planned line:
+static/js/recording_edit.js marks the panel `data-route-rail-editing` and
+static/css/map.css swaps the two. Top to bottom it reads:
+
+  the HEADER — the pencil tile, "Edit recording" over the line's name, and
+          a × that cancels: the edit panel's header;
+  the STATUS — one line while the legs load, while a file without heights
+          waits for its terrain walk ("not ready"), or when none is found;
+  the LIST — the day's legs in order, cloned per row from
+          #recording-edit-row-template (includes/_recording_edit_row.html):
+          a select circle, ↑ (climb), ↓ (descent) or the cabin (lift), the
+          leg's name, its figures and its start. A tap selects it and its
+          neighbours; the map lights the selected legs and fades the rest.
+          A hidden leg stays, faint, with the eye struck through and its
+          figures struck through, and no label saying so. A leg made since
+          the panel opened is tinted until Save. On a phone it scrolls past
+          36dvh, so the sheet leaves the map in view;
+  the FOOT — with nothing selected, the shown legs' totals ("8 runs · 14
+          legs", "2,931m ↓ · 18.3km"), then Cancel and Save, the primary
+          CTA, disabled until something changed. With legs selected it
+          swaps for the SELECTION BAR: "2 selected" and a × that clears
+          it, then Lift · Combine · Hide. Lift becomes Run when one lift is
+          selected; Hide becomes Show when every selected leg is hidden.
+
+Nothing is written until Save, which posts the kept windows and the marks
+to the edit endpoint (routes:edit / trips:edit_route); the toast says
+"Recording saved" with an Undo. Restore original stays in the "…" menu.
+
+RENDERED ONCE, EMPTY, AND HIDDEN, like the edit panel beside it, and
+filled by static/js/recording_edit.js for the open line. On a phone it is
+the sheet's HALF marker while it shows, and a form panel
+(`data-sheet-fit`, design rule 6), as the edit panel is.
+
+Context:
+    static : bool, optional — render visible, for the component library,
+             which runs no JS.
+    sample : dict, optional — with ``static``, what the script would fill:
+             ``name``, ``count``, ``figures``, ``selected`` (a count; the
+             selection bar shows instead of the foot when set), ``run``
+             and ``show`` (the swapped labels) and ``rows`` (each
+             includes/_recording_edit_row.html's context).
+{% endcomment %}
+{% trans "Edit recording" as edit_eyebrow %}
+{% trans "Cancel" as cancel_label %}
+{% trans "Save" as save_label %}
+<div
+    data-recording-edit
+    {% if not static %}hidden{% endif %}
+    data-sheet-half="fit"
+    data-sheet-fit
+    data-recording-legs-url-template="{% url 'routes:legs' uuid='00000000-0000-0000-0000-000000000000' %}"
+    data-recording-edit-url-template="{% url 'routes:edit' uuid='00000000-0000-0000-0000-000000000000' %}"
+    class="grid min-w-0 gap-y-3"
+>
+    {# The edit panel's header: tile, kind line and × on one row. #}
+    <div class="min-w-0">
+        <div class="flex h-7 items-center gap-3">
+            {% include "includes/_resort_tile.html" with kind="recording_edit" size="sm" only %}
+            <div class="min-w-0 flex-1">
+                {% include "includes/_eyebrow.html" with text=edit_eyebrow tag="p" class_extra="truncate" only %}
+            </div>
+            <button
+                type="button"
+                data-recording-edit-cancel
+                aria-label="{% trans 'Cancel editing the recording' %}"
+                class="{% icon_button_classes extra='-mr-3' %}"
+            >
+                {% include "includes/_icon_close.html" only %}
+            </button>
+        </div>
+        <h2 data-recording-edit-name class="mt-2 break-words text-lg font-semibold leading-tight text-text-1">
+            {% if static %}{{ sample.name }}{% endif %}
+        </h2>
+    </div>
+    <p data-recording-edit-status class="text-summary text-text-3" {% if static %}hidden{% endif %}></p>
+    <ul data-recording-edit-list class="max-h-[36dvh] min-w-0 sm:max-h-96 divide-y divide-border overflow-y-auto">
+        {% if static %}
+            {% for row in sample.rows %}
+                {% include "includes/_recording_edit_row.html" with kind=row.kind label=row.label figures=row.figures start=row.start selected=row.selected hidden_leg=row.hidden_leg fresh=row.fresh only %}
+            {% endfor %}
+        {% endif %}
+    </ul>
+    {# The foot: the shown legs' totals, Cancel and Save. #}
+    <div data-recording-edit-foot class="grid gap-y-3" {% if static and sample.selected %}hidden{% endif %}>
+        <p class="flex min-w-0 items-baseline justify-between gap-3 border-t border-border pt-2 font-mono text-row-meta text-text-3">
+            <span data-recording-edit-count>
+                {% if static %}{{ sample.count }}{% endif %}
+            </span>
+            <span data-recording-edit-figures class="truncate text-right text-text-2">
+                {% if static %}{{ sample.figures }}{% endif %}
+            </span>
+        </p>
+        <div class="flex gap-2">
+            {% include "includes/_button.html" with label=cancel_label button_type="button" variant="secondary" data_action="recording-edit-cancel" only %}
+            {% include "includes/_button.html" with label=save_label button_type="button" variant="primary" full_width=True data_action="recording-edit-save" only %}
+        </div>
+    </div>
+    {# The selection bar: what the selected legs may become. #}
+    <div data-recording-edit-selection class="grid gap-y-3" {% if not static or not sample.selected %}hidden{% endif %}>
+        <p class="flex min-w-0 items-center justify-between gap-3 border-t border-border pt-2 text-sm text-text-1">
+            <span data-recording-edit-selected>
+                {% if static and sample.selected %}
+                    {% blocktrans with n=sample.selected %}{{ n }} selected{% endblocktrans %}
+                {% endif %}
+            </span>
+            <button
+                type="button"
+                data-action="recording-edit-clear"
+                aria-label="{% trans 'Clear the selection' %}"
+                class="{% icon_button_classes extra='-mr-3' %}"
+            >
+                {% include "includes/_icon_close.html" with size=16 only %}
+            </button>
+        </p>
+        <div class="grid grid-cols-3 gap-2">
+            <button
+                type="button"
+                data-action="recording-edit-lift"
+                class="{% button_classes variant='secondary' size='compact' full_width=True %} inline-flex items-center justify-center gap-1.5"
+            >
+                <span
+                    data-recording-edit-label="lift"
+                    class="inline-flex items-center gap-1.5"
+                    {% if static and sample.run %}hidden{% endif %}
+                >
+                    {% include "includes/_icon_resort.html" only %}
+                    {% trans "Lift" %}
+                </span>
+                <span
+                    data-recording-edit-label="run"
+                    class="inline-flex items-center gap-1.5"
+                    {% if not static or not sample.run %}hidden{% endif %}
+                >
+                    <span aria-hidden="true">↓</span>
+                    {% trans "Run" %}
+                </span>
+            </button>
+            <button
+                type="button"
+                data-action="recording-edit-combine"
+                class="{% button_classes variant='secondary' size='compact' full_width=True %} inline-flex items-center justify-center gap-1.5"
+            >
+                {% include "includes/_icon_combine.html" with size=16 only %}
+                {% trans "Combine" %}
+            </button>
+            <button
+                type="button"
+                data-action="recording-edit-hide"
+                class="{% button_classes variant='secondary' size='compact' full_width=True %} inline-flex items-center justify-center gap-1.5"
+            >
+                <span
+                    data-recording-edit-label="hide"
+                    class="inline-flex items-center gap-1.5"
+                    {% if static and sample.show %}hidden{% endif %}
+                >
+                    {% include "includes/_icon_eye.html" with size=16 off=True only %}
+                    {% trans "Hide" %}
+                </span>
+                <span
+                    data-recording-edit-label="show"
+                    class="inline-flex items-center gap-1.5"
+                    {% if not static or not sample.show %}hidden{% endif %}
+                >
+                    {% include "includes/_icon_eye.html" with size=16 only %}
+                    {% trans "Show" %}
+                </span>
+            </button>
+        </div>
+    </div>
+    <template id="recording-edit-row-template">
+        {% include "includes/_recording_edit_row.html" only %}
+    </template>
+    {# Server-translated copy for static/js/recording_edit.js (static/js/i18n_strings.js). #}
+    <template id="recording-edit-strings-template">
+        <span data-string="climb">{% blocktrans %}Climb %(n)s{% endblocktrans %}</span>
+        <span data-string="descent">{% blocktrans %}Descent %(n)s{% endblocktrans %}</span>
+        <span data-string="lift">{% trans "Lift" %}</span>
+        <span data-string="runs-one">{% trans "1 run" %}</span>
+        <span data-string="runs-many">{% blocktrans %}%(n)s runs{% endblocktrans %}</span>
+        <span data-string="legs-one">{% trans "1 leg" %}</span>
+        <span data-string="legs-many">{% blocktrans %}%(n)s legs{% endblocktrans %}</span>
+        <span data-string="hidden-count">{% blocktrans %}%(n)s hidden{% endblocktrans %}</span>
+        <span data-string="selected">{% blocktrans %}%(n)s selected{% endblocktrans %}</span>
+        <span data-string="saved">{% trans "Recording saved" %}</span>
+        <span data-string="undo">{% trans "Undo" %}</span>
+        <span data-string="loading">{% trans "Finding legs…" %}</span>
+        <span data-string="not-ready">{% trans "Heights not ready yet. Try again soon." %}</span>
+        <span data-string="none">{% trans "No legs found." %}</span>
+        <span data-string="load-failed">{% trans "Legs couldn't be loaded." %}</span>
+        <span data-string="failed">{% trans "The recording couldn't be saved. Try again." %}</span>
+        <span data-string="figure-km">{% blocktrans %}%(value)skm{% endblocktrans %}</span>
+        <span data-string="figure-m">{% blocktrans %}%(value)sm{% endblocktrans %}</span>
+        <span data-string="figure-up">{% blocktrans %}%(value)sm ↑{% endblocktrans %}</span>
+        <span data-string="figure-down">{% blocktrans %}%(value)sm ↓{% endblocktrans %}</span>
+        <span data-string="untitled">{% trans "Untitled route" %}</span>
+    </template>
+</div>

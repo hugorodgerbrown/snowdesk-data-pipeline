@@ -146,35 +146,34 @@
    `data-sheet-half` child, a phone sheet's HALF marker while it shows. */
 .route-rail[data-route-rail-editing] > [data-row-renameable],
 .route-rail[data-route-rail-editing] > [data-route-rail-body],
-.route-rail[data-route-rail-editing] > [data-sheet-half]:not([data-route-edit]):not([data-route-runs]),
+.route-rail[data-route-rail-editing] > [data-sheet-half]:not([data-route-edit]):not([data-recording-edit]),
 .route-rail[data-route-rail-editing] > [data-route-terrain] {
     display: none;
 }
 
 .route-rail[data-route-rail-editing] > [data-route-edit]:not([hidden]),
-.route-rail[data-route-rail-editing] > [data-route-runs]:not([hidden]) {
+.route-rail[data-route-rail-editing] > [data-recording-edit]:not([hidden]) {
     display: grid;
 }
 
-/* —— Choose runs (SNOW-1732) ————————————————————————————————————————————
-   Each run's numbered tag on the map (static/js/route_runs.js): dark while
-   the run is ticked, light while it is not, as the row beside it fades. A
+/* —— Edit recording (SNOW-1741) ————————————————————————————————————————
+   The day's two end handles on the map (static/js/recording_edit.js): a
+   ring at the first and the last shown leg, dragged to trim the day. A
    MapLibre marker, so it is styled here rather than in a template. */
-.route-runs-tag {
-    padding: 1px 6px;
+.recording-edit-handle {
+    width: 20px;
+    height: 20px;
     border-radius: 9999px;
-    border: 1px solid var(--color-border);
+    border: 3px solid var(--color-text-1);
     background: var(--color-card);
-    color: var(--color-text-2);
-    font: 600 11px/16px var(--font-mono, ui-monospace, monospace);
-    cursor: pointer;
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+    cursor: grab;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+    touch-action: none;
 }
 
-.route-runs-tag[data-kept] {
-    background: var(--color-text-1);
-    border-color: var(--color-text-1);
-    color: var(--color-card);
+.recording-edit-handle:active {
+    cursor: grabbing;
+    border-color: var(--color-route-line);
 }
 
 /* The toggle's two options share the track's width. */

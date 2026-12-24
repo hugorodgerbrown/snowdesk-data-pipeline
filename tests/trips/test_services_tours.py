@@ -5,7 +5,11 @@ edit_tour / restore_tour:
   the organiser cuts a tour's start and puts it back, the terrain walk
     going to the trip's sampler;
   a participant, a stranger and a plan are all not found — the edit is the
-    organiser's, and a plan has no recording to cut.
+    organiser's, and a plan has no recording to cut;
+  marks (SNOW-1741) are saved, and a marked lift queues the tour's naming.
+
+tour_legs (SNOW-1741): the organiser's recording answers its legs; a
+  participant and a drawn plan are not found.
 
 resolve_trip_lift_kinds / enqueue_tour_lift_kinds:
   the task names a tour's rides (here against the tests' refused host,
@@ -28,6 +32,7 @@ from apps.trips.services.tours import (
     enqueue_tour_lift_kinds,
     resolve_trip_lift_kinds,
     restore_tour,
+    tour_legs,
 )
 from tests.factories import TripFactory, TripParticipantFactory, UserFactory
 
@@ -138,3 +143,53 @@ class TestTourLiftKinds:
             enqueue_tour_lift_kinds(waiting)
             enqueue_tour_lift_kinds(plain)
         task_.enqueue.assert_called_once_with(waiting.pk)
+
+
+class TestRecordingEdit:
+    """SNOW-1741: the tour's Edit recording, its legs and its marks."""
+
+    def test_the_organiser_gets_the_legs(self) -> None:
+        """One climb along the meridian, kept."""
+        tour = _meridian_tour()
+
+        answer = tour_legs(tour.created_by, tour.uuid)
+
+        assert answer["timed"] is True
+        assert [piece["kind"] for piece in answer["pieces"]] == ["climb"]
+
+    def test_a_participant_and_a_drawn_plan_get_none(self) -> None:
+        """The legs are the organiser's, of a recording."""
+        tour = _meridian_tour()
+        joiner = UserFactory.create()
+        TripParticipantFactory.create(trip=tour, user=joiner)
+        plan = TripFactory.create()
+        with pytest.raises(Trip.DoesNotExist):
+            tour_legs(joiner, tour.uuid)
+        with pytest.raises(Trip.DoesNotExist):
+            tour_legs(plan.created_by, plan.uuid)
+
+    def test_a_marked_lift_queues_the_tours_naming(
+        self, django_capture_on_commit_callbacks: Any
+    ) -> None:
+        """The added lift waits for its kind: the tour's task is queued."""
+        tour = _meridian_tour()
+
+        with (
+            patch(_WALK),
+            patch(_TASK) as task_,
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            result = edit_tour(
+                tour.created_by,
+                tour.uuid,
+                kept=[[0.0, 1100.0]],
+                marks={"lifts_added": [[100.0, 600.0, None]]},
+            )
+
+        tour.refresh_from_db()
+        assert result.previous_marks["lifts_added"] == []
+        assert tour.original is not None
+        assert tour.original["marks"]["lifts_added"] == [[100.0, 600.0, None]]
+        assert tour.timing is not None
+        assert tour.timing["lifts_checked"] is False
+        task_.enqueue.assert_called_once_with(tour.pk)

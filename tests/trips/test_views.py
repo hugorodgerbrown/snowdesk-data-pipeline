@@ -1631,17 +1631,16 @@ class TestTripPageActions:
             "Share line",
             "Share trip",
             "Upload GPX",
-            # SNOW-1732: both open the trip on the map with the tool.
-            "Edit route",
-            "Choose runs",
+            # SNOW-1741: a recording's one edit, opening its panel on the map.
+            "Edit recording",
             "Rename",
             "Delete",
         ]
 
-    def test_an_untimed_upload_offers_both_edits_on_the_map(
+    def test_an_untimed_upload_offers_edit_recording_on_the_map(
         self, client: Client
     ) -> None:
-        """SNOW-1732: a plan holding a file links to its tools on the map."""
+        """SNOW-1741: a plan holding a file links to its recording's panel."""
         plan = TripFactory.create(gpx_element="TRK")
         html = _page_html(client, plan)
 
@@ -1650,14 +1649,27 @@ class TestTripPageActions:
             "Share line",
             "Share trip",
             "Upload GPX",
-            "Edit route",
-            "Choose runs",
+            "Edit recording",
             "Rename",
             "Delete",
         ]
         map_url = reverse("public:map")
         assert f"{map_url}?trip={plan.uuid}&amp;tool=edit" in html
-        assert f"{map_url}?trip={plan.uuid}&amp;tool=runs" in html
+        assert "tool=runs" not in html
+        assert 'data-testid="trip-edit-recording"' in html
+
+    def test_a_trip_with_no_file_keeps_edit_route(
+        self, client: Client, settings: Settings
+    ) -> None:
+        """SNOW-1741: a line that came from no file still offers Edit route."""
+        _menu_on(settings)
+        trip = TripFactory.create(tour=True, gpx_element="")
+        html = _page_html(client, trip)
+
+        items = _page_menu_items(html)
+        assert "Edit route" in items
+        assert "Edit recording" not in items
+        assert 'data-testid="trip-edit-route"' in html
 
     def test_a_tour_with_a_same_day_plan_offers_add_to(
         self, client: Client, settings: Settings
@@ -1674,8 +1686,7 @@ class TestTripPageActions:
             "Share trip",
             "Upload GPX",
             "Add to Mont Fort",
-            "Edit route",
-            "Choose runs",
+            "Edit recording",
             "Rename",
             "Delete",
         ]

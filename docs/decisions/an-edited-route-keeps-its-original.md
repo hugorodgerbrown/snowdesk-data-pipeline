@@ -24,6 +24,16 @@ line.
 ordered list of windows, so a kept line can have gaps; a version 1 pair is
 still read ([why](a-kept-line-can-have-gaps.md)).
 
+**Marks (SNOW-1741).** `original` is now version 3: beside `kept` it holds
+`marks`, the lifts an owner added or removed and the runs they combined
+on a recording, in metres along the original. They apply to a copy of the
+original's timing before each cut, so the stored timing stays as uploaded.
+A save of the whole line with marks is not a restore; Restore original
+clears them, and Undo posts `previous_marks` with `previous_kept`. A
+version 2 original reads as no marks
+([why](a-recording-is-edited-as-marks-on-the-original.md)). On a recording,
+Edit recording replaces Edit route; a drawn, SAC or planned line keeps it.
+
 **`original` is written once and never cleared** (Hugo: "chuck the
 original into that field… keep it there forever"). A restored route is
 still `edited`, so Restore original stays in the menu; a second Restore

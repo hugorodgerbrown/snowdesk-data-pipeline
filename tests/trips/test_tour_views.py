@@ -15,12 +15,13 @@ trip_terrain / trip_gpx: 200 for a participant, 403 anonymous, 404 off the
   roster and for a plan.
 
 trip_edit_route / trip_restore_route: the organiser's cut answers the
-  Feature with ``previous_kept``; a participant is refused 403, a
-  stranger 404; a bad body is 400.
+  Feature with ``previous_kept`` and ``previous_marks``; ``marks``
+  (SNOW-1741) are taken and checked; a participant is refused 403, a
+  stranger 404; a bad body is 400; a spent budget is 429.
 
-trip_runs (SNOW-1732): the organiser's recording answers its runs; a
+trip_legs (SNOW-1741): the organiser's recording answers its legs; a
   participant 403, a stranger 404, a drawn plan none. An untimed upload
-  into a plan offers Edit route and Choose runs and takes an edit.
+  into a plan offers Edit recording and takes an edit.
 
 trip_new / trip_create with ``trip``: a tour plans a time-free plan; a
   plan or a stranger's tour is 404.
@@ -60,6 +61,7 @@ from apps.trips.models import Trip
 from apps.trips.services.participants import join_trip
 from tests.factories import RouteFactory, TripFactory, UserFactory
 from tests.trips.recordings import verbier_trip
+from track.trim import line_length_m
 
 pytestmark = pytest.mark.django_db
 
@@ -144,8 +146,8 @@ class TestTourFeature:
             "share",
             "edit",
             "restore",
-            # SNOW-1732: a recording offers Choose runs.
-            "runs",
+            # SNOW-1741: a recording offers Edit recording.
+            "legs",
             # SNOW-1563: Edit trip notes and Upload GPX.
             "notes",
             "upload",
@@ -253,6 +255,11 @@ class TestTourWrites:
         # SNOW-1732: the map replaces the trip's line, plan or tour alike.
         assert answer["properties"]["trip_line"] is True
         assert len(answer["previous_kept"]) == 2
+        assert answer["previous_marks"] == {
+            "lifts_added": [],
+            "lifts_removed": [],
+            "joins": [],
+        }
 
         with patch(_WALK):
             restored = self._post(client, "trips:restore_route", tour, None)
@@ -299,15 +306,48 @@ class TestTourWrites:
         assert self._post(client, "trips:edit_route", tour, {}).status_code == 403
         assert self._post(client, "trips:restore_route", tour, None).status_code == 403
 
+    def test_the_organiser_saves_marks(self, client: Client) -> None:
+        """SNOW-1741: Edit recording's Save, and a mark off the contract."""
+        tour = _meridian_tour()
+        client.force_login(tour.created_by)
+        length = line_length_m(tour.points)
 
-class TestTourRuns:
-    """trips:runs and an untimed upload's plan (SNOW-1732)."""
+        with patch(_WALK):
+            saved = self._post(
+                client,
+                "trips:edit_route",
+                tour,
+                {"kept": [[0.0, length]], "marks": {"joins": [300.0]}},
+            )
+            refused = self._post(
+                client,
+                "trips:edit_route",
+                tour,
+                {"kept": [[0.0, length]], "marks": {"joins": "x"}},
+            )
 
-    def test_the_organiser_gets_the_runs(self, client: Client) -> None:
+        assert saved.status_code == 200
+        assert refused.status_code == 400
+        tour.refresh_from_db()
+        assert tour.original is not None
+        assert tour.original["marks"]["joins"] == [300.0]
+
+    def test_a_save_is_rate_limited(self, client: Client) -> None:
+        tour = _meridian_tour()
+        client.force_login(tour.created_by)
+        with patch("django_ratelimit.decorators.is_ratelimited", return_value=True):
+            response = self._post(client, "trips:edit_route", tour, {"kept": [0, 1]})
+        assert response.status_code == 429
+
+
+class TestTourLegs:
+    """trips:legs and an untimed upload's plan (SNOW-1741)."""
+
+    def test_the_organiser_gets_the_legs(self, client: Client) -> None:
         tour = _meridian_tour()
         client.force_login(tour.created_by)
 
-        response = client.get(reverse("trips:runs", args=[tour.uuid]))
+        response = client.get(reverse("trips:legs", args=[tour.uuid]))
 
         assert response.status_code == 200
         assert response.json()["timed"] is True
@@ -319,33 +359,33 @@ class TestTourRuns:
         join_trip(joiner, tour)
         client.force_login(joiner)
 
-        assert client.get(reverse("trips:runs", args=[tour.uuid])).status_code == 403
+        assert client.get(reverse("trips:legs", args=[tour.uuid])).status_code == 403
 
     def test_a_stranger_and_anonymous_are_refused(self, client: Client) -> None:
         tour = _meridian_tour()
-        url = reverse("trips:runs", args=[tour.uuid])
+        url = reverse("trips:legs", args=[tour.uuid])
         assert client.get(url).status_code == 403
         client.force_login(UserFactory.create())
         assert client.get(url).status_code == 404
 
-    def test_a_drawn_plan_has_no_runs(self, client: Client) -> None:
+    def test_a_drawn_plan_has_no_legs(self, client: Client) -> None:
         plan = TripFactory.create()
         client.force_login(plan.created_by)
 
-        assert client.get(reverse("trips:runs", args=[plan.uuid])).status_code == 404
-        assert "runs" not in _feature(client, plan)["properties"].get("urls", {})
+        assert client.get(reverse("trips:legs", args=[plan.uuid])).status_code == 404
+        assert "legs" not in _feature(client, plan)["properties"].get("urls", {})
 
     def test_an_untimed_upload_into_a_plan_edits(self, client: Client) -> None:
-        """A plan whose line came from a file offers both edits."""
+        """A plan whose line came from a file offers Edit recording."""
         plan = TripFactory.create(gpx_element="TRK")
         client.force_login(plan.created_by)
 
         props = _feature(client, plan)["properties"]
 
-        assert {"edit", "restore", "runs"} <= set(props["urls"])
+        assert {"edit", "restore", "legs"} <= set(props["urls"])
         assert props["edited"] is False
         assert "trip_kind" not in props
-        assert client.get(reverse("trips:runs", args=[plan.uuid])).status_code == 200
+        assert client.get(reverse("trips:legs", args=[plan.uuid])).status_code == 200
         with patch(_WALK):
             edited = client.post(
                 reverse("trips:edit_route", args=[plan.uuid]),

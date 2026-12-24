@@ -44,6 +44,18 @@ The route's ``original`` (``apps.routes.services.edits``) holds a copy of
 the timing record from before any edit, and its rides are named too, so
 a Restore does not bring back a ride still waiting for its kind.
 
+## A lift the owner marked (SNOW-1741)
+
+Edit recording lets the owner mark a stretch the detection missed as a
+lift (``original["marks"]["lifts_added"]``, ``apps.routes.services.edits``).
+Its kind is unknown when it is saved, so the save sets ``lifts_checked``
+False on the live timing and queues this task. A marked lift on a timed
+line is a ride anchored at its two ends, named as any ride is; on an
+untimed line it is a range in metres (``lift_ranges``), whose stations
+are the line's points at its two ends (``track.day_legs.place_m``). The
+mark itself is named the same way and the kind written back into it, so
+the next save, a later cut and the panel keep it.
+
 ## A tour's rides (SNOW-1562)
 
 A tour is a ``Trip`` with a Route's recorded fields under the same names,
@@ -71,8 +83,10 @@ from django_tasks import task
 
 from apps.core.command_tasks import back_off, backing_off, calls_outside, wait_for_slot
 from apps.routes.models import Route
+from track.day_legs import place_m
 from track.geo import haversine_m
 from track.lifts import position_at, station_anchor
+from track.stretches import clean_breaks
 
 logger = logging.getLogger(__name__)
 
@@ -539,20 +553,86 @@ def _in_switzerland(station: tuple[float, float]) -> bool:
     return west <= station[0] <= east and south <= station[1] <= north
 
 
+def _station_at(
+    points: list[list[Any]] | None, breaks: list[int] | None, at_m: Any
+) -> tuple[float, float] | None:
+    """Return where a line is at a distance along it, as ``(lon, lat)``.
+
+    Args:
+        points: The stored line.
+        breaks: Its gaps, or None.
+        at_m: Metres along it, a gap adding none.
+
+    Returns:
+        ``(lon, lat)``, or None for no line or no number.
+
+    """
+    if not points or not isinstance(at_m, int | float):
+        return None
+    placed = place_m(points, clean_breaks(breaks, len(points)), float(at_m))
+    if placed is None:
+        return None
+    return float(placed[0]), float(placed[1])
+
+
+def _named_ranges(
+    points: list[list[Any]] | None,
+    breaks: list[int] | None,
+    ranges: Any,
+    lookup: _Lookup,
+) -> Any:
+    """Return metre ranges with each unnamed one's kind looked up (SNOW-1741).
+
+    A range already named keeps its kind; the lookup is asked only for
+    one whose kind is unknown, at the line's points at its two ends.
+
+    Args:
+        points: The stored line the ranges are on.
+        breaks: Its gaps, or None.
+        ranges: ``[{"from_m", "to_m", "kind", …}, …]`` or
+            ``[[from_m, to_m, kind], …]``, as a copy's record or a mark
+            list holds them.
+        lookup: The run's tiles.
+
+    Returns:
+        The ranges, in the shape given, kinds filled where found.
+
+    """
+    if not isinstance(ranges, list):
+        return ranges
+    named: list[Any] = []
+    for entry in ranges:
+        is_dict = isinstance(entry, dict)
+        from_m = entry.get("from_m") if is_dict else entry[0]
+        to_m = entry.get("to_m") if is_dict else entry[1]
+        kind = entry.get("kind") if is_dict else entry[2]
+        if kind is None:
+            bottom = _station_at(points, breaks, from_m)
+            top = _station_at(points, breaks, to_m)
+            kind = lookup.kind(bottom, top) if bottom and top else None
+        named.append({**entry, "kind": kind} if is_dict else [entry[0], entry[1], kind])
+    return named
+
+
 def named_timing(
-    points: list[list[Any]] | None, timing: dict[str, Any] | None, lookup: _Lookup
+    points: list[list[Any]] | None,
+    timing: dict[str, Any] | None,
+    lookup: _Lookup,
+    breaks: list[int] | None = None,
 ) -> dict[str, Any] | None:
     """Return a timing record with each ride's kind named, and checked.
 
     Each station is the ride's stored anchor for that end (SNOW-1546), or
     where the stored track was at that end's time when it has none
     (``track.lifts.position_at``). The ride is kept whole; only its kind
-    is written.
+    is written. An untimed line's rides in metres (``lift_ranges``,
+    SNOW-1741) are named where their kind is unknown.
 
     Args:
-        points: The stored timed track the record's times are on.
+        points: The stored track the record's times (or metres) are on.
         timing: The record.
         lookup: The run's tiles.
+        breaks: The track's gaps, which a range in metres is placed across.
 
     Returns:
         A new record with ``lifts_checked: True``, or ``timing`` itself
@@ -569,7 +649,55 @@ def named_timing(
         # Only the kind is replaced: the station anchors (SNOW-1546) stay,
         # so the stored record, ``original`` and the render keep them.
         lifts.append([ride[0], ride[1], kind, *ride[3:]])
-    return {**timing, "lifts": lifts, "lifts_checked": True}
+    named: dict[str, Any] = {**timing, "lifts_checked": True}
+    if "lifts" in timing:
+        named["lifts"] = lifts
+    if "lift_ranges" in timing:
+        named["lift_ranges"] = _named_ranges(
+            points, breaks, timing["lift_ranges"], lookup
+        )
+    return named
+
+
+def named_original(
+    original: dict[str, Any] | None, lookup: _Lookup
+) -> dict[str, Any] | None:
+    """Return an original with its rides and its marked lifts named.
+
+    The timing record it holds, as ``named_timing`` names it, and each
+    lift the owner marked with no kind yet (SNOW-1741), the kind written
+    back into the mark.
+
+    Args:
+        original: A ``Route.original``, or None.
+        lookup: The run's tiles.
+
+    Returns:
+        A new original, or ``original`` itself when nothing changed.
+
+    """
+    if not original:
+        return original
+    points = original.get("points")
+    breaks = original.get("breaks")
+    timing = named_timing(points, original.get("timing"), lookup, breaks)
+    named = (
+        original
+        if timing is original.get("timing")
+        else {
+            **original,
+            "timing": timing,
+        }
+    )
+    marks = original.get("marks")
+    if not isinstance(marks, dict):
+        return named
+    added = marks.get("lifts_added")
+    if added and any(entry[2] is None for entry in added):
+        kinds = _named_ranges(points, breaks, added, lookup)
+        if kinds != added:
+            named = {**named, "marks": {**marks, "lifts_added": kinds}}
+    return named
 
 
 def _render_for(route: Any) -> dict[str, Any] | None:
@@ -639,23 +767,15 @@ def name_lifts(model: type[models.Model], pk: Any, lookup: _Lookup) -> str:
     # lookup is HELD first: a row edited in between may need a tile not yet
     # fetched, and that ride is left unknown (and checked) rather than
     # fetched while the lock is held.
-    named_timing(route.points, route.timing, lookup)
-    if route.original:
-        named_timing(route.original.get("points"), route.original.get("timing"), lookup)
+    named_timing(route.points, route.timing, lookup, route.breaks)
+    named_original(route.original, lookup)
     lookup.hold()
     with transaction.atomic():
         route = manager.select_for_update().filter(pk=pk).first()
         if route is None:
             return "gone"
-        timing = named_timing(route.points, route.timing, lookup)
-        original = route.original
-        if original:
-            original = {
-                **original,
-                "timing": named_timing(
-                    original.get("points"), original.get("timing"), lookup
-                ),
-            }
+        timing = named_timing(route.points, route.timing, lookup, route.breaks)
+        original = named_original(route.original, lookup)
         if timing is route.timing and original == route.original:
             return "checked"
         route.timing = timing
@@ -671,7 +791,8 @@ def name_lifts(model: type[models.Model], pk: Any, lookup: _Lookup) -> str:
         "lift kinds named: %s pk=%s kinds=%s",
         model.__name__,
         pk,
-        [ride[2] for ride in (timing or {}).get("lifts") or []],
+        [ride[2] for ride in (timing or {}).get("lifts") or []]
+        + [ride.get("kind") for ride in (timing or {}).get("lift_ranges") or []],
     )
     return "named"
 
@@ -747,12 +868,13 @@ def needs_lift_kinds(timing: dict[str, Any] | None) -> bool:
         timing: A route's timing record, or None.
 
     Returns:
-        True when it holds rides and ``lifts_checked`` is False.
+        True when it holds rides (by time, or in metres on an untimed line,
+        SNOW-1741) and ``lifts_checked`` is False.
 
     """
     return (
         isinstance(timing, dict)
-        and bool(timing.get("lifts"))
+        and bool(timing.get("lifts") or timing.get("lift_ranges"))
         and not timing.get("lifts_checked", True)
     )
 

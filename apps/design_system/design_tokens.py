@@ -114,6 +114,8 @@ from apps.design_system._component_fixtures import (
     PWA_INSTALL_CARD_VARIANTS,
     RATING_BLOCK_ALBINA_BAND_VARIANTS,
     RATING_BLOCK_VARIANTS,
+    RECORDING_EDIT_PANEL_VARIANTS,
+    RECORDING_EDIT_ROW_VARIANTS,
     REGION_ALERTS_SWITCH_VARIANTS,
     REGION_TOOLTIP_VARIANTS,
     RESORT_BREADCRUMB_VARIANTS,
@@ -132,8 +134,6 @@ from apps.design_system._component_fixtures import (
     ROUTE_META_LINE_VARIANTS,
     ROUTE_PROFILE_VARIANTS,
     ROUTE_RAIL_VARIANTS,
-    ROUTE_RUNS_PANEL_VARIANTS,
-    ROUTE_RUNS_ROW_VARIANTS,
     ROUTE_TIME_LINE_VARIANTS,
     ROW_DISCLOSURE_VARIANTS,
     RUN_STRIP_VARIANTS,
@@ -551,12 +551,6 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         variants=({"caption": "14 · nav trigger", "context": {"size": 14}},),
     ),
     _icon(
-        "checklist",
-        "Choose runs — tick the runs of a day to keep (SNOW-1732)",
-        17,
-        why="the design's row-action glyph size",
-    ),
-    _icon(
         "chevron",
         "Expand in place — points down, rotated when open",
         17,
@@ -573,6 +567,12 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
     ),
     _icon("close", "Close — an ×", 18, why="the sheet header's"),
     _icon("cloud", "Weather layer", 18),
+    _icon(
+        "combine",
+        "Combine — two runs of a recording joined into one (SNOW-1741)",
+        17,
+        why="the design's row-action glyph size",
+    ),
     _icon(
         "compass",
         "Wind direction — labels the day strips' wind row",
@@ -604,6 +604,18 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         "A link that leaves Snowdesk",
         14,
         why="the size that sits beside 15px body text",
+    ),
+    _icon(
+        "eye",
+        "Show, or struck through Hide and a hidden leg (SNOW-1741)",
+        17,
+        why="the design's row-action glyph size",
+        parameters=(
+            _size(17, "the design's row-action glyph size"),
+            IconParameter("off", "bool, optional — struck through: hidden, or Hide."),
+            _SVG_CLASS,
+        ),
+        variants=({"caption": "17 · off", "context": {"off": True}},),
     ),
     _icon(
         "favourite",
@@ -3704,40 +3716,44 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         panel_layout="stack",
     ),
     FoundationCategory(
-        slug="route-runs-panel",
-        label="Choose runs panel",
+        slug="recording-edit-panel",
+        label="Edit recording panel",
         description=(
-            "Keep some runs of a recorded day (SNOW-1732), opened from the "
-            "route panel's '…' menu (Choose runs, under Edit route) in "
-            "place of the panel's header, profile and point header, as "
-            "the edit panel is. The checklist tile over the line's name, "
-            "then every climb and descent of the original day in time "
-            "order, one row each, ticked when it is kept now; under it "
-            "'2 of 8' and the ticked runs' totals, then Cancel beside the "
-            "primary 'Keep 2 runs', disabled with none ticked. Runs under "
-            "50 m of vertical and a timed day's lift rides are never "
-            "listed. Rendered once, empty and hidden, inside the route "
-            "panel and filled by static/js/route_runs.js; shown here as "
-            "the script would fill it."
+            "One place to edit a recorded day (SNOW-1741), opened from the "
+            "route panel's '…' menu (Edit recording, in Edit route's place "
+            "on a recording) in place of the panel's header, profile and "
+            "point header, as the edit panel is. The pencil tile over the "
+            "line's name, then the day's legs in order: climbs (↑), "
+            "descents (↓) and lifts (the cabin), each with its figures and "
+            "start. With nothing selected the foot shows the shown legs' "
+            "totals, then Cancel beside the primary Save, disabled until "
+            "something changed; with legs selected it swaps for 'N "
+            "selected ×' and Lift · Combine · Hide (Run on one lift, Show "
+            "when every selected leg is hidden). Rendered once, empty and "
+            "hidden, inside the route panel and filled by "
+            "static/js/recording_edit.js; shown here as the script would "
+            "fill it."
         ),
         kind="components",
-        partial="includes/_route_runs_panel.html",
-        variants=ROUTE_RUNS_PANEL_VARIANTS,
+        partial="includes/_recording_edit_panel.html",
+        variants=RECORDING_EDIT_PANEL_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(
-        slug="route-runs-row",
-        label="Choose runs row",
+        slug="recording-edit-row",
+        label="Edit recording row",
         description=(
-            "One run in Choose runs (SNOW-1732): a checkbox, ↓ for a "
-            "descent or ↑ for a climb, its name and its figures — "
-            "vertical, distance and, on a timed day, its start. The row "
-            "is the checkbox's label; an unticked row fades. Cloned per "
-            "run by static/js/route_runs.js from the panel's template."
+            "One leg in Edit recording (SNOW-1741): a select circle, ↑ for "
+            "a climb, ↓ for a descent or the cabin for a lift, its name, "
+            "its figures and its start. A hidden leg stays, faint, with "
+            "the eye struck through and its figures struck through, and no "
+            "label; a leg made since the panel opened is tinted until "
+            "Save. Cloned per row by static/js/recording_edit.js from the "
+            "panel's template."
         ),
         kind="components",
-        partial="includes/_route_runs_row.html",
-        variants=ROUTE_RUNS_ROW_VARIANTS,
+        partial="includes/_recording_edit_row.html",
+        variants=RECORDING_EDIT_ROW_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

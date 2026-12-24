@@ -45,11 +45,11 @@
  *     says so in a toast. With no opener (the map has not booted) the
  *     link is followed.
  *   - A TOUR'S ROW (SNOW-1562) has Plan a trip (a link to
- *     trips:new?trip=<uuid>) and, for its organiser, Edit route and, on a
- *     recording, Choose runs (SNOW-1732): links to the map on the trip
- *     with `&tool=`, which a plain click opens here instead, the trip's
- *     panel then its tool (window.pwaRouteRuns.handleToolClick); a
- *     participant has Share line alone, as on a plan.
+ *     trips:new?trip=<uuid>) and, for its organiser, Edit route, or Edit
+ *     recording on a recording (SNOW-1741): a link to the map on the trip
+ *     with `&tool=edit`, which a plain click opens here instead, the
+ *     trip's panel then its edit (window.pwaRecordingEdit.handleToolClick);
+ *     a participant has Share line alone, as on a plan.
  *   - EVERY ROW HAS ADD OBSERVATION (Hugo, 2026-11-26), for anyone on the
  *     trip, after View on the map (`data-trip-panel-observe`). It is the trip panel's own Add
  *     observation: the sheet closes, the trip opens on the map with its
@@ -530,8 +530,8 @@
     }
     if (handleShare(event, 'data-trip-panel-share', 'data-trips-share-url-template')) return;
     if (handleObserve(event)) return;
-    // SNOW-1732: Edit route and Choose runs open the trip, then the tool.
-    if (window.pwaRouteRuns && window.pwaRouteRuns.handleToolClick(event, close)) return;
+    // SNOW-1741: Edit route or Edit recording open the trip, then the edit.
+    if (window.pwaRecordingEdit && window.pwaRecordingEdit.handleToolClick(event, close)) return;
     if (handleView(event)) return;
     handleRename(event);
   });

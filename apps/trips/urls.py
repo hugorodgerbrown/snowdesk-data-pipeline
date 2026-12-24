@@ -35,8 +35,8 @@ URL structure:
   trips/<uuid>/tour.gpx              GET  — a tour as a .gpx
   trips/<uuid>/edit-route/           POST — cut a tour's start or end
   trips/<uuid>/restore-route/        POST — put the tour back
-  trips/<uuid>/runs.json             GET  — the runs Choose runs lists
-                                           (SNOW-1732)
+  trips/<uuid>/legs.json             GET  — the legs Edit recording lists
+                                           (SNOW-1741)
 
 The four SNOW-1562 endpoints are a tour's route panel's, the twins of
 ``routes:terrain``, ``routes:gpx``, ``routes:edit`` and ``routes:restore``:
@@ -200,11 +200,11 @@ urlpatterns = [
         views.trip_restore_route,
         name="restore_route",
     ),
-    # SNOW-1732: the runs Choose runs lists, plain JSON for its fetch.
+    # SNOW-1741: the legs Edit recording lists, plain JSON for its fetch.
     path(
-        "<uuid:uuid>/runs.json",
-        views.trip_runs,
-        name="runs",
+        "<uuid:uuid>/legs.json",
+        views.trip_legs,
+        name="legs",
     ),
     path(
         "what3words/",

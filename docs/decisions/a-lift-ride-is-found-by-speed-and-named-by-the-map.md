@@ -50,9 +50,17 @@ recording hid the ride from the speed band:
   no faster than the band's top. Such a gap is kept through the station
   trim even when the queue pulls it under 1 m/s.
 
-A ride the detector misses is worse than a figure: Choose runs then reads
-its heights off the ground under the cable, which can fall before it
-climbs, and lists one ride as a descent and a climb.
+A ride the detector misses is worse than a figure: Edit recording then
+reads its heights off the ground under the cable, which can fall before it
+climbs, and lists one ride as a descent and a climb. Since SNOW-1741 the
+owner can fix that by hand: Lift marks the stretch as a ride, and Run
+turns a detected ride back into climbs and descents. Both are marks on the
+original (`lifts_added`, `lifts_removed`), applied to a copy of its timing
+as timed ride entries with station anchors, or as `lift_ranges` on an
+untimed line; the detector's own rides are never rewritten, so a later
+re-detection stays underneath. An added ride is named by the same lookup
+on save, and its kind is written back into the mark
+([why](a-recording-is-edited-as-marks-on-the-original.md)).
 
 The rides are stored on `Route.timing` as
 `lifts: [[t_from, t_to, kind, lon_from, lat_from, lon_to, lat_to]]`:

@@ -149,7 +149,7 @@ from apps.trips.services.tours import (
     edit_tour,
     editable_line_q,
     restore_tour,
-    tour_runs,
+    tour_legs,
 )
 from apps.trips.services.trip_naming import PlaceNames, plan_again_name
 from apps.trips.services.trip_weather import (
@@ -695,8 +695,9 @@ def _tour_urls(trip: Trip, viewer: Any) -> dict[str, str]:
         urls["edit"] = reverse("trips:edit_route", args=[uuid])
         urls["restore"] = reverse("trips:restore_route", args=[uuid])
         if trip.gpx_element:
-            # SNOW-1732: a recording's line offers Choose runs.
-            urls["runs"] = reverse("trips:runs", args=[uuid])
+            # SNOW-1741: a recording's line offers Edit recording, not
+            # Edit route; ``edit`` stays, the endpoint its Save posts to.
+            urls["legs"] = reverse("trips:legs", args=[uuid])
     return urls
 
 
@@ -2960,7 +2961,7 @@ def trip_panel_list(request: HttpRequest) -> HttpResponse:
         "has_happened",
         # SNOW-1568: a recorded line, which decides Share track and Add to.
         "started_at",
-        # SNOW-1732: a line from a file, which offers Choose runs.
+        # SNOW-1741: a line from a file, which offers Edit recording.
         "gpx_element",
         *_PANEL_ROW_FIELDS,
     )
@@ -3145,7 +3146,8 @@ def _tour_edited_response(request: HttpRequest, result: EditResult) -> JsonRespo
     """Answer a tour's edit or Restore: its route Feature, re-read.
 
     ``apps.routes.views._edited_response``'s twin: the Feature the map
-    draws for the tour as it now is, with ``previous_kept`` for Undo.
+    draws for the tour as it now is, with ``previous_kept`` and
+    ``previous_marks`` (SNOW-1741) for Undo.
 
     Args:
         request: The request, for the viewer's URLs.
@@ -3165,7 +3167,12 @@ def _tour_edited_response(request: HttpRequest, result: EditResult) -> JsonRespo
     # feature, never a saved route that shares its uuid.
     properties = {**feature["properties"], "trip_line": True}
     return JsonResponse(
-        {**feature, "properties": properties, "previous_kept": result.previous_kept}
+        {
+            **feature,
+            "properties": properties,
+            "previous_kept": result.previous_kept,
+            "previous_marks": result.previous_marks,
+        }
     )
 
 
@@ -3191,7 +3198,8 @@ def trip_edit_route(request: HttpRequest, uuid: UUID) -> JsonResponse:
     """Remove the start or the end of one of the organiser's tours.
 
     ``routes:edit``'s twin, body and answer alike: ``{"side", "cut_m"}`` or
-    ``{"kept"}`` in, the tour's route Feature with ``previous_kept`` out.
+    ``{"kept", "marks"}`` in, the tour's route Feature with
+    ``previous_kept`` and ``previous_marks`` out.
     Not ``@require_htmx``: the caller is the edit panel's ``fetch``.
 
     Errors:
@@ -3225,6 +3233,7 @@ def trip_edit_route(request: HttpRequest, uuid: UUID) -> JsonResponse:
             side=body.get("side"),
             cut_m=body.get("cut_m"),
             kept=body.get("kept"),
+            marks=body.get("marks"),
         )
     except Trip.DoesNotExist:
         return _tour_write_refusal(request, uuid)
@@ -3270,13 +3279,13 @@ def trip_restore_route(request: HttpRequest, uuid: UUID) -> JsonResponse:
 
 
 @require_GET
-def trip_runs(request: HttpRequest, uuid: UUID) -> JsonResponse:
-    """Return the runs Choose runs lists for one of the organiser's trips.
+def trip_legs(request: HttpRequest, uuid: UUID) -> JsonResponse:
+    """Return the legs Edit recording lists for one of the organiser's trips.
 
-    ``routes:runs``'s twin (SNOW-1732), for a trip whose line is a
-    recording: an uploaded file or a Suunto workout. Choosing posts the
-    windows to ``trips:edit_route``. Not ``@require_htmx``: the chooser's
-    ``fetch`` reads it.
+    ``routes:legs``'s twin (SNOW-1741), for a trip whose line is a
+    recording: an uploaded file or a Suunto workout. Saving posts the
+    kept windows and the marks to ``trips:edit_route``. Not
+    ``@require_htmx``: the panel's ``fetch`` reads it.
 
     Errors:
         403 — anonymous, or a participant who is not the organiser.
@@ -3287,13 +3296,14 @@ def trip_runs(request: HttpRequest, uuid: UUID) -> JsonResponse:
         uuid: The trip's uuid.
 
     Returns:
-        ``{"ready", "timed", "runs"}``.
+        ``{"ready", "timed", "edited", "length_m", "kept", "marks",
+        "pieces"}``.
 
     """
     if not request.user.is_authenticated:
         return JsonResponse({"error": "authentication_required"}, status=403)
     try:
-        answer = tour_runs(request.user, uuid)
+        answer = tour_legs(request.user, uuid)
     except Trip.DoesNotExist:
         return _tour_write_refusal(request, uuid)
     response = JsonResponse(answer)

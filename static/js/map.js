@@ -3301,6 +3301,64 @@
     paintRouteSelection();
   };
 
+  // SNOW-1741: while Edit recording is open its own legs are the lines to
+  // read, so every saved route and trip line, the edited one included,
+  // fades to SELECTION_FADE (design rule 8); closing it paints the
+  // selection the panel had again.
+  let selectionBeforeRecordingEdit;
+  // An open trip or tour draws under its own layers (`trip-route-*`,
+  // `ski-tour-route-*`), which no selection paints: their own paint is
+  // read when the panel opens, faded while it is open and put back on
+  // close.
+  const OPEN_LINE_PREFIXES = ['trip-route-', 'ski-tour-route-'];
+  let openLineDefsBeforeRecordingEdit = null;
+
+  /**
+   * The open trip's and tour's layers as drawn now, with their own paint.
+   *
+   * @returns {Array<{id: string, type: string, paint: object}>}
+   */
+  const openLineLayerDefs = () => {
+    if (!map || typeof map.getStyle !== 'function') return [];
+    const style = map.getStyle();
+    return ((style && style.layers) || [])
+      .filter((layer) => OPEN_LINE_PREFIXES.some((prefix) => layer.id.startsWith(prefix)))
+      .map((layer) => ({ id: layer.id, type: layer.type, paint: { ...(layer.paint || {}) } }));
+  };
+
+  /**
+   * Fade the open trip's and tour's own layers, or put their paint back.
+   *
+   * @param {boolean} active Whether Edit recording is open.
+   * @returns {void}
+   */
+  const paintOpenLinesForRecordingEdit = (active) => {
+    const drawing = self.pwaRouteDrawingCore;
+    if (!map || !drawing || typeof map.setPaintProperty !== 'function') return;
+    if (active && openLineDefsBeforeRecordingEdit === null) {
+      openLineDefsBeforeRecordingEdit = openLineLayerDefs();
+    }
+    const defs = openLineDefsBeforeRecordingEdit || [];
+    const selection = active ? { key: 'uuid', value: '' } : null;
+    for (const [id, property, value] of drawing.selectionPaint(defs, selection)) {
+      if (map.getLayer(id)) map.setPaintProperty(id, property, value);
+    }
+    if (!active) openLineDefsBeforeRecordingEdit = null;
+  };
+
+  document.addEventListener('snowdesk:recording-edit-changed', (event) => {
+    const active = !!(event.detail && event.detail.active);
+    if (active) {
+      if (selectionBeforeRecordingEdit === undefined) selectionBeforeRecordingEdit = selectedRoute;
+      selectedRoute = { key: 'uuid', value: '' };
+    } else if (selectionBeforeRecordingEdit !== undefined) {
+      selectedRoute = selectionBeforeRecordingEdit;
+      selectionBeforeRecordingEdit = undefined;
+    }
+    paintRouteSelection();
+    paintOpenLinesForRecordingEdit(active);
+  });
+
   // The panel closing — its ×, Escape, a tap on the map — puts every
   // route back.
   document.addEventListener('snowdesk:route-rail-changed', () => {
@@ -4639,8 +4697,8 @@
    *
    * With ``&observe=1`` (SNOW-1570, the trip page's Add observation) the
    * trip opens with its panel and the panel's Add observation starts; with
-   * ``&tool=edit`` or ``&tool=runs`` (SNOW-1732) its Edit route or Choose
-   * runs opens.
+   * ``&tool=edit`` (SNOW-1732) its edit opens: Edit recording on a
+   * recording (SNOW-1741), Edit route otherwise.
    *
    * Silent in every case it cannot satisfy, exactly as the favourite and
    * route-share deep links are. A revoked or expired token answers 404
@@ -4675,8 +4733,8 @@
     // handleObserve does.
     // With no opener, or one that could not draw the trip, it falls
     // through to the plain arrival below.
-    // SNOW-1732: and Edit route or Choose runs (`&tool=`), from the trip
-    // page, a Saved row or an upload card: the panel opens on its tool.
+    // SNOW-1732: and Edit route or Edit recording (`&tool=edit`), from the
+    // trip page, a Saved row or an upload card: the panel opens on it.
     if ((link.observe || link.tool) && window.pwaTripOpener) {
       let drawn = false;
       try {
@@ -13241,6 +13299,9 @@
       if (isOverlayControlEvent(e.originalEvent)) return;
       // SNOW-1616: a tap on a place-review dot is map_edit_places.js's alone.
       if (window.pwaEditPlaces && window.pwaEditPlaces.claims(e)) return;
+      // SNOW-1741: while a recording is edited, a tap on one of its legs
+      // selects it (static/js/recording_edit.js).
+      if (window.pwaRecordingEdit && window.pwaRecordingEdit.claims(e)) return;
 
       const tap = resolveMapTap(e.point);
       switch (tap.kind) {

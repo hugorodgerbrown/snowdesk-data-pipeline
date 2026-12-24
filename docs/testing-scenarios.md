@@ -2,7 +2,7 @@
 name: testing-scenarios
 description: Manual test scenarios — bulletin, map, search, accounts, PWA install/update/kill-switch, offline downloads, coverage, end-user offline run
 status: current
-last-reviewed: 2026-12-23
+last-reviewed: 2026-12-24
 ---
 
 # User Testing Scenarios -- Snowdesk
@@ -380,6 +380,32 @@ Prerequisite: sign in as `admin@snowdesk.dev`, with the ski tours synced
 | 5a | Tap the profile, then the point header's terrain slope line | The terrain data opens with the ground's slope and aspect under the point, as for a saved route |
 | 6 | Click "SAC guide" | SAC's page for the tour opens in a new tab |
 | 7 | Click "Save to my routes" | A toast says "Route saved."; the routes layer frames the new route, listed in the routes panel under the same title |
+
+### Scenario MS7e: Edit a recording
+
+**Goal**: Verify Edit recording (SNOW-1741): one panel lists a recorded
+day's legs; Lift, Combine and Hide change the list and the map at once;
+nothing is written until Save; Undo and Restore original give it back.
+Prerequisite: sign in, upload a timed GPX of a resort day (one with a lift
+the detector missed if you have one) and wait for its profile.
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | Open the route's panel, then "…" | "Edit recording" sits where "Edit route" was, above "Restore original"; there is no "Choose runs". A drawn route's "…" still has "Edit route" |
+| 2 | Click "Edit recording" | The panel takes the route panel's place: each leg in order, ↑ for a climb, ↓ for a descent and a cabin for a lift, with its height, distance and start time; the foot reads "N runs · N legs" and the descent and distance, with Cancel and a disabled Save. Every leg is drawn on the map, with a handle at each end of the line |
+| 3 | Tap a descent, then the climb after it (or tap their line on the map) | Both rows are ticked and lit on the map; every other leg fades. The foot becomes "2 selected ×" with Lift · Combine · Hide; Combine is greyed (two kinds) |
+| 4 | Click "Lift" | The two rows become one "Lift" row with a cabin, tinted as new; the totals drop its climb; Save is enabled; nothing has been posted |
+| 5 | Select the new lift | The bar's Lift reads "Run"; clicking it gives back the two rows |
+| 6 | Select two descents in a row and click "Combine" | They become one descent row; the runs count drops by one |
+| 7 | Select a leg and click "Hide" | The row stays in the list, faint, with an eye and the figures struck through — no "hidden" label; it leaves the map's bold line and the totals, and the count adds " · 1 hidden" |
+| 8 | Select the faint row | The bar's Hide reads "Show"; clicking it brings the leg back |
+| 9 | Drag the start handle along the line | It snaps to the start of a leg; the legs it passed turn faint, and dragging it back shows them again |
+| 10 | Click "Save" | The panel closes; the line, profile and figures show the changes; a toast says "Recording saved" with Undo |
+| 11 | Click "Undo", then reopen Edit recording | The day is as it was before Save |
+| 12 | Go offline (devtools) with the panel open and a change made | Save is disabled; back online it is enabled again |
+| 13 | Click "Cancel" after a change, then reopen | Nothing was saved |
+| 14 | "…" → "Restore original" | The whole day as uploaded, with every lift as detected |
+| 15 | On a recorded trip's page, open "…" | One "Edit recording" item, which opens the map with the panel open (`?trip=<uuid>&tool=edit`) |
 
 ### Scenario MS7b: Find a resort
 

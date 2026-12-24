@@ -174,18 +174,17 @@ class TestUploadCards:
             card = _template_body(body, template_id)
             assert "data-card-name-input" in card, template_id
 
-    def test_the_route_card_offers_edit_route_and_choose_runs(
-        self, client: Client
-    ) -> None:
-        """SNOW-1732: hidden until routes.js writes the new route's uuid."""
+    def test_the_route_card_offers_edit_recording(self, client: Client) -> None:
+        """SNOW-1741: one edit, hidden until routes.js writes the uuid."""
         client.force_login(UserFactory.create())
 
         card = _template_body(_home(client), "route-confirmation-template")
 
         assert "data-route-confirmation-tools" in card
-        assert 'data-open-tool="edit"' in card
-        assert 'data-open-tool="runs"' in card
-        assert "Choose runs" in card
+        assert card.count('data-open-tool="edit"') == 1
+        assert 'data-open-tool="runs"' not in card
+        assert "Edit recording" in card
+        assert "Choose runs" not in card
 
     def test_the_trip_card_renders_a_dismiss_control(self, client: Client) -> None:
         """The trip's card has a Close, as the route's has."""

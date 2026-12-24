@@ -144,7 +144,7 @@ from apps.routes.services.edits import (
     EditResult,
     RouteEditError,
     edit_route,
-    owned_route_runs,
+    owned_route_legs,
     restore_route,
 )
 from apps.routes.services.estimate import estimate_for
@@ -1837,9 +1837,10 @@ def _edited_response(result: EditResult, viewer: Any) -> JsonResponse:
     The Feature ``routes_geojson`` builds for the route as it now is, so
     the rail redraws from exactly what the map will draw on its next
     fetch, plus ``previous_kept`` — the window the route was before,
-    which Undo posts back as ``kept``. A foreign member of the Feature
-    (RFC 7946 §6.1), not a property, because it is about the request and
-    not the route.
+    which Undo posts back as ``kept``, and ``previous_marks`` (SNOW-1741),
+    which it posts beside it as ``marks``. Foreign members of the Feature
+    (RFC 7946 §6.1), not properties, because they are about the request
+    and not the route.
 
     Args:
         result: The service's ``EditResult``.
@@ -1856,7 +1857,13 @@ def _edited_response(result: EditResult, viewer: Any) -> JsonResponse:
         _sac_tours_for([route]),
         own_pace(viewer),
     )
-    return JsonResponse({**feature, "previous_kept": result.previous_kept})
+    return JsonResponse(
+        {
+            **feature,
+            "previous_kept": result.previous_kept,
+            "previous_marks": result.previous_marks,
+        }
+    )
 
 
 @require_POST
@@ -1873,14 +1880,17 @@ def route_edit(request: HttpRequest, uuid: UUID) -> JsonResponse:
 
         {"side": "start" | "end", "cut_m": 4600.0}
         {"kept": [from_m, to_m]}
+        {"kept": [[from_m, to_m], …], "marks": {…}}
 
     ``cut_m`` is metres along the route as it is now; ``kept`` is metres
     along its original, as the last answer's ``previous_kept`` gave it —
-    what Undo sends. A ``kept`` that is the whole original restores it.
-    See ``apps.routes.services.edits``.
+    what Undo sends. ``marks`` (SNOW-1741) are Edit recording's lift and
+    join marks; left out, the route keeps its own. A ``kept`` that is the
+    whole original with no marks restores it. See
+    ``apps.routes.services.edits``.
 
     Response (200): the route's Feature, as ``routes_geojson`` draws it,
-    with ``previous_kept``.
+    with ``previous_kept`` and ``previous_marks``.
 
     Errors:
         400 — the body is not JSON, or not an edit this route can take.
@@ -1916,6 +1926,7 @@ def route_edit(request: HttpRequest, uuid: UUID) -> JsonResponse:
             side=body.get("side"),
             cut_m=body.get("cut_m"),
             kept=body.get("kept"),
+            marks=body.get("marks"),
         )
     except Route.DoesNotExist:
         return JsonResponse({"error": "not_found"}, status=404)
@@ -1932,7 +1943,8 @@ def route_restore(request: HttpRequest, uuid: UUID) -> JsonResponse:
     """Put one of the user's edited routes back as it was (SNOW-1536).
 
     The rail's Restore original. Same shape as ``route_edit``: the
-    route's Feature, with ``previous_kept`` for the toast's Undo.
+    route's Feature, with ``previous_kept`` and ``previous_marks`` for the
+    toast's Undo.
 
     Errors:
         400 — the route has not been edited.
@@ -1968,14 +1980,14 @@ def route_restore(request: HttpRequest, uuid: UUID) -> JsonResponse:
 @require_GET
 # Per-user data, as routes.geojson: never held by a shared cache.
 @cache_control(private=True, no_store=True)
-def route_runs(request: HttpRequest, uuid: UUID) -> JsonResponse:
-    """Return the runs Choose runs lists for one of the user's routes.
+def route_legs(request: HttpRequest, uuid: UUID) -> JsonResponse:
+    """Return the legs Edit recording lists for one of the user's routes.
 
-    SNOW-1732. Every climb and descent of the uploaded recording's
-    original, each ticked when what is kept now overlaps it
-    (``apps.routes.services.edits.recording_runs``). Choosing posts their
-    windows to ``routes:edit`` as ``kept``. Not ``@require_htmx``: the
-    chooser's ``fetch`` (static/js/route_runs.js) reads it.
+    SNOW-1741. Every piece of the uploaded recording's original — climbs,
+    descents and lifts, each kept or hidden — with the marks it carries
+    (``apps.routes.services.edits.recording_legs``). Saving posts the kept
+    windows and the marks to ``routes:edit``. Not ``@require_htmx``: the
+    panel's ``fetch`` (static/js/recording_edit.js) reads it.
 
     Errors:
         403 — anonymous request.
@@ -1986,13 +1998,14 @@ def route_runs(request: HttpRequest, uuid: UUID) -> JsonResponse:
         uuid: The Route's uuid, from the URL.
 
     Returns:
-        ``{"ready", "timed", "runs"}``.
+        ``{"ready", "timed", "edited", "length_m", "kept", "marks",
+        "pieces"}``.
 
     """
     if not request.user.is_authenticated:
         return JsonResponse({"error": "authentication_required"}, status=403)
     try:
-        answer = owned_route_runs(request.user, uuid)
+        answer = owned_route_legs(request.user, uuid)
     except Route.DoesNotExist:
         return JsonResponse({"error": "not_found"}, status=404)
     return JsonResponse(answer)

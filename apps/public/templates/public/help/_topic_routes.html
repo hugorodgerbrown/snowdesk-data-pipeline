@@ -12,9 +12,9 @@ described without their numbers on purpose: both are env-overridable, so
 a figure written here would be a claim this page cannot keep true.
 
 WHERE A FILE IS TRIMMED, AND WHERE ONE IS LOOKED AT (Hugo, 2026-11-26).
-A route's Edit route trims its start or its end, and Choose runs
-(SNOW-1732) keeps some runs of a recorded day; the uploader crops, splits
-and joins nothing more. GPX Explorer (``{% explorer_url %}``, which
+A drawn route's Edit route trims its start or its end, and a recording's
+Edit recording (SNOW-1741) marks missed lifts, joins runs, hides legs and
+trims the ends; the uploader crops, splits and joins nothing more. GPX Explorer (``{% explorer_url %}``, which
 follows ``EXPLORER_HOST`` per environment) draws a file and its profile
 and never keeps the file, so the copy names it for a look before an upload and
 never claims it edits. The paragraph is left out where the explorer is
@@ -110,17 +110,20 @@ that slot now sits beside the paragraph that describes the panel.
             are the organiser&apos;s. Trip notes are saved with Save, like any other change; nothing closes a trip, so
             you can add notes, observations or a GPX on any day, before or after it. The panel&apos;s &hellip; menu has
             Zoom to route, Zoom to point while a point is placed, Open the trip, Plan a trip, Share line, Share trip,
-            Edit route and Choose runs. Plan a trip works from any route or trip and copies the line without its times,
-            so you can go again.
+            Edit route, or Edit recording on a recorded line. Plan a trip works from any route or trip and copies the
+            line without its times, so you can go again.
         {% endblocktrans %}
     </p>
-    {# SNOW-1732: Choose runs, on every recording. #}
-    <p class="mb-3 last:mb-0" data-testid="help-routes-choose-runs">
+    {# SNOW-1741: Edit recording, on every recording. #}
+    <p class="mb-3 last:mb-0" data-testid="help-routes-edit-recording">
         {% blocktrans trimmed %}
-            Choose runs, under Edit route on a recorded route or trip, lists every climb and descent of the day. Tick
-            the ones to keep: the rest, and any lift, go, and the line keeps its gaps. Distance, climb and time count
-            only what you keep. Undo puts back your last choice; Restore original puts back the whole day. A file
-            without heights offers it once its heights have been looked up.
+            Edit recording, in the &hellip; menu of a recorded route or trip, lists the day&apos;s climbs, descents and
+            lifts in order. Tap legs, or the line on the map, to select neighbouring ones. Lift marks a lift the
+            recording missed, so its climb is left out of your figures; on a lift, Run turns it back into climbs and
+            descents. Combine joins two runs where you stopped halfway. Hide takes legs off the map and out of the
+            totals; they stay in the list, faint, and Show brings them back. Drag either end of the line to trim the
+            day. Nothing is written until you tap Save; Undo puts back your last save, and Restore original puts back
+            the whole day. A file without heights offers it once its heights have been looked up.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-routes-observations">

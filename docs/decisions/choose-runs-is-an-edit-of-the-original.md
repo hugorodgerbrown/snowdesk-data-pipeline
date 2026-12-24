@@ -1,11 +1,19 @@
 ---
 name: choose-runs-is-an-edit-of-the-original
 description: Choose runs — track/runs.py day_runs, MIN_RUN_VERTICAL_M, recording_runs, routes:runs, trips:runs, kept windows, the &tool= arrival
-status: current
+status: historical
 last-reviewed: 2026-12-24
 ---
 
 # Choose runs is an edit of the original (SNOW-1732)
+
+> **Superseded by SNOW-1741 (24 Dec 2026):** Choose runs and Edit route are
+> one editor on a recording, Edit recording. Kept windows still carry what
+> is shown; lifts and joins are marks on the original. `track/runs.py` is
+> `track/day_legs.py`, `routes:runs` / `trips:runs` are `routes:legs` /
+> `trips:legs`, and `&tool=runs` is gone. See
+> [a recording is edited as marks on the
+> original](a-recording-is-edited-as-marks-on-the-original.md).
 
 **Decision.** Choose runs lists every climb and descent of a recorded day
 and keeps the ones the owner ticks. It is not a new kind of write: the
