@@ -119,7 +119,7 @@
    * Wire the switch, if the page has one.
    *
    * @param {Document} doc
-   * @returns {?{setOn: function(boolean): Promise<void>, state: function(): Object}}
+   * @returns {?{setOn: (wanted: boolean) => Promise<void>, state: () => Object}}
    */
   function init(doc) {
     var found = /** @type {?HTMLElement} */ (doc.querySelector('[data-storm-air]'));

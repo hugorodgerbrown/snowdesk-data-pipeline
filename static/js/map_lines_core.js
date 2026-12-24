@@ -341,7 +341,7 @@
    *
    * @param {?TapHit} feature
    * @param {{x: number, y: number}} point
-   * @param {function(Array<number>): {x: number, y: number}} project
+   * @param {(point: Array<number>) => {x: number, y: number}} project
    * @returns {number} Infinity for a feature with no line to measure.
    */
   function lineDistance(feature, point, project) {
@@ -374,9 +374,9 @@
    * @param {Array<TapHit>} hits The line features the tap's box hit,
    *   topmost first (MapLibre's own order).
    * @param {{x: number, y: number}} point The tap, screen px.
-   * @param {function(Array<number>): {x: number, y: number}} project A
+   * @param {(point: Array<number>) => {x: number, y: number}} project A
    *   coordinate to screen px.
-   * @param {function(TapHit): boolean} isOpen Whether a feature belongs
+   * @param {(hit: TapHit) => boolean} isOpen Whether a feature belongs
    *   to the open line.
    * @returns {?TapHit} The winning line's topmost feature, or null.
    */

@@ -103,7 +103,7 @@
    * The keys come from the modules that keep them, so they cannot drift;
    * a module the page did not load has nothing to clear.
    *
-   * @param {function(): void} reload  reloads the page.
+   * @param {() => void} reload  reloads the page.
    */
   function reset(reload) {
     var map = self.pwaStormMapCore;

@@ -84,9 +84,9 @@
    * @param {number} count How many segments the route has — the length of
    *   `properties.slope.angles`.
    * @returns {{
-   *   state: function(): CursorState,
-   *   setIndex: function(?number): void,
-   *   subscribe: function(function(CursorState): void): function(): void,
+   *   state: () => CursorState,
+   *   setIndex: (index: number | null) => void,
+   *   subscribe: (fn: (state: CursorState) => void) => () => void,
    * }}
    */
   function createRouteCursor(count) {
@@ -97,7 +97,7 @@
 
     /** @type {CursorState} */
     let current = Object.freeze({ index: null });
-    /** @type {Set<function(CursorState): void>} */
+    /** @type {Set<(state: CursorState) => void>} */
     const subscribers = new Set();
 
     /**
@@ -126,8 +126,8 @@
      * Not called on subscription and not called for a set that changes
      * nothing, so a surface redraws exactly once per real change.
      *
-     * @param {function(CursorState): void} fn The redraw.
-     * @returns {function(): void} Removes the subscription.
+     * @param {(state: CursorState) => void} fn The redraw.
+     * @returns {() => void} Removes the subscription.
      */
     function subscribe(fn) {
       subscribers.add(fn);

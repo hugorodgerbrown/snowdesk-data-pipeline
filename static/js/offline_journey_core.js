@@ -1059,7 +1059,7 @@
    * so it never says Missing on a reading it did not take.
    *
    * @param {any[]} stamped
-   * @param {function(any): (boolean|null)} check Held, not held, or unread.
+   * @param {(value: any) => (boolean|null)} check Held, not held, or unread.
    * @param {InventoryStatus} fallback
    * @returns {InventoryStatus}
    */

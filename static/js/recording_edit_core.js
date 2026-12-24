@@ -634,7 +634,7 @@
    * @param {Array<Row>} all
    * @param {string} side 'start' or 'end'.
    * @param {{x: number, y: number}} point
-   * @param {function(Array<number>): {x: number, y: number}} project
+   * @param {(point: Array<number>) => {x: number, y: number}} project
    * @returns {number} Its index, or -1 with no rows.
    */
   function snapIndex(all, side, point, project) {

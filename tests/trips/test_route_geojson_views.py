@@ -68,12 +68,18 @@ _NOW = "2026-01-10T09:00:00+00:00"
 
 def _route_feature(payload: dict[str, Any]) -> dict[str, Any]:
     """Return the LineString Feature from a FeatureCollection payload."""
-    return next(f for f in payload["features"] if f["properties"]["kind"] == "route")
+    feature: dict[str, Any] = next(
+        f for f in payload["features"] if f["properties"]["kind"] == "route"
+    )
+    return feature
 
 
 def _meeting_feature(payload: dict[str, Any]) -> dict[str, Any]:
     """Return the Point Feature from a FeatureCollection payload."""
-    return next(f for f in payload["features"] if f["properties"]["kind"] == "meeting")
+    feature: dict[str, Any] = next(
+        f for f in payload["features"] if f["properties"]["kind"] == "meeting"
+    )
+    return feature
 
 
 @freeze_time(_NOW)

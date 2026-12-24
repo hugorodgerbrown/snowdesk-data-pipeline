@@ -74,7 +74,7 @@
    *   in any order (a tour clipped into several tiles may appear more
    *   than once, in parts).
    * @param {{x: number, y: number}} point The tap, screen px.
-   * @param {function(Array<number>): {x: number, y: number}} project A
+   * @param {(point: Array<number>) => {x: number, y: number}} project A
    *   coordinate to screen px (the map's own projection).
    * @returns {?string} The tour's uuid, or null when no tour was hit.
    */

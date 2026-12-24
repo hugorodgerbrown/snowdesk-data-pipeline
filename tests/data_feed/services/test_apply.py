@@ -538,7 +538,7 @@ class TestPageLookups:
         """B claims A's region before A is read: A must not then drop it."""
         a, b = LocationFactory.create(), LocationFactory.create()
         region = MicroRegionFactory.create(centroid_location=a)
-        item_a = feeds.serialise_location(a) | {"centroid_of": []}
+        item_a: dict[str, Any] = feeds.serialise_location(a) | {"centroid_of": []}
         item_b = feeds.serialise_location(b) | {"centroid_of": [region.region_id]}
         lookups = lookups_for("locations", [item_b, item_a])
         assert apply_location(item_b, commit=True, lookups=lookups) is Outcome.UPDATED

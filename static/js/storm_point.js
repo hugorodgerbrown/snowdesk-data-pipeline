@@ -299,9 +299,9 @@
    * Wire the point sheet to the map.
    *
    * @param {Document} doc
-   * @returns {?{open: function(any): void, close: function(): void,
-   *     point: function(): ?Array<number>, refresh: function(): void,
-   *     setDetent: function(string): void}} Null without the sheet or the map.
+   * @returns {?{open: (feature: any) => void, close: () => void,
+   *     point: () => Array<number> | null, refresh: () => void,
+   *     setDetent: (name: string) => void}} Null without the sheet or the map.
    */
   function init(doc) {
     var root = /** @type {?HTMLElement} */ (doc.querySelector('[data-storm-map]'));

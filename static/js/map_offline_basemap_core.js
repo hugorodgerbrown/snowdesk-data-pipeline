@@ -62,7 +62,7 @@
    * A counter of style swaps. Each swap takes `next()`; its load handler
    * applies only while `isCurrent` says it is still the latest.
    *
-   * @returns {{next: function(): number, isCurrent: function(number): boolean}}
+   * @returns {{next: () => number, isCurrent: (value: number) => boolean}}
    */
   function swapGuard() {
     let generation = 0;

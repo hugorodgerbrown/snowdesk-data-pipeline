@@ -2706,9 +2706,10 @@ class TestRoutesGeojsonSacTour:
     def _sac(self, client: Client) -> dict[str, Any]:
         """Return the one copy's ``sac``."""
         features = client.get(GEOJSON_URL).json()["features"]
-        return next(
+        sac: dict[str, Any] = next(
             f["properties"]["sac"] for f in features if "sac" in f["properties"]
         )
+        return sac
 
     def test_a_copy_carries_the_readers_own_time(self, client: Client) -> None:
         """SNOW-1651: at M4 up, M10 down, the line takes 2h50m."""
@@ -3204,7 +3205,10 @@ class TestRoutesGeojsonLifts:
 def _owned_feature(client: Client, route: Route) -> dict[str, Any]:
     """Return one owned route's Feature from the routes feed."""
     features = client.get(GEOJSON_URL).json()["features"]
-    return next(f for f in features if f["properties"].get("uuid") == str(route.uuid))
+    feature: dict[str, Any] = next(
+        f for f in features if f["properties"].get("uuid") == str(route.uuid)
+    )
+    return feature
 
 
 @pytest.mark.django_db

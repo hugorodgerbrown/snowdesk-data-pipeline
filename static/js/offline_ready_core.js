@@ -97,20 +97,20 @@
    */
   /**
    * @typedef {Object} RunDeps
-   * @property {function(): unknown} drain Sends the queued edits.
-   * @property {function(): Promise<number>|number} waiting How many edits
+   * @property {() => unknown} drain Sends the queued edits.
+   * @property {() => Promise<number>|number} waiting How many edits
    *   are still waiting once the drain has had its turn.
    * @property {string[]} areas Area ids, in the order to run them.
-   * @property {function(string, function(StageName, StageCounts=): void): Promise<Outcome>|Outcome} syncOne
+   * @property {(id: string, onStage: (name: StageName, counts?: StageCounts) => void) => Promise<Outcome>|Outcome} syncOne
    *   Runs one area. The second argument is told each stage as the area's
    *   sync starts it (SNOW-1415), and SNOW-1487 its counts as they move;
    *   a host that cannot name its stages ignores it.
-   * @property {function(Step): void} [onStep] Told of every step as it starts
+   * @property {(step: Step) => void} [onStep] Told of every step as it starts
    *   and every area as it settles.
    * @property {AbortSignal} [signal] SNOW-1487: once aborted, no further
    *   area is started; the ones left are `skipped`.
    * @property {number} [drainTimeoutMs]
-   * @property {function(number): Promise<void>} [wait] Injected timer.
+   * @property {(ms: number) => Promise<void>} [wait] Injected timer.
    */
   /**
    * @typedef {Object} RunResult

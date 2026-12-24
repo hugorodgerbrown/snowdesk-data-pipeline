@@ -401,8 +401,8 @@
    * Fetch one collection, the one in flight before it dropped.
    *
    * @param {string} url
-   * @param {function({type: string, features: Array<any>}): void} done
-   * @param {function(): void} [missed] SNOW-1417: called instead of
+   * @param {(body: {type: string, features: Array<any>}) => void} done
+   * @param {() => void} [missed] SNOW-1417: called instead of
    *   settling the summit mark when the fetch fails or answers non-OK,
    *   such as the worker's offline miss on a dead radio.
    */
