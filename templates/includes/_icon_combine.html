@@ -1,11 +1,10 @@
 {% comment %}
-templates/includes/_icon_checklist.html — a checklist: two ticks, each
-beside a line, over a third line (SNOW-1732).
+templates/includes/_icon_combine.html — two lines meeting into one
+(SNOW-1741).
 
-Choose runs, under Edit route in the route panel's "…" menu
-(includes/_route_rail_menu_items.html) and the rows' menus, and the tile
-that leads the chooser (includes/_resort_tile.html, kind "route_runs"):
-the owner ticks the runs of the day to keep.
+Edit recording's Combine (includes/_recording_edit_panel.html): two
+neighbouring climbs or descents become one, as two runs where the skier
+stopped halfway are one run.
 
 Stroke width 2, the house idiom for every glyph (see _icon_pencil.html).
 
@@ -26,9 +25,6 @@ Parameters (passed via {% include … with … %}):
     stroke-linejoin="round"
     aria-hidden="true"
 >
-    <path d="m3 6 2 2 3.5-3.5" />
-    <path d="m3 13 2 2 3.5-3.5" />
-    <path d="M12 6.5h9" />
-    <path d="M12 13.5h9" />
-    <path d="M4 20h17" />
+    <path d="M6 3v4a6 6 0 0 0 6 6 6 6 0 0 0 6-6V3" />
+    <path d="M12 13v8" />
 </svg>

@@ -1,0 +1,33 @@
+{% comment %}
+templates/includes/_icon_eye.html — an eye, or an eye struck through
+(SNOW-1741).
+
+Edit recording (includes/_recording_edit_panel.html): struck through, it is
+Hide in the selection bar and the glyph of a hidden leg's row, which stays
+in the list, faint, with no label saying so; open, it is Show, in Hide's
+place when every selected leg is hidden.
+
+Stroke width 2, the house idiom for every glyph (see _icon_pencil.html).
+
+Parameters (passed via {% include … with … %}):
+  size      (int, optional) — rendered px, both axes. Default 17, the
+            design's row-action glyph size.
+  off       (bool, optional) — struck through: hidden, or Hide.
+  svg_class (string, optional) — classes on the <svg>.
+{% endcomment %}
+<svg
+    {% if svg_class %}class="{{ svg_class }}"{% endif %}
+    width="{{ size|default:17 }}"
+    height="{{ size|default:17 }}"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+>
+    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+    <circle cx="12" cy="12" r="3" />
+    {% if off %}<path d="m4 4 16 16" />{% endif %}
+</svg>

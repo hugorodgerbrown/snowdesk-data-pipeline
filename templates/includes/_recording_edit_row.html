@@ -1,0 +1,71 @@
+{% comment %}
+includes/_recording_edit_row.html — one leg in Edit recording (SNOW-1741,
+includes/_recording_edit_panel.html).
+
+One button: a select circle (filled with a tick while selected), the leg's
+glyph — ↑ a climb, ↓ a descent, the cabin (_icon_resort.html) a lift —
+its name ("Descent 3", "Lift"), its figures ("923m · 6.1km", a lift's
+"529m ↑ · 1.5km") and its start ("12:36", none on an untimed day). A tap
+selects it and its neighbours (static/js/recording_edit_core.js `select`).
+
+A HIDDEN leg stays in the list, faint: its glyph is the eye struck through
+(_icon_eye.html) and its figures are struck through. No label says
+"hidden"; the eye and the faint row do. A leg made since the panel opened
+(a new lift, a combined run) is tinted until Save.
+
+Rendered once, empty, into #recording-edit-row-template and cloned per row
+by static/js/recording_edit.js, which fills the hooks and sets the states;
+the component library renders it filled.
+
+Context:
+    kind       : str, optional — "climb", "descent" or "lift".
+    label      : str, optional — the leg's name.
+    figures    : str, optional — its figures line.
+    start      : str, optional — its start time.
+    selected   : bool, optional — selected.
+    hidden_leg : bool, optional — hidden: faint, the eye, struck figures.
+    fresh      : bool, optional — made since the panel opened: tinted.
+{% endcomment %}
+<li data-recording-edit-row class="data-[hidden-leg]:opacity-50" {% if hidden_leg %}data-hidden-leg{% endif %}>
+    <button
+        type="button"
+        data-recording-edit-pick
+        aria-pressed="{% if selected %}true{% else %}false{% endif %}"
+        class="flex min-h-11 w-full cursor-pointer items-center gap-3 px-1 py-1.5 text-left aria-pressed:bg-card-hover data-[fresh]:bg-route-line/10"
+        {% if fresh %}data-fresh{% endif %}
+    >
+        <span
+            aria-hidden="true"
+            class="flex h-5 w-5 flex-none items-center justify-center rounded-full border border-border-strong {% if selected %}bg-text-1 text-card{% endif %}"
+            data-recording-edit-circle
+        >
+            <span data-recording-edit-tick {% if not selected %}hidden{% endif %}>✓</span>
+        </span>
+        <span aria-hidden="true" class="flex w-4 flex-none justify-center text-route-line">
+            <span data-recording-edit-glyph="climb" {% if kind != "climb" or hidden_leg %}hidden{% endif %}>↑</span>
+            <span data-recording-edit-glyph="descent" {% if kind != "descent" or hidden_leg %}hidden{% endif %}>↓</span>
+            <span
+                data-recording-edit-glyph="lift"
+                class="text-text-2"
+                {% if kind != "lift" or hidden_leg %}hidden{% endif %}
+            >
+                {% include "includes/_icon_resort.html" with size=14 only %}
+            </span>
+            <span data-recording-edit-glyph="hidden" class="text-text-3" {% if not hidden_leg %}hidden{% endif %}>
+                {% include "includes/_icon_eye.html" with size=14 off=True only %}
+            </span>
+        </span>
+        <span
+            data-recording-edit-label
+            class="min-w-0 flex-1 truncate text-sm font-medium text-text-1"
+        >{{ label }}</span>
+        <span
+            data-recording-edit-figures
+            class="flex-none font-mono text-row-meta text-text-2 {% if hidden_leg %}line-through{% endif %}"
+        >{{ figures }}</span>
+        <span
+            data-recording-edit-start
+            class="w-11 flex-none text-right font-mono text-row-meta text-text-3"
+        >{{ start }}</span>
+    </button>
+</li>

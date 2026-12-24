@@ -472,11 +472,12 @@ class TestRouteCreateTour:
         assert "Route saved" not in body
         assert "suuntoapp" not in tour.name
         assert "Add to" not in body
-        # SNOW-1732: Edit route and Choose runs, each opening the trip's tool.
-        assert "Edit route" in body
-        assert "Choose runs" in body
-        assert f"?trip={tour.uuid}&amp;tool=runs" in body
-        assert f'data-open-tool="runs" data-open-trip="{tour.uuid}"' in body
+        # SNOW-1741: one edit, Edit recording, opening the trip's panel.
+        assert "Edit recording" in body
+        assert "Edit route" not in body
+        assert "Choose runs" not in body
+        assert f"?trip={tour.uuid}&amp;tool=edit" in body
+        assert f'data-open-tool="edit" data-open-trip="{tour.uuid}"' in body
 
     def test_add_to_lists_only_same_day_unrecorded_organised_trips(
         self, client: Client
@@ -914,9 +915,9 @@ class TestRouteRowOverflowMenu:
         assert f"/routes/partials/{route.uuid}/delete/" in body
 
     def test_the_items_are_menuitems_inside_the_role_menu(self, client: Client) -> None:
-        """Six items, each carrying the role — a ``<li>`` cannot.
+        """Five items, each carrying the role — a ``<li>`` cannot.
 
-        SNOW-1732: an uploaded route adds Edit route and Choose runs.
+        SNOW-1741: an uploaded route adds Edit recording.
 
         The separator between the two halves is ``aria-hidden`` and takes
         no role of its own: it groups the items visually and would
@@ -929,7 +930,7 @@ class TestRouteRowOverflowMenu:
         body = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
 
         assert body.count('role="menu"') == 1
-        assert body.count('role="menuitem"') == 6
+        assert body.count('role="menuitem"') == 5
         assert '<li aria-hidden="true"' in body
 
     def test_the_items_still_name_the_row_they_act_on(self, client: Client) -> None:
@@ -975,10 +976,8 @@ class TestRouteRowOverflowMenu:
         assert 'aria-label="Delete Haute Route"' in body
         assert "Remove" not in body
 
-    def test_a_recording_offers_edit_route_then_choose_runs(
-        self, client: Client
-    ) -> None:
-        """SNOW-1732: after the rule, before Rename; a drawn route has neither."""
+    def test_a_recording_offers_only_edit_recording(self, client: Client) -> None:
+        """SNOW-1741: after the rule, before Rename; a drawn route has none."""
         user = UserFactory.create()
         client.force_login(user)
         route = RouteFactory.create(user=user)
@@ -987,10 +986,14 @@ class TestRouteRowOverflowMenu:
         body = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
 
         edit = body.index(f'data-open-route="{route.uuid}"')
-        runs = body.index('data-open-tool="runs"')
         rename = body.index(f'data-route-rename="{route.uuid}"')
-        assert edit < runs < rename
-        assert f"?route={route.uuid}&amp;tool=runs" in body
+        assert edit < rename
+        assert f"?route={route.uuid}&amp;tool=edit" in body
+        assert body.count('data-open-tool="edit"') == 1
+        assert "Edit recording" in body
+        assert "Edit route" not in body
+        assert "Choose runs" not in body
+        assert 'data-open-tool="runs"' not in body
         assert f'data-open-route="{drawn.uuid}"' not in body
 
     def test_sharing_disabled_drops_only_the_share_item(self) -> None:
@@ -1013,8 +1016,8 @@ class TestRouteRowOverflowMenu:
 
         assert "data-route-share" not in body
         assert "data-overflow-trigger" in body
-        # SNOW-1732: Edit route and Choose runs for the uploaded route.
-        assert body.count('role="menuitem"') == 5
+        # SNOW-1741: Edit recording for the uploaded route.
+        assert body.count('role="menuitem"') == 4
 
     def test_delete_asks_first_through_hx_confirm_naming_the_route(
         self, client: Client
@@ -1243,7 +1246,7 @@ class TestRouteRowMenuSuuntoOrder:
 
         positions = self._order(body, "data-route-suunto-connect")
         assert positions == sorted(positions)
-        assert body.count('role="menuitem"') == 8
+        assert body.count('role="menuitem"') == 7
 
     def test_send_to_suunto_sits_after_download_gpx(self, client: Client) -> None:
         connection = SuuntoConnectionFactory.create()
@@ -1257,7 +1260,7 @@ class TestRouteRowMenuSuuntoOrder:
 
         positions = self._order(body, "data-route-suunto-send")
         assert positions == sorted(positions)
-        assert body.count('role="menuitem"') == 8
+        assert body.count('role="menuitem"') == 7
 
     def test_both_items_wear_the_watch(self, client: Client) -> None:
         """includes/_icon_watch.html, on Connect and on Send alike."""

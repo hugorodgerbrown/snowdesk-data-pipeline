@@ -49,13 +49,15 @@
  * an instruction about that arrival and nothing else. map.js opens the
  * trip's panel and starts its Add observation.
  *
- * ## `&tool=edit|runs` (SNOW-1732)
+ * ## `&tool=edit` (SNOW-1732, SNOW-1741)
  *
- * Edit route and Choose runs on the trip page, a Saved row or an upload
- * card link to `/map/?trip=<uuid>&tool=runs` (or `?route=<uuid>&tool=…`).
+ * Edit route and Edit recording on the trip page, a Saved row or an upload
+ * card link to `/map/?trip=<uuid>&tool=edit` (or `?route=<uuid>&tool=edit`).
  * `read` reports it as `tool` on a `trip` link, `readTool` names it for a
  * `?route=` arrival, and `strip` / `stripRoute` remove it with the line's
- * parameter. map.js opens the line's panel and then the tool.
+ * parameter. map.js opens the line's panel and then its edit: Edit
+ * recording on a recording, Edit route on any other line. The `runs`
+ * tool went with Choose runs (SNOW-1741), and is no tool now.
  *
  * ## `?line=<token>` (SNOW-1733)
  *
@@ -77,7 +79,7 @@
  *                                   `observe`, removed
  *   readRoute(search)             → the `?route=` uuid, or null
  *   stripRoute(search)            → the query string without it
- *   readTool(search)              → `'edit'`, `'runs'` or null
+ *   readTool(search)              → `'edit'` or null
  *
  * Every function here is pure, so it is unit-tested directly
  * (tests/js/test_trip_deeplink_core.js) with no browser and no map.
@@ -131,24 +133,24 @@
    * @property {string} value The identifier itself, still attacker-controlled.
    * @property {boolean} observe Whether the arrival should start Add
    *   observation (SNOW-1570): `observe=1` on a `trip` link only.
-   * @property {?string} tool The tool to open (SNOW-1732): `'edit'` or
-   *   `'runs'` on a `trip` link only, else null.
+   * @property {?string} tool The tool to open (SNOW-1732): `'edit'` on a
+   *   `trip` link only, else null.
    */
 
   /** Add observation on arrival (SNOW-1570). */
   var OBSERVE_PARAM = 'observe';
 
-  /** Edit route or Choose runs on arrival (SNOW-1732). */
+  /** Edit route or Edit recording on arrival (SNOW-1732, SNOW-1741). */
   var TOOL_PARAM = 'tool';
 
   /** The tools an arrival may open; anything else is no tool. */
-  var TOOLS = Object.freeze(['edit', 'runs']);
+  var TOOLS = Object.freeze(['edit']);
 
   /**
    * Read `&tool=`.
    *
    * @param {string} search A `location.search`, with or without its `?`.
-   * @returns {?string} `'edit'` or `'runs'`, or null.
+   * @returns {?string} `'edit'`, or null.
    */
   function readTool(search) {
     if (typeof search !== 'string' || !search) return null;

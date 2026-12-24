@@ -794,36 +794,42 @@ _EDIT_RE = re.compile(
 
 
 @pytest.mark.django_db
-class TestChooseRuns:
-    """SNOW-1732: Choose runs under Edit route, and the chooser it opens."""
+class TestEditRecording:
+    """SNOW-1741: Edit recording under Edit route, and the panel it opens."""
 
-    def test_choose_runs_sits_directly_under_edit_route(self, client: Client) -> None:
-        """Edit route → Choose runs → Restore original, owner items all."""
+    def test_edit_recording_sits_directly_under_edit_route(
+        self, client: Client
+    ) -> None:
+        """Edit route → Edit recording → Restore original, owner items all."""
         menu = _MENU_RE.search(_rail(_home(client)))
         assert menu is not None
         html = menu.group(0)
 
         positions = [
             html.index(label)
-            for label in ("Edit route", "Choose runs", "Restore original")
+            for label in ("Edit route", "Edit recording", "Restore original")
         ]
         assert positions == sorted(positions)
-        item = re.search(r"<li\b[^>]*data-route-rail-runs-item[^>]*>", html)
+        item = re.search(r"<li\b[^>]*data-route-rail-recording-item[^>]*>", html)
         assert item is not None
         assert "data-route-rail-owner" in item.group(0)
+        assert "data-route-rail-edit-item" in html
+        assert "Choose runs" not in html
 
-    def test_the_chooser_ships_hidden_inside_the_rail(self, client: Client) -> None:
+    def test_the_panel_ships_hidden_inside_the_rail(self, client: Client) -> None:
         """Rendered once and empty, with its endpoints on the nil uuid."""
         nil = "00000000-0000-0000-0000-000000000000"
         rail = _rail(_home(client))
-        start = rail.index("<div\n    data-route-runs\n")
+        start = rail.index("<div\n    data-recording-edit\n")
         tag = rail[start : rail.index(">", start) + 1]
 
         assert re.search(r"\shidden\s", tag)
         assert 'data-sheet-half="fit"' in tag
-        assert f'data-route-runs-url-template="/routes/{nil}/runs.json"' in tag
-        assert 'id="route-runs-row-template"' in rail
-        assert 'id="route-runs-strings-template"' in rail
+        assert f'data-recording-legs-url-template="/routes/{nil}/legs.json"' in tag
+        assert f'data-recording-edit-url-template="/routes/{nil}/edit/"' in tag
+        assert 'id="recording-edit-row-template"' in rail
+        assert 'id="recording-edit-strings-template"' in rail
+        assert "data-route-runs" not in rail
 
 
 @pytest.mark.django_db

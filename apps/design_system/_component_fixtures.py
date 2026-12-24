@@ -3054,7 +3054,7 @@ TRIP_ACTIONS_VARIANTS: tuple[dict[str, Any], ...] = (
         "context": _page_title_row(organiser=True),
     },
     {
-        "caption": "The organiser's recorded trip: Edit route and Choose runs too",
+        "caption": "The organiser's recorded trip: Edit recording too",
         "solo": True,
         "context": _page_title_row(organiser=True, tour=True),
     },
@@ -3510,55 +3510,131 @@ ROUTE_EDIT_SNAP_CHIP_VARIANTS: tuple[dict[str, Any], ...] = (
     },
 )
 
-# Choose runs (SNOW-1732) -----------------------------------------------------
-# The chooser, rendered once, empty and hidden inside the route rail and
-# filled by static/js/route_runs.js. Shown ``static`` with what the script
-# would write for a timed day: three runs, two ticked, the foot's totals.
+# Edit recording (SNOW-1741) -------------------------------------------------
+# The panel, rendered once, empty and hidden inside the route rail and filled
+# by static/js/recording_edit.js. Shown ``static`` with what the script would
+# write for the Verbier day of Hugo's mockup: a lift, a descent selected with
+# the climb after it, a hidden descent, and a new lift tinted until Save.
 
-_ROUTE_RUNS_ROWS: tuple[dict[str, Any], ...] = (
+_RECORDING_EDIT_ROWS: tuple[dict[str, Any], ...] = (
     {
-        "kind": "descent",
-        "label": "Descent 3",
-        "figures": "923m · 6.1km · 12:36",
-        "checked": True,
+        "kind": "lift",
+        "label": "Lift",
+        "figures": "529m ↑ · 1.5km",
+        "start": "10:37",
     },
     {
         "kind": "descent",
-        "label": "Descent 4",
-        "figures": "148m · 1.4km · 13:28",
-        "checked": False,
+        "label": "Descent 1",
+        "figures": "71m · 0.4km",
+        "start": "10:52",
+        "selected": True,
     },
     {
         "kind": "climb",
-        "label": "Climb 2",
-        "figures": "320m · 2.2km · 14:02",
-        "checked": True,
+        "label": "Climb 1",
+        "figures": "332m · 0.5km",
+        "start": "10:54",
+        "selected": True,
+    },
+    {
+        "kind": "descent",
+        "label": "Descent 2",
+        "figures": "423m · 1.9km",
+        "start": "10:54",
+    },
+    {
+        "kind": "descent",
+        "label": "Descent 5",
+        "figures": "503m · 2.5km",
+        "start": "12:34",
+        "hidden_leg": True,
     },
 )
 
-ROUTE_RUNS_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
+RECORDING_EDIT_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "A timed day — filled by route_runs.js when Choose runs opens",
+        "caption": "Two legs selected — Lift · Combine · Hide in the bar",
         "context": {
             "static": True,
             "sample": {
-                "name": "Verbier · Sun 20 Dec",
-                "count": "2 of 3",
-                "totals": "8.3km · 343m ↑ · 923m ↓ · 1h14",
-                "rows": _ROUTE_RUNS_ROWS,
+                "name": "Verbier · Tue 15 Dec",
+                "count": "8 runs · 14 legs · 1 hidden",
+                "figures": "2,931m ↓ · 18.3km",
+                "selected": 2,
+                "rows": _RECORDING_EDIT_ROWS,
+            },
+        },
+    },
+    {
+        "caption": "Nothing selected — the totals, Cancel and Save",
+        "context": {
+            "static": True,
+            "sample": {
+                "name": "Verbier · Tue 15 Dec",
+                "count": "8 runs · 14 legs · 1 hidden",
+                "figures": "2,931m ↓ · 18.3km",
+                "rows": tuple(
+                    {**row, "selected": False} for row in _RECORDING_EDIT_ROWS
+                ),
+            },
+        },
+    },
+    {
+        "caption": "A hidden leg selected — Hide becomes Show",
+        "context": {
+            "static": True,
+            "sample": {
+                "name": "Verbier · Tue 15 Dec",
+                "count": "5 runs · 11 legs · 1 hidden",
+                "figures": "2,428m ↓ · 15.4km",
+                "selected": 1,
+                "show": True,
+                "rows": (
+                    {**_RECORDING_EDIT_ROWS[0], "selected": False},
+                    {**_RECORDING_EDIT_ROWS[4], "selected": True},
+                ),
+            },
+        },
+    },
+    {
+        "caption": "One lift selected — Lift becomes Run",
+        "context": {
+            "static": True,
+            "sample": {
+                "name": "Verbier · Tue 15 Dec",
+                "count": "8 runs · 14 legs",
+                "figures": "2,931m ↓ · 18.3km",
+                "selected": 1,
+                "run": True,
+                "rows": ({**_RECORDING_EDIT_ROWS[0], "selected": True},),
             },
         },
     },
 )
 
-# One row of the chooser: ticked, and unticked (faded).
+# One row of the panel: a lift, a selected descent, a hidden leg, a new lift.
 
-ROUTE_RUNS_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
-    {"caption": "Ticked descent", "context": _ROUTE_RUNS_ROWS[0]},
-    {"caption": "Unticked descent — faded", "context": _ROUTE_RUNS_ROWS[1]},
+RECORDING_EDIT_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
+    {"caption": "Lift — the cabin, its rise", "context": _RECORDING_EDIT_ROWS[0]},
+    {"caption": "Selected descent", "context": _RECORDING_EDIT_ROWS[1]},
+    {
+        "caption": "Hidden descent — faint, the eye, no label",
+        "context": _RECORDING_EDIT_ROWS[4],
+    },
+    {
+        "caption": "A new lift, tinted until Save",
+        "context": {
+            "kind": "lift",
+            "label": "Lift",
+            "figures": "403m ↑ · 0.9km",
+            "start": "10:50",
+            "fresh": True,
+        },
+    },
     {
         "caption": "Untimed climb — no start time",
-        "context": {**_ROUTE_RUNS_ROWS[2], "figures": "320m · 2.2km"},
+        "context": {**_RECORDING_EDIT_ROWS[2], "selected": False, "start": ""},
     },
 )
 

@@ -3301,6 +3301,23 @@
     paintRouteSelection();
   };
 
+  // SNOW-1741: while Edit recording is open its own legs are the lines to
+  // read, so every saved route and trip line, the edited one included,
+  // fades to SELECTION_FADE (design rule 8); closing it paints the
+  // selection the panel had again.
+  let selectionBeforeRecordingEdit;
+  document.addEventListener('snowdesk:recording-edit-changed', (event) => {
+    const active = !!(event.detail && event.detail.active);
+    if (active) {
+      if (selectionBeforeRecordingEdit === undefined) selectionBeforeRecordingEdit = selectedRoute;
+      selectedRoute = { key: 'uuid', value: '' };
+    } else if (selectionBeforeRecordingEdit !== undefined) {
+      selectedRoute = selectionBeforeRecordingEdit;
+      selectionBeforeRecordingEdit = undefined;
+    }
+    paintRouteSelection();
+  });
+
   // The panel closing — its ×, Escape, a tap on the map — puts every
   // route back.
   document.addEventListener('snowdesk:route-rail-changed', () => {
@@ -4639,8 +4656,8 @@
    *
    * With ``&observe=1`` (SNOW-1570, the trip page's Add observation) the
    * trip opens with its panel and the panel's Add observation starts; with
-   * ``&tool=edit`` or ``&tool=runs`` (SNOW-1732) its Edit route or Choose
-   * runs opens.
+   * ``&tool=edit`` (SNOW-1732) its edit opens: Edit recording on a
+   * recording (SNOW-1741), Edit route otherwise.
    *
    * Silent in every case it cannot satisfy, exactly as the favourite and
    * route-share deep links are. A revoked or expired token answers 404
@@ -4675,8 +4692,8 @@
     // handleObserve does.
     // With no opener, or one that could not draw the trip, it falls
     // through to the plain arrival below.
-    // SNOW-1732: and Edit route or Choose runs (`&tool=`), from the trip
-    // page, a Saved row or an upload card: the panel opens on its tool.
+    // SNOW-1732: and Edit route or Edit recording (`&tool=edit`), from the
+    // trip page, a Saved row or an upload card: the panel opens on it.
     if ((link.observe || link.tool) && window.pwaTripOpener) {
       let drawn = false;
       try {
@@ -13241,6 +13258,9 @@
       if (isOverlayControlEvent(e.originalEvent)) return;
       // SNOW-1616: a tap on a place-review dot is map_edit_places.js's alone.
       if (window.pwaEditPlaces && window.pwaEditPlaces.claims(e)) return;
+      // SNOW-1741: while a recording is edited, a tap on one of its legs
+      // selects it (static/js/recording_edit.js).
+      if (window.pwaRecordingEdit && window.pwaRecordingEdit.claims(e)) return;
 
       const tap = resolveMapTap(e.point);
       switch (tap.kind) {

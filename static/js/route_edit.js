@@ -31,9 +31,10 @@
  * `snowdesk:routes-changed` with `edited`, so the map waits for the new
  * terrain walk and an open routes list re-reads. The toast says "Start
  * removed" or "End removed", with an Undo that posts the answer's
- * `previous_kept` back as `{kept}`. Restore original (`restore`, from the
- * menu) posts routes:restore and toasts "Original route restored" with
- * the same Undo.
+ * `previous_kept` back as `{kept}`, and its `previous_marks` (SNOW-1741,
+ * a recording's lift and join marks) as `{marks}`. Restore original
+ * (`restore`, from the menu) posts routes:restore and toasts "Original
+ * route restored" with the same Undo, which brings the marks back too.
  *
  * OFFLINE. Every write needs the network, so the apply button is disabled
  * while window.pwaConnectivity says the app is not using it, and
@@ -418,7 +419,7 @@
    *
    * @param {string} url
    * @param {?object} body
-   * @returns {Promise<{feature: object, previous_kept: Array<number>}>}
+   * @returns {Promise<{feature: object, previous_kept: Array<number>, previous_marks: ?object}>}
    */
   function post(url, body) {
     return fetch(url, {
@@ -432,7 +433,12 @@
     }).then(function (answer) {
       var feature = Object.assign({}, answer);
       delete feature.previous_kept;
-      return { feature: feature, previous_kept: answer.previous_kept };
+      delete feature.previous_marks;
+      return {
+        feature: feature,
+        previous_kept: answer.previous_kept,
+        previous_marks: answer.previous_marks || null,
+      };
     });
   }
 
@@ -452,10 +458,15 @@
    *
    * @param {string} editUrl The route's or tour's edit endpoint.
    * @param {Array<number>} kept
+   * @param {?object} [marks] The marks it carried (SNOW-1741); left out,
+   *   the route keeps the ones it has.
    */
-  function undo(editUrl, kept) {
+  function undo(editUrl, kept, marks) {
     if (!editUrl || !Array.isArray(kept)) return;
-    post(editUrl, { kept: kept })
+    /** @type {{kept: Array<number>, marks?: object}} */
+    var body = { kept: kept };
+    if (marks) body.marks = marks;
+    post(editUrl, body)
       .then(function (answer) { landed(answer.feature); })
       .catch(function () { toast(STRINGS['edit-failed']); });
   }
@@ -466,11 +477,12 @@
    * @param {string} message
    * @param {string} editUrl Where Undo posts.
    * @param {Array<number>} kept The window Undo returns to.
+   * @param {?object} [marks] The marks Undo returns to (SNOW-1741).
    */
-  function toastWithUndo(message, editUrl, kept) {
+  function toastWithUndo(message, editUrl, kept, marks) {
     toast(message, {
       label: STRINGS.undo,
-      onPress: function () { undo(editUrl, kept); },
+      onPress: function () { undo(editUrl, kept, marks); },
     });
   }
 
@@ -492,6 +504,7 @@
           STRINGS[current.side === 'start' ? 'removed-start' : 'removed-end'],
           current.editUrl,
           answer.previous_kept,
+          answer.previous_marks,
         );
       })
       .catch(function () {
@@ -520,7 +533,7 @@
         var props = (answer.feature && answer.feature.properties) || {};
         var answered = self.pwaRouteProfile ? self.pwaRouteProfile.readJson(props.urls) : null;
         var editUrl = endpoints.edit || (answered && answered.edit) || '';
-        toastWithUndo(STRINGS.restored, editUrl, answer.previous_kept);
+        toastWithUndo(STRINGS.restored, editUrl, answer.previous_kept, answer.previous_marks);
       })
       .catch(function () { toast(STRINGS['edit-failed']); });
   }

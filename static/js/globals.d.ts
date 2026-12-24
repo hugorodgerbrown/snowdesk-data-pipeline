@@ -349,8 +349,8 @@ interface Window {
   pwaRouteRailCore: any;
   /** static/js/route_edit_core.js — the route edit's cut, snap and figures (SNOW-1536). */
   pwaRouteEditCore: any;
-  /** static/js/route_runs_core.js — Choose runs' windows, totals and copy (SNOW-1732). */
-  pwaRouteRunsCore: any;
+  /** static/js/recording_edit_core.js — Edit recording's rows, actions and Save body (SNOW-1741). */
+  pwaRecordingEditCore: any;
   /** static/js/aspect_wheel_core.js — the aspect wheel's state and SVG. */
   pwaAspectWheelCore: any;
   /** static/js/route_point_card_core.js — the point card's words and gradient. */
@@ -497,11 +497,12 @@ interface Window {
     moveCutToIndex(index: number): void;
     restore(uuid: string): void;
   };
-  /** static/js/route_runs.js — Choose runs (SNOW-1732). */
-  pwaRouteRuns: {
+  /** static/js/recording_edit.js — Edit recording (SNOW-1741). */
+  pwaRecordingEdit: {
     start(context: { feature: any }): boolean;
     cancel(): void;
     active(): boolean;
+    claims(event: { point: { x: number; y: number } }): boolean;
     openTool(spec: { tool: string; route?: string | null; trip?: string | null }): Promise<boolean>;
     handleToolClick(event: Event, close?: () => void): boolean;
   };

@@ -554,8 +554,8 @@
     const target = /** @type {HTMLElement} */ (event.target);
     if (!target || !target.closest) return;
     if (handlePendingClick(event)) return;
-    // SNOW-1732: Edit route and Choose runs on a row or an upload card.
-    if (window.pwaRouteRuns && window.pwaRouteRuns.handleToolClick(event, closeSheet)) return;
+    // SNOW-1741: Edit recording on a row or an upload card.
+    if (window.pwaRecordingEdit && window.pwaRecordingEdit.handleToolClick(event, closeSheet)) return;
     if (handleFocusClick(event)) return;
     if (handleShareClick(event)) return;
     if (handleRenameClick(event)) return;
@@ -931,11 +931,11 @@
     return true;
   }
 
-  /** Show the route card's Edit route and Choose runs (SNOW-1732).
+  /** Show the route card's Edit recording (SNOW-1741).
    *
-   * Each carries the new route's uuid (`data-open-route`), which
-   * window.pwaRouteRuns.handleToolClick reads on a press. Hidden with no
-   * uuid to address.
+   * It carries the new route's uuid (`data-open-route`), which
+   * window.pwaRecordingEdit.handleToolClick reads on a press. Hidden with
+   * no uuid to address.
    *
    * @param {string} uuid The new route's uuid, or ''.
    * @returns {void}

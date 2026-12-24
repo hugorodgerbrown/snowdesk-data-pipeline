@@ -108,8 +108,7 @@ document.body.innerHTML = `
       <input type="text" data-card-name-input aria-label="Route name">
       <p data-route-confirmation-notice hidden></p>
       <div data-route-confirmation-tools hidden>
-        <div data-open-tool="edit" data-open-route=""><button type="button">Edit route</button></div>
-        <div data-open-tool="runs" data-open-route=""><button type="button">Choose runs</button></div>
+        <div data-open-tool="edit" data-open-route=""><button type="button">Edit recording</button></div>
       </div>
       <button type="button" data-action="dismiss">Close</button>
     </div>
@@ -1857,20 +1856,21 @@ describe('the upload card stays open and names what was made (SNOW-1734)', () =>
     expect(nameField().hidden).toBe(false);
   });
 
-  it('offers Edit route and Choose runs on the new route (SNOW-1732)', async () => {
+  it('offers Edit recording on the new route (SNOW-1741)', async () => {
     answerUploadWith(ownedRow());
     await uploadThroughThePicker();
 
     const tools = sheet.querySelector('[data-route-confirmation-tools]');
     expect(tools.hidden).toBe(false);
-    const runs = sheet.querySelector('[data-open-tool="runs"]');
-    expect(runs.getAttribute('data-open-route')).toBe(ROUTE_UUID);
+    expect(sheet.querySelectorAll('[data-open-tool]')).toHaveLength(1);
+    const edit = sheet.querySelector('[data-open-tool="edit"]');
+    expect(edit.getAttribute('data-open-route')).toBe(ROUTE_UUID);
 
     const handleToolClick = vi.fn(() => true);
-    window.pwaRouteRuns = { handleToolClick };
-    runs.querySelector('button').click();
+    window.pwaRecordingEdit = { handleToolClick };
+    edit.querySelector('button').click();
     expect(handleToolClick).toHaveBeenCalled();
-    delete window.pwaRouteRuns;
+    delete window.pwaRecordingEdit;
   });
 
   it('keeps the sheet open on a trip card with the name filled in and a Close', async () => {

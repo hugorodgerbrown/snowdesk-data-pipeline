@@ -186,10 +186,10 @@ describe('&observe=1 (SNOW-1570)', () => {
   });
 });
 
-describe('tool (SNOW-1732)', () => {
-  it('reads Edit route or Choose runs on a trip arrival', () => {
-    expect(core.read(`?trip=${UUID}&tool=runs`).tool).toBe('runs');
+describe('tool (SNOW-1732, SNOW-1741)', () => {
+  it('reads the edit tool on a trip arrival, and no longer runs', () => {
     expect(core.read(`?trip=${UUID}&tool=edit`).tool).toBe('edit');
+    expect(core.read(`?trip=${UUID}&tool=runs`).tool).toBeNull();
   });
 
   it('ignores a tool it does not know, and on a link-holder arrival', () => {
@@ -198,7 +198,8 @@ describe('tool (SNOW-1732)', () => {
   });
 
   it('reads the tool beside a route arrival', () => {
-    expect(core.readTool(`?route=${UUID}&tool=runs`)).toBe('runs');
+    expect(core.readTool(`?route=${UUID}&tool=edit`)).toBe('edit');
+    expect(core.readTool(`?route=${UUID}&tool=runs`)).toBeNull();
     expect(core.readTool(`?route=${UUID}`)).toBeNull();
     expect(core.readTool('')).toBeNull();
   });

@@ -383,9 +383,9 @@ Context:
     {# SNOW-1536: removing the route's start or its end. Hidden until the #}
     {# menu's Edit route; static/js/route_edit.js fills it.               #}
     {% include "includes/_route_edit_panel.html" only %}
-    {# SNOW-1732: Choose runs, hidden until the menu's Choose runs;       #}
-    {# static/js/route_runs.js fills it.                                   #}
-    {% include "includes/_route_runs_panel.html" only %}
+    {# SNOW-1741: Edit recording, hidden until the menu's Edit recording; #}
+    {# static/js/recording_edit.js fills it.                               #}
+    {% include "includes/_recording_edit_panel.html" only %}
     {# The CSRF token the rail's Share, Send to Suunto, Rename, Delete and #}
     {# edit posts carry.                                                     #}
     <form data-route-rail-csrf hidden>

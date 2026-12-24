@@ -139,14 +139,15 @@
  * `snowdesk:connectivity-changed`. Closing the rail, opening another route
  * and Escape all cancel an open edit first.
  *
- * CHOOSE RUNS (SNOW-1732). One more owner item, under Edit route, for a
- * recording: an uploaded route (`source` "GPX") or a trip whose feature
- * carries `urls.runs`. It hands the open line's feature to
- * window.pwaRouteRuns (static/js/route_runs.js), which shows the chooser
- * in the rail's place as the edit panel does, and is disabled offline. A
- * plan holding an uploaded file carries the tour's edit URLs, and its menu
- * is fitted by them as a tour's is. `openTool` opens either tool from a
- * row, an upload card or a map arrival.
+ * EDIT RECORDING (SNOW-1741). On a recording — an uploaded route (`source`
+ * "GPX") or a trip whose feature carries `urls.legs` — Edit recording takes
+ * Edit route's place in the menu. It hands the open line's feature to
+ * window.pwaRecordingEdit (static/js/recording_edit.js), which shows its
+ * panel in the rail's place as the edit panel does, and is disabled
+ * offline. A drawn, SAC or planned line keeps Edit route. A plan holding an
+ * uploaded file carries the tour's edit URLs, and its menu is fitted by
+ * them as a tour's is. `openTool('edit')` opens whichever of the two the
+ * line has, from a row, an upload card or a map arrival.
  *
  * A TOUR (SNOW-1562). A tour's feature (apps/trips/views.py
  * `_tour_properties`) carries `trip_kind: "tour"`, its kind line
@@ -234,9 +235,10 @@
  *   addObservation()
  *                  — the open trip's Add observation; false when no trip
  *                    is open or the report flow is missing
- *   openTool(tool) — open "edit" (Edit route) or "runs" (Choose runs) on
- *                    the open line, as its menu item does (SNOW-1732);
- *                    false when the line does not offer it
+ *   openTool(tool) — open "edit" (Edit route, or Edit recording on a
+ *                    recording) on the open line, as its menu item does
+ *                    (SNOW-1732, SNOW-1741); false when the line does
+ *                    not offer it
  *   cursorPoint()  — the panel's bottom edge below the cursor line (a
  *                    phone sheet's top edge), viewport px, or null; the
  *                    leader line's stop
@@ -373,9 +375,14 @@
   var editEl = /** @type {HTMLButtonElement|null} */ (rail.querySelector('[data-route-rail-edit]'));
   var restoreEl = /** @type {HTMLButtonElement|null} */ (rail.querySelector('[data-route-rail-restore]'));
   var restoreRow = /** @type {HTMLElement|null} */ (rail.querySelector('[data-route-rail-edited]'));
-  // SNOW-1732: Choose runs, under Edit route, for a recording.
-  var runsEl = /** @type {HTMLButtonElement|null} */ (rail.querySelector('[data-route-rail-runs]'));
-  var runsRow = /** @type {HTMLElement|null} */ (rail.querySelector('[data-route-rail-runs-item]'));
+  var editRow = /** @type {HTMLElement|null} */ (rail.querySelector('[data-route-rail-edit-item]'));
+  // SNOW-1741: Edit recording, in Edit route's place on a recording.
+  var recordingEl = /** @type {HTMLButtonElement|null} */ (
+    rail.querySelector('[data-route-rail-recording]')
+  );
+  var recordingRow = /** @type {HTMLElement|null} */ (
+    rail.querySelector('[data-route-rail-recording-item]')
+  );
   var renameInput = rail.querySelector('[data-row-rename-input]');
   var claimEl = rail.querySelector('[data-route-rail-claim]');
   // SNOW-1563: a trip's notes, under the header.
@@ -565,7 +572,8 @@
     }
     if (renameEl) renameEl.setAttribute('data-route-rename', current.uuid);
     if (restoreRow) restoreRow.hidden = !current.edited;
-    if (runsRow) runsRow.hidden = !current.recording;
+    if (recordingRow) recordingRow.hidden = !current.recording;
+    if (editRow) editRow.hidden = current.recording;
     paintEditItems();
   }
 
@@ -587,8 +595,8 @@
       ['[data-route-rail-share]', sharing],
       ['[data-route-rail-share-trip]', !!urls.share],
       ['[data-route-rail-stop]', !!current.lineStopUrl && current.lineShared],
-      ['[data-route-rail-edit]', !!urls.edit],
-      ['[data-route-rail-runs]', !!urls.runs],
+      ['[data-route-rail-edit]', !!urls.edit && !urls.legs],
+      ['[data-route-rail-recording]', !!urls.legs && !!urls.edit],
       ['[data-route-rail-restore]', !!urls.restore && current.edited],
       ['[data-route-rename]', false],
       ['[data-route-rail-delete]', false],
@@ -625,7 +633,7 @@
   function paintEditItems() {
     var offline = !online();
     if (editEl) editEl.disabled = offline || !window.pwaRouteEdit;
-    if (runsEl) runsEl.disabled = offline || !window.pwaRouteRuns;
+    if (recordingEl) recordingEl.disabled = offline || !window.pwaRecordingEdit;
     if (restoreEl) restoreEl.disabled = offline;
     if (suuntoSendEl) suuntoSendEl.disabled = offline || suuntoSending;
   }
@@ -647,10 +655,10 @@
     announceRailChanged();
   });
 
-  /** Cancel an open edit or run choice, if one is open (SNOW-1536, SNOW-1732). */
+  /** Cancel an open edit, if one is open (SNOW-1536, SNOW-1741). */
   function cancelEdit() {
     if (window.pwaRouteEdit && window.pwaRouteEdit.active()) window.pwaRouteEdit.cancel();
-    if (window.pwaRouteRuns && window.pwaRouteRuns.active()) window.pwaRouteRuns.cancel();
+    if (window.pwaRecordingEdit && window.pwaRecordingEdit.active()) window.pwaRecordingEdit.cancel();
   }
 
   /**
@@ -662,7 +670,7 @@
     var editable = !!current.uuid || !!current.urls.edit;
     if (!editable || !currentFeature || !window.pwaRouteEdit || !online()) return false;
     var index = cursor ? cursor.state().index : null;
-    if (window.pwaRouteRuns && window.pwaRouteRuns.active()) window.pwaRouteRuns.cancel();
+    if (window.pwaRecordingEdit && window.pwaRecordingEdit.active()) window.pwaRecordingEdit.cancel();
     if (!window.pwaRouteEdit.start({ feature: currentFeature, index: index })) return false;
     toolOpened();
     return true;
@@ -682,32 +690,35 @@
     announceRailChanged();
   }
 
+  /** @returns {boolean} Whether the open line is a recording (SNOW-1741). */
+  function isRecording() {
+    return current.recording || !!current.urls.legs;
+  }
+
   /**
-   * Open Choose runs on the open recording (SNOW-1732).
+   * Open Edit recording on the open recording (SNOW-1741).
    *
    * @returns {boolean} Whether it opened.
    */
-  function startRuns() {
-    var offered = current.recording || !!current.urls.runs;
-    if (!offered || !currentFeature || !window.pwaRouteRuns || !online()) return false;
+  function startRecording() {
+    if (!isRecording() || !currentFeature || !window.pwaRecordingEdit || !online()) return false;
     if (window.pwaRouteEdit && window.pwaRouteEdit.active()) window.pwaRouteEdit.cancel();
-    if (!window.pwaRouteRuns.start({ feature: currentFeature })) return false;
+    if (!window.pwaRecordingEdit.start({ feature: currentFeature })) return false;
     toolOpened();
     return true;
   }
 
   /**
-   * Open a tool on the open line, as its menu item would (SNOW-1732): the
-   * way in from the rows, the upload cards and a map arrival.
+   * Open the open line's edit, as its menu item would (SNOW-1732): the way
+   * in from the rows, the upload cards and a map arrival. A recording
+   * opens Edit recording (SNOW-1741), any other line Edit route.
    *
-   * @param {string} tool "edit" or "runs".
+   * @param {string} tool "edit".
    * @returns {boolean} Whether it opened.
    */
   function openTool(tool) {
-    if (rail.hidden) return false;
-    if (tool === 'runs') return startRuns();
-    if (tool === 'edit') return startEdit();
-    return false;
+    if (rail.hidden || tool !== 'edit') return false;
+    return isRecording() ? startRecording() : startEdit();
   }
 
   /**
@@ -1004,7 +1015,7 @@
       name: props.name || STRINGS.untitled,
       // SNOW-1536: offers Restore original.
       edited: props.edited === true || props.edited === 'true',
-      // SNOW-1732: an uploaded route, which offers Choose runs.
+      // SNOW-1741: an uploaded route, which offers Edit recording.
       recording: !!props.uuid && props.source === 'GPX',
       // SNOW-1562: a tour, its panel driven by the URLs its feature carries.
       tripTour: props.trip_kind === 'tour',
@@ -1911,8 +1922,8 @@
       startEdit();
       return;
     }
-    if (target.closest('[data-route-rail-runs]')) {
-      startRuns();
+    if (target.closest('[data-route-rail-recording]')) {
+      startRecording();
       return;
     }
     if (target.closest('[data-route-rail-restore]')) {
@@ -1987,8 +1998,8 @@
       window.pwaRouteEdit.cancel();
       return;
     }
-    if (window.pwaRouteRuns && window.pwaRouteRuns.active()) {
-      window.pwaRouteRuns.cancel();
+    if (window.pwaRecordingEdit && window.pwaRecordingEdit.active()) {
+      window.pwaRecordingEdit.cancel();
       return;
     }
     // SNOW-1064: a point placed on the route clears first, as the point
@@ -2017,7 +2028,7 @@
     isOpen: function () { return !rail.hidden; },
     // Hugo, 2026-11-26: the open trip's Add observation, for the Trips row.
     addObservation: addObservation,
-    // SNOW-1732: Edit route or Choose runs, from a row, a card or an arrival.
+    // SNOW-1741: Edit route or Edit recording, from a row, a card or an arrival.
     openTool: openTool,
     cursor: function () { return cursor; },
     // SNOW-1230: which route is open, for the example walkthrough — a
