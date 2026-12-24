@@ -145,6 +145,11 @@ const PARSE_TIME_CORES = [
   // every suite, and a bundle booted without it would offer no Save on a
   // shared route, which no suite would be asserting on purpose.
   'route_upload_core.js',
+  // SNOW-1744: not a parse-time read — `map.js` reaches
+  // `pwaMapAddressCore` when a region, resort or weather point is
+  // selected. Here because a bundle booted without it falls back to the
+  // old address writes, which no suite would be asserting on purpose.
+  'map_address_core.js',
 ];
 
 /** map.html's script order for the map bundle. */
