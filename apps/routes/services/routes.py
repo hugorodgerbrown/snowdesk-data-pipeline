@@ -5,8 +5,9 @@ Provides ``create_route`` (and ``upload_route``, which also says which
 track of a multi-track file it took — SNOW-996), ``save_parsed_route``
 (the write half of an upload, shared with a route carried over from the
 GPX Explorer — SNOW-1542), ``create_drawn_route``
-(SNOW-1255) and ``delete_route`` — the mutating entry points used by
-``apps/routes/views.py``. Parsing itself lives next door in
+(SNOW-1255), ``save_recording_part`` (SNOW-1743: Edit recording's Save as
+line) and ``delete_route`` — the mutating entry points used by
+``apps/routes/views.py`` and ``apps/trips/views.py``. Parsing itself lives next door in
 ``gpx.py``; this module owns the per-user cap and the database write.
 
 The uploaded bytes reach ``create_route``, are handed to ``parse_gpx``, and
@@ -30,25 +31,41 @@ race for both.
 
 from __future__ import annotations
 
+import datetime
 import logging
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.utils.formats import date_format
 from django.utils.translation import gettext
 
 from apps.regions.services.track_regions import resolve_track_regions
 from apps.routes.models import Route
-from apps.routes.services.drawn import draft_route
+from apps.routes.services.drawn import clean_name, draft_route
+from apps.routes.services.edits import (
+    RouteEditError,
+    clean_stretches,
+    snapshot,
+)
 from apps.routes.services.gpx import ParsedRoute, parse_gpx
 from apps.routes.services.lift_kinds import enqueue_lift_kinds
 from apps.routes.services.slope_segments import enqueue_route_slope_sampling
-from apps.routes.services.track_render import lift_ranges_of, stamp_render
+from apps.routes.services.track_render import (
+    Recording,
+    lift_ranges_of,
+    stamp_render,
+)
 from track.render import build_track_render
+from track.stretches import clean_breaks
+from track.terrain_heights import climb_totals
 from track.timing import strip_time
+from track.trim import TrimError, cut_windows, line_length_m
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
@@ -207,7 +224,12 @@ def upload_route(
 
 
 def save_parsed_route(
-    user: "User", parsed: ParsedRoute, source_filename: str = ""
+    user: "User",
+    parsed: ParsedRoute,
+    source_filename: str = "",
+    *,
+    source: str = Route.Source.GPX,
+    crossed_regions: list[str] | None = None,
 ) -> Route:
     """Store an already-parsed GPX track as a Route for the given user.
 
@@ -231,6 +253,11 @@ def save_parsed_route(
         parsed: The parsed file (``parse_gpx``).
         source_filename: The uploaded file's name, kept as a label.
             Defaults to "".
+        source: How the route arrived (SNOW-1743): ``GPX`` for a file or a
+            copy, ``RECORDING_PART`` for Save as line.
+        crossed_regions: The regions the track crosses, when the caller
+            has resolved them already (Save as line names the line from
+            them); resolved here when None.
 
     Returns:
         The newly created Route.
@@ -243,12 +270,17 @@ def save_parsed_route(
     # SNOW-945: the regions the track crosses, resolved outside the
     # transaction for the same reason the parse is.
     # SNOW-1732: a copy of a kept line is resolved stretch by stretch.
-    crossed = resolve_track_regions(strip_time(parsed.points), parsed.breaks)
+    crossed = (
+        crossed_regions
+        if crossed_regions is not None
+        else resolve_track_regions(strip_time(parsed.points), parsed.breaks)
+    )
 
     with transaction.atomic():
         _locked_cap_recheck(user)
         route = Route.objects.create(
             user=user,
+            source=source,
             name=parsed.name[:_NAME_MAX_LENGTH],
             source_filename=source_filename[:_FILENAME_MAX_LENGTH],
             points=parsed.points,
@@ -307,6 +339,175 @@ def save_parsed_route(
     # SNOW-994: a route that rode a lift has the map name each ride's kind,
     # after the walk so the render it rebuilds already has its terrain.
     enqueue_lift_kinds(route)
+    return route
+
+
+# The day a recorded Route's part is named for: its start in Swiss
+# wall-clock, as a tour's day is (apps.routes.services.edits._TOUR_ZONE).
+_PART_ZONE = ZoneInfo("Europe/Zurich")
+
+# What a shortened place ends with.
+_ELLIPSIS = "…"
+
+
+def _part_day(recording: Recording, original: dict[str, Any]) -> datetime.date | None:
+    """Return the day a saved part is named for, or None (SNOW-1743).
+
+    A Trip's own ``date``; a Route's original start, read in Swiss
+    wall-clock. An untimed upload has no day.
+
+    Args:
+        recording: The Route or Trip the part is cut from.
+        original: Its original (or the snapshot standing for it).
+
+    Returns:
+        The day, or None.
+
+    """
+    if not isinstance(recording, Route):
+        day: datetime.date | None = getattr(recording, "date", None)
+        return day
+    started = original.get("started_at")
+    if not started:
+        return None
+    return datetime.datetime.fromisoformat(started).astimezone(_PART_ZONE).date()
+
+
+def part_name(label: str, place: str, day: datetime.date | None) -> str:
+    """Return a saved part's name, held to the column (SNOW-1743).
+
+    "Descent 6 · Verbier · Wed 18 Feb", or "Descent 6 · Verbier" with no
+    day. Too long, the PLACE is shortened, never the legs or the day.
+
+    Args:
+        label: The legs, "Descent 6" or "Climb 4 – Descent 6", cleaned.
+        place: The place, as ``apps.trips.services.trip_naming.place_name``
+            names a recorded trip's.
+        day: The recorded day, or None.
+
+    Returns:
+        The name, at most ``_NAME_MAX_LENGTH`` characters.
+
+    """
+
+    def joined(at: str) -> str:
+        if day is None:
+            return gettext("%(legs)s · %(place)s") % {"legs": label, "place": at}
+        return gettext("%(legs)s · %(place)s · %(date)s") % {
+            "legs": label,
+            "place": at,
+            "date": date_format(day, "D j M"),
+        }
+
+    name = joined(place)
+    if len(name) <= _NAME_MAX_LENGTH:
+        return name
+    room = _NAME_MAX_LENGTH - len(joined("")) - len(_ELLIPSIS)
+    if room > 0:
+        return joined(place[:room].rstrip() + _ELLIPSIS)
+    return name[:_NAME_MAX_LENGTH]
+
+
+def save_recording_part(
+    user: "User",
+    recording: Recording,
+    stretches: Any,
+    label: Any,
+    *,
+    place_of: Callable[[Sequence[float], Sequence[str]], str],
+) -> Route:
+    """Save part of a recording as a line of its own (SNOW-1743).
+
+    Edit recording's Save as line: the stretches of the ORIGINAL the
+    selected legs cover, in metres along it (``clean_stretches``), cut
+    with their ends interpolated (``track.trim.cut_windows``) into one
+    untimed Route, a gap (``breaks``) wherever a lift or a hidden leg lay
+    between two stretches and wherever the original had one, so no line
+    is drawn across ground it never covered
+    (docs/decisions/a-kept-line-can-have-gaps.md). An edited recording is
+    cut from its original, so the panel's own legs are what is cut.
+
+    Times are stripped and ``ele`` kept; ``started_at``, ``finished_at``
+    and ``timing`` stay empty. The figures skip the gaps:
+    ``distance_m`` is the cut's length along its stored points, the climb
+    summed over them. The recording itself is not written to.
+
+    The row is written by ``save_parsed_route``, the path an upload and
+    Save a copy take: the locked cap check, the regions, the render
+    stamped before the write, the terrain walk queued after the commit.
+
+    Args:
+        user: The recording's owner (or the trip's organiser), whose
+            routes gain the line.
+        recording: The Route or Trip the legs are cut from; the caller has
+            authorised it and checked it ``is_recording``.
+        stretches: The request's ``[[from_m, to_m], …]``.
+        label: The legs the line covers, "Descent 6" or "Climb 4 –
+            Descent 6", as the panel names them.
+        place_of: ``apps.trips.services.trip_naming.place_name``, passed in
+            because this app may not import that one.
+
+    Returns:
+        The new Route, ``source`` ``RECORDING_PART``.
+
+    Raises:
+        RouteEditError: For stretches that are not a cut of the original,
+            or a label that is not text.
+        RouteLimitReached: When the user already holds
+            ``settings.ROUTES_MAX_PER_USER`` routes.
+
+    """
+    _assert_under_cap(user)
+    if not isinstance(label, str):
+        raise RouteEditError("label is not text")
+    legs = clean_name(label) or gettext("Part of a recording")
+    original = recording.original or snapshot(recording)
+    windows = clean_stretches(stretches, float(original["length_m"]))
+    original_points = original["points"]
+    try:
+        cut = cut_windows(
+            original_points,
+            windows,
+            clean_breaks(original.get("breaks"), len(original_points)),
+        )
+    except TrimError as exc:
+        raise RouteEditError(str(exc)) from exc
+    points = strip_time(cut.points)
+    breaks = list(cut.breaks)
+    ascent_m, descent_m = climb_totals(points, breaks=breaks)
+    crossed = resolve_track_regions(points, breaks)
+    bounds = [
+        min(float(point[0]) for point in points),
+        min(float(point[1]) for point in points),
+        max(float(point[0]) for point in points),
+        max(float(point[1]) for point in points),
+    ]
+    name = part_name(legs, place_of(bounds, crossed), _part_day(recording, original))
+    parsed = ParsedRoute(
+        name=name,
+        points=points,
+        distance_m=line_length_m(points, breaks),
+        ascent_m=ascent_m,
+        descent_m=descent_m,
+        started_at=None,
+        finished_at=None,
+        point_count=len(points),
+        bounds=bounds,
+        track_count=1,
+        source_point_count=len(points),
+        element="",
+        breaks=breaks,
+    )
+    route = save_parsed_route(
+        user, parsed, source=Route.Source.RECORDING_PART, crossed_regions=crossed
+    )
+    logger.info(
+        "Recording part saved: user=%s from=%s part=%s stretches=%d",
+        user.pk,
+        recording.uuid,
+        route.uuid,
+        len(windows),
+    )
     return route
 
 

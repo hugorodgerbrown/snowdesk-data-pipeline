@@ -119,6 +119,15 @@ it keeps the ride.
 the marks and the kept windows, for the panel. Only a recording offers it
 (``is_recording``): an uploaded file or, on a trip, a Suunto workout.
 
+## Save as line (SNOW-1743)
+
+``clean_stretches`` checks the stretches Edit recording's Save as line
+posts, in metres along the original as ``kept`` is, and
+``apps.routes.services.routes.save_recording_part`` cuts them into a line
+of their own. ``line_is_recorded`` says whether a line carries a recorded
+time, which no longer offers Share line
+(docs/decisions/only-a-saved-line-is-shared.md).
+
 ## A tour is edited as a route is (SNOW-1562)
 
 A tour is a ``Trip`` carrying a Route's recorded fields under the same
@@ -1484,6 +1493,71 @@ def is_recording(route: Recording) -> bool:
     if isinstance(route, Route):
         return bool(route.source == Route.Source.GPX)
     return bool(getattr(route, "gpx_element", ""))
+
+
+def line_is_recorded(line: Recording) -> bool:
+    """Return whether a line carries a recorded time (SNOW-1743).
+
+    A Trip or a Route with ``started_at``: a recorded day, which offers no
+    Share line (docs/decisions/only-a-saved-line-is-shared.md). Narrower
+    than ``is_recording``, which also counts an untimed upload: that one
+    keeps Share line and offers Save as line too. Drawn, SAC and planned
+    lines and a saved part of a recording carry no time.
+
+    Args:
+        line: A Route or a Trip.
+
+    Returns:
+        True for a line with a recorded time.
+
+    """
+    return getattr(line, "started_at", None) is not None
+
+
+# The most stretches one Save as line may send: Edit recording's marks cap.
+MAX_STRETCHES = MAX_MARKS
+
+
+def clean_stretches(stretches: Any, length_m: float) -> list[list[float]]:
+    """Return the stretches Save as line sends, checked (SNOW-1743).
+
+    Each is ``[from_m, to_m]`` in metres along the original, the scale of
+    ``kept`` and the marks: finite numbers, ascending, not overlapping,
+    inside the line and none empty, at most ``MAX_STRETCHES``. An end a
+    hair past the line (``_WHOLE_TOLERANCE_M``) is clamped to it.
+
+    Args:
+        stretches: The request's ``stretches``.
+        length_m: The original's length.
+
+    Returns:
+        ``[[from_m, to_m], …]``, each rounded to 0.1 m.
+
+    Raises:
+        RouteEditError: For anything else.
+
+    """
+    if not isinstance(stretches, list | tuple) or not stretches:
+        raise RouteEditError("stretches is not a list of [from_m, to_m] pairs")
+    if len(stretches) > MAX_STRETCHES:
+        raise RouteEditError("too many stretches")
+    cleaned: list[list[float]] = []
+    for pair in stretches:
+        if not isinstance(pair, list | tuple) or len(pair) != 2:
+            raise RouteEditError("a stretch is not a [from_m, to_m] pair")
+        from_m, to_m = _finite(pair[0]), _finite(pair[1])
+        if from_m < -_WHOLE_TOLERANCE_M or to_m > length_m + _WHOLE_TOLERANCE_M:
+            raise RouteEditError("a stretch runs off the original")
+        stretch = [
+            round(max(from_m, 0.0), _MARK_PRECISION),
+            round(min(to_m, length_m), _MARK_PRECISION),
+        ]
+        if stretch[1] <= stretch[0]:
+            raise RouteEditError("a stretch is empty")
+        if cleaned and stretch[0] < cleaned[-1][1]:
+            raise RouteEditError("the stretches overlap or run backwards")
+        cleaned.append(stretch)
+    return cleaned
 
 
 def _clock(started_at: datetime | None, t: int | None) -> str | None:

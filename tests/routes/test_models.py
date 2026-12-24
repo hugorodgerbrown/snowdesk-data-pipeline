@@ -7,6 +7,7 @@ Covers:
   Route.distance_km — the metres-to-kilometres display helper.
   RouteQuerySet.for_user — isolates routes by owner.
   Meta.ordering — newest-first (inherited from BaseModel).
+  Route.Source — four sources, the newest SNOW-1743's part of a recording.
   ascent_m is nullable — a route from a file with no <ele> stores null,
     not zero.
   user FK is CASCADE — deleting the owner removes their routes.
@@ -174,6 +175,14 @@ class TestRouteProvenance:
         assert RouteFactory.create().gpx_creator == "Suunto"
         sac = RouteFactory.create(source=Route.Source.SKI_TOUR)
         assert (sac.gpx_element, sac.gpx_creator) == ("", "")
+
+    def test_the_source_choices(self) -> None:
+        """SNOW-1743: a part of a recording is a fourth source, in 8 characters."""
+        assert Route.Source.values == ["GPX", "DRAWN", "SKI_TOUR", "REC_PART"]
+        assert Route.Source.RECORDING_PART.label == "Part of a recording"
+        width = Route._meta.get_field("source").max_length
+        assert width is not None
+        assert all(len(value) <= width for value in Route.Source.values)
 
     def test_the_element_choices_are_trk_and_rte(self) -> None:
         """The two GPX elements a route can come from."""

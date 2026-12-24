@@ -60,6 +60,13 @@ add_missed_rides / missed_lifts (SNOW-1740): a ride up a recorded signal
   a stored ride turned back into runs, is left alone; Restore keeps the
   ride; a second run adds nothing; the rides already stored are unchanged;
   an untimed line, a drawn route and a deleted one add nothing.
+
+clean_stretches (SNOW-1743): Save as line's stretches are refused when
+  unsorted, overlapping, off the line, empty, not finite or too many.
+
+line_is_recorded (SNOW-1743): true for a timed trip and a timed Route,
+  false for an untimed upload, a drawn route, an SAC route, a saved part
+  and a planned trip.
 """
 
 from __future__ import annotations
@@ -78,11 +85,13 @@ from apps.routes.models import Route
 from apps.routes.services import slope_segments
 from apps.routes.services.canonical import CANONICAL_DIR
 from apps.routes.services.edits import (
+    MAX_STRETCHES,
     MIN_KEPT_M,
     ORIGINAL_VERSION,
     RouteEditError,
     add_missed_rides,
     clean_marks,
+    clean_stretches,
     detected_rides,
     edit_recording,
     edit_route,
@@ -90,6 +99,7 @@ from apps.routes.services.edits import (
     is_recording,
     is_trimmed,
     kept_window,
+    line_is_recorded,
     missed_lifts,
     original_marks,
     recording_legs,
@@ -2055,3 +2065,71 @@ class TestMissedRides:
             add_missed_rides(
                 Route, pk, enqueue_walk=MagicMock(), enqueue_kinds=MagicMock()
             )
+
+
+class TestCleanStretches:
+    """SNOW-1743: Save as line's stretches, checked on the way in."""
+
+    def test_good_stretches_are_rounded(self) -> None:
+        """Ascending, apart, inside the line: kept, to 0.1 m."""
+        assert clean_stretches([[0.04, 100.06], [200, 300]], 1000.0) == [
+            [0.0, 100.1],
+            [200.0, 300.0],
+        ]
+
+    def test_an_end_a_hair_past_the_line_is_clamped(self) -> None:
+        """Within a metre of either end is the end."""
+        assert clean_stretches([[-0.5, 1000.5]], 1000.0) == [[0.0, 1000.0]]
+
+    @pytest.mark.parametrize(
+        "stretches",
+        [
+            None,
+            [],
+            "0,100",
+            [[0, 100, 200]],
+            [[200, 300], [0, 100]],
+            [[0, 200], [100, 300]],
+            [[0, 2000]],
+            [[-50, 100]],
+            [[100, 100]],
+            [[300, 200]],
+            [[0, float("nan")]],
+            [[0, float("inf")]],
+            [[True, 100]],
+            [["0", "100"]],
+        ],
+    )
+    def test_a_bad_value_is_refused(self, stretches: Any) -> None:
+        """Unsorted, overlapping, off the line, empty, not finite: refused."""
+        with pytest.raises(RouteEditError):
+            clean_stretches(stretches, 1000.0)
+
+    def test_too_many_are_refused(self) -> None:
+        """At most MAX_STRETCHES."""
+        many = [[i * 2.0, i * 2.0 + 1.0] for i in range(MAX_STRETCHES + 1)]
+        with pytest.raises(RouteEditError):
+            clean_stretches(many, 10_000.0)
+        assert len(clean_stretches(many[:-1], 10_000.0)) == MAX_STRETCHES
+
+
+class TestLineIsRecorded:
+    """SNOW-1743: a line with a recorded time offers no Share line."""
+
+    def test_a_timed_trip_and_a_timed_route_are_recorded(self) -> None:
+        """Each carries started_at."""
+        assert line_is_recorded(TripFactory.create(tour=True)) is True
+        assert line_is_recorded(_day_route()) is True
+
+    def test_untimed_lines_are_not(self) -> None:
+        """An untimed upload, drawn, SAC, a saved part and a plan."""
+        assert line_is_recorded(_day_route(timed=False)) is False
+        untimed = {"started_at": None, "finished_at": None}
+        assert line_is_recorded(_route(source=Route.Source.DRAWN, **untimed)) is False
+        assert (
+            line_is_recorded(_route(source=Route.Source.SKI_TOUR, **untimed)) is False
+        )
+        part = _route(source=Route.Source.RECORDING_PART, **untimed)
+        assert line_is_recorded(part) is False
+        assert is_recording(part) is False
+        assert line_is_recorded(TripFactory.create()) is False
