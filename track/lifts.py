@@ -51,7 +51,7 @@ walking holds.
 
 **A stale fix after a gap is dropped.** The first fix a watch writes as
 it finds the sky again can carry the height of where it is but a
-position it has not caught up with: on the Mont Gelé cable car (15 Dec
+position it has not caught up with: on the Mont Gelée cable car (15 Dec
 2026) the fix after a 235 s gap sat 2,983 m up but only 220 m from the
 bottom station, and the next, 8 s later, 600 m on at the top. Judged as
 it stands, the gap moves too slowly to be a ride and the step after it

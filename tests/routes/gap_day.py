@@ -27,7 +27,7 @@ def gap_day_points() -> list[list[Any]]:
     """Return a timed day on one meridian, about 2,380 m long.
 
     A chair up (0-300 s, stored as a ride), a run down, a wait at the
-    bottom station, then the Mont Gelé shape: a 235 s gap ending on a
+    bottom station, then the Mont Gelée shape: a 235 s gap ending on a
     stale fix with the top's height 220 m up the line, the top 600 m on
     eight seconds later, a wait and a run down. The missed ride runs from
     660 s to 903 s, about 1,110 m to 1,930 m along the line.

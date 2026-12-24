@@ -229,7 +229,7 @@ class TestSignalGap:
         assert detect_lifts(track.points) == []
 
     def test_a_stale_fix_after_a_gap_is_left_out(self) -> None:
-        """The Mont Gelé cable car (15 Dec 2026): the first fix out of the gap
+        """The Mont Gelée cable car (15 Dec 2026): the first fix out of the gap
         has the top's height but a position 220 m up the line, and the
         next is 600 m on 8 s later. The ride runs station to station.
         """
@@ -577,7 +577,7 @@ class TestMissedRides:
     """SNOW-1740: a ride up a signal gap that a stored day does not hold."""
 
     def _stale_fix_day(self) -> _Track:
-        """Return the Mont Gelé shape: a 235 s gap ending on a stale fix."""
+        """Return the Mont Gelée shape: a 235 s gap ending on a stale fix."""
         track = _Track().stand(60).gap(235, north_m=220.0, climb_m=263.0)
         return track.gap(8, north_m=600.0, climb_m=0.0).stand(60)
 

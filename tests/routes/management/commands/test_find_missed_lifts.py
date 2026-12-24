@@ -74,13 +74,13 @@ def _rides(row: Route | Trip) -> list[list[Any]]:
 
 def test_a_preview_counts_and_writes_nothing() -> None:
     """One route, one tour, two rides; no per-row line; nothing written."""
-    route, tour = _route(name="Mont Gelé"), _tour()
+    route, tour = _route(name="Mont Gelée"), _tour()
 
     out = _run()
 
     assert "Would update 1 route(s) and 1 tour(s), adding 2 lift ride(s)" in out
     assert "0 created, 0 deleted" in out
-    assert "Mont Gelé" not in out
+    assert "Mont Gelée" not in out
     assert len(_rides(route)) == 1
     assert len(_rides(tour)) == 1
     run = CommandRun.objects.get(command="find_missed_lifts")
@@ -96,10 +96,10 @@ def test_a_preview_counts_and_writes_nothing() -> None:
 
 def test_a_preview_names_each_row_at_verbosity_two() -> None:
     """Debugging a preview: the countdown comes back."""
-    _route(name="Mont Gelé")
+    _route(name="Mont Gelée")
     out = StringIO()
     call_command("find_missed_lifts", verbosity=2, stdout=out)
-    assert "route Mont Gelé" in out.getvalue()
+    assert "route Mont Gelée" in out.getvalue()
 
 
 def test_untimed_drawn_and_planned_rows_are_left_out() -> None:
@@ -118,7 +118,7 @@ def test_untimed_drawn_and_planned_rows_are_left_out() -> None:
 
 def test_commit_enqueues_only_the_rows_that_missed_a_ride() -> None:
     """The day that rode nothing out of signal is not enqueued."""
-    route, tour = _route(name="Mont Gelé"), _tour()
+    route, tour = _route(name="Mont Gelée"), _tour()
     plain = _route(name="Plain", timing={**gap_day_timing(), "gaps": []})
 
     with mock.patch(f"{_COMMAND}.enqueue_each", wraps=enqueue_each) as each:
@@ -129,7 +129,7 @@ def test_commit_enqueues_only_the_rows_that_missed_a_ride() -> None:
     ]
     assert enqueued == [[route.pk], [tour.pk]]
     assert plain.pk not in enqueued[0]
-    assert f"{route.pk} route Mont Gelé" in out
+    assert f"{route.pk} route Mont Gelée" in out
 
 
 def test_commit_adds_the_rides_and_a_second_run_finds_nothing() -> None:

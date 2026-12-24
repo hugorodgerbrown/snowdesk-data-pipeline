@@ -32,7 +32,7 @@ and falls are found in separate passes, so a lift up and a straight run
 down off it never merge into one candidate. A bridged gap stays up-only, since a gap has no speeds to
 test for steadiness.
 
-**Rides across a signal gap** (24 Dec 2026, the Mont Gelé cable car). A
+**Rides across a signal gap** (24 Dec 2026, the Mont Gelée cable car). A
 cabin often hides the whole ride in one gap, and two things in a real
 recording hid the ride from the speed band:
 

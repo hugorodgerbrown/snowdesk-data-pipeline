@@ -178,7 +178,7 @@ def region() -> MicroRegion:
 def tours(region: MicroRegion) -> dict[str, SkiTour]:
     """Three tours, nearest first: steep north, steep south, gentle."""
     return {
-        "north": _tour("Mont Gelé", 7.235, 1500, "05:00 h", _record(7.235, 46.1, 0)),
+        "north": _tour("Mont Gelée", 7.235, 1500, "05:00 h", _record(7.235, 46.1, 0)),
         "south": _tour("Pierre Avoi", 7.26, 900, "03:00 h", _record(7.26, 46.1, 180)),
         "gentle": _tour(
             "Col de Mille", 7.30, 1100, "04:00 h", _record(7.3, 46.1, 0, steep=False)
@@ -228,7 +228,7 @@ class TestFindTripOptions:
     ) -> None:
         """Danger per region, exposure, forecast, ascent and time, nearest first."""
         result = _find(skier)
-        assert _names(result) == ["Mont Gelé", "Pierre Avoi", "Col de Mille"]
+        assert _names(result) == ["Mont Gelée", "Pierre Avoi", "Col de Mille"]
         first = result["options"][0]
         assert first["kind"] == "sac_tour"
         assert first["option_id"] == str(tours["north"].source_uuid)
@@ -246,13 +246,13 @@ class TestFindTripOptions:
         assert first["ascent_m"] == 1500
         assert first["time"] == "5 h"
         assert first["forecast"]["point"] == "Verbier"
-        assert first["url"] == "https://sac.example/Mont Gelé"
+        assert first["url"] == "https://sac.example/Mont Gelée"
         assert result["options"][1]["exposure"]["described_m"] == 0
         assert result["options"][2]["exposure"]["steep_m"] == 0
         assert result["changes"] == "No limits set: nearest first."
         assert "another day" in result["next_question"]
         assert result["summary"].startswith("3 option(s) near ")
-        assert "1. Mont Gelé — danger 3 · 100% of" in result["summary"]
+        assert "1. Mont Gelée — danger 3 · 100% of" in result["summary"]
 
     def test_the_skiers_own_routes_are_included_and_nobody_elses(
         self, skier: User, tours: dict[str, SkiTour]
@@ -287,14 +287,14 @@ class TestFindTripOptions:
         """A tour the skier saved appears as their route, not twice."""
         RouteFactory.create(
             user=skier,
-            name="Mont Gelé (mine)",
+            name="Mont Gelée (mine)",
             ski_tour_uuid=tours["north"].source_uuid,
             points=[[7.235, 46.1, 2500.0], [7.235, 46.103, 2800.0]],
             bounds=[7.235, 46.1, 7.235, 46.103],
         )
         names = _names(_find(skier))
-        assert "Mont Gelé (mine)" in names
-        assert "Mont Gelé" not in names
+        assert "Mont Gelée (mine)" in names
+        assert "Mont Gelée" not in names
 
     def test_an_option_with_no_slope_samples_says_so(
         self, skier: User, tours: dict[str, SkiTour]
@@ -317,18 +317,18 @@ class TestFindTripOptions:
         [
             (
                 {"max_ascent_m": 1200},
-                ["Pierre Avoi", "Col de Mille", "Mont Gelé"],
-                "Mont Gelé (ascent 1,500 m, over 1,200 m)",
+                ["Pierre Avoi", "Col de Mille", "Mont Gelée"],
+                "Mont Gelée (ascent 1,500 m, over 1,200 m)",
             ),
             (
                 {"max_hours": 3.5},
-                ["Pierre Avoi", "Mont Gelé", "Col de Mille"],
+                ["Pierre Avoi", "Mont Gelée", "Col de Mille"],
                 "Col de Mille (time 4 h, over 3 h 30)",
             ),
             (
                 {"avoid_aspects": ["nw", "N", "NE"]},
-                ["Pierre Avoi", "Col de Mille", "Mont Gelé"],
-                "Mont Gelé (334 m of steep ground facing N, NE, NW)",
+                ["Pierre Avoi", "Col de Mille", "Mont Gelée"],
+                "Mont Gelée (334 m of steep ground facing N, NE, NW)",
             ),
         ],
     )
@@ -354,7 +354,7 @@ class TestFindTripOptions:
     ) -> None:
         """Nothing breaks the limit: the order and the changes line say so."""
         result = _find(skier, max_ascent_m=3000)
-        assert _names(result) == ["Mont Gelé", "Pierre Avoi", "Col de Mille"]
+        assert _names(result) == ["Mont Gelée", "Pierre Avoi", "Col de Mille"]
         assert "the order is unchanged" in result["changes"]
 
     def test_over_a_limit_and_already_last_is_not_moved_down(
@@ -362,7 +362,7 @@ class TestFindTripOptions:
     ) -> None:
         """The last option breaking a limit stays last, and is named."""
         result = _find(skier, max_hours=4.5, max_ascent_m=1000)
-        assert _names(result)[-1] == "Mont Gelé"
+        assert _names(result)[-1] == "Mont Gelée"
         result = _find(skier, avoid_aspects=["S"], place=None, region_id="CH-4115")
         assert "Pierre Avoi" in result["changes"]
 
@@ -378,7 +378,7 @@ class TestFindTripOptions:
         assert sunday["options"][0]["exposure"]["described_m"] == 0
         assert sunday["options"][1]["exposure"]["described_m"] == 334
         assert sunday["date"] == "2026-03-15"
-        assert "Since Sat 14 Mar: Mont Gelé: danger 3 → 2" in sunday["changes"]
+        assert "Since Sat 14 Mar: Mont Gelée: danger 3 → 2" in sunday["changes"]
         assert "problem terrain 0 m → 334 m" in sunday["changes"]
         assert saturday["options"][0]["forecast"] != sunday["options"][0]["forecast"]
 
