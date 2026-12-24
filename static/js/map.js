@@ -11690,17 +11690,116 @@
     // flips on the pushState branch — replaceState doesn't change the
     // pushed-ness of the underlying entry, so an initial-load hash that
     // gets retargeted via replaceState still isn't safe to ``history.back``.
+    //
+    // SNOW-1744: the address is built by pwaMapAddressCore, so a region
+    // replaces a resort or weather point the address named (?resort=,
+    // ?weather=) rather than sitting beside it.
     const syncUrlForRegion = (regionID) => {
-      const hash = '#' + regionID;
+      const url = addressFor({ kind: 'region', id: regionID });
       const state = { popup: regionID };
       if (!popupHistoryOpen) {
-        history.pushState(state, '', hash);
+        history.pushState(state, '', url);
         popupHistoryOpen = true;
         popupHashWasPushed = true;
       } else {
-        history.replaceState(state, '', hash);
+        history.replaceState(state, '', url);
       }
     };
+
+    /**
+     * The address naming ``selection`` (SNOW-1744), the rest kept.
+     *
+     * @param {?{kind: string, id: string}} selection What is open, or null.
+     * @returns {string} Path, query and hash.
+     */
+    const addressFor = (selection) => {
+      const core = window.pwaMapAddressCore;
+      if (core) return core.addressFor(location, selection);
+      // Without the core, the pre-SNOW-1744 behaviour: a region is its
+      // hash and nothing else is written.
+      const base = location.pathname + location.search;
+      return selection && selection.kind === 'region' ? base + '#' + selection.id : base + location.hash;
+    };
+
+    /**
+     * Replace the address with the one naming ``selection``, adding no
+     * history step, and only when it differs.
+     *
+     * @param {?{kind: string, id: string}} selection What is open, or null.
+     * @returns {void}
+     */
+    const replaceAddress = (selection) => {
+      const next = addressFor(selection);
+      if (next !== location.pathname + location.search + location.hash) {
+        history.replaceState(null, '', next);
+      }
+    };
+
+    /**
+     * A resort or weather point has opened: it becomes the one thing the
+     * map has selected, and the address names it (SNOW-1744).
+     *
+     * The selected region is dropped the way a back past it drops it —
+     * highlight off, and a null ``snowdesk:region-selected`` so the search
+     * pill's readout, the ribbon and the region sheet let it go — but not
+     * through ``deselectRegion``, which would close the sheet that has just
+     * opened. The entry is replaced rather than popped, so neither history
+     * flag may still claim a region hash: a later dismissal must not
+     * ``history.back()`` over it.
+     *
+     * @param {{kind: string, id: string}} selection The resort or point.
+     * @returns {void}
+     */
+    const showPointInAddress = (selection) => {
+      if (selectedId !== null) {
+        clearSelectionDom();
+        document.dispatchEvent(new CustomEvent('snowdesk:region-selected', {
+          detail: { region_id: null, region_name: null },
+        }));
+      }
+      popupHistoryOpen = false;
+      popupHashWasPushed = false;
+      replaceAddress(selection);
+    };
+
+    /**
+     * A sheet that named a point has closed or moved on: take its own
+     * parameter out of the address and leave the rest alone. The rest
+     * matters: one object sheet opening closes the other, and the two
+     * events can come in either order, so a weather sheet's close must
+     * not take the resort that replaced it out with it.
+     *
+     * @param {string} param The query key the closed sheet owned.
+     * @returns {void}
+     */
+    const dropPointFromAddress = (param) => {
+      const params = new URLSearchParams(location.search);
+      if (!params.has(param)) return;
+      params.delete(param);
+      const query = params.toString();
+      history.replaceState(
+        history.state,
+        '',
+        location.pathname + (query ? `?${query}` : '') + location.hash,
+      );
+    };
+
+    document.addEventListener('snowdesk:place-sheet-changed', (ev) => {
+      const detail = /** @type {CustomEvent} */ (ev).detail;
+      if (detail && detail.kind === 'resort' && detail.id) {
+        showPointInAddress({ kind: 'resort', id: String(detail.id) });
+        return;
+      }
+      dropPointFromAddress('resort');
+    });
+    document.addEventListener('snowdesk:weather-sheet-changed', (ev) => {
+      const detail = /** @type {CustomEvent} */ (ev).detail;
+      if (detail && detail.shortId) {
+        showPointInAddress({ kind: 'weather', id: String(detail.shortId) });
+        return;
+      }
+      dropPointFromAddress('weather');
+    });
 
     // Deselect the currently-focused region: drop the highlight, clear the URL
     // hash, and tell the ribbon/readout there is no region. Shared by the
@@ -12316,7 +12415,10 @@
      * (SNOW-1155), which flies the camera to the resort. It composes with
      * the sheet-level ``?panel=`` (SNOW-803) — SNOW-807's former "reports
      * near here" link was ``?panel=reports&resort=<slug>``.
-     * Consumed for the same reasons ``consumeFavouriteDeepLink`` gives.
+     * Consumed for the same reasons ``consumeFavouriteDeepLink`` gives. The
+     * resort's sheet then writes ``?resort=`` back as any open does
+     * (SNOW-1744, docs/decisions/the-map-address-names-one-selection.md),
+     * so a reload reopens it.
      *
      * @returns {?string} The requested resort slug, or null when none.
      */

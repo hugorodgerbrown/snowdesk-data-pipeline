@@ -336,6 +336,7 @@ interface Window {
   pwaRestZonesCore: any;
   /** Design rule 8: which pins and weather symbols dim (map_point_selection_core.js). */
   pwaMapPointSelectionCore: any;
+  pwaMapAddressCore: any;
   /** static/js/map_legend_core.js — the legend's first tier: legendState(view), shortSources(list). */
   pwaMapLegendCore: any;
   /** static/js/map_legend.js — open() the (i) card, for the phone app's Help menu. */

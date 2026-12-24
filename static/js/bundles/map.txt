@@ -92,6 +92,11 @@ map_lines_core.js
 # map.js when a sheet opens or closes.
 map_point_selection_core.js
 
+# SNOW-1744: the map's address names the one thing open on it — a
+# resort, a weather point or a region (window.pwaMapAddressCore). Read by
+# map.js when a selection or a sheet changes.
+map_address_core.js
+
 # The diagonal-hatch pixels the downloaded-areas overlay is painted
 # with (window.pwaHatchCore) — the mark that lets the download squares
 # and the danger choropleth share the same polygons. Read by map.js at
