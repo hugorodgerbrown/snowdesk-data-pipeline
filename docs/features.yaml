@@ -89,7 +89,7 @@ groups:
       - {name: Time and pace, status: live, what: "Munter estimate, and your own pace learnt from your recordings"}
       - {name: Edit and restore, status: live, what: "Trim or change a route and keep the original"}
       - {name: Choose runs, status: live, what: "Keep some runs of a recorded day, lifts left out; undo or restore the whole day"}
-      - {name: Share a route, status: live, what: "A link that opens the route on the map, in 3D too"}
+      - {name: Share a line, status: live, what: "One link per line that never changes; it opens the map for anyone, with Save a copy, until you stop sharing"}
       - {name: Download GPX, status: live, flag: route_drawing, what: "Take any route to another app or device"}
       - {name: GPX Explorer, status: live, what: "gpx.snowdesk.info: inspect a track without saving anything"}
       - {name: Send to Suunto, status: live, flag: suunto_route_sync, what: "Put a route on a Suunto watch"}
@@ -103,7 +103,7 @@ groups:
       - {name: Share and join, status: live, what: "One link to the trip's page; friends join without seeing who else has"}
       - {name: Notes and observations, status: live, what: "Trip notes and what you saw, on the trip's page"}
       - {name: Recorded trips, status: live, what: "A timed GPX becomes the day's trip, with lifts found automatically; its line is already in your routes, so there is nothing to save"}
-      - {name: Share a track, status: live, what: "A separate link to the recorded line, which you can stop sharing"}
+      - {name: Share a trip's line, status: live, what: "Anyone on the trip sends its line alone, with its times once recorded; no notes or people"}
       - {name: Every line on one map, status: live, who: signed in, what: "Your trips and routes at once: Recorded, Planned and Other, listed the same way in Saved; where lines overlap, a tap opens the nearest and keeps the open one"}
       - {name: Plan with Claude, status: live, what: "Ask Claude to find options and create the trip, from /claude/"}
       - {name: Bring in Suunto workouts, status: live, flag: suunto_workout_import, what: "Recorded tours arrive as trips, old and new"}

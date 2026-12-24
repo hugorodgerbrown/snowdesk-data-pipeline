@@ -207,8 +207,8 @@ No linter holds rules 4–8; reviewers do
 ([statement and history](docs/design-system.md#interaction-principles)):
 
 4. **Put things where the user expects them.** A new menu adopts an existing
-   order and drops what does not apply. Routes row: Plan a trip → Share → Rename
-   → Delete. Favourite row: Share → Rename → Remove. Destructive is last.
+   order and drops what does not apply. Routes row: Plan a trip → Share line →
+   Rename → Delete. Favourite row: Share → Rename → Remove. Destructive is last.
 5. **In a restricted area, one CTA is a bare icon; two or more collapse into a
    "…" menu.** A restricted area is a map overlay, sheet or panel row.
 6. **What opened a map panel decides its kind**, all on `_overlay_sheet.html`:

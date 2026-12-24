@@ -6,8 +6,9 @@ Covers:
   * ``GET /privacy/`` returns HTTP 200 for an anonymous user.
   * The page contains its section ``data-testid`` markers.
   * SNOW-1568 follow-up: section 2d says observations, not reports.
-  * SNOW-1596: section 2i says what a shared track shows, and the version
-    line reads Version 1.8, effective 30 November 2026.
+  * SNOW-1733: section 2i says what a shared line shows (SNOW-1596's shared
+    track), and the version line reads Version 1.9, effective 24 December
+    2026.
   * SNOW-387: sections 5 and 8 no longer claim "no analytics platforms" /
     "no analytics ... cookies of any kind" — those claims were true before
     the SNOW-381/385 telemetry pipeline shipped but are misleading now.
@@ -180,29 +181,32 @@ def _plain(html: str) -> str:
 
 
 @pytest.mark.django_db
-class TestPrivacySharedTracks:
-    """SNOW-1596: §2i, on shared tracks, and the version it arrives in."""
+class TestPrivacySharedLines:
+    """SNOW-1733: §2i, on shared lines (SNOW-1596's shared tracks), and the
+    version it arrives in."""
 
     def test_has_section_2i_word_for_word(self, client: Client) -> None:
         """The signed-off sentence, after §2h."""
         html = client.get(reverse("public:privacy")).content.decode()
 
-        assert html.index("2h. GPX Explorer") < html.index("2i. Shared tracks")
-        section = html[html.index('data-testid="privacy-shared-tracks"') :]
+        assert html.index("2h. GPX Explorer") < html.index("2i. Shared lines")
+        assert "Shared tracks" not in html
+        section = html[html.index('data-testid="privacy-shared-lines"') :]
         section = section[section.index(">") + 1 : section.index("</p>")]
         assert _plain(section) == (
-            "If you share a recorded trip's track, anyone with the link sees its "
-            "line and times, the trip's name and date, and your display name. "
-            "Trip notes, your email address and additional trip participants are "
-            "never shared. The link works until you stop sharing it or delete "
-            "the trip."
+            "If you share a line, anyone with the link sees it on the map with "
+            "its name. A trip's line also shows its date and, once recorded, its "
+            "times and the organiser's display name. Trip notes, observations, "
+            "the meeting point, the people on the trip and your email address "
+            "are never shared. The link works until you stop sharing it or "
+            "delete the line."
         )
 
-    def test_is_version_1_8_effective_30_november(self, client: Client) -> None:
+    def test_is_version_1_9_effective_24_december(self, client: Client) -> None:
         """The version line moves with the policy."""
         text = _plain(client.get(reverse("public:privacy")).content.decode())
 
-        assert "Effective 30 November 2026 · Version 1.8" in text
+        assert "Effective 24 December 2026 · Version 1.9" in text
 
 
 @pytest.mark.django_db

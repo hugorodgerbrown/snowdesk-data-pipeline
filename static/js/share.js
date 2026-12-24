@@ -146,10 +146,11 @@
   /**
    * POST to a share-minting endpoint and resolve with the link.
    *
-   * Both of this project's minting endpoints answer the same JSON shape —
-   * ``{"url": "…"}`` from ``apps.public.api.share_create`` and from
-   * ``apps.routes.views.route_share_create`` — which is what lets one
-   * helper serve both.
+   * Every one of this project's share endpoints answers the same JSON
+   * shape — ``{"url": "…"}`` from ``apps.public.api.share_create``,
+   * ``trips:share_create`` and Share line's ``lines:trip_share`` /
+   * ``lines:route_share`` (SNOW-1733) — which is what lets one helper serve
+   * them all.
    *
    * Rejects rather than resolving with null on a non-2xx: the caller has
    * to say something different for a failure than for a success, and a

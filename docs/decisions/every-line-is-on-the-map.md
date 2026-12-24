@@ -2,7 +2,7 @@
 name: every-line-is-on-the-map
 description: trip_lines_geojson, map_lines_core.js — every trip and route on the map as Planned / Recorded / Other; detail on the selected line
 status: current
-last-reviewed: 2026-12-23
+last-reviewed: 2026-12-24
 ---
 
 # Every line is on the map, and detail is on the selected one
@@ -58,7 +58,8 @@ in Saved → Routes, opens the trip's sheet without moving the date row or
 the camera (`pwaTripOpener.open(uuid, {moveDate: false, frame: false})`).
 Its line at rest gives way to its `trip-route-*` layers until the sheet
 closes. `?trip=` and Trips → View on the map still move to the trip's day
-and frame it. SNOW-1579's substitution of the viewer's saved route
+and frame it, and so does a line's own link, `?line=<token>`, for a trip's
+line (SNOW-1733); a route's moves no day. SNOW-1579's substitution of the viewer's saved route
 (`saved_route_uuid`) is gone.
 
 **A tap where lines overlap opens the nearest one** (SNOW-1735). A tap
@@ -76,7 +77,9 @@ still passed through.
 (newest first) and Other, each row led by a sample of its line. A heading
 with nothing under it is left out. A press on a row opens the line's sheet
 as well as framing it. Trip rows have no "…" menu: the sheet and Saved →
-Trips hold a trip's actions.
+Trips hold a trip's actions. SNOW-1733 gives a trip row one action, Share
+line, so it is a bare icon (design-system rule 5); an owned route row's
+Share is Share line ([`a-line-has-one-permanent-link.md`](a-line-has-one-permanent-link.md)).
 
 **The map carries a key** (`public/partials/_map_line_key.html`) beside the
 legend toggle, keying only the kinds on the map, and hidden while the
