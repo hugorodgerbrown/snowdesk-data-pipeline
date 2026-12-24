@@ -30,9 +30,10 @@ from __future__ import annotations
 import logging
 import math
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from itertools import islice
+from typing import TYPE_CHECKING, Any
 
 from defusedxml.ElementTree import ParseError, fromstring
 
@@ -58,6 +59,9 @@ _RELATIVE_MODES = frozenset({"relativeToGround", "relativeToSeaFloor"})
 _MIN_POINTS = 2
 
 _KML_ROOT = re.compile(rb"<(?:\w+:)?kml[\s>]")
+
+#: One coordinate of a ``<coordinates>`` list, which whitespace separates.
+_ENTRY = re.compile(r"\S+")
 
 # How far in the root element may start, past a declaration and comments.
 _ROOT_WITHIN = 4096
@@ -195,10 +199,8 @@ def _tracks(root: "Element") -> Iterator[KMLTrack]:
         for tag, read in (("Track", _recorded), ("LineString", _drawn)):
             segments = []
             for element in _named(placemark, tag):
-                points = read(element)
+                points = read(element, MAX_KML_POINTS - total)
                 total += len(points)
-                if total > MAX_KML_POINTS:
-                    raise GPXParseError(f"More than {MAX_KML_POINTS} points.")
                 if len(points) >= _MIN_POINTS:
                     segments.append(points)
             if segments:
@@ -206,22 +208,47 @@ def _tracks(root: "Element") -> Iterator[KMLTrack]:
                 break
 
 
-def _recorded(track: "Element") -> list[Point]:
+def _within(entries: Iterable[Any], budget: int) -> list[Any]:
+    """Return a geometry's coordinates, refusing it past the budget.
+
+    Counted before any is turned into a point, so a file over the cap costs
+    no more than one at it.
+
+    Args:
+        entries: The coordinates, unread.
+        budget: How many more points the document may have.
+
+    Returns:
+        The coordinates.
+
+    Raises:
+        GPXParseError: There are more than ``budget``.
+
+    """
+    taken = list(islice(entries, budget + 1))
+    if len(taken) > budget:
+        raise GPXParseError(f"More than {MAX_KML_POINTS} points.")
+    return taken
+
+
+def _recorded(track: "Element", budget: int) -> list[Point]:
     """Return a ``<gx:Track>``'s points, timed where its lists agree.
 
     Args:
         track: The element.
+        budget: How many more points the document may have.
 
     Returns:
         The points. An empty ``<gx:coord>``, a moment with no fix, is
         skipped along with its time.
 
     Raises:
-        GPXParseError: A coordinate is not a number.
+        GPXParseError: A coordinate is not a number, or there are too many.
 
     """
+    found = _within(_named(track, "coord"), budget)
+    coords = [(coord.text or "").split(maxsplit=3) for coord in found]
     whens = [(when.text or "").strip() for when in _named(track, "when")]
-    coords = [(coord.text or "").split() for coord in _named(track, "coord")]
     times: list[str | None] = list(whens)
     if len(whens) != len(coords):
         times = [None] * len(coords)
@@ -233,22 +260,24 @@ def _recorded(track: "Element") -> list[Point]:
     return _with_real_heights(points, track)
 
 
-def _drawn(line: "Element") -> list[Point]:
+def _drawn(line: "Element", budget: int) -> list[Point]:
     """Return a ``<LineString>``'s points, untimed.
 
     Args:
         line: The element.
+        budget: How many more points the document may have.
 
     Returns:
         The points.
 
     Raises:
-        GPXParseError: A coordinate is not a number.
+        GPXParseError: A coordinate is not a number, or there are too many.
 
     """
-    coordinates = _text(line, "coordinates").split()
+    # Matched one at a time: ``split`` would build every one to count them.
+    coordinates = _within(_ENTRY.finditer(_text(line, "coordinates")), budget)
     return _with_real_heights(
-        [_point(entry.split(","), None) for entry in coordinates], line
+        [_point(entry[0].split(",", 3), None) for entry in coordinates], line
     )
 
 

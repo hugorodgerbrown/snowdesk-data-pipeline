@@ -8,6 +8,8 @@ and every document refused.
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 import pytest
 
 from apps.explorer.services import kml as kml_module
@@ -171,3 +173,22 @@ class TestRefusals:
 
         with pytest.raises(GPXParseError, match="More than 2 points"):
             read_kml(MY_MAPS_KML)
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            _line(" ".join(["7,46"] * 50)),
+            f"<Placemark><gx:Track>{'<gx:coord>7 46</gx:coord>' * 50}</gx:Track>"
+            "</Placemark>",
+        ],
+    )
+    def test_one_long_line_is_refused_before_it_is_read(
+        self, monkeypatch: pytest.MonkeyPatch, body: str
+    ) -> None:
+        """The cap bounds the work, not only the answer."""
+        monkeypatch.setattr(kml_module, "MAX_KML_POINTS", 10)
+        with patch.object(kml_module, "_point") as point:
+            with pytest.raises(GPXParseError, match="More than 10 points"):
+                read_kml(kml(body))
+
+        point.assert_not_called()
