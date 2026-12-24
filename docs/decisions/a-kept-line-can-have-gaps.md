@@ -2,7 +2,7 @@
 name: a-kept-line-can-have-gaps
 description: Route.breaks / Trip.breaks gaps in a kept line, Route.original v2 kept windows, track/stretches.py, the gap slope segment
 status: current
-last-reviewed: 2026-12-23
+last-reviewed: 2026-12-24
 ---
 
 # A kept line can have gaps (SNOW-1732)
@@ -11,7 +11,8 @@ last-reviewed: 2026-12-23
 windows of one track, not only one. Its stored `points` are the windows'
 points end to end, and `breaks` lists, in ascending order, the index into
 the STORED points of the first point after each gap; `[]` is a line with
-no gap, which is every line until Choose runs posts several windows. A gap
+no gap, which is every line until Choose runs (since SNOW-1741, Edit
+recording's Hide) posts several windows. A gap
 is not ground anyone covered: it has zero length, zero climb, zero time
 and no slope.
 

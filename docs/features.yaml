@@ -88,7 +88,7 @@ groups:
       - {name: Slope under every metre, status: live, what: "Profile, climb and descent legs, the point card along the line"}
       - {name: Time and pace, status: live, what: "Munter estimate, and your own pace learnt from your recordings"}
       - {name: Edit and restore, status: live, what: "Trim or change a route and keep the original"}
-      - {name: Choose runs, status: live, what: "Keep some runs of a recorded day, lifts left out; undo or restore the whole day"}
+      - {name: Edit recording, status: live, what: "One place to edit a recorded day: mark missed lifts, combine runs, hide legs and trim the ends; undo or restore the whole day"}
       - {name: Share a line, status: live, what: "One link per line that never changes; it opens the map for anyone, with Save a copy, until you stop sharing"}
       - {name: Download GPX, status: live, flag: route_drawing, what: "Take any route to another app or device"}
       - {name: GPX Explorer, status: live, what: "gpx.snowdesk.info: inspect a track without saving anything"}
