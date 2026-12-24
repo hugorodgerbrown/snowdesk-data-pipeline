@@ -785,6 +785,39 @@ _EDIT_RE = re.compile(
 
 
 @pytest.mark.django_db
+class TestChooseRuns:
+    """SNOW-1732: Choose runs under Edit route, and the chooser it opens."""
+
+    def test_choose_runs_sits_directly_under_edit_route(self, client: Client) -> None:
+        """Edit route → Choose runs → Restore original, owner items all."""
+        menu = _MENU_RE.search(_rail(_home(client)))
+        assert menu is not None
+        html = menu.group(0)
+
+        positions = [
+            html.index(label)
+            for label in ("Edit route", "Choose runs", "Restore original")
+        ]
+        assert positions == sorted(positions)
+        item = re.search(r"<li\b[^>]*data-route-rail-runs-item[^>]*>", html)
+        assert item is not None
+        assert "data-route-rail-owner" in item.group(0)
+
+    def test_the_chooser_ships_hidden_inside_the_rail(self, client: Client) -> None:
+        """Rendered once and empty, with its endpoints on the nil uuid."""
+        nil = "00000000-0000-0000-0000-000000000000"
+        rail = _rail(_home(client))
+        start = rail.index("<div\n    data-route-runs\n")
+        tag = rail[start : rail.index(">", start) + 1]
+
+        assert re.search(r"\shidden\s", tag)
+        assert 'data-sheet-half="fit"' in tag
+        assert f'data-route-runs-url-template="/routes/{nil}/runs.json"' in tag
+        assert 'id="route-runs-row-template"' in rail
+        assert 'id="route-runs-strings-template"' in rail
+
+
+@pytest.mark.django_db
 class TestEditRoute:
     """SNOW-1536: Edit route in the menu, and the panel it opens."""
 

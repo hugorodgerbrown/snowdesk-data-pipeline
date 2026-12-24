@@ -31,7 +31,9 @@ Context:
     kind : str — "resort" for the cabin, "route" for the route line,
            "rest_zone" for the ring, "weather" for the cloud, "route_edit"
            for the scissors on the cut's own red (SNOW-1536, the route
-           edit panel), "place" for the village house (SNOW-1608);
+           edit panel), "route_runs" for the checklist on the same red
+           (SNOW-1732, Choose runs), "place" for the village house
+           (SNOW-1608);
            anything else (the place sheet passes
            "favourite") keeps the placemark.
     size : str, optional — "sm" for the 28px tile with a 14px glyph that
@@ -43,9 +45,9 @@ Decorative: the name beside it says what it is.
 {% endcomment %}
 {% if size == "sm" %}{% firstof 14 as glyph_size %}{% else %}{% firstof 16 as glyph_size %}{% endif %}
 <span
-    class="inline-flex {% if size == 'sm' %}h-7 w-7{% else %}h-9 w-9{% endif %} flex-none items-center justify-center rounded-full {% if kind == 'route_edit' %}bg-route-cut-bg text-route-cut{% else %}bg-card-hover text-text-1{% endif %}"
+    class="inline-flex {% if size == 'sm' %}h-7 w-7{% else %}h-9 w-9{% endif %} flex-none items-center justify-center rounded-full {% if kind == 'route_edit' or kind == 'route_runs' %}bg-route-cut-bg text-route-cut{% else %}bg-card-hover text-text-1{% endif %}"
     aria-hidden="true"
-    data-testid="{% if kind == 'route' %}route-tile{% elif kind == 'route_edit' %}route-edit-tile{% elif kind == 'rest_zone' %}rest-zone-tile{% elif kind == 'weather' %}weather-tile{% elif kind == 'place' %}place-tile{% else %}resort-tile{% endif %}"
+    data-testid="{% if kind == 'route' %}route-tile{% elif kind == 'route_edit' %}route-edit-tile{% elif kind == 'route_runs' %}route-runs-tile{% elif kind == 'rest_zone' %}rest-zone-tile{% elif kind == 'weather' %}weather-tile{% elif kind == 'place' %}place-tile{% else %}resort-tile{% endif %}"
 >
     {% if kind == "resort" %}
         {% include "includes/_icon_resort.html" with size=glyph_size only %}
@@ -53,6 +55,8 @@ Decorative: the name beside it says what it is.
         {% include "includes/_icon_route.html" with size=glyph_size only %}
     {% elif kind == "route_edit" %}
         {% include "includes/_icon_scissors.html" with size=glyph_size only %}
+    {% elif kind == "route_runs" %}
+        {% include "includes/_icon_checklist.html" with size=glyph_size only %}
     {% elif kind == "rest_zone" %}
         {% include "includes/_icon_rest_zone.html" with size=glyph_size only %}
     {% elif kind == "weather" %}

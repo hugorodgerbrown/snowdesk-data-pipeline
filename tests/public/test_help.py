@@ -326,6 +326,18 @@ class TestHelpPage:
         assert "Open the trip" in notes
         assert "day onward" not in body
 
+    def test_routes_topic_explains_choose_runs(self, client: Client) -> None:
+        """SNOW-1732: what Choose runs keeps, and the two ways back."""
+        body = client.get(reverse("public:help")).content.decode()
+        runs = body.split('data-testid="help-routes-choose-runs"', 1)[1].split(
+            "</p>", 1
+        )[0]
+        runs = " ".join(runs.split())
+        assert "Choose runs" in runs
+        assert "lift" in runs
+        assert "Undo" in runs
+        assert "Restore original" in runs
+
     def test_routes_topic_says_trip_notes_are_saved_not_submitted(
         self, client: Client
     ) -> None:

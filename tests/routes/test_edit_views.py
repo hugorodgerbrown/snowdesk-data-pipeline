@@ -11,6 +11,9 @@ routes:edit and routes:restore:
   GET is refused;
   the routes feed marks every route with ``edited``.
 
+routes:runs (SNOW-1732): the owner's recording answers its runs, never
+  cached; anonymous is 403; another user's route and a drawn one 404.
+
 The terrain walk the edit enqueues runs inline (ImmediateBackend) against
 the closed port tests/conftest.py points the tile origin at, and learns
 nothing — which leaves the interim drawing in place, as production does
@@ -227,3 +230,38 @@ class TestFeedMarksEditedRoutes:
         marks = {f["properties"]["uuid"]: f["properties"]["edited"] for f in features}
         assert marks.pop(str(edited.uuid)) is True
         assert list(marks.values()) == [False]
+
+
+class TestRouteRuns:
+    """routes:runs — the runs Choose runs lists (SNOW-1732)."""
+
+    def _get(self, client: Client, route: Route) -> Any:
+        """GET one route's runs."""
+        return client.get(reverse("routes:runs", args=[route.uuid]))
+
+    def test_the_owner_gets_the_runs(self, client: Client) -> None:
+        """The answer is the chooser's, never cached."""
+        route = _meridian_route()
+        client.force_login(route.user)
+
+        response = self._get(client, route)
+
+        assert response.status_code == 200
+        assert set(response.json()) == {"ready", "timed", "edited", "length_m", "runs"}
+        assert "no-store" in response["Cache-Control"]
+
+    def test_anonymous_is_forbidden(self, client: Client) -> None:
+        """Signed out: 403."""
+        assert self._get(client, _meridian_route()).status_code == 403
+
+    def test_another_users_route_is_not_found(self, client: Client) -> None:
+        """Someone else's route: 404."""
+        route = _meridian_route()
+        client.force_login(UserFactory.create())
+        assert self._get(client, route).status_code == 404
+
+    def test_a_drawn_route_is_not_found(self, client: Client) -> None:
+        """Only a recording has runs to choose."""
+        route = _meridian_route(source=Route.Source.DRAWN)
+        client.force_login(route.user)
+        assert self._get(client, route).status_code == 404

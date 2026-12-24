@@ -314,11 +314,17 @@ class TestTripPanelPlansAndTours:
             "Plan a trip",
             "Share",
             "Edit route",
+            # SNOW-1732: a recording's line.
+            "Choose runs",
             "Rename",
             "Delete",
         ]
         assert f"/trips/new/?trip={tour.uuid}" in content
         assert f'href="{reverse("public:map")}?trip={tour.uuid}"' in content
+        map_url = reverse("public:map")
+        assert f'href="{map_url}?trip={tour.uuid}&amp;tool=runs"' in content
+        assert f'data-open-trip="{tour.uuid}"' in content
+        assert 'data-open-tool="runs"' in content
         assert "save-recorded-route" not in content
 
     def test_a_trip_with_an_older_copy_says_nothing_of_it(self, client: Client) -> None:

@@ -44,7 +44,7 @@ organiser's alone, since minting or rotating the trip's link is theirs.
                     Upload GPX → Share → Rename → Delete.
   Organiser's tour: View on the map → Add observation → Edit trip notes →
                     Upload GPX → (Add to <plan>) → Plan a trip → Share →
-                    Edit route → Rename → Delete.
+                    Edit route → (Choose runs) → Rename → Delete.
   Participant's tour: View on the map → Add observation → Plan a trip.
   Participant's plan: View on the map → Add observation.
 
@@ -57,8 +57,12 @@ organiser's alone, since minting or rotating the trip's link is theirs.
     Explorer is served, Share is two items: Share trip, the same press, and
     Share track (``data-trip-panel-track-share``), which shares the line
     and its times on the Explorer through trips:track_share_create.
-  * Edit route opens the map on the tour (``?trip=<uuid>``), whose route
-    panel holds the edit, as a route's does.
+  * Edit route opens the map on the tour (``?trip=<uuid>&tool=edit``),
+    with the edit panel open. SNOW-1732: offered on a plan holding an
+    untimed upload too, and followed by Choose runs (``&tool=runs``) on any
+    trip whose line came from a file or a Suunto workout (``gpx_element``).
+    A plain click is taken by static/js/trips_panel.js, which opens the
+    trip and the tool with no page load.
   * Rename (``data-row-rename`` + ``data-trip-rename``) opens the row's
     inline editor; static/js/row_rename_commit.js posts to trips:rename.
   * Delete posts to trips:delete with ``?panel=1``, which answers an empty
@@ -70,6 +74,7 @@ organiser's alone, since minting or rotating the trip's link is theirs.
 {% blocktrans trimmed with name=label asvar notes_aria_label %}Trip notes for {{ name }}{% endblocktrans %}
 {% blocktrans trimmed with name=label asvar plan_aria_label %}Plan a trip from {{ name }}{% endblocktrans %}
 {% blocktrans trimmed with name=label asvar edit_aria_label %}Edit route of {{ name }}{% endblocktrans %}
+{% blocktrans trimmed with name=label asvar runs_aria_label %}Choose runs of {{ name }}{% endblocktrans %}
 {% blocktrans trimmed with name=label asvar share_aria_label %}Share {{ name }}{% endblocktrans %}
 {% blocktrans trimmed with name=label asvar share_track_aria_label %}Share the track of {{ name }}{% endblocktrans %}
 {% blocktrans trimmed with name=label asvar rename_aria_label %}Rename {{ name }}{% endblocktrans %}
@@ -171,17 +176,34 @@ organiser's alone, since minting or rotating the trip's link is theirs.
             </button>
         </li>
     {% endif %}
-    {% if trip.has_happened %}
+    {% if trip.has_happened or trip.gpx_element %}
         <li role="none">
             <a
                 role="menuitem"
-                href="{% url 'public:map' %}?trip={{ trip.uuid }}"
+                href="{% url 'public:map' %}?trip={{ trip.uuid }}&amp;tool=edit"
                 data-trip-panel-edit-route
+                data-open-tool="edit"
+                data-open-trip="{{ trip.uuid }}"
                 aria-label="{{ edit_aria_label }}"
                 class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
             >
                 {% include "includes/_icon_crop.html" only %}
                 {% trans "Edit route" %}
+            </a>
+        </li>
+    {% endif %}
+    {% if trip.gpx_element %}
+        <li role="none">
+            <a
+                role="menuitem"
+                href="{% url 'public:map' %}?trip={{ trip.uuid }}&amp;tool=runs"
+                data-open-tool="runs"
+                data-open-trip="{{ trip.uuid }}"
+                aria-label="{{ runs_aria_label }}"
+                class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+            >
+                {% include "includes/_icon_checklist.html" only %}
+                {% trans "Choose runs" %}
             </a>
         </li>
     {% endif %}

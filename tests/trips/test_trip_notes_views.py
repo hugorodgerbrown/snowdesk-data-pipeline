@@ -427,6 +427,8 @@ class TestTheTripsActions:
             "Plan a trip",
             "Share",
             "Edit route",
+            # SNOW-1732: a recording's line.
+            "Choose runs",
             "Rename",
             "Delete",
         ]

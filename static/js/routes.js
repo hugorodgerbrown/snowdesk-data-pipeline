@@ -555,6 +555,8 @@
     const target = /** @type {HTMLElement} */ (event.target);
     if (!target || !target.closest) return;
     if (handlePendingClick(event)) return;
+    // SNOW-1732: Edit route and Choose runs on a row or an upload card.
+    if (window.pwaRouteRuns && window.pwaRouteRuns.handleToolClick(event, closeSheet)) return;
     if (handleFocusClick(event)) return;
     if (handleShareClick(event)) return;
     if (handleRenameClick(event)) return;
@@ -936,6 +938,24 @@
     return true;
   }
 
+  /** Show the route card's Edit route and Choose runs (SNOW-1732).
+   *
+   * Each carries the new route's uuid (`data-open-route`), which
+   * window.pwaRouteRuns.handleToolClick reads on a press. Hidden with no
+   * uuid to address.
+   *
+   * @param {string} uuid The new route's uuid, or ''.
+   * @returns {void}
+   */
+  function showCardTools(uuid) {
+    const tools = sheet.querySelector('[data-route-confirmation-tools]');
+    if (!(tools instanceof HTMLElement)) return;
+    tools.querySelectorAll('[data-open-tool]').forEach(function (control) {
+      control.setAttribute('data-open-route', uuid);
+    });
+    tools.hidden = !uuid;
+  }
+
   /** The name an answer's row shows, as the row's own editor would start.
    *
    * `data-rename-value` wins when the row carries it, as in
@@ -1212,6 +1232,7 @@
           // hook (the uuid) and label.
           const parsed = parseAnswer(html);
           const pencil = parsed ? parsed.querySelector('[data-route-rename]') : null;
+          showCardTools(pencil ? pencil.getAttribute('data-route-rename') || '' : '');
           bindCardName(
             pencil ? pencil.getAttribute('data-route-rename') || '' : '',
             answerLabel(parsed),

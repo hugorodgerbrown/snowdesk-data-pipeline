@@ -4636,7 +4636,9 @@
    * over the map's foot is gone, since the panel already names the trip.
    *
    * With ``&observe=1`` (SNOW-1570, the trip page's Add observation) the
-   * trip opens with its panel and the panel's Add observation starts.
+   * trip opens with its panel and the panel's Add observation starts; with
+   * ``&tool=edit`` or ``&tool=runs`` (SNOW-1732) its Edit route or Choose
+   * runs opens.
    *
    * Silent in every case it cannot satisfy, exactly as the favourite and
    * route-share deep links are. A revoked or expired token answers 404
@@ -4671,7 +4673,9 @@
     // handleObserve does.
     // With no opener, or one that could not draw the trip, it falls
     // through to the plain arrival below.
-    if (link.observe && window.pwaTripOpener) {
+    // SNOW-1732: and Edit route or Choose runs (`&tool=`), from the trip
+    // page, a Saved row or an upload card: the panel opens on its tool.
+    if ((link.observe || link.tool) && window.pwaTripOpener) {
       let drawn = false;
       try {
         drawn = await window.pwaTripOpener.open(link.value);
@@ -4680,7 +4684,11 @@
       }
       if (drawn) {
         const rail = window.pwaRouteRail;
-        if (rail && typeof rail.addObservation === 'function') rail.addObservation();
+        if (link.tool && rail && typeof rail.openTool === 'function') {
+          rail.openTool(link.tool);
+        } else if (rail && typeof rail.addObservation === 'function') {
+          rail.addObservation();
+        }
         return;
       }
     }
@@ -12122,9 +12130,13 @@
       if (!core || !core.readRoute) return null;
       const uuid = core.readRoute(location.search);
       if (!uuid) return null;
+      // SNOW-1732: the tool to open on it, read before the strip takes it.
+      ownedRouteTool = core.readTool ? core.readTool(location.search) : null;
       history.replaceState(null, '', location.pathname + core.stripRoute(location.search) + location.hash);
       return uuid;
     };
+    // The ``&tool=`` a ``?route=`` arrival carried (SNOW-1732), or null.
+    let ownedRouteTool = null;
 
     /**
      * Read ``?route_upload=1`` and strip it from the address bar (SNOW-1542).
@@ -12204,6 +12216,12 @@
         // to the viewport and needs no anchor at all, so the synthesised
         // centre went with the popup.
         activateRoute(feature, { frame: true });
+        // SNOW-1732: Edit route or Choose runs, asked for by the arrival.
+        const rail = window.pwaRouteRail;
+        if (ownedUuid && ownedRouteTool && rail && typeof rail.openTool === 'function') {
+          rail.openTool(ownedRouteTool);
+          ownedRouteTool = null;
+        }
         return true;
       };
 
@@ -12729,7 +12747,10 @@
       // SNOW-1562: a tour's edit answers the trip's route Feature. It
       // replaces the arrival's cached copy and the line drawn from it, and
       // the panel reopens on it, as a route's does.
-      if (feature && feature.properties && feature.properties.trip_kind === 'tour') {
+      // SNOW-1732: a plan's line edits too (an untimed upload into it); its
+      // answer has no trip_kind but says it is the trip's line.
+      const props = (feature && feature.properties) || {};
+      if (props.trip_kind === 'tour' || props.trip_line === true) {
         replaceTripRouteFeature(feature);
         activateTripRoute();
         // SNOW-1731: the trip's line at rest (and its offline copy) is the

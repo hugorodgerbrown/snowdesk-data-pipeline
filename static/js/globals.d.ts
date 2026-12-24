@@ -349,6 +349,8 @@ interface Window {
   pwaRouteRailCore: any;
   /** static/js/route_edit_core.js — the route edit's cut, snap and figures (SNOW-1536). */
   pwaRouteEditCore: any;
+  /** static/js/route_runs_core.js — Choose runs' windows, totals and copy (SNOW-1732). */
+  pwaRouteRunsCore: any;
   /** static/js/aspect_wheel_core.js — the aspect wheel's state and SVG. */
   pwaAspectWheelCore: any;
   /** static/js/route_point_card_core.js — the point card's words and gradient. */
@@ -494,6 +496,14 @@ interface Window {
     active(): boolean;
     moveCutToIndex(index: number): void;
     restore(uuid: string): void;
+  };
+  /** static/js/route_runs.js — Choose runs (SNOW-1732). */
+  pwaRouteRuns: {
+    start(context: { feature: any }): boolean;
+    cancel(): void;
+    active(): boolean;
+    openTool(spec: { tool: string; route?: string | null; trip?: string | null }): Promise<boolean>;
+    handleToolClick(event: Event, close?: () => void): boolean;
   };
   /** static/js/route_leader.js — the leader line from the map to the rails. */
   pwaRouteLeader: any;

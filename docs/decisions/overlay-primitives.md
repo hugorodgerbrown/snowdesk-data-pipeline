@@ -2,7 +2,7 @@
 name: overlay-primitives
 description: Four DS overlay primitives (banner/toast/sheet/modal), the data-action=dismiss + data-overlay contract, and the ordered z-index token scheme
 status: current
-last-reviewed: 2026-10-16
+last-reviewed: 2026-12-24
 ---
 
 # Overlay primitives, the shared dismiss contract, and the z-index scheme
@@ -116,14 +116,17 @@ restore focus) listen for `overlay:dismissed` rather than binding their own
 
 ```
 --z-banner: 40;   /* persistent banners: sw-update, install prompts, off-season bar */
---z-toast:  50;   /* transient toasts: share, mutation-queue, htmx-error            */
 --z-popup:  60;   /* sheets: favourite / report fly-outs                            */
+--z-toast:  65;   /* transient toasts, over an open sheet so Undo stays reachable   */
 --z-modal:  70;   /* full-screen modals: forced update, reset required              */
 ```
 
-Final stacking order is modal > popup > toast > banner — a deliberate
-reorder from the pre-SNOW-486 state, which had toasts stacking above
-sheets.
+Final stacking order is modal > toast > popup > banner. SNOW-486 put
+sheets above toasts; SNOW-1732 (December 2026) put toasts back on top,
+because on a phone an object sheet fills the bottom of the screen and an
+edit's "Undo" toast drawn behind it could not be reached. A toast is
+short-lived and small, so covering a sheet briefly costs less than an
+Undo nobody can see.
 
 `#map`'s own stacking context (`static/css/map.css`) is a **separate,
 map-scoped z band** (`#home-intro` / `#map-help-overlay` sit within it).

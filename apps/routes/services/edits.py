@@ -72,6 +72,16 @@ figures re-derived from them:
 before thinning, and the kept points are not that file's. The original
 keeps it, and a Restore puts it back.
 
+## Choose runs (SNOW-1732)
+
+``recording_runs`` lists a recording's climbs and descents
+(``track.runs.day_runs``) over its ORIGINAL, every one of them whatever
+is kept now, each ticked when the kept windows overlap it. Choosing posts
+the ticked runs' windows to the same edit endpoints as ``kept``, so a
+choice is an edit like any other: Undo sends back what was kept before,
+and Restore original puts the whole day back. Only a recording offers it
+(``is_recording``): an uploaded file or, on a trip, a Suunto workout.
+
 ## A tour is edited as a route is (SNOW-1562)
 
 A tour is a ``Trip`` carrying a Route's recorded fields under the same
@@ -119,6 +129,7 @@ from apps.routes.services.track_render import (
     lift_ranges_of,
 )
 from track.render import build_track_render, is_current
+from track.runs import Run, day_runs
 from track.stretches import clean_breaks, offsets
 from track.terrain_heights import (
     climb_totals,
@@ -438,8 +449,10 @@ def requested_window(
 
     Raises:
         RouteEditError: For a request that names neither or both forms, a
-            side that is not one, a cut off the route, or a request that
-            keeps less than ``MIN_KEPT_M`` in all.
+            side that is not one, a cut off the route, or a cut that keeps
+            less than ``MIN_KEPT_M`` in all. A ``kept`` list is not held to
+            ``MIN_KEPT_M`` (SNOW-1732): Choose runs may keep one short run,
+            and Undo sends back what was kept before.
 
     """
     length_m = float(original["length_m"])
@@ -460,8 +473,8 @@ def requested_window(
             if side == "start"
             else _slice_windows(current, 0.0, cut)
         )
-    if sum(end - start for start, end in windows) < MIN_KEPT_M:
-        raise RouteEditError("the edit keeps too little of the route")
+        if sum(end - start for start, end in windows) < MIN_KEPT_M:
+            raise RouteEditError("the edit keeps too little of the route")
     return windows
 
 
@@ -909,3 +922,136 @@ def restore_route(user: "User", uuid: UUID) -> EditResult:
         _owned_route_pk(user, uuid),
         enqueue_walk=enqueue_route_slope_sampling,
     )
+
+
+# ---------------------------------------------------------------------------
+# Choose runs (SNOW-1732)
+# ---------------------------------------------------------------------------
+
+# Where a run's start time is read, as a tour's day is.
+_RUNS_ZONE = _TOUR_ZONE
+
+
+def is_recording(route: Recording) -> bool:
+    """Return whether a line is a recording, which Choose runs is offered on.
+
+    A Route uploaded as a file; a trip whose line came from a file or a
+    Suunto workout (its ``gpx_element`` is set, an untimed upload into a
+    trip included). Drawn, SAC and planned lines are not.
+
+    Args:
+        route: A Route or a Trip.
+
+    Returns:
+        True for a recording.
+
+    """
+    if isinstance(route, Route):
+        return bool(route.source == Route.Source.GPX)
+    return bool(getattr(route, "gpx_element", ""))
+
+
+def _overlaps(run: Run, windows: list[list[float]]) -> bool:
+    """Return whether any kept window covers more than a metre of a run."""
+    return any(
+        min(run.to_m, end) - max(run.from_m, start) > _WHOLE_TOLERANCE_M
+        for start, end in windows
+    )
+
+
+def _clock(started_at: datetime | None, t: int | None) -> str | None:
+    """Return a run's start as Swiss wall-clock ``HH:MM``, or None untimed."""
+    if started_at is None or t is None:
+        return None
+    return (started_at + timedelta(seconds=t)).astimezone(_RUNS_ZONE).strftime("%H:%M")
+
+
+def recording_runs(route: Recording) -> dict[str, Any]:
+    """Return what the chooser lists for one recording.
+
+    Every run of the ORIGINAL (``track.runs.day_runs``), on its terrain
+    heights where the walk has landed, with the lift rides of a timed
+    recording cut out. A run is ticked (``kept``) when the windows kept
+    now overlap it, so the chooser reopens on the current choice.
+
+    Args:
+        route: A Route or a Trip that ``is_recording``.
+
+    Returns:
+        ``{"ready", "timed", "edited", "length_m", "runs"}``: ``edited``
+        and ``length_m`` (the original's walk length) let the chooser
+        tell a choice that keeps the whole of an unedited original, which
+        changes nothing, from an edit. Each run ``{"kind", "number",
+        "from_m", "to_m", "distance_m", "ascent_m", "descent_m",
+        "vertical_m", "start", "duration_s", "kept", "line"}``, in order
+        along the day. ``number`` counts climbs and descents apart, from 1.
+
+    """
+    original = route.original or snapshot(route)
+    points = original["points"]
+    breaks = clean_breaks(original.get("breaks"), len(points))
+    started_at = _from_iso(original.get("started_at"))
+    timed = started_at is not None
+    lifts = (
+        [
+            (float(ride["from_m"]), float(ride["to_m"]))
+            for ride in lift_ranges_of(points, original.get("timing"), breaks)
+        ]
+        if timed
+        else []
+    )
+    found = day_runs(points, original.get("slope_samples"), breaks, lifts)
+    length_m = float(original["length_m"]) or 1.0
+    # The figures a kept run will show: the original's distance by share.
+    scale = float(original.get("distance_m") or length_m) / length_m
+    windows = kept_windows(route)
+    counts: dict[str, int] = {}
+    runs: list[dict[str, Any]] = []
+    for run in found.runs:
+        counts[run.kind] = counts.get(run.kind, 0) + 1
+        duration = (
+            run.t_to - run.t_from
+            if run.t_from is not None and run.t_to is not None
+            else None
+        )
+        runs.append(
+            {
+                "kind": run.kind,
+                "number": counts[run.kind],
+                "from_m": run.from_m,
+                "to_m": run.to_m,
+                "distance_m": round((run.to_m - run.from_m) * scale, 1),
+                "ascent_m": round(run.ascent_m),
+                "descent_m": round(run.descent_m),
+                "vertical_m": round(run.vertical_m),
+                "start": _clock(started_at, run.t_from),
+                "duration_s": duration,
+                "kept": _overlaps(run, windows),
+                "line": run.line,
+            }
+        )
+    return {
+        "ready": found.ready,
+        "timed": timed,
+        "edited": route.original is not None,
+        "length_m": float(original["length_m"]),
+        "runs": runs,
+    }
+
+
+def owned_route_runs(user: "User", uuid: UUID) -> dict[str, Any]:
+    """Return the runs of one of the user's recorded routes.
+
+    Args:
+        user: The route's owner.
+        uuid: The route's uuid.
+
+    Returns:
+        ``recording_runs``'s answer.
+
+    Raises:
+        Route.DoesNotExist: When the uuid is not this user's uploaded route.
+
+    """
+    route = Route.objects.for_user(user).get(uuid=uuid, source=Route.Source.GPX)
+    return recording_runs(route)

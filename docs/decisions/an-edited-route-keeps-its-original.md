@@ -2,7 +2,7 @@
 name: an-edited-route-keeps-its-original
 description: Edit route cuts a route in place; Route.original keeps the route as uploaded and the kept window, read back by Undo and Restore
 status: current
-last-reviewed: 2026-11-21
+last-reviewed: 2026-12-24
 ---
 
 # An edited route keeps its original (SNOW-1536)
@@ -78,3 +78,7 @@ dropped, and `paused_s` is summed again. The snapshot keeps the original
 the line through `strip_time`, so the stale-walk guard compares with
 `same_geometry`. An exported GPX of an edited timed route writes the
 re-based times from the new `started_at`.
+
+Choose runs (SNOW-1732) is an edit of the same original: the ticked runs
+are its `kept` windows, so Undo and Restore original work on a run choice
+as on a trim ([why](choose-runs-is-an-edit-of-the-original.md)).
