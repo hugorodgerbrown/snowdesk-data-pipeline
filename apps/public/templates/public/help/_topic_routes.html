@@ -12,8 +12,9 @@ described without their numbers on purpose: both are env-overridable, so
 a figure written here would be a claim this page cannot keep true.
 
 WHERE A FILE IS TRIMMED, AND WHERE ONE IS LOOKED AT (Hugo, 2026-11-26).
-A route's Edit route trims its start or its end; the uploader crops,
-splits and joins nothing more. GPX Explorer (``{% explorer_url %}``, which
+A route's Edit route trims its start or its end, and Choose runs
+(SNOW-1732) keeps some runs of a recorded day; the uploader crops, splits
+and joins nothing more. GPX Explorer (``{% explorer_url %}``, which
 follows ``EXPLORER_HOST`` per environment) draws a file and its profile
 and never keeps the file, so the copy names it for a look before an upload and
 never claims it edits. The paragraph is left out where the explorer is
@@ -108,8 +109,18 @@ that slot now sits beside the paragraph that describes the panel.
             one. Trip notes, for how the day went, and Upload GPX, to swap the planned line for the track you recorded,
             are the organiser&apos;s. Trip notes are saved with Save, like any other change; nothing closes a trip, so
             you can add notes, observations or a GPX on any day, before or after it. The panel&apos;s &hellip; menu has
-            Zoom to route, Zoom to point while a point is placed, Open the trip, Plan a trip, Share and Edit route. Plan
-            a trip works from any route or trip and copies the line without its times, so you can go again.
+            Zoom to route, Zoom to point while a point is placed, Open the trip, Plan a trip, Share, Edit route and
+            Choose runs. Plan a trip works from any route or trip and copies the line without its times, so you can go
+            again.
+        {% endblocktrans %}
+    </p>
+    {# SNOW-1732: Choose runs, on every recording. #}
+    <p class="mb-3 last:mb-0" data-testid="help-routes-choose-runs">
+        {% blocktrans trimmed %}
+            Choose runs, under Edit route on a recorded route or trip, lists every climb and descent of the day. Tick
+            the ones to keep: the rest, and any lift, go, and the line keeps its gaps. Distance, climb and time count
+            only what you keep. Undo puts back your last choice; Restore original puts back the whole day. A file
+            without heights offers it once its heights have been looked up.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-routes-observations">

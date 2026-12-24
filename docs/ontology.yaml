@@ -398,6 +398,15 @@ concepts:
     code: track/legs.py (detect_legs)
     note: Direction only. Skinning vs bootpacking is not inferred.
 
+  ChosenRun:
+    is: One climb or descent of a recorded day that Choose runs offers — a Leg of the original, a timed day's lift rides cut out, with at least 50 m of its own vertical.
+    code: track/runs.py (day_runs, Run, MIN_RUN_VERTICAL_M); apps.routes.services.edits.recording_runs
+    rel: {of: Recording, is_a: Leg}
+    rule: Ticking runs keeps their windows of the original (kept); a lift ride is never a run. Only a recording offers runs — an uploaded route, or a trip whose line came from a file or a Suunto workout.
+    say: [run, climb, descent (in Choose runs)]
+    not: [leg (to a reader), segment, lap]
+    why: docs/decisions/choose-runs-is-an-edit-of-the-original.md
+
   SlopeAngle:
     is: How steep the ground is at one place, 0–90°, from the terrain model — never from the track's own heights.
   SlopeSegment:
@@ -525,7 +534,7 @@ ambiguous_words:
       - the look of the storm grid on a map — GridPoints about 10 km apart, one per square
     rule: Say "sample lattice" for the first and "the storm grid's 10 km squares" for the second. GridPoints are never 3 km apart.
   run:
-    meanings: [grid run / forecast run (one day's forecast, known by its day), command run (CommandRun, one execution of a management command), a ski run]
+    meanings: [grid run / forecast run (one day's forecast, known by its day), command run (CommandRun, one execution of a management command), a ski run, a chosen run (a climb or descent in Choose runs, track/runs.py)]
     rule: Always qualify. A storm candidate is found in a grid run; "seen by two runs" means two grid runs on consecutive days.
   area:
     meanings:
