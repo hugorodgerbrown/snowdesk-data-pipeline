@@ -799,9 +799,7 @@ class TestChooseRuns:
             for label in ("Edit route", "Choose runs", "Restore original")
         ]
         assert positions == sorted(positions)
-        item = re.search(
-            r"<li\b[^>]*data-route-rail-runs-item[^>]*>", html
-        )
+        item = re.search(r"<li\b[^>]*data-route-rail-runs-item[^>]*>", html)
         assert item is not None
         assert "data-route-rail-owner" in item.group(0)
 
