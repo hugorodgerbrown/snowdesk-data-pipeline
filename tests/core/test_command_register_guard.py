@@ -142,6 +142,7 @@ def test_mcp_runnable_commands_are_pinned() -> None:
         "fetch_weather",
         "fill_location_elevations",
         "fill_what3words",
+        "find_missed_lifts",
         "forecast_history",
         "generate_storm_grid",
         "import_place_candidates",
