@@ -1766,7 +1766,7 @@ def add_missed_rides(
     *,
     enqueue_walk: Callable[[Any], None],
     enqueue_kinds: Callable[[Any], None],
-    on_written: Callable[[Any], None] | None = None,
+    on_written: Callable[[Any], object] | None = None,
 ) -> MissedLifts:
     """Add the rides a saved recording missed in a signal gap (SNOW-1740).
 
