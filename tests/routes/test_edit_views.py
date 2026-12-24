@@ -3,7 +3,9 @@ tests/routes/test_edit_views.py — the route panel's edit endpoints (SNOW-1536)
 
 routes:edit and routes:restore:
   the owner's edit answers the route's Feature, as routes.geojson draws it,
-    with ``previous_kept`` beside it, and ``edited`` true;
+    with ``previous_kept`` and ``previous_marks`` beside it, and
+    ``edited`` true; ``marks`` (SNOW-1741) are taken and checked, and Undo
+    posts them back;
   Undo's ``kept`` back to the whole original restores it;
   Restore answers the original's Feature, ``edited`` false;
   an anonymous request is 403, another user's route 404, and a body that
@@ -11,7 +13,7 @@ routes:edit and routes:restore:
   GET is refused;
   the routes feed marks every route with ``edited``.
 
-routes:runs (SNOW-1732): the owner's recording answers its runs, never
+routes:legs (SNOW-1741): the owner's recording answers its legs, never
   cached; anonymous is 403; another user's route and a drawn one 404.
 
 The terrain walk the edit enqueues runs inline (ImmediateBackend) against
@@ -24,6 +26,7 @@ from __future__ import annotations
 
 import json
 from typing import Any
+from unittest.mock import patch
 from uuid import UUID
 
 import pytest
@@ -232,22 +235,30 @@ class TestFeedMarksEditedRoutes:
         assert list(marks.values()) == [False]
 
 
-class TestRouteRuns:
-    """routes:runs — the runs Choose runs lists (SNOW-1732)."""
+class TestRouteLegs:
+    """routes:legs — the legs Edit recording lists (SNOW-1741)."""
 
     def _get(self, client: Client, route: Route) -> Any:
-        """GET one route's runs."""
-        return client.get(reverse("routes:runs", args=[route.uuid]))
+        """GET one route's legs."""
+        return client.get(reverse("routes:legs", args=[route.uuid]))
 
-    def test_the_owner_gets_the_runs(self, client: Client) -> None:
-        """The answer is the chooser's, never cached."""
+    def test_the_owner_gets_the_legs(self, client: Client) -> None:
+        """The answer is the panel's, never cached."""
         route = _meridian_route()
         client.force_login(route.user)
 
         response = self._get(client, route)
 
         assert response.status_code == 200
-        assert set(response.json()) == {"ready", "timed", "edited", "length_m", "runs"}
+        assert set(response.json()) == {
+            "ready",
+            "timed",
+            "edited",
+            "length_m",
+            "kept",
+            "marks",
+            "pieces",
+        }
         assert "no-store" in response["Cache-Control"]
 
     def test_anonymous_is_forbidden(self, client: Client) -> None:
@@ -261,7 +272,85 @@ class TestRouteRuns:
         assert self._get(client, route).status_code == 404
 
     def test_a_drawn_route_is_not_found(self, client: Client) -> None:
-        """Only a recording has runs to choose."""
+        """Only a recording has legs to edit."""
         route = _meridian_route(source=Route.Source.DRAWN)
         client.force_login(route.user)
         assert self._get(client, route).status_code == 404
+
+
+class TestRecordingSave:
+    """routes:edit with marks (SNOW-1741): Edit recording's Save and Undo."""
+
+    def test_a_save_with_marks_answers_the_previous_marks(self, client: Client) -> None:
+        """Kept and marks in; the Feature with what Undo posts back out."""
+        route = _meridian_route()
+        length = line_length_m(route.points)
+        client.force_login(route.user)
+        marks = {"lifts_added": [[200.0, 500.0, None]], "joins": [700.0]}
+
+        response = _post(
+            client, "edit", route.uuid, {"kept": [[0.0, length]], "marks": marks}
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["previous_marks"] == {
+            "lifts_added": [],
+            "lifts_removed": [],
+            "joins": [],
+        }
+        route.refresh_from_db()
+        assert route.original is not None
+        assert route.original["marks"]["joins"] == [700.0]
+
+        undo = _post(
+            client,
+            "edit",
+            route.uuid,
+            {"kept": body["previous_kept"], "marks": body["previous_marks"]},
+        )
+        assert undo.status_code == 200
+        assert undo.json()["previous_marks"]["joins"] == [700.0]
+        route.refresh_from_db()
+        assert route.original["marks"]["joins"] == []
+
+    def test_marks_off_the_contract_are_refused(self, client: Client) -> None:
+        """An unknown key is a 400, and nothing is written."""
+        route = _meridian_route()
+        client.force_login(route.user)
+        length = line_length_m(route.points)
+
+        response = _post(
+            client, "edit", route.uuid, {"kept": [[0.0, length]], "marks": {"x": []}}
+        )
+
+        assert response.status_code == 400
+        route.refresh_from_db()
+        assert route.original is None
+
+    def test_restore_answers_the_marks_it_cleared(self, client: Client) -> None:
+        """Restore's Undo carries the marks back."""
+        route = _meridian_route()
+        client.force_login(route.user)
+        length = line_length_m(route.points)
+        _post(
+            client,
+            "edit",
+            route.uuid,
+            {"kept": [[0.0, length]], "marks": {"joins": [300.0]}},
+        )
+
+        response = _post(client, "restore", route.uuid, None)
+
+        assert response.status_code == 200
+        assert response.json()["previous_marks"]["joins"] == [300.0]
+
+    def test_a_save_is_rate_limited(self, client: Client) -> None:
+        """429 once the user has spent the edit budget."""
+        route = _meridian_route()
+        client.force_login(route.user)
+        with patch("django_ratelimit.decorators.is_ratelimited", return_value=True):
+            response = _post(
+                client, "edit", route.uuid, {"kept": [[0.0, 100.0]], "marks": None}
+            )
+        assert response.status_code == 429

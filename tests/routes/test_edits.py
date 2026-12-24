@@ -73,14 +73,19 @@ from apps.routes.services.edits import (
     MIN_KEPT_M,
     ORIGINAL_VERSION,
     RouteEditError,
+    clean_marks,
+    detected_rides,
     edit_recording,
     edit_route,
+    empty_marks,
     is_recording,
     is_trimmed,
     kept_window,
-    recording_runs,
+    original_marks,
+    recording_legs,
     restore_recording,
     restore_route,
+    snapshot,
 )
 from apps.routes.services.gpx import parse_gpx
 from apps.routes.services.gpx_export import build_gpx
@@ -1028,7 +1033,7 @@ class TestKeptWindows:
         route.refresh_from_db()
         assert route.breaks == [3]
         assert route.original is not None
-        assert route.original["v"] == ORIGINAL_VERSION == 2
+        assert route.original["v"] == ORIGINAL_VERSION == 3
         assert route.original["kept"] == [
             [0.0, pytest.approx(2 * leg)],
             [pytest.approx(5 * leg), pytest.approx(length)],
@@ -1179,7 +1184,7 @@ class TestVersionOneOriginal:
 
         route.refresh_from_db()
         assert result.previous_kept == [start, end]
-        assert route.original["v"] == 2
+        assert route.original["v"] == ORIGINAL_VERSION
         assert route.original["kept"] == [[start, pytest.approx(start + 500.0)]]
 
     def test_restore_reads_it(self) -> None:
@@ -1311,136 +1316,404 @@ def _day_route(*, timed: bool = True, **fields: Any) -> Route:
     )
 
 
-class TestChooseRuns:
-    """SNOW-1732: the runs a recording offers, and keeping some of them."""
+def _legs(route: Route) -> list[dict[str, Any]]:
+    """Return the pieces Edit recording lists for a route, re-read."""
+    route.refresh_from_db()
+    pieces: list[dict[str, Any]] = recording_legs(route)["pieces"]
+    return pieces
 
-    def test_a_timed_day_never_offers_its_lift(self) -> None:
-        """Descent, climb, descent: the lift up is not a run."""
+
+def _orig(route: Route) -> dict[str, Any]:
+    """Return a route's original, which an edit has written."""
+    assert route.original is not None
+    original: dict[str, Any] = route.original
+    return original
+
+
+def _render(route: Route) -> dict[str, Any]:
+    """Return a route's render, which the edit has written."""
+    assert route.track_render is not None
+    render: dict[str, Any] = route.track_render
+    return render
+
+
+def _timing(route: Route) -> dict[str, Any]:
+    """Return a route's timing record, which the edit has written."""
+    assert route.timing is not None
+    timing: dict[str, Any] = route.timing
+    return timing
+
+
+def _save(route: Route, **body: Any) -> Any:
+    """Save an Edit recording change, the walk and the naming stubbed."""
+    with patch(_ENQUEUE), patch(_KINDS):
+        return edit_route(route.user, route.uuid, **body)
+
+
+def _whole(route: Route) -> list[float]:
+    """Return a route's whole original as one kept window."""
+    return [0.0, line_length_m(route.points)]
+
+
+_KINDS = "apps.routes.services.edits.enqueue_lift_kinds"
+
+
+class TestRecordingLegs:
+    """SNOW-1741: the pieces Edit recording lists."""
+
+    def test_a_timed_day_lists_its_lift_and_legs(self) -> None:
+        """Lift, descent, climb, descent: the detected ride is a lift piece."""
         route = _day_route()
 
-        answer = recording_runs(route)
+        answer = recording_legs(route)
 
         assert answer["ready"] is True
         assert answer["timed"] is True
-        assert [run["kind"] for run in answer["runs"]] == [
-            "descent",
-            "climb",
-            "descent",
-        ]
-        assert [run["number"] for run in answer["runs"]] == [1, 1, 2]
-        # Nothing edited yet: every run is kept.
-        assert all(run["kept"] for run in answer["runs"])
-        # So the chooser can tell keeping the whole original (no change).
         assert answer["edited"] is False
-        assert answer["length_m"] > 0
+        assert answer["marks"] == {
+            "lifts_added": [],
+            "lifts_removed": [],
+            "joins": [],
+        }
+        kinds = [piece["kind"] for piece in answer["pieces"]]
+        assert kinds == ["lift", "descent", "climb", "descent"]
+        lift = answer["pieces"][0]
+        assert lift["lift"]["source"] == "detected"
+        assert lift["lift"]["kind"] == "chairlift"
+        assert [piece["kind"] for piece in lift["under"]] == ["climb"]
+        assert all(piece["kept"] for piece in answer["pieces"])
         # Swiss wall-clock: 08:00 UTC is 09:00 in March, plus ~5 minutes.
-        assert answer["runs"][0]["start"] == "09:05"
-        assert answer["runs"][0]["duration_s"] > 0
+        assert answer["pieces"][1]["start"] == "09:05"
+        assert answer["pieces"][1]["duration_s"] > 0
+        assert answer["kept"] == [_whole(route)]
 
-    def test_an_untimed_day_offers_climbs_and_descents(self) -> None:
-        """No times: no lift, so the first climb is a run, with no start."""
+    def test_an_untimed_day_lists_climbs_and_descents(self) -> None:
+        """No times: no lift, and no start."""
         route = _day_route(timed=False)
 
-        answer = recording_runs(route)
+        answer = recording_legs(route)
 
         assert answer["timed"] is False
-        assert [run["kind"] for run in answer["runs"]] == [
+        assert [piece["kind"] for piece in answer["pieces"]] == [
             "climb",
             "descent",
             "climb",
             "descent",
         ]
-        assert answer["runs"][0]["start"] is None
-        assert answer["runs"][0]["duration_s"] is None
+        assert answer["pieces"][0]["start"] is None
 
     def test_no_heights_is_not_ready(self) -> None:
         """A file without heights waits for its terrain walk."""
-        route = _day_route(timed=False, heights=False)
+        answer = recording_legs(_day_route(timed=False, heights=False))
 
-        answer = recording_runs(route)
         assert answer["ready"] is False
-        assert answer["timed"] is False
-        assert answer["runs"] == []
+        assert answer["pieces"] == []
 
-    def test_keeping_two_runs_leaves_one_line_with_a_gap(self) -> None:
-        """The kept runs stay one route; the lift and the climb are gone."""
-        route = _day_route()
-        runs = recording_runs(route)["runs"]
-        windows = [
-            [runs[0]["from_m"], runs[0]["to_m"]],
-            [runs[2]["from_m"], runs[2]["to_m"]],
-        ]
-
-        with patch(_ENQUEUE):
-            result = edit_route(route.user, route.uuid, kept=windows)
-
-        route.refresh_from_db()
-        assert route.breaks and len(route.breaks) == 1
-        assert route.original is not None
-        assert route.original["kept"] == [pytest.approx(w, abs=0.1) for w in windows]
-        # The day starts at the first kept run, after the lift.
-        assert route.started_at is not None
-        assert route.started_at >= datetime(2026, 3, 13, 8, 4, 50, tzinfo=UTC)
-        # Undo goes back to the whole day.
-        assert result.previous_kept == [
-            0.0,
-            pytest.approx(line_length_m(route.original["points"])),
-        ]
-        # Reopening ticks the runs kept, and only those.
-        assert [run["kept"] for run in recording_runs(route)["runs"]] == [
-            True,
-            False,
-            True,
-        ]
-
-    def test_one_short_run_can_be_kept(self) -> None:
-        """MIN_KEPT_M holds a cut, never a chosen run."""
-        route = _route()
-
-        with patch(_ENQUEUE):
-            edit_route(route.user, route.uuid, kept=[[400.0, 410.0]])
-
-        route.refresh_from_db()
-        assert route.original is not None
-        assert route.original["kept"] == [[400.0, 410.0]]
-
-    def test_undo_returns_the_previous_choice(self) -> None:
-        """A second choice's previous_kept is the first choice."""
-        route = _day_route()
-        runs = recording_runs(route)["runs"]
-        first = [
-            [runs[0]["from_m"], runs[0]["to_m"]],
-            [runs[2]["from_m"], runs[2]["to_m"]],
-        ]
-        second = [[runs[1]["from_m"], runs[1]["to_m"]]]
-        with patch(_ENQUEUE):
-            edit_route(route.user, route.uuid, kept=first)
-            result = edit_route(route.user, route.uuid, kept=second)
-            edit_route(route.user, route.uuid, kept=result.previous_kept)
-
-        route.refresh_from_db()
-        assert route.original is not None
-        assert route.original["kept"] == [pytest.approx(w, abs=0.1) for w in first]
-
-    def test_restore_returns_the_whole_day(self) -> None:
-        """Restore original after a choice puts every point back."""
-        route = _day_route()
-        runs = recording_runs(route)["runs"]
-        with patch(_ENQUEUE):
-            edit_route(
-                route.user, route.uuid, kept=[[runs[0]["from_m"], runs[0]["to_m"]]]
-            )
-            restore_route(route.user, route.uuid)
-
-        route.refresh_from_db()
-        assert route.original is not None
-        assert route.points == route.original["points"]
-        assert route.breaks == []
-        assert all(run["kept"] for run in recording_runs(route)["runs"])
-
-    def test_only_a_recording_offers_runs(self) -> None:
+    def test_only_a_recording_offers_it(self) -> None:
         """An upload and a trip's file are recordings; a drawn line is not."""
         assert is_recording(_route()) is True
         assert is_recording(_route(source=Route.Source.DRAWN)) is False
         assert is_recording(TripFactory.create(tour=True)) is True
         assert is_recording(TripFactory.create()) is False
+
+
+class TestCleanMarks:
+    """SNOW-1741: the marks contract, checked on the way in."""
+
+    def _original(self, *, timed: bool = True) -> dict[str, Any]:
+        """Return the snapshot a first save of a day would write."""
+        return snapshot(_day_route(timed=timed))
+
+    def test_none_is_no_marks(self) -> None:
+        """Left out, there are no marks."""
+        assert clean_marks(None, self._original()) == empty_marks()
+
+    def test_well_formed_marks_are_rounded_and_kept(self) -> None:
+        """Positions are placed to 0.1 m; a kind is kept, a missing one null."""
+        original = self._original()
+        marks = {
+            "lifts_added": [[700.04, 900.0], [1200.0, 1400.0, "gondola"]],
+            "lifts_removed": [[0.0, 650.0]],
+            "joins": [1000.06],
+        }
+
+        cleaned = clean_marks(marks, original)
+
+        assert cleaned == {
+            "lifts_added": [[700.0, 900.0, None], [1200.0, 1400.0, "gondola"]],
+            "lifts_removed": [[0.0, 650.0]],
+            "joins": [1000.1],
+        }
+
+    @pytest.mark.parametrize(
+        "marks",
+        [
+            "lifts",
+            {"lifts": []},
+            {"joins": "1"},
+            {"joins": [500.0, 400.0]},
+            {"joins": [-50.0]},
+            {"joins": [True]},
+            {"lifts_added": [[900.0, 700.0]]},
+            {"lifts_added": [[700.0, 700.5]]},
+            {"lifts_added": [[700.0, 900.0], [800.0, 1000.0]]},
+            {"lifts_added": [[700.0, 900.0, 7]]},
+            {"lifts_added": [[700.0]]},
+            {"lifts_added": [[700.0, 1e9]]},
+            {"lifts_removed": [[float("nan"), 10.0]]},
+            {"joins": list(range(1, 202))},
+        ],
+    )
+    def test_a_mark_off_the_contract_is_refused(self, marks: Any) -> None:
+        """Unknown keys, disorder, overlap, off the line, too many."""
+        with pytest.raises(RouteEditError):
+            clean_marks(marks, self._original())
+
+    def test_an_added_lift_over_a_live_ride_is_refused(self) -> None:
+        """A detected ride still in force cannot be marked again."""
+        with pytest.raises(RouteEditError):
+            clean_marks({"lifts_added": [[100.0, 300.0]]}, self._original())
+
+    def test_an_added_lift_over_a_removed_ride_is_taken(self) -> None:
+        """Once the ride is turned back into runs, it may be marked anew."""
+        original = self._original()
+        ride = detected_rides(original)[0]
+        marks = {
+            "lifts_added": [[100.0, 300.0]],
+            "lifts_removed": [[ride["from_m"], ride["to_m"]]],
+        }
+
+        assert clean_marks(marks, original)["lifts_added"] == [[100.0, 300.0, None]]
+
+
+class TestMarks:
+    """SNOW-1741: Lift, Run, Combine and Hide, saved as marks and windows."""
+
+    def _descent_m(self, route: Route) -> tuple[float, float]:
+        """Return the first descent's range, metres along the original."""
+        piece = next(p for p in _legs(route) if p["kind"] == "descent")
+        return piece["from_m"], piece["to_m"]
+
+    def test_adding_a_lift_to_a_timed_day(self) -> None:
+        """A descent marked as a lift is ridden: out of the climb and drop."""
+        route = _day_route()
+        before = (route.ascent_m or 0.0, route.descent_m or 0.0)
+        start, end = self._descent_m(route)
+
+        with patch(_ENQUEUE), patch(_KINDS) as kinds:
+            result = edit_route(
+                route.user,
+                route.uuid,
+                kept=[_whole(route)],
+                marks={"lifts_added": [[start, end, None]]},
+            )
+
+        route.refresh_from_db()
+        assert result.previous_marks == empty_marks()
+        assert route.original is not None
+        assert _orig(route)["marks"]["lifts_added"] == [[start, end, None]]
+        # The stored ride is untouched; the live record carries both.
+        assert _orig(route)["timing"]["lifts"] == [[0, 300, "chairlift"]]
+        assert len(_timing(route)["lifts"]) == 2
+        assert _timing(route)["lifts_checked"] is False
+        kinds.assert_called_once()
+        assert route.descent_m is not None
+        assert route.descent_m < before[1] - 250
+        assert len(_render(route)["lift_ranges"]) == 2
+        assert [p["kind"] for p in _legs(route)][:2] == ["lift", "lift"]
+        assert _legs(route)[1]["lift"]["source"] == "added"
+
+    def test_adding_a_lift_to_an_untimed_day(self) -> None:
+        """An untimed line's lift is a range in metres: lift_ranges."""
+        route = _day_route(timed=False)
+        start, end = self._descent_m(route)
+
+        _save(route, kept=[_whole(route)], marks={"lifts_added": [[start, end, None]]})
+
+        route.refresh_from_db()
+        assert _timing(route)["lift_ranges"] == [
+            {"from_m": start, "to_m": end, "kind": None, "duration_s": None}
+        ]
+        assert route.descent_m is not None and route.descent_m < 250
+        assert len(_render(route)["lift_ranges"]) == 1
+        assert [p["kind"] for p in _legs(route)] == [
+            "climb",
+            "lift",
+            "climb",
+            "descent",
+        ]
+
+    def test_turning_a_detected_lift_into_runs(self) -> None:
+        """Run removes the ride: its climb counts again, the record keeps it."""
+        route = _day_route()
+        ride = detected_rides(snapshot(route))[0]
+
+        _save(
+            route,
+            kept=[_whole(route)],
+            marks={"lifts_removed": [[ride["from_m"], ride["to_m"]]]},
+        )
+
+        route.refresh_from_db()
+        assert _timing(route)["lifts"] == []
+        assert _orig(route)["timing"]["lifts"] == [[0, 300, "chairlift"]]
+        assert route.ascent_m is not None and route.ascent_m > 450
+        assert _render(route).get("lift_ranges") in (None, [])
+        assert _legs(route)[0]["kind"] == "climb"
+
+    def test_a_marks_only_save_keeps_the_terrain(self) -> None:
+        """The line is unchanged: its terrain record stays, no walk queued."""
+        route = _canonical_route()
+        record = route.slope_samples
+        pieces = recording_legs(route)["pieces"]
+        target = next(p for p in pieces if p["kind"] == "descent")
+
+        with patch(_ENQUEUE) as walk, patch(_KINDS):
+            edit_route(
+                route.user,
+                route.uuid,
+                kept=[[0.0, recording_legs(route)["length_m"]]],
+                marks={"lifts_added": [[target["from_m"], target["to_m"], None]]},
+            )
+
+        route.refresh_from_db()
+        # The first save snapshots the original.
+        assert route.original is not None
+        assert _orig(route)["slope_samples"] == record
+        assert route.slope_samples == record
+        assert route.points == _orig(route)["points"]
+        walk.assert_not_called()
+
+    def test_a_save_that_changes_nothing_is_refused(self) -> None:
+        """The whole line and no marks, never edited: nothing to save."""
+        route = _day_route()
+
+        with pytest.raises(RouteEditError, match="removes nothing"):
+            _save(route, kept=[_whole(route)], marks=empty_marks())
+
+    def test_a_save_that_hides_everything_is_refused(self) -> None:
+        """No window kept is no line."""
+        route = _day_route()
+
+        with pytest.raises(RouteEditError):
+            _save(route, kept=[], marks=empty_marks())
+
+    def test_hiding_and_showing_a_middle_leg(self) -> None:
+        """Hide leaves a gap; Show brings the whole line back with its marks."""
+        route = _day_route()
+        pieces = _legs(route)
+        climb = pieces[2]
+        whole = _whole(route)
+        joins = {"joins": [climb["from_m"]]}
+
+        _save(
+            route,
+            kept=[[0.0, climb["from_m"]], [climb["to_m"], whole[1]]],
+            marks=joins,
+        )
+        route.refresh_from_db()
+        assert route.breaks and len(route.breaks) == 1
+        assert [p["kept"] for p in _legs(route)] == [True, True, False, True]
+        assert _orig(route)["marks"]["joins"] == [climb["from_m"]]
+
+        _save(route, kept=[whole], marks=joins)
+        route.refresh_from_db()
+        assert route.breaks == []
+        assert all(p["kept"] for p in _legs(route))
+        # Joins survive Hide and Show alike.
+        assert _orig(route)["marks"]["joins"] == [climb["from_m"]]
+
+    def test_joins_survive_lift_run_and_trim(self) -> None:
+        """A join is kept through a Lift, a Run and a trim of the end."""
+        route = _day_route(timed=False)
+        pieces = _legs(route)
+        join = pieces[2]["from_m"]
+        start, end = pieces[1]["from_m"], pieces[1]["to_m"]
+        whole = _whole(route)
+
+        _save(
+            route,
+            kept=[whole],
+            marks={"lifts_added": [[start, end, None]], "joins": [join]},
+        )
+        _save(route, kept=[[0.0, pieces[2]["to_m"]]], marks=None)
+        route.refresh_from_db()
+        assert _orig(route)["marks"]["joins"] == [join]
+        assert _orig(route)["marks"]["lifts_added"] == [[start, end, None]]
+
+        _save(route, kept=[[0.0, pieces[2]["to_m"]]], marks={"joins": [join]})
+        route.refresh_from_db()
+        assert _orig(route)["marks"] == {
+            "lifts_added": [],
+            "lifts_removed": [],
+            "joins": [join],
+        }
+
+    def test_marks_survive_a_later_cut(self) -> None:
+        """Edit route's side-and-cut keeps the marks the original holds."""
+        route = _day_route(timed=False)
+        start, end = self._descent_m(route)
+        marks = {"lifts_added": [[start, end, None]]}
+        _save(route, kept=[_whole(route)], marks=marks)
+
+        _save(route, side="end", cut_m=line_length_m(route.points) - 200)
+
+        route.refresh_from_db()
+        assert _orig(route)["marks"]["lifts_added"] == [[start, end, None]]
+        assert _timing(route)["lift_ranges"][0]["from_m"] == pytest.approx(start)
+
+    def test_a_removal_that_names_no_ride_is_dropped(self) -> None:
+        """Re-detection moved the ride: the stale removal goes on the next save."""
+        route = _day_route()
+        ride = detected_rides(snapshot(route))[0]
+        _save(
+            route,
+            kept=[_whole(route)],
+            marks={"lifts_removed": [[ride["from_m"], ride["to_m"]]]},
+        )
+        route.refresh_from_db()
+        original = _orig(route)
+        original["timing"] = {"lifts": [[0, 200, "chairlift"]]}
+        Route.objects.filter(pk=route.pk).update(original=original)
+        route.refresh_from_db()
+
+        assert recording_legs(route)["marks"]["lifts_removed"] == []
+        _save(route, kept=[[0.0, _whole(route)[1] - 50]], marks=None)
+        route.refresh_from_db()
+        assert _orig(route)["marks"]["lifts_removed"] == []
+
+    def test_restore_clears_marks_and_undo_brings_them_back(self) -> None:
+        """Restore is the original with no marks; Undo is kept and marks."""
+        route = _day_route(timed=False)
+        start, end = self._descent_m(route)
+        marks = {"lifts_added": [[start, end, None]], "lifts_removed": [], "joins": []}
+        _save(route, kept=[[0.0, end]], marks=marks)
+
+        with patch(_ENQUEUE), patch(_KINDS):
+            result = restore_route(route.user, route.uuid)
+        route.refresh_from_db()
+        assert _orig(route)["marks"] == empty_marks()
+        assert route.timing is None
+        assert result.previous_marks == marks
+
+        _save(route, kept=result.previous_kept, marks=result.previous_marks)
+        route.refresh_from_db()
+        assert _orig(route)["marks"] == marks
+        assert _orig(route)["kept"] == [[0.0, end]]
+
+    def test_a_version_two_original_reads_as_no_marks(self) -> None:
+        """An original from before marks has none, and is edited as before."""
+        route = _day_route()
+        _save(route, kept=[[0.0, 1000.0]])
+        route.refresh_from_db()
+        original = {**_orig(route), "v": 2}
+        del original["marks"]
+        Route.objects.filter(pk=route.pk).update(original=original)
+        route.refresh_from_db()
+
+        assert original_marks(route.original) == empty_marks()
+        assert recording_legs(route)["marks"] == empty_marks()
+        result = _save(route, kept=[[0.0, 900.0]])
+        assert result.previous_marks == empty_marks()
+        route.refresh_from_db()
+        assert _orig(route)["v"] == ORIGINAL_VERSION

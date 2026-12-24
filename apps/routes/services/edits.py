@@ -72,14 +72,35 @@ figures re-derived from them:
 before thinning, and the kept points are not that file's. The original
 keeps it, and a Restore puts it back.
 
-## Choose runs (SNOW-1732)
+## Edit recording (SNOW-1741)
 
-``recording_runs`` lists a recording's climbs and descents
-(``track.runs.day_runs``) over its ORIGINAL, every one of them whatever
-is kept now, each ticked when the kept windows overlap it. Choosing posts
-the ticked runs' windows to the same edit endpoints as ``kept``, so a
-choice is an edit like any other: Undo sends back what was kept before,
-and Restore original puts the whole day back. Only a recording offers it
+A recording is edited in one panel: the owner marks missed lifts, turns
+lifts back into runs, joins runs, hides legs and trims the ends. Hide,
+Show and trim change only ``kept``; the rest are MARKS, kept beside it in
+``original["marks"]`` (``ORIGINAL_VERSION`` 3; a version-2 original reads
+as no marks):
+
+* ``lifts_added`` — ``[[from_m, to_m, kind_or_null], …]``: stretches the
+  owner says were a lift. The kind is filled once the lift is named from
+  the map (``lift_kinds.name_lifts``).
+* ``lifts_removed`` — ``[[from_m, to_m], …]``: detected rides the owner
+  turned back into climbs and descents, each by its range as
+  ``track.lifts.ride_ranges_m`` places it. One matching no ride any more
+  is dropped when the marks are applied.
+* ``joins`` — ``[at_m, …]``: row boundaries the panel joins. Only the
+  panel reads them (static/js/recording_edit_core.js).
+
+Every position is metres along the original's points, rounded to 0.1 m,
+each list sorted and free of overlaps (``clean_marks``). ``apply_marks``
+applies the lift marks to a COPY of the original's timing before the cut
+and the rebase, so every figure, the render, the profile and a copy read
+``timing`` as before, and the rides stored in ``original["timing"]`` are
+never changed. A save that changes the marks alone writes the whole line
+again from the original with them (``_marked_fields``), its terrain kept.
+A Restore clears them.
+
+``recording_legs`` lists the original's pieces (``track.day_legs``) with
+the marks and the kept windows, for the panel. Only a recording offers it
 (``is_recording``): an uploaded file or, on a trip, a Suunto workout.
 
 ## A tour is edited as a route is (SNOW-1562)
@@ -119,6 +140,7 @@ from django.db import models, transaction
 
 from apps.regions.services.track_regions import resolve_track_regions
 from apps.routes.models import Route
+from apps.routes.services.lift_kinds import enqueue_lift_kinds
 from apps.routes.services.slope_segments import enqueue_route_slope_sampling
 from apps.routes.services.track_render import (
     COPIED_LIFTS_KEY,
@@ -128,8 +150,8 @@ from apps.routes.services.track_render import (
     kept_duration,
     lift_ranges_of,
 )
+from track.day_legs import ADDED, DETECTED, LiftSpan, Piece, day_legs, place_m
 from track.render import build_track_render, is_current
-from track.runs import Run, day_runs
 from track.stretches import clean_breaks, offsets
 from track.terrain_heights import (
     climb_totals,
@@ -166,12 +188,34 @@ _WHOLE_TOLERANCE_M = 1.0
 # The shape of ``Route.original``; raised whenever its keys change. 2
 # (SNOW-1732): ``kept`` is an ordered list of windows, and ``breaks`` holds
 # the gaps the line had when it was snapshotted. A version-1 original's
-# ``kept`` is one ``[from_m, to_m]`` pair, and is still read.
-ORIGINAL_VERSION = 2
+# ``kept`` is one ``[from_m, to_m]`` pair, and is still read. 3
+# (SNOW-1741): ``marks``, the owner's lift and join marks; an original
+# without them has none.
+ORIGINAL_VERSION = 3
+
+# The three lists of ``original["marks"]`` (SNOW-1741).
+MARK_KEYS = ("lifts_added", "lifts_removed", "joins")
+
+# The most marks one original may hold, in all.
+MAX_MARKS = 200
+
+# Marks are placed to a tenth of a metre.
+_MARK_PRECISION = 1
+
+# How far apart, in metres, a removal and a ride's range may lie and still
+# name the same ride: both are ``ride_ranges_m``'s 0.1 m figures.
+_SAME_RIDE_M = 0.5
+
+# How much of a detected ride an added lift may overlap, metres: none, to
+# the precision a row edge is placed with.
+_LIFT_OVERLAP_M = 0.5
+
+# The longest lift kind a mark may carry.
+_MAX_KIND_LENGTH = 32
 
 
 class RouteEditError(ValueError):
-    """Raised for an edit that cannot be made: a bad side, cut or window."""
+    """Raised for an edit that cannot be made: a bad side, cut, window or mark."""
 
 
 @dataclass(frozen=True)
@@ -184,11 +228,36 @@ class EditResult:
             metres along the original's points — what Undo sends back as
             ``kept``. A route that kept several windows (SNOW-1732) was
             them all, ``[[from_m, to_m], …]``.
+        previous_marks: The marks it carried before (SNOW-1741), which
+            Undo sends back beside ``previous_kept``.
 
     """
 
     route: Any
     previous_kept: list[Any]
+    previous_marks: dict[str, list[Any]]
+
+
+def empty_marks() -> dict[str, list[Any]]:
+    """Return a fresh set of no marks."""
+    return {key: [] for key in MARK_KEYS}
+
+
+def original_marks(original: dict[str, Any] | None) -> dict[str, list[Any]]:
+    """Return an original's marks, whichever version wrote it (SNOW-1741).
+
+    Args:
+        original: A ``Route.original``, or None for a route never edited.
+
+    Returns:
+        The three lists; empty for no original, or one from before
+        version 3.
+
+    """
+    marks = (original or {}).get("marks")
+    if not isinstance(marks, dict):
+        return empty_marks()
+    return {key: list(marks.get(key) or []) for key in MARK_KEYS}
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -451,7 +520,7 @@ def requested_window(
         RouteEditError: For a request that names neither or both forms, a
             side that is not one, a cut off the route, or a cut that keeps
             less than ``MIN_KEPT_M`` in all. A ``kept`` list is not held to
-            ``MIN_KEPT_M`` (SNOW-1732): Choose runs may keep one short run,
+            ``MIN_KEPT_M`` (SNOW-1732): Edit recording may keep one short leg,
             and Undo sends back what was kept before.
 
     """
@@ -580,6 +649,282 @@ def _cut_copied_timing(
     return {COPIED_LIFTS_KEY: ranges} if ranges else None
 
 
+def _position(value: Any, length_m: float) -> float:
+    """Return a mark's position, checked to lie on the line, to 0.1 m.
+
+    Args:
+        value: A number from a request body.
+        length_m: The original's length.
+
+    Returns:
+        The position, clamped to the line.
+
+    Raises:
+        RouteEditError: For anything not a finite number on the line.
+
+    """
+    at = _finite(value)
+    if at < -_WHOLE_TOLERANCE_M or at > length_m + _WHOLE_TOLERANCE_M:
+        raise RouteEditError("a mark lies off the line")
+    return round(min(max(at, 0.0), length_m), _MARK_PRECISION)
+
+
+def _ranges(entries: Any, length_m: float, *, with_kind: bool) -> list[list[Any]]:
+    """Return one list of ranged marks, checked.
+
+    Args:
+        entries: ``[[from_m, to_m], …]``, or with a kind third.
+        length_m: The original's length.
+        with_kind: Whether each entry carries a lift kind (or null).
+
+    Returns:
+        The entries, positions rounded and clamped.
+
+    Raises:
+        RouteEditError: For a malformed entry, one shorter than a metre,
+            or a list out of order or overlapping.
+
+    """
+    if not isinstance(entries, list | tuple):
+        raise RouteEditError("a mark list is not a list")
+    checked: list[list[Any]] = []
+    for entry in entries:
+        if not isinstance(entry, list | tuple) or len(entry) not in (2, 3):
+            raise RouteEditError("a mark is not a [from_m, to_m] range")
+        from_m, to_m = _position(entry[0], length_m), _position(entry[1], length_m)
+        if to_m - from_m < _WHOLE_TOLERANCE_M:
+            raise RouteEditError("a marked range is shorter than a metre")
+        if checked and from_m < checked[-1][1]:
+            raise RouteEditError("the marks overlap or run backwards")
+        if with_kind:
+            kind = entry[2] if len(entry) == 3 else None
+            if kind is not None and (
+                not isinstance(kind, str) or not 0 < len(kind) <= _MAX_KIND_LENGTH
+            ):
+                raise RouteEditError("a lift kind is not a name")
+            checked.append([from_m, to_m, kind])
+        else:
+            checked.append([from_m, to_m])
+    return checked
+
+
+def _same_ride(entry: list[Any], ride: dict[str, Any]) -> bool:
+    """Return whether a removal names a ride: its range, to half a metre."""
+    return (
+        abs(float(entry[0]) - float(ride["from_m"])) <= _SAME_RIDE_M
+        and abs(float(entry[1]) - float(ride["to_m"])) <= _SAME_RIDE_M
+    )
+
+
+def detected_rides(original: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the rides stored with an original, each with its own entry.
+
+    A recording's rides are placed one at a time
+    (``track_render.lift_ranges_of``), so a ride that places to nothing
+    is left out and the others keep their entry; an untimed copy's are its
+    stored ranges (SNOW-1736).
+
+    Args:
+        original: A ``Route.original``.
+
+    Returns:
+        ``[{"from_m", "to_m", "kind", "entry"}, …]`` in order, ``entry``
+        the timing record's own ride, or None for a copy's range.
+
+    """
+    points = original["points"]
+    breaks = clean_breaks(original.get("breaks"), len(points))
+    timing = original.get("timing")
+    if not isinstance(timing, dict):
+        return []
+    rides: list[dict[str, Any]] = []
+    for ride in timing.get("lifts") or []:
+        for placed in lift_ranges_of(points, {"lifts": [ride]}, breaks):
+            rides.append({**placed, "entry": ride})
+    if rides or timing.get("lifts"):
+        return rides
+    return [
+        {**placed, "entry": None} for placed in lift_ranges_of(points, timing, breaks)
+    ]
+
+
+def _joins(values: Any, length_m: float) -> list[float]:
+    """Return a request's joins, checked: on the line and strictly in order.
+
+    Args:
+        values: ``[at_m, …]``.
+        length_m: The original's length.
+
+    Returns:
+        The positions, rounded to 0.1 m.
+
+    Raises:
+        RouteEditError: For a position off the line or out of order.
+
+    """
+    joins: list[float] = []
+    for value in values:
+        at = _position(value, length_m)
+        if joins and at <= joins[-1]:
+            raise RouteEditError("the joins overlap or run backwards")
+        joins.append(at)
+    return joins
+
+
+def _check_added(
+    added: list[list[Any]], removed: list[list[Any]], original: dict[str, Any]
+) -> None:
+    """Refuse an added lift that lies over a detected ride still in force.
+
+    Args:
+        added: The checked ``lifts_added``.
+        removed: The checked ``lifts_removed``.
+        original: The original whose rides are read.
+
+    Raises:
+        RouteEditError: When one does.
+
+    """
+    if not added:
+        return
+    in_force = [
+        ride
+        for ride in detected_rides(original)
+        if not any(_same_ride(entry, ride) for entry in removed)
+    ]
+    for start, end, _kind in added:
+        for ride in in_force:
+            overlap = min(end, float(ride["to_m"])) - max(start, float(ride["from_m"]))
+            if overlap > _LIFT_OVERLAP_M:
+                raise RouteEditError("an added lift lies over a detected one")
+
+
+def clean_marks(marks: Any, original: dict[str, Any]) -> dict[str, list[Any]]:
+    """Return the marks a request names, checked against the contract.
+
+    Args:
+        marks: ``{"lifts_added", "lifts_removed", "joins"}``; a list left
+            out is empty, and None is no marks.
+        original: The original they are marks on.
+
+    Returns:
+        The three lists, positions rounded to 0.1 m and clamped to the
+        line.
+
+    Raises:
+        RouteEditError: For an unknown key, a list that is not sorted or
+            overlaps, a position off the line, an added lift over a
+            detected ride still in force, or more than ``MAX_MARKS``.
+
+    """
+    if marks is None:
+        return empty_marks()
+    if not isinstance(marks, dict) or set(marks) - set(MARK_KEYS):
+        raise RouteEditError("marks are not lifts_added, lifts_removed and joins")
+    length_m = float(original["length_m"])
+    raw = {key: marks.get(key) or [] for key in MARK_KEYS}
+    if any(not isinstance(value, list | tuple) for value in raw.values()):
+        raise RouteEditError("a mark list is not a list")
+    if sum(len(value) for value in raw.values()) > MAX_MARKS:
+        raise RouteEditError("too many marks")
+    added = _ranges(raw["lifts_added"], length_m, with_kind=True)
+    removed = _ranges(raw["lifts_removed"], length_m, with_kind=False)
+    joins = _joins(raw["joins"], length_m)
+    _check_added(added, removed, original)
+    return {"lifts_added": added, "lifts_removed": removed, "joins": joins}
+
+
+def _added_ride(
+    points: list[list[Any]], breaks: list[int], mark: list[Any]
+) -> list[Any] | None:
+    """Return the timed ride an added lift is, anchored at its two ends.
+
+    Args:
+        points: The original's timed points.
+        breaks: Their gaps.
+        mark: ``[from_m, to_m, kind]``.
+
+    Returns:
+        ``[t_from, t_to, kind, lon_from, lat_from, lon_to, lat_to]`` in
+        the record's own seconds, or None when an end has no time.
+
+    """
+    bottom = place_m(points, breaks, float(mark[0]))
+    top = place_m(points, breaks, float(mark[1]))
+    if bottom is None or top is None or len(bottom) < 4 or len(top) < 4:
+        return None
+    t_from, t_to = round(float(bottom[3])), round(float(top[3]))
+    if t_to <= t_from:
+        return None
+    return [t_from, t_to, mark[2], bottom[0], bottom[1], top[0], top[1]]
+
+
+def apply_marks(
+    original: dict[str, Any], marks: dict[str, list[Any]]
+) -> tuple[dict[str, Any] | None, dict[str, list[Any]]]:
+    """Return the original's timing with its lift marks applied (SNOW-1741).
+
+    A copy: the original's own record is never changed, so the rides
+    detection stored stay underneath the owner's marks. A removed ride
+    leaves the copy; an added lift joins it, as a timed ride anchored at
+    its two ends on a recording with times, or as a range in metres
+    (``lift_ranges``) on an untimed line. An added lift still waiting for
+    its kind sets ``lifts_checked`` False, so it is named from the map.
+
+    Args:
+        original: A ``Route.original``.
+        marks: Its marks, already checked (``clean_marks``).
+
+    Returns:
+        ``(timing, marks)``: the timing to cut and draw, and the marks as
+        they now hold, a removal that names no ride any more dropped.
+
+    """
+    timing = original.get("timing")
+    points = original["points"]
+    breaks = clean_breaks(original.get("breaks"), len(points))
+    rides = detected_rides(original)
+    removed = [
+        entry
+        for entry in marks["lifts_removed"]
+        if any(_same_ride(entry, ride) for ride in rides)
+    ]
+    held = {**marks, "lifts_removed": removed}
+    added = marks["lifts_added"]
+    if not removed and not added:
+        return timing, held
+    gone = [ride for ride in rides if any(_same_ride(e, ride) for e in removed)]
+    waiting = any(mark[2] is None for mark in added)
+    if _from_iso(original.get("started_at")) is not None:
+        record: dict[str, Any] = dict(timing or {})
+        gone_entries = [ride["entry"] for ride in gone]
+        lifts = [ride for ride in record.get("lifts") or [] if ride not in gone_entries]
+        for mark in added:
+            ride = _added_ride(points, breaks, mark)
+            if ride is not None:
+                lifts.append(ride)
+        record["lifts"] = sorted(lifts, key=lambda ride: float(ride[0]))
+        if waiting:
+            record["lifts_checked"] = False
+        return record, held
+    ranges = [
+        {key: ride[key] for key in ("from_m", "to_m", "kind", "duration_s")}
+        for ride in rides
+        if ride not in gone
+    ]
+    ranges.extend(
+        {"from_m": mark[0], "to_m": mark[1], "kind": mark[2], "duration_s": None}
+        for mark in added
+    )
+    record = {
+        **(timing if isinstance(timing, dict) else {}),
+        COPIED_LIFTS_KEY: sorted(ranges, key=lambda ride: float(ride["from_m"])),
+    }
+    if waiting:
+        record["lifts_checked"] = False
+    return record, held
+
+
 def _regions(line: list[list[Any]], breaks: list[int]) -> list[str]:
     """Return the regions a kept line crosses, stretch by stretch (SNOW-1732).
 
@@ -598,23 +943,32 @@ def _regions(line: list[list[Any]], breaks: list[int]) -> list[str]:
 
 
 def _cut_fields(
-    route: Recording, original: dict[str, Any], windows: list[list[float]]
+    route: Recording,
+    original: dict[str, Any],
+    windows: list[list[float]],
+    marks: dict[str, list[Any]] | None = None,
 ) -> dict[str, Any]:
     """Return the field values a cut to ``windows`` writes.
 
     One window is the cut SNOW-1536 made. Several (SNOW-1732) are one line
     with a gap between each (``breaks``): every figure is worked stretch
-    by stretch, so no length, climb, time or region comes from a gap.
+    by stretch, so no length, climb, time or region comes from a gap. The
+    marks (SNOW-1741) are applied to the original's timing first
+    (``apply_marks``), so a marked lift is cut and drawn as a lift.
 
     Args:
         route: The route as it is now.
         original: Its original.
         windows: The windows, metres along the original.
+        marks: The marks to apply; the original's own when None.
 
     Returns:
         Field name to value, ``original`` included.
 
     """
+    marked_timing, held = apply_marks(
+        original, marks if marks is not None else original_marks(original)
+    )
     original_breaks = clean_breaks(original.get("breaks"), len(original["points"]))
     cut = cut_windows(original["points"], windows, original_breaks)
     points, breaks = cut.points, cut.breaks
@@ -631,13 +985,13 @@ def _cut_fields(
         # is cut and re-based to the same windows.
         finished_at: datetime | None = started_at + timedelta(seconds=cut.spans[-1][1])
         started_at += timedelta(seconds=cut.spans[0][0])
-        timing = rebase_windows(original.get("timing"), cut.spans)
+        timing = rebase_windows(marked_timing, cut.spans)
     else:
         started_at, finished_at = None, None
         # SNOW-1736: an untimed copy of a recorded day keeps its rides in
         # metres along its points; they are cut to the same windows.
         timing = _cut_copied_timing(
-            original["points"], original.get("timing"), windows, original_breaks
+            original["points"], marked_timing, windows, original_breaks
         )
     # SNOW-994: the kept rides, in metres along the kept points, so the
     # climb summed again leaves them out as the upload's did.
@@ -664,7 +1018,58 @@ def _cut_fields(
         "crossed_regions": _regions(line, breaks),
         "slope_samples": None,
         "track_render": render,
-        "original": {**original, "v": ORIGINAL_VERSION, "kept": windows},
+        "original": {
+            **original,
+            "v": ORIGINAL_VERSION,
+            "kept": windows,
+            "marks": held,
+        },
+    }
+
+
+def _marked_fields(
+    original: dict[str, Any], marks: dict[str, list[Any]]
+) -> dict[str, Any]:
+    """Return the field values the whole line with new marks writes (SNOW-1741).
+
+    The original's own points and fields, as a Restore writes them, with
+    the marks applied to its timing: the climb and the drop are summed
+    again with the marked lifts left out, and the render drawn again on
+    the original's terrain record, which still fits the unchanged line.
+
+    Args:
+        original: The route's original (or the snapshot a first save
+            writes).
+        marks: The marks, already checked.
+
+    Returns:
+        Field name to value, ``original`` included with ``kept`` the whole
+        line and its marks.
+
+    """
+    fields = _restored_fields(original)
+    timing, held = apply_marks(original, marks)
+    breaks = fields["breaks"]
+    line = strip_time(original["points"])
+    lifts = lift_ranges_of(original["points"], timing, breaks)
+    if original["ascent_m"] is None and original["descent_m"] is None:
+        ascent_m, descent_m = None, None
+    else:
+        ascent_m, descent_m = climb_totals(line, lifts, breaks)
+    return {
+        **fields,
+        "ascent_m": ascent_m,
+        "descent_m": descent_m,
+        "timing": timing,
+        "track_render": build_track_render(
+            line,
+            original["slope_samples"],
+            ascent_m=ascent_m,
+            descent_m=descent_m,
+            lifts=lifts,
+            breaks=breaks,
+        ),
+        "original": {**fields["original"], "marks": held},
     }
 
 
@@ -676,7 +1081,7 @@ def _restored_fields(original: dict[str, Any]) -> dict[str, Any]:
 
     Returns:
         Field name to value, ``original`` kept with ``kept`` set to the
-        whole line as one window.
+        whole line as one window and its marks cleared (SNOW-1741).
 
     """
     breaks = clean_breaks(original.get("breaks"), len(original["points"]))
@@ -706,6 +1111,7 @@ def _restored_fields(original: dict[str, Any]) -> dict[str, Any]:
             **original,
             "v": ORIGINAL_VERSION,
             "kept": [[0.0, float(original["length_m"])]],
+            "marks": empty_marks(),
         },
     }
 
@@ -764,6 +1170,8 @@ def edit_recording(
     side: str | None = None,
     cut_m: Any = None,
     kept: Any = None,
+    marks: Any = None,
+    enqueue_kinds: Callable[[Any], None] | None = None,
 ) -> EditResult:
     """Cut one recording — a Route or a tour — to the window an edit asks for.
 
@@ -779,20 +1187,29 @@ def edit_recording(
         cut_m: Where the cut falls, metres along the line as it is now.
         kept: ``[from_m, to_m]`` along the original, or an ordered list
             of such windows (SNOW-1732), instead of the two.
+        marks: The marks to hold from now on (SNOW-1741,
+            ``clean_marks``); None keeps the original's own.
+        enqueue_kinds: Queues the naming of a marked lift still waiting
+            for its kind, after the commit: the model's own lift task.
 
     Returns:
-        The ``EditResult``. A window that is the whole original restores
-        it, as Restore does: the live fields come back from ``original``,
-        which is kept, with ``kept`` set to the whole line.
+        The ``EditResult``. A window that is the whole original with no
+        marks restores it, as Restore does: the live fields come back from
+        ``original``, which is kept, with ``kept`` set to the whole line.
+        The whole line with marks is written from the original with them
+        (``_marked_fields``).
 
     Raises:
         model.DoesNotExist: When there is no such row.
-        RouteEditError: When the edit cannot be made.
+        RouteEditError: When the edit cannot be made, including one that
+            changes neither what is kept nor the marks of a route never
+            edited, and one that keeps nothing.
 
     """
     with transaction.atomic():
         route = model._default_manager.select_for_update().get(pk=pk)
         previous = kept_windows(route)  # type: ignore[arg-type]
+        previous_marks = original_marks(route.original)  # type: ignore[attr-defined]
         original = route.original or snapshot(route)  # type: ignore[attr-defined, arg-type]
         windows = requested_window(
             route,  # type: ignore[arg-type]
@@ -801,13 +1218,17 @@ def edit_recording(
             cut_m=cut_m,
             kept=kept,
         )
+        held = clean_marks(marks, original) if marks is not None else previous_marks
         if _is_whole(windows, float(original["length_m"])):
-            if route.original is None:  # type: ignore[attr-defined]
+            if held != empty_marks():
+                fields = _marked_fields(original, held)
+            elif route.original is None:  # type: ignore[attr-defined]
                 raise RouteEditError("the edit removes nothing")
-            fields = _restored_fields(original)
+            else:
+                fields = _restored_fields(original)
         else:
             try:
-                fields = _cut_fields(route, original, windows)  # type: ignore[arg-type]
+                fields = _cut_fields(route, original, windows, held)  # type: ignore[arg-type]
             except TrimError as exc:
                 raise RouteEditError(str(exc)) from exc
         _write(route, fields)
@@ -824,7 +1245,13 @@ def edit_recording(
     # After the commit, never inside it — see enqueue_route_slope_sampling.
     if _needs_walk(route):  # type: ignore[arg-type]
         enqueue_walk(route)
-    return EditResult(route=route, previous_kept=undo_value(previous))
+    if enqueue_kinds is not None:
+        enqueue_kinds(route)
+    return EditResult(
+        route=route,
+        previous_kept=undo_value(previous),
+        previous_marks=previous_marks,
+    )
 
 
 def restore_recording(
@@ -832,8 +1259,9 @@ def restore_recording(
 ) -> EditResult:
     """Put one edited recording back as it was first stored (SNOW-1562).
 
-    ``edit_recording`` with the whole original as the kept window, so a
-    Restore keeps ``original`` and a second one rewrites the same fields.
+    ``edit_recording`` with the whole original as the kept window and no
+    marks (SNOW-1741), so a Restore keeps ``original``, clears its marks,
+    and a second one rewrites the same fields.
 
     Args:
         model: ``Route`` or ``Trip``.
@@ -841,7 +1269,8 @@ def restore_recording(
         enqueue_walk: As ``edit_recording``'s.
 
     Returns:
-        The ``EditResult``; ``previous_kept`` is the window Undo returns to.
+        The ``EditResult``; ``previous_kept`` and ``previous_marks`` are
+        what Undo returns to.
 
     Raises:
         model.DoesNotExist: When there is no such row.
@@ -858,6 +1287,7 @@ def restore_recording(
         pk,
         enqueue_walk=enqueue_walk,
         kept=[0.0, float(original["length_m"])],
+        marks=empty_marks(),
     )
 
 
@@ -874,6 +1304,7 @@ def edit_route(
     side: str | None = None,
     cut_m: Any = None,
     kept: Any = None,
+    marks: Any = None,
 ) -> EditResult:
     """Cut one of the user's routes to the window an edit asks for.
 
@@ -883,6 +1314,7 @@ def edit_route(
         side: ``"start"`` or ``"end"``, with ``cut_m``.
         cut_m: Where the cut falls, metres along the route as it is now.
         kept: ``[from_m, to_m]`` along the original, instead of the two.
+        marks: The recording's marks (SNOW-1741), or None to keep them.
 
     Returns:
         The ``EditResult``; see ``edit_recording``.
@@ -899,6 +1331,8 @@ def edit_route(
         side=side,
         cut_m=cut_m,
         kept=kept,
+        marks=marks,
+        enqueue_kinds=enqueue_lift_kinds,
     )
 
 
@@ -925,19 +1359,20 @@ def restore_route(user: "User", uuid: UUID) -> EditResult:
 
 
 # ---------------------------------------------------------------------------
-# Choose runs (SNOW-1732)
+# Edit recording (SNOW-1741)
 # ---------------------------------------------------------------------------
 
-# Where a run's start time is read, as a tour's day is.
-_RUNS_ZONE = _TOUR_ZONE
+# Where a leg's start time is read, as a tour's day is.
+_LEGS_ZONE = _TOUR_ZONE
 
 
 def is_recording(route: Recording) -> bool:
-    """Return whether a line is a recording, which Choose runs is offered on.
+    """Return whether a line is a recording, which Edit recording is offered on.
 
     A Route uploaded as a file; a trip whose line came from a file or a
     Suunto workout (its ``gpx_element`` is set, an untimed upload into a
-    trip included). Drawn, SAC and planned lines are not.
+    trip included). Drawn, SAC and planned lines are not: they keep Edit
+    route.
 
     Args:
         route: A Route or a Trip.
@@ -951,107 +1386,132 @@ def is_recording(route: Recording) -> bool:
     return bool(getattr(route, "gpx_element", ""))
 
 
-def _overlaps(run: Run, windows: list[list[float]]) -> bool:
-    """Return whether any kept window covers more than a metre of a run."""
-    return any(
-        min(run.to_m, end) - max(run.from_m, start) > _WHOLE_TOLERANCE_M
-        for start, end in windows
-    )
-
-
 def _clock(started_at: datetime | None, t: int | None) -> str | None:
-    """Return a run's start as Swiss wall-clock ``HH:MM``, or None untimed."""
+    """Return a leg's start as Swiss wall-clock ``HH:MM``, or None untimed."""
     if started_at is None or t is None:
         return None
-    return (started_at + timedelta(seconds=t)).astimezone(_RUNS_ZONE).strftime("%H:%M")
+    return (started_at + timedelta(seconds=t)).astimezone(_LEGS_ZONE).strftime("%H:%M")
 
 
-def recording_runs(route: Recording) -> dict[str, Any]:
-    """Return what the chooser lists for one recording.
+def _piece_answer(
+    piece: Piece, started_at: datetime | None, scale: float
+) -> dict[str, Any]:
+    """Return one piece as the panel reads it.
 
-    Every run of the ORIGINAL (``track.runs.day_runs``), on its terrain
-    heights where the walk has landed, with the lift rides of a timed
-    recording cut out. A run is ticked (``kept``) when the windows kept
-    now overlap it, so the chooser reopens on the current choice.
+    Args:
+        piece: A ``track.day_legs.Piece``.
+        started_at: The original's start, or None untimed.
+        scale: The original's distance per metre of its stored line.
+
+    Returns:
+        ``{"kind", "from_m", "to_m", "distance_m", "ascent_m",
+        "descent_m", "vertical_m", "start", "duration_s", "kept", "line",
+        "lift", "under"}``; ``lift`` is ``{"source", "from_m", "to_m",
+        "kind"}`` on a lift, and ``under`` its climbs and descents.
+
+    """
+    duration = (
+        piece.t_to - piece.t_from
+        if piece.t_from is not None and piece.t_to is not None
+        else None
+    )
+    return {
+        "kind": piece.kind,
+        "from_m": piece.from_m,
+        "to_m": piece.to_m,
+        "distance_m": round((piece.to_m - piece.from_m) * scale, 1),
+        "ascent_m": round(piece.ascent_m, 1),
+        "descent_m": round(piece.descent_m, 1),
+        "vertical_m": round(piece.vertical_m, 1),
+        "start": _clock(started_at, piece.t_from),
+        "duration_s": duration,
+        "kept": piece.kept,
+        "line": piece.line,
+        "lift": (
+            {
+                "source": piece.lift.source,
+                "from_m": piece.lift.from_m,
+                "to_m": piece.lift.to_m,
+                "kind": piece.lift.kind,
+            }
+            if piece.lift is not None
+            else None
+        ),
+        "under": [_piece_answer(under, started_at, scale) for under in piece.under],
+    }
+
+
+def recording_legs(route: Recording) -> dict[str, Any]:
+    """Return what Edit recording lists for one recording.
+
+    Every piece of the ORIGINAL (``track.day_legs.day_legs``), on its
+    terrain heights where the walk has landed, split at every lift in
+    force (detected rides not turned back into runs, and marked ones),
+    every kept window's ends and every removed ride's ends. A piece is
+    ``kept`` when the windows kept now hold it, so the panel reopens on
+    the current state.
 
     Args:
         route: A Route or a Trip that ``is_recording``.
 
     Returns:
-        ``{"ready", "timed", "edited", "length_m", "runs"}``: ``edited``
-        and ``length_m`` (the original's walk length) let the chooser
-        tell a choice that keeps the whole of an unedited original, which
-        changes nothing, from an edit. Each run ``{"kind", "number",
-        "from_m", "to_m", "distance_m", "ascent_m", "descent_m",
-        "vertical_m", "start", "duration_s", "kept", "line"}``, in order
-        along the day. ``number`` counts climbs and descents apart, from 1.
+        ``{"ready", "timed", "edited", "length_m", "kept", "marks",
+        "pieces"}``: ``kept`` the windows kept now, ``marks`` the marks
+        that hold (``apply_marks``), ``pieces`` ``_piece_answer``'s, in
+        order along the day.
 
     """
     original = route.original or snapshot(route)
     points = original["points"]
     breaks = clean_breaks(original.get("breaks"), len(points))
     started_at = _from_iso(original.get("started_at"))
-    timed = started_at is not None
-    lifts = (
-        [
-            (float(ride["from_m"]), float(ride["to_m"]))
-            for ride in lift_ranges_of(points, original.get("timing"), breaks)
-        ]
-        if timed
-        else []
+    _, held = apply_marks(original, original_marks(route.original))
+    rides = detected_rides(original)
+    lifts = [
+        LiftSpan(float(ride["from_m"]), float(ride["to_m"]), DETECTED, ride["kind"])
+        for ride in rides
+        if not any(_same_ride(entry, ride) for entry in held["lifts_removed"])
+    ]
+    lifts.extend(
+        LiftSpan(float(mark[0]), float(mark[1]), ADDED, mark[2])
+        for mark in held["lifts_added"]
     )
-    found = day_runs(points, original.get("slope_samples"), breaks, lifts)
-    length_m = float(original["length_m"]) or 1.0
-    # The figures a kept run will show: the original's distance by share.
-    scale = float(original.get("distance_m") or length_m) / length_m
     windows = kept_windows(route)
-    counts: dict[str, int] = {}
-    runs: list[dict[str, Any]] = []
-    for run in found.runs:
-        counts[run.kind] = counts.get(run.kind, 0) + 1
-        duration = (
-            run.t_to - run.t_from
-            if run.t_from is not None and run.t_to is not None
-            else None
-        )
-        runs.append(
-            {
-                "kind": run.kind,
-                "number": counts[run.kind],
-                "from_m": run.from_m,
-                "to_m": run.to_m,
-                "distance_m": round((run.to_m - run.from_m) * scale, 1),
-                "ascent_m": round(run.ascent_m),
-                "descent_m": round(run.descent_m),
-                "vertical_m": round(run.vertical_m),
-                "start": _clock(started_at, run.t_from),
-                "duration_s": duration,
-                "kept": _overlaps(run, windows),
-                "line": run.line,
-            }
-        )
+    found = day_legs(
+        points,
+        original.get("slope_samples"),
+        breaks,
+        sorted(lifts, key=lambda lift: lift.from_m),
+        windows,
+        [float(end) for entry in held["lifts_removed"] for end in entry],
+    )
+    length_m = float(original["length_m"]) or 1.0
+    # The figures a leg shows: the original's distance by share.
+    scale = float(original.get("distance_m") or length_m) / length_m
     return {
         "ready": found.ready,
-        "timed": timed,
+        "timed": started_at is not None,
         "edited": route.original is not None,
         "length_m": float(original["length_m"]),
-        "runs": runs,
+        "kept": windows,
+        "marks": held,
+        "pieces": [_piece_answer(piece, started_at, scale) for piece in found.pieces],
     }
 
 
-def owned_route_runs(user: "User", uuid: UUID) -> dict[str, Any]:
-    """Return the runs of one of the user's recorded routes.
+def owned_route_legs(user: "User", uuid: UUID) -> dict[str, Any]:
+    """Return the legs of one of the user's recorded routes.
 
     Args:
         user: The route's owner.
         uuid: The route's uuid.
 
     Returns:
-        ``recording_runs``'s answer.
+        ``recording_legs``'s answer.
 
     Raises:
         Route.DoesNotExist: When the uuid is not this user's uploaded route.
 
     """
     route = Route.objects.for_user(user).get(uuid=uuid, source=Route.Source.GPX)
-    return recording_runs(route)
+    return recording_legs(route)

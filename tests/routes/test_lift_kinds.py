@@ -41,6 +41,7 @@ from apps.routes.services.lift_kinds import (
     match_kind,
     name_lifts,
     name_route_lifts,
+    named_original,
     named_timing,
     needs_lift_kinds,
     resolve_lift_kinds,
@@ -48,7 +49,7 @@ from apps.routes.services.lift_kinds import (
 from apps.routes.services.track_render import render_of
 from apps.trips.models import Trip
 from tests.factories import RouteFactory, TripFactory
-from track.geo import EARTH_RADIUS_M
+from track.geo import EARTH_RADIUS_M, haversine_m
 
 pytestmark = pytest.mark.django_db
 
@@ -644,6 +645,86 @@ class TestTask:
         assert not needs_lift_kinds({**_waiting(), "lifts_checked": True})
         assert not needs_lift_kinds({**_waiting(), "lifts": []})
         assert not needs_lift_kinds(None)
+
+
+class TestMarkedLifts:
+    """SNOW-1741: a lift the owner marked is named, and the mark with it."""
+
+    def _untimed(self) -> list[list[Any]]:
+        """Return the timed line without its times: a lift the owner marked."""
+        return [point[:3] for point in _timed_line()]
+
+    def test_a_marked_range_on_an_untimed_line_is_named(self) -> None:
+        """A range waiting in lift_ranges is named at its two ends."""
+        points = self._untimed()
+        top_m = haversine_m(BOTTOM[1], BOTTOM[0], TOP[1], TOP[0])
+        timing = {
+            "lift_ranges": [
+                {"from_m": 0.0, "to_m": top_m, "kind": None, "duration_s": None}
+            ],
+            "lifts_checked": False,
+        }
+        tiles = _Tiles(swisstopo=[_swisstopo("gondola", [BOTTOM, TOP])])
+
+        named = named_timing(points, timing, tiles.lookup())
+
+        assert named is not None
+        assert named["lift_ranges"][0]["kind"] == "gondola"
+        assert named["lifts_checked"] is True
+        assert "lifts" not in named
+
+    def test_an_added_lift_is_named_and_written_into_its_mark(self) -> None:
+        """The task names the live ride and writes the kind into the mark."""
+        points = self._untimed()
+        top_m = round(haversine_m(BOTTOM[1], BOTTOM[0], TOP[1], TOP[0]), 1)
+        route = RouteFactory.create(
+            points=points,
+            timing={
+                "lift_ranges": [
+                    {"from_m": 0.0, "to_m": top_m, "kind": None, "duration_s": None}
+                ],
+                "lifts_checked": False,
+            },
+        )
+        route.original = {
+            "points": points,
+            "timing": None,
+            "kept": [[0.0, 1.0]],
+            "marks": {
+                "lifts_added": [[0.0, top_m, None]],
+                "lifts_removed": [],
+                "joins": [],
+            },
+        }
+        route.save(update_fields=["original"])
+        tiles = _Tiles(swisstopo=[_swisstopo("cable_car", [BOTTOM, TOP])])
+
+        assert name_route_lifts(route.pk, tiles.lookup()) == "named"
+
+        route.refresh_from_db()
+        assert route.timing is not None
+        assert route.timing["lift_ranges"][0]["kind"] == "cable_car"
+        assert route.original is not None
+        assert route.original["marks"]["lifts_added"] == [[0.0, top_m, "cable_car"]]
+
+    def test_a_named_mark_is_not_looked_up_again(self) -> None:
+        """An original with every mark named is left as it is."""
+        original = {
+            "points": self._untimed(),
+            "timing": None,
+            "marks": {"lifts_added": [[0.0, 10.0, "gondola"]]},
+        }
+        tiles = _Tiles()
+
+        assert named_original(original, tiles.lookup()) is original
+        assert named_original(None, tiles.lookup()) is None
+        assert tiles.urls == []
+
+    def test_needs_lift_kinds_for_a_range_in_metres(self) -> None:
+        """An untimed line's waiting ranges need naming too."""
+        assert needs_lift_kinds(
+            {"lift_ranges": [{"from_m": 0, "to_m": 5}], "lifts_checked": False}
+        )
 
 
 class TestFetchTile:

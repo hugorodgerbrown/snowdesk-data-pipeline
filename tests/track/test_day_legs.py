@@ -119,7 +119,8 @@ def test_a_lift_carries_the_pieces_under_it() -> None:
     # The original's own times, seconds from its start.
     descent = answer.pieces[1]
     assert descent.t_from == pytest.approx(300, abs=20)
-    assert descent.t_to is not None and descent.t_to > descent.t_from
+    assert descent.t_from is not None and descent.t_to is not None
+    assert descent.t_to > descent.t_from
     _covers(answer.pieces, cumulative_distances(points)[-1])
 
 

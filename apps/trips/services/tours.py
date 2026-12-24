@@ -10,12 +10,12 @@ a tour unchanged; this module is their trip-shaped entry points, here
 because ``apps.routes`` may not import ``apps.trips``.
 
 - ``edit_tour`` / ``restore_tour`` — the organiser removes the tour's start
-  or its end, chooses its runs (SNOW-1732), or puts it back.
+  or its end, edits its recording (SNOW-1741), or puts it back.
   Organiser-scoped by the lookup: a uuid that is not a tour this user
   organised raises ``Trip.DoesNotExist``, which the view answers 404 for a
   stranger and 403 for a participant.
-- ``tour_runs`` — the runs Choose runs lists for a recorded trip
-  (SNOW-1732), organiser-scoped the same way.
+- ``tour_legs`` — the legs Edit recording lists for a recorded trip
+  (SNOW-1741), organiser-scoped the same way.
 - ``resolve_trip_lift_kinds`` — the tour twin of
   ``apps.routes.services.lift_kinds.resolve_lift_kinds``: one task per tour
   with rides still to name, queued on commit by ``enqueue_tour_lift_kinds``.
@@ -37,7 +37,7 @@ from apps.core.command_tasks import calls_outside
 from apps.routes.services.edits import (
     EditResult,
     edit_recording,
-    recording_runs,
+    recording_legs,
     restore_recording,
 )
 from apps.routes.services.lift_kinds import enqueue_lift_kinds, run_lift_kinds
@@ -86,15 +86,15 @@ def _organised_tour_pk(user: "User", uuid: UUID) -> int:
     return pk
 
 
-def tour_runs(user: "User", uuid: UUID) -> dict[str, Any]:
-    """Return the runs Choose runs lists for one of the organiser's trips.
+def tour_legs(user: "User", uuid: UUID) -> dict[str, Any]:
+    """Return the legs Edit recording lists for one of the organiser's trips.
 
     Args:
         user: The organiser.
         uuid: The trip's uuid.
 
     Returns:
-        ``apps.routes.services.edits.recording_runs``'s answer.
+        ``apps.routes.services.edits.recording_legs``'s answer.
 
     Raises:
         Trip.DoesNotExist: When the uuid is not a trip this user organised
@@ -102,7 +102,7 @@ def tour_runs(user: "User", uuid: UUID) -> dict[str, Any]:
 
     """
     trip = Trip.objects.exclude(gpx_element="").get(uuid=uuid, created_by=user)
-    return recording_runs(trip)
+    return recording_legs(trip)
 
 
 def edit_tour(
@@ -112,6 +112,7 @@ def edit_tour(
     side: str | None = None,
     cut_m: Any = None,
     kept: Any = None,
+    marks: Any = None,
 ) -> EditResult:
     """Cut one of the organiser's tours, as ``edit_route`` cuts a route.
 
@@ -121,6 +122,7 @@ def edit_tour(
         side: ``"start"`` or ``"end"``, with ``cut_m``.
         cut_m: Where the cut falls, metres along the tour as it is now.
         kept: ``[from_m, to_m]`` along the original, instead of the two.
+        marks: The recording's marks (SNOW-1741), or None to keep them.
 
     Returns:
         The ``EditResult``, its ``route`` the Trip.
@@ -138,6 +140,8 @@ def edit_tour(
         side=side,
         cut_m=cut_m,
         kept=kept,
+        marks=marks,
+        enqueue_kinds=enqueue_tour_lift_kinds,
     )
     # SNOW-1650: here, not in the generic editor, which imports no trips.
     refresh_trip_pace(result.route)
