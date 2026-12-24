@@ -226,6 +226,34 @@ class TestSignalGap:
         track = _Track().stand(60).gap(600, north_m=5.0, climb_m=1.0).stand(60)
         assert detect_lifts(track.points) == []
 
+    def test_a_stale_fix_after_a_gap_is_left_out(self) -> None:
+        """The Mont Gelé cable car (15 Dec 2026): the first fix out of the gap
+        has the top's height but a position 220 m up the line, and the
+        next is 600 m on 8 s later. The ride runs station to station.
+        """
+        track = _Track().stand(60).gap(235, north_m=220.0, climb_m=263.0)
+        track.gap(8, north_m=600.0, climb_m=0.0).stand(60)
+        assert _times(detect_lifts(track.points)) == [[60, 303]]
+
+    def test_a_gap_with_a_queue_in_it_is_a_ride(self) -> None:
+        """Five minutes queuing and four riding, all out of signal: 822 m in
+        540 s is under the speed band, but 268 m up in it is no skinner.
+        """
+        track = _Track().stand(60).gap(540, north_m=822.0, climb_m=268.0)
+        track.stand(60)
+        assert _times(detect_lifts(track.points)) == [[60, 600]]
+
+    def test_a_slow_climb_out_of_signal_is_not_a_ride(self) -> None:
+        """Twenty minutes skinning out of signal, 150 m up: 0.125 m/s."""
+        track = _Track().stand(60).gap(1200, north_m=600.0, climb_m=150.0)
+        track.stand(60)
+        assert detect_lifts(track.points) == []
+
+    def test_a_stale_fix_is_only_dropped_after_a_gap(self) -> None:
+        """A jump with no gap before it is left alone: nothing is a ride."""
+        track = _Track().stand(60).gap(8, north_m=600.0, climb_m=0.0).stand(60)
+        assert detect_lifts(track.points) == []
+
     def test_a_gap_going_down_is_not(self) -> None:
         """A gap that loses height is not a lift."""
         track = _Track().stand(60).gap(400, north_m=2000.0, climb_m=-300.0)
