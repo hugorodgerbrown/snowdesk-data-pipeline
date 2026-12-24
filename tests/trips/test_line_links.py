@@ -218,9 +218,9 @@ class TestARecordingIsNotShared:
 
         stop_trip_line(trip.created_by, trip.uuid)
 
-        trip.refresh_from_db()
-        assert not trip.line_is_live
-        assert trip.line_token == "sent-before-cccccccccc"
+        stopped = Trip.objects.get(pk=trip.pk)
+        assert not stopped.line_is_live
+        assert stopped.line_token == "sent-before-cccccccccc"
 
 
 class TestTokenCollision:

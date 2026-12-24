@@ -1165,7 +1165,7 @@ class TestSaveRecordingPart:
         assert len(part.breaks) == 1
         assert part.distance_m == pytest.approx(1150.0, abs=1.0)
         assert part.ascent_m == pytest.approx(0.0, abs=0.1)
-        assert "CH-GAP" not in part.crossed_regions
+        assert "CH-GAP" not in (part.crossed_regions or [])
         assert (part.track_render or {})["breaks"] == part.breaks
 
     def test_an_edited_recording_is_cut_from_its_original(self) -> None:
