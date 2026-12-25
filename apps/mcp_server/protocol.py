@@ -26,7 +26,7 @@ from typing import Any, NamedTuple
 
 from django.conf import settings
 
-from apps.mcp_server.docs_corpus import public_corpus
+from apps.mcp_server.docs_corpus import public_corpus, public_listing
 from apps.mcp_server.docs_tools import ResourceCatalogue, docs_tools
 from apps.mcp_server.tools import TOOLS, ToolError
 from apps.mcp_server.trip_tools import TRIP_TOOLS
@@ -161,7 +161,7 @@ PUBLIC_SERVER = ToolServer(
             public_corpus, "the help pages, the bulletin guide and the explainers"
         ),
     },
-    resources=ResourceCatalogue(UI_RESOURCES, public_corpus),
+    resources=ResourceCatalogue(UI_RESOURCES, public_listing),
 )
 
 

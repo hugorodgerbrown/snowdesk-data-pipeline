@@ -7,8 +7,9 @@ gets them over the rider-facing corpus, the staff ops server over the full
 one. Same names, same arguments — only what they can see differs.
 
 :class:`ResourceCatalogue` lists the same docs as MCP resources beside a
-server's fixed ``ui://`` views, building the corpus only when a client
-first asks, so importing the views never reads the docs from disk.
+server's fixed ``ui://`` views. It reads the slim listing — ids, titles and
+descriptions — so a client listing resources as it connects never builds
+the corpus; only reading a doc does.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
-from apps.mcp_server.docs_corpus import Corpus, Doc
+from apps.mcp_server.docs_corpus import Corpus, Doc, DocEntry
 from apps.mcp_server.tools import ToolError, ToolSpec
 
 #: Characters ``read_doc`` returns before it cuts a doc short. A whole doc
@@ -321,20 +322,24 @@ def docs_tools(corpus: Callable[[], Corpus], audience: str) -> dict[str, ToolSpe
 
 
 class ResourceCatalogue(Mapping[str, Any]):
-    """A server's fixed resources plus its corpus's docs, keyed by URI.
+    """A server's fixed resources plus its docs, keyed by URI.
 
-    The protocol module reads ``resources`` as a mapping; this one builds
-    the corpus on first read rather than at import.
+    The protocol module reads ``resources`` as a mapping. The docs come
+    from a slim listing (``public_listing`` / ``ops_listing``), read on
+    first use rather than at import; each entry builds the full corpus only
+    when its ``contents()`` is read.
     """
 
-    def __init__(self, fixed: Mapping[str, Any], corpus: Callable[[], Corpus]) -> None:
-        """Hold the fixed resources and the corpus to add."""
+    def __init__(
+        self, fixed: Mapping[str, Any], listing: Callable[[], Mapping[str, DocEntry]]
+    ) -> None:
+        """Hold the fixed resources and the doc listing to add."""
         self._fixed = fixed
-        self._corpus = corpus
+        self._listing = listing
 
     def _all(self) -> Mapping[str, Any]:
         """Return every resource, the fixed ones first."""
-        return {**self._fixed, **self._corpus().resources}
+        return {**self._fixed, **self._listing()}
 
     def __getitem__(self, uri: str) -> Any:
         """Return the resource at ``uri``."""
