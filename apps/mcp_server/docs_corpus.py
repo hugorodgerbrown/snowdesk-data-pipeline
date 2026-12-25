@@ -17,7 +17,11 @@ corpora, one engine, split by who is asking:
   Served at the staff-only ``POST /api/ops/mcp/``.
 
 Both are read from the files the running build ships, once per process, so
-the answer can never drift from the deployed docs. A doc is split into
+the answer can never drift from the deployed docs. The full corpus — every
+doc's text and the search index, about 50 MB for the ops one — is built only
+when a tool searches or reads. ``resources/list``, which an MCP client sends
+as it connects, reads the slim :func:`public_listing` / :func:`ops_listing`
+instead: each doc's id, title and description and nothing else. A doc is split into
 sections at its ``#``/``##``/``###`` headings (``<h1>``–``<h3>`` for HTML)
 and the sections are ranked with BM25 — no embeddings, no index on disk:
 the corpus is a few megabytes and a search is a pure-Python loop.
@@ -31,7 +35,7 @@ import math
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
@@ -152,6 +156,33 @@ class DocResource:
             "mimeType": RESOURCE_MIME_TYPE,
             "text": self.doc.text(),
         }
+
+
+@dataclass(frozen=True)
+class DocEntry:
+    """A doc as an MCP resource, listed without loading its text.
+
+    ``resources/list`` reads :meth:`listing` from the slim listing; only
+    ``resources/read`` builds the full corpus, through ``corpus``.
+    """
+
+    uri: str
+    title: str
+    description: str
+    corpus: Callable[[], Corpus] = field(compare=False, repr=False)
+
+    def listing(self) -> dict[str, Any]:
+        """Return the ``resources/list`` entry, as :class:`DocResource` does."""
+        return {
+            "uri": self.uri,
+            "name": self.title,
+            "description": self.description,
+            "mimeType": RESOURCE_MIME_TYPE,
+        }
+
+    def contents(self) -> dict[str, Any]:
+        """Return the ``resources/read`` content item, from the full corpus."""
+        return self.corpus().resources[self.uri].contents()
 
 
 @dataclass(frozen=True)
@@ -552,12 +583,35 @@ def read_explainer(path: Path, root: Path) -> Doc:
     )
 
 
-def help_topics(template_dir: Path) -> Iterator[Doc]:
-    """Read the /help/ page's topics, in the page's order.
+def _help_panels(template_dir: Path) -> Iterator[tuple[str, str, str]]:
+    """Read the /help/ page's ungated topics, in the page's order.
 
     The topic list and each topic's title come from ``public/help.html``
     itself, so a topic added to the page is in the corpus without an edit
-    here. Each body is rendered from its own template, in English.
+    here. Nothing is rendered.
+
+    Args:
+        template_dir: The directory holding ``public/help.html``.
+
+    Yields:
+        ``(anchor, title, body template)`` for each ungated topic.
+
+    """
+    page = (template_dir / "public" / "help.html").read_text(encoding="utf-8")
+    titles = {var: text for text, var in _HELP_TITLE_RE.findall(page)}
+    for title_var, anchor, template in _HELP_PANEL_RE.findall(page):
+        if anchor in GATED_HELP_TOPICS:
+            continue
+        yield anchor, titles.get(title_var, anchor), template
+
+
+def _help_description(title: str) -> str:
+    """Describe a help topic, the same way in the corpus and the listing."""
+    return f"Snowdesk help: {title}."
+
+
+def help_topics(template_dir: Path) -> Iterator[Doc]:
+    """Read the /help/ page's topics, each body rendered in English.
 
     Args:
         template_dir: The directory holding ``public/help.html``.
@@ -566,27 +620,78 @@ def help_topics(template_dir: Path) -> Iterator[Doc]:
         One doc per ungated topic, id ``help/<slug>``.
 
     """
-    page = (template_dir / "public" / "help.html").read_text(encoding="utf-8")
-    titles = {var: text for text, var in _HELP_TITLE_RE.findall(page)}
     with translation.override("en"):
-        for title_var, anchor, template in _HELP_PANEL_RE.findall(page):
-            if anchor in GATED_HELP_TOPICS:
-                continue
+        for anchor, title, template in _help_panels(template_dir):
             # SITE_BASE_URL, as the site_base_url context processor gives it, so
             # a topic that prints an absolute address (the Claude connector)
             # reads the same here as on the page.
             context = {"SITE_BASE_URL": settings.SITE_BASE_URL.rstrip("/")}
             body = html_text(render_to_string(template, context))
-            title = titles.get(title_var, anchor)
             yield Doc(
                 id=f"help/{anchor}",
                 title=title,
-                description=f"Snowdesk help: {title}.",
+                description=_help_description(title),
                 kind="help",
                 status="current",
                 sections=(Section(title, "\n\n".join(s.text for s in body.sections)),),
                 url=f"/help/#help-topic-{anchor}",
             )
+
+
+def markdown_title(body: str) -> str:
+    """Return a Markdown body's first ``#`` heading, outside fenced code.
+
+    The same title :func:`markdown_sections` finds, without keeping the
+    sections.
+
+    Args:
+        body: Markdown with the frontmatter already removed.
+
+    Returns:
+        The title, or an empty string when the doc has none.
+
+    """
+    in_fence = False
+    for line in body.splitlines():
+        if _FENCE_RE.match(line):
+            in_fence = not in_fence
+            continue
+        match = None if in_fence else _HEADING_RE.match(line)
+        if match is not None and len(match.group(1)) == 1:
+            return match.group(2)
+    return ""
+
+
+def _markdown_head(path: Path, root: Path) -> tuple[str, str, str]:
+    """Return a Markdown doc's id, title and description, keeping no text.
+
+    Args:
+        path: The file.
+        root: The repo root its id is relative to.
+
+    Returns:
+        ``(id, title, description)``, as :func:`read_markdown` gives them.
+
+    """
+    meta, body = _frontmatter(path.read_text(encoding="utf-8"))
+    doc_id = path.relative_to(root).with_suffix("").as_posix()
+    return doc_id, markdown_title(body) or doc_id, str(meta.get("description") or "")
+
+
+def _explainer_head(path: Path, root: Path) -> tuple[str, str, str]:
+    """Return an explainer's id, title and description, keeping no text.
+
+    Args:
+        path: The ``.html`` file.
+        root: The repo root its id is relative to.
+
+    Returns:
+        ``(id, title, description)``, as :func:`read_explainer` gives them.
+
+    """
+    page = html_text(path.read_text(encoding="utf-8"))
+    doc_id = path.relative_to(root).with_suffix("").as_posix()
+    return doc_id, page.title or doc_id, page.description
 
 
 # ---------------------------------------------------------------------------
@@ -603,11 +708,24 @@ def _public_docs(root: Path) -> list[Doc]:
     """Build the rider-facing docs: help, the bulletin guide, the explainers."""
     docs = list(help_topics(root / "apps" / "public" / "templates"))
     docs.append(read_markdown(root / "docs" / "bulletin-guide.md", root, "guide"))
-    docs.extend(
-        read_explainer(path, root)
-        for path in sorted((root / "docs" / "explainers").glob("*.html"))
-    )
+    docs.extend(read_explainer(path, root) for path in _explainer_paths(root))
     return docs
+
+
+def _explainer_paths(root: Path) -> list[Path]:
+    """Every explainer page, in a stable order."""
+    return sorted((root / "docs" / "explainers").glob("*.html"))
+
+
+def _public_heads(root: Path) -> list[tuple[str, str, str]]:
+    """List the rider-facing docs' ids, titles and descriptions, unrendered."""
+    heads = [
+        (f"help/{anchor}", title, _help_description(title))
+        for anchor, title, _ in _help_panels(root / "apps" / "public" / "templates")
+    ]
+    heads.append(_markdown_head(root / "docs" / "bulletin-guide.md", root))
+    heads.extend(_explainer_head(path, root) for path in _explainer_paths(root))
+    return heads
 
 
 def _kind_of(path: Path, root: Path) -> str:
@@ -653,3 +771,39 @@ def ops_corpus() -> Corpus:
     corpus = Corpus("ops", docs)
     logger.info("mcp_server: indexed %s", corpus)
     return corpus
+
+
+def _entries(
+    heads: Iterable[tuple[str, str, str]], corpus: Callable[[], Corpus]
+) -> dict[str, DocEntry]:
+    """Key slim doc entries by URI, the first of a repeated id winning."""
+    entries: dict[str, DocEntry] = {}
+    for doc_id, title, description in heads:
+        uri = f"{RESOURCE_SCHEME}{doc_id}"
+        entries.setdefault(uri, DocEntry(uri, title, description, corpus))
+    return entries
+
+
+@functools.cache
+def public_listing() -> dict[str, DocEntry]:
+    """Return the rider-facing docs as slim resources, keyed by URI.
+
+    What ``resources/list`` reads: the same docs, titles and descriptions as
+    :func:`public_corpus`, without rendering a template or indexing a word.
+    """
+    return _entries(_public_heads(_repo_root()), public_corpus)
+
+
+@functools.cache
+def ops_listing() -> dict[str, DocEntry]:
+    """Return the staff docs as slim resources, keyed by URI.
+
+    The slim counterpart of :func:`ops_corpus`: the public docs, then every
+    Markdown file the ops corpus reads, each read for its head and let go.
+    """
+    root = _repo_root()
+    heads = list(_public_heads(root))
+    heads.extend(
+        _markdown_head(path, root) for path in _ops_paths(root) if path.is_file()
+    )
+    return _entries(heads, ops_corpus)

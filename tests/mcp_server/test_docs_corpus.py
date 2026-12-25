@@ -3,7 +3,8 @@ tests/mcp_server/test_docs_corpus.py — Tests for apps.mcp_server.docs_corpus (
 
 The readers (Markdown sections, HTML text, the help topics), the BM25
 search and the two corpora's split: the public one holds only what a
-rider is already shown, the ops one everything else on top.
+rider is already shown, the ops one everything else on top. The slim
+listings ``resources/list`` reads match the corpora without building them.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from apps.mcp_server.docs_corpus import (
     Section,
     html_text,
     markdown_sections,
+    markdown_title,
     snippet,
     tokenise,
 )
@@ -29,11 +31,20 @@ from apps.mcp_server.docs_corpus import (
 @pytest.fixture(autouse=True)
 def fresh_corpora() -> Iterator[None]:
     """Rebuild the cached corpora around each test that changes BASE_DIR."""
-    docs_corpus.public_corpus.cache_clear()
-    docs_corpus.ops_corpus.cache_clear()
+    _clear_caches()
     yield
-    docs_corpus.public_corpus.cache_clear()
-    docs_corpus.ops_corpus.cache_clear()
+    _clear_caches()
+
+
+def _clear_caches() -> None:
+    """Forget every cached corpus and listing."""
+    for cached in (
+        docs_corpus.public_corpus,
+        docs_corpus.ops_corpus,
+        docs_corpus.public_listing,
+        docs_corpus.ops_listing,
+    ):
+        cached.cache_clear()
 
 
 def _doc(doc_id: str, *sections: tuple[str, str], kind: str = "doc") -> Doc:
@@ -303,3 +314,66 @@ class TestFrontmatterFallbacks:
         with override_settings(BASE_DIR=tmp_path):
             ops = docs_corpus.ops_corpus()
         assert set(ops.docs) == {"docs/bulletin-guide"}
+
+    def test_listings_skip_a_missing_root_claude_md(self, tmp_path: Path) -> None:
+        """The slim listing reads the same files as the corpus."""
+        (tmp_path / "apps" / "public" / "templates" / "public").mkdir(parents=True)
+        (tmp_path / "apps/public/templates/public/help.html").write_text(
+            "", encoding="utf-8"
+        )
+        (tmp_path / "docs" / "explainers").mkdir(parents=True)
+        (tmp_path / "docs/bulletin-guide.md").write_text(
+            "# Guide\n\nRead it.", encoding="utf-8"
+        )
+        with override_settings(BASE_DIR=tmp_path):
+            assert list(docs_corpus.ops_listing()) == ["docs://docs/bulletin-guide"]
+
+
+class TestMarkdownTitle:
+    """The listing's title reader agrees with the section splitter."""
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "# Title\n\nText.",
+            "Intro.\n\n## Sub\n\nText.\n\n# Late title",
+            "```\n# not a heading\n```\n\n# Real",
+            "No headings at all.",
+        ],
+    )
+    def test_matches_markdown_sections(self, body: str) -> None:
+        """Same title as markdown_sections, without the sections."""
+        assert markdown_title(body) == markdown_sections(body)[0]
+
+
+class TestListings:
+    """resources/list reads a slim listing that matches the full corpus."""
+
+    @pytest.mark.parametrize(
+        ("listing", "corpus"),
+        [
+            ("public_listing", "public_corpus"),
+            ("ops_listing", "ops_corpus"),
+        ],
+    )
+    def test_listing_matches_the_corpus(self, listing: str, corpus: str) -> None:
+        """Same URIs, titles and descriptions, in the same order."""
+        slim = getattr(docs_corpus, listing)()
+        full = getattr(docs_corpus, corpus)().resources
+        assert [entry.listing() for entry in slim.values()] == [
+            resource.listing() for resource in full.values()
+        ]
+
+    def test_listing_builds_no_corpus(self) -> None:
+        """Listing the ops docs neither renders a template nor indexes a word."""
+        docs_corpus.ops_listing()
+        assert docs_corpus.public_corpus.cache_info().currsize == 0
+        assert docs_corpus.ops_corpus.cache_info().currsize == 0
+
+    def test_reading_an_entry_builds_its_corpus(self) -> None:
+        """contents() reads the doc's text from the full corpus."""
+        entry = docs_corpus.ops_listing()["docs://AGENTS"]
+        content = entry.contents()
+        assert content["uri"] == "docs://AGENTS"
+        assert content["text"].startswith("# AGENTS.md")
+        assert docs_corpus.ops_corpus.cache_info().currsize == 1

@@ -802,7 +802,11 @@ The corpora are read from the files the running build ships, once per
 process (`functools.cache`) — a deploy is the only way a doc changes, so
 the answer always matches the code it describes. Building the public one
 renders eighteen templates (about two seconds, cold); a search is a few
-milliseconds. Why it is built this way:
+milliseconds. A corpus is built only when a tool searches or reads, or a
+client reads a `docs://` resource: `resources/list`, which every client
+sends as it connects, reads the slim `public_listing()` / `ops_listing()`
+(ids, titles and descriptions only), so connecting costs about 3 MB rather
+than the corpus's 50 ([why](decisions/the-web-worker-is-recycled-daily.md)). Why it is built this way:
 [`docs/decisions/docs-are-served-from-the-build.md`](decisions/docs-are-served-from-the-build.md).
 
 ## The ops server (staff only)
