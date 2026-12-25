@@ -55,7 +55,7 @@ groups:
       - {name: Storm and front detection, status: gated, who: staff, what: "Daily shadow run finding storms and fronts on the storm grid"}
       - {name: Forecast from earlier runs, status: gated, who: staff, what: "Step the weather page back through older model runs"}
       - {name: Snow-first animated map, status: planned, tickets: [SNOW-1689], what: "The weather page as an animated map of the Alps"}
-      - {name: SLF stations as weather points, status: planned, tickets: [SNOW-1726], what: "Swiss points placed at SLF's snow stations"}
+      - {name: SLF stations as weather points, status: live, what: "Swiss points placed at SLF's snow stations"}
       - {name: Measured snow depth, status: live, what: "Snow depth from nearby SLF stations on the resort page"}
       - {name: Observed readings, status: planned, tickets: [SNOW-1372], what: "New snow, depth and ridge wind beside the forecast"}
       - {name: Storm as one event, status: planned, tickets: [SNOW-1662, SNOW-1645], what: "A storm total across its days, with model agreement"}
