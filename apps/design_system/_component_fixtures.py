@@ -813,6 +813,10 @@ SNOW_STRIP_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "A new centroid: only the days ahead",
         "context": {"strip": _STRIP_FORECAST_ONLY},
     },
+    {
+        "caption": "In the map's place sheet: the point is named",
+        "context": {"strip": _STRIP_SNOWY, "place": "Mont Fort, 3,300 m"},
+    },
 )
 
 
@@ -2511,6 +2515,15 @@ SHEET_HEADER_VARIANTS: tuple[dict[str, Any], ...] = (
             "close_action": "help-menu-close",
             "title_class": "text-lg font-semibold",
             "handle": True,
+        },
+    },
+    {
+        "caption": "A panel's second view (back arrow in the glyph's place)",
+        "context": {
+            "title": "Your places",
+            "back_label": "Back to Weather",
+            "close_action": "dismiss",
+            "title_class": "text-lg font-semibold",
         },
     },
 )
@@ -4904,6 +4917,49 @@ PHONE_TAB_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "Panel open, layers on",
         "context": {**_PHONE_TAB, "expanded": True, "layers_on": True},
+    },
+)
+
+# SNOW-1750: a followed place in the Weather panel, one per kind it opens.
+_PLACE_WEATHER_ROW = {
+    "kind": "resort",
+    "name": "Andermatt",
+    "open_id": "andermatt",
+    "url": "/resorts/andermatt/",
+    "point": (46.6357, 8.5939),
+    "height_m": 1444.0,
+    "day": {
+        "icon_filename": "snow.png",
+        "condition_label": "Snow",
+        "temp_max": -3.0,
+        "snowfall_sum": 14.0,
+    },
+}
+
+PLACE_WEATHER_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
+    {"caption": "A resort, with snow", "context": {"row": _PLACE_WEATHER_ROW}},
+    {
+        "caption": "An unnamed pin, no snow",
+        "context": {
+            "row": {
+                **_PLACE_WEATHER_ROW,
+                "kind": "pin",
+                "name": "",
+                "open_id": "component-library-pin",
+                "url": "",
+                "height_m": 2310.0,
+                "day": {
+                    "icon_filename": "sunny.png",
+                    "condition_label": "Clear",
+                    "temp_max": 2.0,
+                    "snowfall_sum": 0.0,
+                },
+            }
+        },
+    },
+    {
+        "caption": "No forecast for the day",
+        "context": {"row": {**_PLACE_WEATHER_ROW, "day": None}},
     },
 )
 

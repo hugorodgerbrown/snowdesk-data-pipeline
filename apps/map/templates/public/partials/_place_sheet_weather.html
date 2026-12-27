@@ -10,6 +10,8 @@ Context (from ``place_sheet._place_context``):
   weather_display — today's or a past day's row for the point, or None.
   forward_day     — a forward day's forecast entry, or None.
   target_date, forecast_source, forecast_url, forecast_short_id.
+  snow_strip      — optional: that point's SnowStrip (SNOW-1750), under the
+                    weather, below HALF; the "Your location" sheet has none.
 {% endcomment %}
 {% if weather_display %}
     <section class="space-y-2" data-testid="place-sheet-weather" data-sheet-half>
@@ -33,4 +35,7 @@ Context (from ``place_sheet._place_context``):
     </section>
 {% elif forecast_url %}
     <div data-sheet-half>{% include "public/partials/_place_sheet_forecast_link.html" %}</div>
+{% endif %}
+{% if snow_strip %}
+    {% include "includes/_snow_strip.html" with strip=snow_strip only %}
 {% endif %}

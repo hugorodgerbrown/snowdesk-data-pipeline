@@ -1111,7 +1111,7 @@ def build_resort_body(
     }
 
 
-def _week_point_name(resort: Resort, point: dict[str, Any]) -> str:
+def week_point_name(resort: Resort, point: dict[str, Any]) -> str:
     """Return what the snow week calls a forecast point (SNOW-1636).
 
     Args:
@@ -1158,7 +1158,7 @@ def _resort_snow_week(
         [
             WeekPointInput(
                 role=point["role"],
-                name=_week_point_name(resort, point),
+                name=week_point_name(resort, point),
                 elevation_m=point["elevation_m"],
                 url=point["url"],
                 rows=[*point["past"], *point["week"]],
@@ -1696,6 +1696,9 @@ def _resort_forecast_points(
                 # The map opens the point's weather panel by it (the
                 # pane's link, map_panel_trail.js).
                 "short_id": location.short_id or "",
+                # SNOW-1750: whose rows the map's sheet draws the snow
+                # strip from.
+                "location_id": location.pk,
                 "weather": weather,
                 "panel": panel,
                 # SNOW-1510: the NearestForecast an uncurated resort's Base

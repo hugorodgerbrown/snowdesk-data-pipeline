@@ -154,6 +154,18 @@ describe('one panel at a time', () => {
     expect(expanded()).toEqual([]);
   });
 
+  it('says which panel opened, once it is mounted and shown (SNOW-1750)', async () => {
+    await load();
+    const opened = [];
+    document.addEventListener('snowdesk:subject-open', ({ detail }) => {
+      opened.push([detail.tab, detail.sheet.hidden, Boolean(detail.sheet.querySelector('[data-panel-switch]'))]);
+    });
+    tab('weather').click();
+    tab('weather').click();
+    tab('terrain').click();
+    expect(opened).toEqual([['weather', false, true], ['terrain', false, true]]);
+  });
+
   it('swaps in place: the height is handed on and the next does not rise', async () => {
     await load();
     tab('avalanche').click();

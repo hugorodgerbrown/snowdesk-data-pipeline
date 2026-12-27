@@ -30,6 +30,8 @@ Covers both views, ``resort_sheet_partial`` and ``favourite_sheet_partial``:
     point's short id for the map to open its weather sheet in place.
   - SNOW-1318: a resort's sheet reads nothing about the reader, so every
     reader gets the same body and it answers ``private, max-age``.
+  - SNOW-1750: the Today card's snow strip, at the point a pin's weather is
+    borrowed from or a resort's lead point, named; none without figures.
   - 30 Nov 2026: one body with Conditions on or off. SNOW-1422's Terrain
     Today row and its ``data-dated`` / ``data-terrain-only`` marks are gone.
 """
@@ -49,6 +51,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.identity import PRINCIPAL_RESPONSE_HEADER
+from apps.locations.models import ResortLocation
 from apps.regions.models import Resort
 from tests.factories import (
     AccountFactory,
@@ -176,10 +179,11 @@ class TestGuards:
         response = _get(client, _resort_url(resort.slug, tomorrow))
         assert _cache_directives(response) == {"private", "max-age=600"}
 
-    def test_a_past_day_is_kept_for_a_day(self, client: Client) -> None:
+    def test_a_past_day_is_kept_for_ten_minutes_too(self, client: Client) -> None:
+        """Its snow strip is about today, whatever day the body is for."""
         resort = _resort()
         response = _get(client, _resort_url(resort.slug, "2026-02-03"))
-        assert _cache_directives(response) == {"private", "max-age=86400"}
+        assert _cache_directives(response) == {"private", "max-age=600"}
 
     def test_anonymous_pin_is_404(self, client: Client) -> None:
         favourite = FavouriteFactory.create()
@@ -1054,3 +1058,71 @@ class TestResortSheetRequestsWeather:
         assert resort.location is not None
         resort.location.refresh_from_db()
         assert resort.location.weather_requested_at is None
+
+
+def _strip(content: str) -> str:
+    """Return the sheet's snow strip section, or "" when it has none."""
+    match = re.search(
+        r'<section[^>]*data-testid="snow-strip".*?</section>', content, re.S
+    )
+    return match.group(0) if match else ""
+
+
+@pytest.mark.django_db
+class TestSnowStrip:
+    """The Today card's snowfall chart in a place's details (SNOW-1750)."""
+
+    def _snow(self, location: Any, *cm: float) -> None:
+        """Give ``location`` today's row and the days before it, today first."""
+        today = timezone.localdate()
+        for back, fell in enumerate(cm):
+            WeatherFactory.create(
+                location=location,
+                observed_on=today - datetime.timedelta(days=back),
+                snowfall_sum=fell,
+            )
+
+    def test_a_resorts_is_its_lead_points(self, client: Client) -> None:
+        """The Top, as the page's Snow this week leads with, and named."""
+        resort = _resort()
+        base = resort.resort_locations.get()
+        base.role = ResortLocation.ROLE.BASE
+        base.save()
+        top = LocationFactory.create(name="Mont Fort", elevation_m=3300.0)
+        ResortLocationFactory.create(
+            resort=resort, location=top, role=ResortLocation.ROLE.TOP
+        )
+        self._snow(base.location, 1.0, 1.0)
+        self._snow(top, 20.0, 12.0)
+        strip = _strip(_get(client, _resort_url(resort.slug)).content.decode())
+        assert "Mont Fort, 3,300 m" in strip
+        assert "12 cm" in _text(strip)
+        assert strip.count('data-testid="snow-strip-day"') == 11
+
+    def test_a_pins_is_the_point_it_borrows(self, client: Client) -> None:
+        """Under the line that names the point."""
+        resort = _resort()
+        self._snow(resort.resort_locations.get().location, 4.0, 9.0)
+        user = UserFactory.create()
+        pin = FavouriteFactory.create(user=user)
+        client.force_login(user)
+        content = _get(client, _favourite_url(pin.uuid)).content.decode()
+        assert "9 cm" in _text(_strip(content))
+        assert content.index("place-sheet-forecast-source") < content.index(
+            'data-testid="snow-strip"'
+        )
+
+    def test_a_past_day_still_shows_this_week(self, client: Client) -> None:
+        """The strip is anchored on today, as every Today card's is."""
+        resort = _resort()
+        self._snow(resort.resort_locations.get().location, 4.0, 9.0)
+        day = timezone.localdate() - datetime.timedelta(days=1)
+        content = _get(client, _resort_url(resort.slug, day.isoformat()))
+        strip = _strip(content.content.decode())
+        assert strip.count('data-kind="today"') == 1
+        assert "9 cm" in _text(strip)
+
+    def test_none_without_figures(self, client: Client) -> None:
+        """The sheet draws no placeholder."""
+        resort = _resort()
+        assert _strip(_get(client, _resort_url(resort.slug)).content.decode()) == ""

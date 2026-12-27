@@ -326,11 +326,13 @@ apps/            Parent package for the twenty-two Django apps (SNOW-557 — mov
   map/           The interactive map (SNOW-1428): map_page and its context
                  builders (views.py), the map's JSON feeds (api.py), the
                  in-map resort and location editor (editor.py), the region
-                 and place sheets, area_items, problem_terrain,
+                 and place sheets, weather_panel, area_items, problem_terrain,
                  dev_terrain_class, your_location and resort_guide. No
                  models. Reads public/ only through bulletin_panels,
                  weather_points, decorators, errors, season_calendar and
-                 map_shared; only the URL modules import it
+                 map_shared, and weather_site/ only through
+                 services.story and services.snowfall; only the URL
+                 modules import it
                  (tests/map/test_boundary.py)
   public/        Public-facing bulletin site (route map: docs/site-structure.md)
                  Split by surface (docs/decisions/public-splits-by-surface.md):

@@ -5,9 +5,10 @@ Every Today card ends with a snow strip (SNOW-1574): one bar per day from
 seven days before today to three days after it, today marked, and two
 totals — the snow in the 48 hours up to now and the snow over the seven
 completed days before today. This module turns one place's ``Weather``
-rows into that strip; it reads no database and knows nothing of the card.
-``apps.public.today_body`` makes one query for every card's centroid and
-hands each card its rows.
+rows into that strip and knows nothing of the card. ``strip_rows`` is the one
+query: ``apps.public.today_body`` makes it for every card's centroid and hands
+each card its rows, and the map's place sheet (SNOW-1750) for the one point
+its weather is read from.
 
 The rules
 ---------
@@ -46,12 +47,14 @@ from __future__ import annotations
 
 import datetime
 import logging
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 from zoneinfo import ZoneInfo
 
 from django.utils.formats import date_format
+
+from apps.weather.models import Weather
 
 logger = logging.getLogger(__name__)
 
@@ -184,6 +187,33 @@ class SnowStrip:
 def local_today(now: datetime.datetime) -> datetime.date:
     """Return the Alpine local date at ``now``, the date ``Weather`` rows use."""
     return now.astimezone(LOCAL_TZ).date()
+
+
+def strip_rows(
+    location_ids: Collection[int], today: datetime.date
+) -> dict[int, list[SnowRow]]:
+    """Read the strip's rows for some locations, in one query.
+
+    Args:
+        location_ids: The locations' primary keys.
+        today: The Alpine local date the window is anchored on.
+
+    Returns:
+        Each location's rows over the window, by location id; a location with
+        none is absent. No query for no locations.
+
+    """
+    out: dict[int, list[SnowRow]] = {}
+    if not location_ids:
+        return out
+    first = today - datetime.timedelta(days=PAST_DAYS)
+    for row in (
+        Weather.objects.filter(location_id__in=location_ids)
+        .window(first, PAST_DAYS + 1 + AHEAD_DAYS)
+        .only("location_id", "observed_on", "snowfall_sum", "hourly")
+    ):
+        out.setdefault(row.location_id, []).append(row)
+    return out
 
 
 def build_snow_strip(

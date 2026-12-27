@@ -1,0 +1,41 @@
+{% comment %}
+templates/includes/_place_weather_row.html — one followed place with one
+day's weather: its name and height, the sky, the day's high and its new
+snow (SNOW-1750, the phone's Weather panel).
+
+The whole row opens the place. A resort or a village is a real link to its
+page, which static/js/map_panel_trail.js opens in place on the map by
+``data-panel-open``. A dropped pin has no page, so its row is a button that
+static/js/weather_panel.js opens the pin's own sheet from.
+
+What the row says is includes/_place_weather_cells.html, the same in both.
+
+Context:
+  row — apps.map.weather_panel.PlaceRow: kind ("resort", "place", "pin"),
+        name, open_id, url, point, height_m, and day, the ForecastPanelDay
+        to show or None.
+{% endcomment %}
+{% if row.url %}
+    <a
+        href="{{ row.url }}"
+        data-panel-open="{{ row.kind }}"
+        data-panel-id="{{ row.open_id }}"
+        {% if row.kind == "resort" %}data-resort-slug="{{ row.open_id }}"{% endif %}
+        class="flex min-h-12 w-full min-w-0 items-center gap-2 py-1.5 text-left hover-affordance"
+        data-testid="place-weather-row"
+    >{% include "includes/_place_weather_cells.html" with row=row only %}</a>
+{% else %}
+    <button
+        type="button"
+        data-weather-pin="{{ row.open_id }}"
+        data-pin-name="{{ row.name }}"
+        {% if row.point %}
+            data-lat="{{ row.point.0|stringformat:'.6f' }}"
+            data-lon="{{ row.point.1|stringformat:'.6f' }}"
+        {% endif %}
+        class="flex min-h-12 w-full min-w-0 items-center gap-2 py-1.5 text-left hover-affordance"
+        data-testid="place-weather-row"
+    >
+        {% include "includes/_place_weather_cells.html" with row=row only %}
+    </button>
+{% endif %}

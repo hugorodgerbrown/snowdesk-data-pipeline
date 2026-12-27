@@ -69,14 +69,12 @@ from apps.bulletins.services.bulletin_change import BulletinState, summarise_cha
 from apps.public.bulletin_panels import headline_tile, problem_cards_for_bulletin
 from apps.regions.countries import country_name
 from apps.regions.models import MicroRegion
-from apps.weather.models import Weather
 from apps.weather.services.snow_strip import (
-    AHEAD_DAYS,
-    PAST_DAYS,
     SnowRow,
     SnowStrip,
     build_snow_strip,
     local_today,
+    strip_rows,
 )
 
 logger = logging.getLogger(__name__)
@@ -335,17 +333,7 @@ def _snow_rows(
         for region in place.covered
         if region.centroid_location_id is not None
     }
-    out: SnowRows = {}
-    if not ids:
-        return out
-    first = today - datetime.timedelta(days=PAST_DAYS)
-    for row in (
-        Weather.objects.filter(location_id__in=ids)
-        .window(first, PAST_DAYS + 1 + AHEAD_DAYS)
-        .only("location_id", "observed_on", "snowfall_sum", "hourly")
-    ):
-        out.setdefault(row.location_id, []).append(row)
-    return out
+    return strip_rows(ids, today)
 
 
 def _rows(

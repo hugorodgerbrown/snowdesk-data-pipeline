@@ -503,6 +503,14 @@ interface Window {
     select(tab: 'avalanche' | 'weather' | 'terrain' | 'routes' | 'saved'): void;
     openTab(): 'avalanche' | 'weather' | 'terrain' | 'routes' | 'saved' | null;
   };
+  /** static/js/map_place_sheet.js — the map's place sheet (SNOW-1100). */
+  pwaPlaceSheet?: {
+    open(place: { kind: string; id?: string; name?: string; lngLat?: number[] | null }): boolean;
+    close(): void;
+    point(): number[] | null;
+    isOpen(): boolean;
+    detent(name: string): void;
+  };
   /** static/js/map_basemap_picker.js — open the Layers menu at one layer's options (SNOW-1754). */
   pwaLayersMenu?: { openAt(page: string): void };
   /** static/js/map_sheet.js — the sheet controller; attach/bindDetents/handOff/toast. */

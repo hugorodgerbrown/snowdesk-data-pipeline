@@ -102,6 +102,10 @@
           }, RISE_MS);
         }
         controller.open();
+        // SNOW-1750: whoever fills the panel (weather_panel.js) does it now.
+        document.dispatchEvent(
+          new CustomEvent('snowdesk:subject-open', { detail: { tab: tab, sheet: sheet } })
+        );
       },
       close: controller.close,
       isOpen: controller.isOpen,

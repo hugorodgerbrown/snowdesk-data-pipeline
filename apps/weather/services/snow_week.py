@@ -261,9 +261,9 @@ def build_snow_week(
     if not points:
         return None
     built = tuple(_point(point, today) for point in points)
-    lead_index = _lead_index(points)
-    lead = built[lead_index]
-    lead_rows = points[lead_index].rows
+    index = lead_index([(point.role, point.elevation_m) for point in points])
+    lead = built[index]
+    lead_rows = points[index].rows
     if lead.known_days == 0:
         state: WeekState = "no_data"
     elif lead.known_days < AHEAD_DAYS + 1:
@@ -292,15 +292,24 @@ def build_snow_week(
     )
 
 
-def _lead_index(points: Sequence[WeekPointInput]) -> int:
-    """Return the index of the Top point, else the highest, else the first."""
-    for index, point in enumerate(points):
-        if point.role == "top":
+def lead_index(points: Sequence[tuple[str, int | None]]) -> int:
+    """Return the index of the Top point, else the highest, else the first.
+
+    The map's place sheet draws its snow strip from the same point
+    (SNOW-1750), so a resort's sheet and page never give two figures for one
+    day.
+
+    Args:
+        points: Each point's role and height in metres, in order.
+
+    """
+    for index, (role, _height) in enumerate(points):
+        if role == "top":
             return index
     heights = [
-        (point.elevation_m, index)
-        for index, point in enumerate(points)
-        if point.elevation_m is not None
+        (height, index)
+        for index, (_role, height) in enumerate(points)
+        if height is not None
     ]
     return max(heights)[1] if heights else 0
 

@@ -102,6 +102,7 @@ from apps.map import (
     place_suggest,
     region_sheet,
     views as map_views,
+    weather_panel,
 )
 
 from . import alert_views, briefing_views, debug_views, views
@@ -160,6 +161,12 @@ urlpatterns = [
         "partials/today/",
         alert_views.today_sheet_partial,
         name="today_sheet_partial",
+    ),
+    # SNOW-1750: the phone's Weather panel, for the map's day.
+    path(
+        "partials/weather-panel/",
+        weather_panel.weather_panel_partial,
+        name="weather_panel_partial",
     ),
     # Technology credits and attribution page (SNOW-122).
     path("colophon/", views.colophon, name="colophon"),

@@ -1,7 +1,7 @@
 {% load i18n %}
 {% comment %}
 templates/includes/_snow_strip.html — a place's last week of snowfall, on
-every Today card (SNOW-1574).
+every Today card (SNOW-1574) and in the map's place sheet (SNOW-1750).
 
 One column per day from seven days before today to three days after it,
 today marked, then two totals: the snow in the 48 hours up to now and the
@@ -26,6 +26,8 @@ Context:
   strip — a SnowStrip: days (each date, cm, cm_label, kind, height, capped,
           weekday, is_gap, has_bar), total_48h_label, total_7d_label,
           past_known, past_days, state (snowy | no_snow | partial | no_data).
+  place — optional: the point the figures are for, named under the heading,
+          for a resort with more than one ("Mont Fort, 3,300 m").
 {% endcomment %}
 <section
     class="mt-3 border-t border-border pt-3"
@@ -64,6 +66,7 @@ Context:
             {% endif %}
         </p>
     </div>
+    {% if place %}<p class="text-meta text-text-3" data-testid="snow-strip-place">{{ place }}</p>{% endif %}
     <ol class="mt-2 grid grid-cols-11 gap-0.5 pt-3" aria-hidden="true">
         {% for day in strip.days %}
             <li

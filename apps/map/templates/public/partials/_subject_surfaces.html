@@ -14,8 +14,9 @@ opens and emptied as it closes. The rows are includes/_panel_layer_row.html,
 and a row's gate is its Layers row's own gate, so a switch never stands
 here without the row it presses.
 
-These are the panels' first rows. SNOW-1749 to SNOW-1753 add each subject's
-own content. docs/decisions/phones-get-one-bar-by-subject.md.
+Weather's own content is public/partials/_weather_panel_body.html, loaded for
+the map's day by static/js/weather_panel.js (SNOW-1750). The other panels hold
+their first rows; SNOW-1749, SNOW-1751 and SNOW-1753 add theirs. docs/decisions/phones-get-one-bar-by-subject.md.
 
 Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
 ``routes_upload_eligible``, as _map_embed.html's Layers menu reads them.
@@ -46,13 +47,36 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
 </template>
 {% include "includes/_overlay_sheet.html" with id="subject-weather-sheet" aria_label=weather_title scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
 <template id="subject-weather-sheet-template">
+    {# Two views of one panel (SNOW-1750): the first, and every followed   #}
+    {# place. weather_panel.js shows one [data-panel-view] at a time.      #}
     <div data-sheet-drag>
-        {% include "includes/_sheet_header.html" with title=weather_title icon_template="includes/_icon_cloud.html" close_action="dismiss" title_class="text-lg font-semibold" only %}
+        <div data-panel-view="first">
+            {% include "includes/_sheet_header.html" with title=weather_title icon_template="includes/_icon_cloud.html" close_action="dismiss" title_class="text-lg font-semibold" only %}
+        </div>
+        <div data-panel-view="all" hidden>
+            {% trans "Your places" as weather_places_title %}
+            {% trans "Back to Weather" as weather_back_label %}
+            {% include "includes/_sheet_header.html" with title=weather_places_title back_label=weather_back_label close_action="dismiss" title_class="text-lg font-semibold" only %}
+        </div>
     </div>
-    <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4">
-        {% trans "Weather points" as row_weather_points %}
-        {% include "includes/_panel_layer_row.html" with switch="weather" label=row_weather_points icon="cloud" only %}
+    <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4" data-panel-scroll>
+        <div data-panel-view="first">
+            {% trans "Weather points" as row_weather_points %}
+            {% include "includes/_panel_layer_row.html" with switch="weather" label=row_weather_points icon="cloud" only %}
+        </div>
+        <div
+            class="aria-busy:opacity-60"
+            data-weather-panel-body
+            data-weather-panel-url="{% url 'public:weather_panel_partial' %}"
+        >
+            <p class="px-2 py-3 text-sm text-text-2" data-sheet-loading>{% trans "Loading the forecast…" %}</p>
+        </div>
     </div>
+</template>
+<template id="weather-panel-strings-template">
+    <span
+        data-string="error"
+    >{% trans "The forecast could not be loaded. Check your connection and try again." %}</span>
 </template>
 {% include "includes/_overlay_sheet.html" with id="subject-terrain-sheet" aria_label=terrain_title scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
 <template id="subject-terrain-sheet-template">

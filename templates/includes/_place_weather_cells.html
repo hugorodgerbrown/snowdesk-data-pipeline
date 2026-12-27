@@ -1,0 +1,46 @@
+{% load i18n humanize weather_icons %}
+{% comment %}
+templates/includes/_place_weather_cells.html — what a place's weather row says
+(SNOW-1750): its name and height, the sky, the day's high and its new snow.
+Drawn only inside includes/_place_weather_row.html, which is the control.
+
+No snow is "0 cm" and a missing figure a dash with "No data" for a screen
+reader, so the two never read alike.
+
+Context:
+  row — as includes/_place_weather_row.html takes it.
+{% endcomment %}
+{% trans "Unnamed pin" as unnamed_pin %}
+{% firstof row.name unnamed_pin as label %}
+<span class="flex min-w-0 flex-1 items-baseline gap-1.5">
+    <span class="truncate text-label font-semibold text-text-1">{{ label }}</span>
+    {% if row.height_m is not None %}
+        <span class="flex-none text-sm text-text-2">{{ row.height_m|floatformat:0|intcomma }} m</span>
+    {% endif %}
+</span>
+{% if row.day %}
+    <img
+        src="{% weather_icon_url row.day.icon_filename %}"
+        alt="{{ row.day.condition_label }}"
+        width="32"
+        height="32"
+        class="{% weather_icon_class %} size-8 flex-none"
+    >
+    <span class="w-8 flex-none text-right text-sm text-text-1">
+        {% if row.day.temp_max is not None %}
+            {{ row.day.temp_max|floatformat:0 }}°
+        {% else %}
+            <span aria-hidden="true">–</span><span class="sr-only">{% trans "No data" %}</span>
+        {% endif %}
+    </span>
+    <span class="w-13 flex-none text-right text-sm font-semibold text-text-1">
+        {% if row.day.snowfall_sum is not None %}
+            {% blocktrans with cm=row.day.snowfall_sum|floatformat:0 trimmed %}{{ cm }} cm{% endblocktrans %}
+        {% else %}
+            <span aria-hidden="true">–</span><span class="sr-only">{% trans "No data" %}</span>
+        {% endif %}
+    </span>
+{% else %}
+    <span class="flex-none text-sm text-text-3">{% trans "No forecast" %}</span>
+{% endif %}
+<span class="flex-none text-text-3">{% include "includes/_icon_chevron.html" with svg_class="-rotate-90" only %}</span>

@@ -152,6 +152,18 @@ def test_the_weather_is_borrowed_and_named(client: Client, place: Location) -> N
     )
 
 
+def test_the_weather_ends_with_the_borrowed_points_snow(
+    client: Client, place: Location
+) -> None:
+    """The last week's snowfall at the point, as on a Today card (SNOW-1750)."""
+    content = _get(client, place.short_id).content.decode()
+
+    assert content.count('data-testid="snow-strip"') == 1
+    assert content.index("place-sheet-forecast-source") < content.index(
+        'data-testid="snow-strip"'
+    )
+
+
 def test_each_fact_names_its_source(client: Client, place: Location) -> None:
     """Known facts carry a source; the rest read "Not known yet"."""
     content = _get(client, place.short_id).content.decode()

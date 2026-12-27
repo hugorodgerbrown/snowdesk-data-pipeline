@@ -411,6 +411,24 @@ INTRO_CARDS: tuple[tuple[str, str, str], ...] = (
 WEATHER_PAGE_FLAG = "weather_page"
 
 
+def weather_page_open(request: HttpRequest) -> bool:
+    """Return whether this reader can open the weather page (``/weather/``).
+
+    The gate of ``apps/weather_site/views.py``: staff, or anyone the
+    ``weather_page`` flag is on for. A link to the page asks here first.
+
+    Args:
+        request: The incoming request.
+
+    Returns:
+        True when the page would open, False when it would be a 404.
+
+    """
+    if request.user.is_authenticated and request.user.is_staff:
+        return True
+    return bool(waffle.flag_is_active(request, WEATHER_PAGE_FLAG))
+
+
 def intro_cards(
     request: HttpRequest, *, has_example: bool, has_popular: bool
 ) -> list[dict[str, str]]:
@@ -433,9 +451,7 @@ def intro_cards(
         ``show_me`` is ``""`` for none.
 
     """
-    weather_open = bool(
-        request.user.is_authenticated and request.user.is_staff
-    ) or waffle.flag_is_active(request, WEATHER_PAGE_FLAG)
+    weather_open = weather_page_open(request)
     available = {"region": has_popular, "resort": True, "example": has_example}
     cards = []
     for key, image, show_me in INTRO_CARDS:
