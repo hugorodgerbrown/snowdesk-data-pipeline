@@ -21,6 +21,10 @@ since SNOW-1507 it opens the Today card over the map
 (``/map/?panel=today`` off the map), and is lit on load on the Today page,
 which it still is.
 
+``{% phone_tabs_on as phone_tabs %}`` says which bar the page carries:
+this one, or the five subject tabs of ``includes/_phone_tabbar.html``
+behind the ``phone_tabs`` flag (SNOW-1754), which light nothing on load.
+
 A tag and not a context processor, because the bar is the only reader and
 a processor would run for every template render, emails included.
 """
@@ -31,6 +35,8 @@ import logging
 from typing import Any
 
 from django import template
+
+from apps.public.map_shared import phone_tabs_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -79,3 +85,18 @@ def app_tabbar_state(context: Any) -> dict[str, Any]:
     else:
         active = "map"
     return {"active": active, "on_map": on_map}
+
+
+@register.simple_tag(takes_context=True)
+def phone_tabs_on(context: Any) -> bool:
+    """Say whether the page carries the phone's bar by subject (SNOW-1754).
+
+    Args:
+        context: The template context; its ``request`` is read.
+
+    Returns:
+        ``phone_tabs_enabled``'s answer, and False without a request.
+
+    """
+    request = context.get("request")
+    return request is not None and phone_tabs_enabled(request)

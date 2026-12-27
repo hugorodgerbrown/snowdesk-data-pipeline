@@ -1,0 +1,97 @@
+{% load i18n %}
+{% comment %}
+public/partials/_subject_surfaces.html — the phone's four subject panels:
+Avalanche, Weather, Terrain and Routes (SNOW-1754). Saved, the fifth tab,
+is the Saved sheets as they were.
+
+Rendered by map.html while the phone_tabs flag is on. The bar's tabs open
+them (static/js/phone_tabs.js), and the bar is drawn only in the installed
+app on a phone, so nothing opens them anywhere else.
+
+Each is a card on Saved's contract (includes/_overlay_sheet.html): peek,
+half and full, opening at half. Its body is a <template>, cloned in as it
+opens and emptied as it closes. The rows are includes/_panel_layer_row.html,
+and a row's gate is its Layers row's own gate, so a switch never stands
+here without the row it presses.
+
+These are the panels' first rows. SNOW-1749 to SNOW-1753 add each subject's
+own content. docs/decisions/phones-get-one-bar-by-subject.md.
+
+Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
+``routes_upload_eligible``, as _map_embed.html's Layers menu reads them.
+{% endcomment %}
+{% trans "Avalanche" as avalanche_title %}
+{% trans "Weather" as weather_title %}
+{% trans "Terrain" as terrain_title %}
+{% trans "Routes" as routes_title %}
+{% include "includes/_overlay_sheet.html" with id="subject-avalanche-sheet" aria_label=avalanche_title scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
+<template id="subject-avalanche-sheet-template">
+    <div data-sheet-drag>
+        {% include "includes/_sheet_header.html" with title=avalanche_title icon_template="includes/_icon_danger.html" close_action="dismiss" title_class="text-lg font-semibold" only %}
+    </div>
+    <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4">
+        {% trans "Danger" as row_danger %}
+        {% include "includes/_panel_layer_row.html" with switch="danger" label=row_danger icon="danger" only %}
+        {% if terrain_filter_eligible %}
+            {% trans "Problem terrain" as row_problem_terrain %}
+            {% include "includes/_panel_layer_row.html" with switch="problem_terrain" label=row_problem_terrain icon="slope" only %}
+        {% endif %}
+        {% trans "Observations" as row_observations %}
+        {% include "includes/_panel_layer_row.html" with switch="community_reports" label=row_observations icon="observation" only %}
+        <div class="mt-1 border-t border-border pt-1">
+            {% trans "Avalanche settings" as row_avalanche_settings %}
+            {% include "includes/_panel_layer_row.html" with lead="avalanche-settings" label=row_avalanche_settings icon="layers" only %}
+        </div>
+    </div>
+</template>
+{% include "includes/_overlay_sheet.html" with id="subject-weather-sheet" aria_label=weather_title scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
+<template id="subject-weather-sheet-template">
+    <div data-sheet-drag>
+        {% include "includes/_sheet_header.html" with title=weather_title icon_template="includes/_icon_cloud.html" close_action="dismiss" title_class="text-lg font-semibold" only %}
+    </div>
+    <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4">
+        {% trans "Weather points" as row_weather_points %}
+        {% include "includes/_panel_layer_row.html" with switch="weather" label=row_weather_points icon="cloud" only %}
+    </div>
+</template>
+{% include "includes/_overlay_sheet.html" with id="subject-terrain-sheet" aria_label=terrain_title scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
+<template id="subject-terrain-sheet-template">
+    <div data-sheet-drag>
+        {% include "includes/_sheet_header.html" with title=terrain_title icon_template="includes/_icon_slope.html" close_action="dismiss" title_class="text-lg font-semibold" only %}
+    </div>
+    <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4">
+        {% if terrain_filter_eligible %}
+            {% trans "Steep terrain" as row_steep_terrain %}
+            {% trans "Slope, aspect and elevation" as row_steep_terrain_filter %}
+            {% include "includes/_panel_layer_row.html" with switch="terrain" label=row_steep_terrain icon="slope" only %}
+            {% include "includes/_panel_layer_row.html" with lead="steep-terrain" label=row_steep_terrain_filter icon="compass" only %}
+        {% endif %}
+        {% if route_drawing_enabled %}
+            {% trans "Wildlife rest zones" as row_rest_zones %}
+            {% include "includes/_panel_layer_row.html" with switch="rest_zones" label=row_rest_zones icon="rest_zone" only %}
+        {% endif %}
+    </div>
+</template>
+{% include "includes/_overlay_sheet.html" with id="subject-routes-sheet" aria_label=routes_title scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
+<template id="subject-routes-sheet-template">
+    <div data-sheet-drag>
+        {% include "includes/_sheet_header.html" with title=routes_title icon_template="includes/_icon_route.html" close_action="dismiss" title_class="text-lg font-semibold" only %}
+    </div>
+    <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4">
+        {% if route_drawing_enabled %}
+            {% trans "SAC routes" as row_sac_routes %}
+            {% include "includes/_panel_layer_row.html" with switch="ski_touring" label=row_sac_routes icon="compass" only %}
+        {% endif %}
+        {% trans "Your routes" as row_your_routes %}
+        {% include "includes/_panel_layer_row.html" with switch="routes" label=row_your_routes icon="route" only %}
+        {% if routes_upload_eligible %}
+            {% trans "Your season" as row_your_season %}
+            {% trans "Your recording on the day" as row_your_season_detail %}
+            {% include "includes/_panel_layer_row.html" with switch="your_season" label=row_your_season detail=row_your_season_detail icon="calendar" only %}
+        {% endif %}
+        <div class="mt-1 border-t border-border pt-1">
+            {% trans "Saved routes" as row_saved_routes %}
+            {% include "includes/_panel_layer_row.html" with lead="saved-routes" label=row_saved_routes icon="favourite" only %}
+        </div>
+    </div>
+</template>

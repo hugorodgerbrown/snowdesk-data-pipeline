@@ -7302,6 +7302,9 @@ body.map-framing #map-legend {
      same Saved, Downloads among its tabs),
      and the "?" and (i) roundels: the Help tab opens the "?" menu, which
      gains a Map key item for the (i) card.
+   - The bar by subject (SNOW-1754, <html data-phone-tabs>) replaces the
+     Saved rail alone, and has no tab for Today, Help or the key, so those
+     three roundels stay.
    - The Today card, the five Saved sheets, the "?" menu and the map key
      its Map key item opens are the phone card on every phone (SNOW-1486,
      "One sheet design on a phone", SNOW-1507, "The Today card", above,
@@ -7316,10 +7319,18 @@ body.map-framing #map-legend {
         --map-bottom-row-offset: var(--map-edge-gap);
     }
 
-    #map-today-panel-toggle,
     #map-saved-rail,
-    #map-help-toggle,
-    #map-legend-toggle {
+    :root:not([data-phone-tabs]) #map-today-panel-toggle,
+    :root:not([data-phone-tabs]) #map-help-toggle,
+    :root:not([data-phone-tabs]) #map-legend-toggle {
+        display: none;
+    }
+
+    /* The bar by subject has no Conditions: Avalanche and Weather carry the
+       day's layers (SNOW-1754). Hidden here, not left out of the page, which
+       a tablet is served too; map_mode.js keeps Conditions on meanwhile. */
+    :root[data-phone-tabs] #map-conditions-switch,
+    :root[data-phone-tabs] [data-map-conditions-group] {
         display: none;
     }
 

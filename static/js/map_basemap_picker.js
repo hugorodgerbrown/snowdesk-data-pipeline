@@ -603,6 +603,15 @@
     close: () => setMenuOpen(false),
   });
 
+  // SNOW-1754: open the menu on one layer's options, for a panel elsewhere
+  // that owns the layer's switch and not its settings.
+  window.pwaLayersMenu = Object.freeze({
+    openAt: (slug) => {
+      setMenuOpen(true);
+      showPage(slug);
+    },
+  });
+
   // SNOW-511: keep the cap correct if the viewport changes while the menu is
   // open (orientation flip, mobile URL-bar show/hide, desktop resize).
   window.addEventListener('resize', () => {

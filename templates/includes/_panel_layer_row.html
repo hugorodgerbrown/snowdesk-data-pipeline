@@ -1,0 +1,52 @@
+{% comment %}
+templates/includes/_panel_layer_row.html — one row of a phone subject panel
+(SNOW-1754): a layer's switch, or a row that leads on to its settings or
+list.
+
+The four subject panels (public/partials/_subject_surfaces.html) are lists
+of these. The whole row is the control, 48px tall for a thumb.
+
+A SWITCH ROW owns no setting. static/js/phone_tabs.js presses the layer's
+own row in the Layers menu and copies its state here: `aria-checked`,
+`aria-disabled` while the layer cannot be changed offline, and the "zoom
+in" hint while the map is outside the layer's range. It renders off, since
+it stands in a <template> until then.
+
+Parameters (passed via {% include … with … only %}):
+  label   (string) — the translated name.
+  icon    (string) — the `includes/_icon_<icon>.html` glyph's name.
+  switch  (string) — the layer, as phone_tabs_core.js's `sourceSelector`
+            names it: a Layers row's `data-overlay-key`, or "danger" or
+            "ski_touring" for a master switch. Renders a switch row.
+  lead    (string) — where the row leads, a key of phone_tabs.js's LEADS.
+            Renders a chevron row. One of `switch` and `lead` is given.
+  detail  (string, optional) — one small line under the name.
+  checked (bool, optional) — draw the switch on: the component library.
+{% endcomment %}
+<button
+    type="button"
+    class="group flex min-h-12 w-full items-center gap-3 rounded-sm px-2 py-1.5 text-left hover-affordance aria-disabled:opacity-50"
+    {% if switch %}
+        role="switch"
+        aria-checked="{{ checked|yesno:'true,false' }}"
+        data-panel-switch="{{ switch }}"
+    {% else %}
+        data-panel-lead="{{ lead }}"
+    {% endif %}
+>
+    <span class="flex-none text-text-2" aria-hidden="true">
+        {% include "includes/_icon_"|add:icon|add:".html" with size=18 only %}
+    </span>
+    <span class="min-w-0 flex-1">
+        <span class="text-sm text-text-1">{{ label }}</span>
+        {% if switch %}<span class="text-xs text-text-3" data-panel-switch-hint hidden></span>{% endif %}
+        {% if detail %}<span class="block text-xs text-text-3">{{ detail }}</span>{% endif %}
+    </span>
+    {% if switch %}
+        {% include "includes/_switch_track.html" only %}
+    {% else %}
+        <span
+            class="flex-none text-text-3"
+        >{% include "includes/_icon_chevron.html" with svg_class="-rotate-90" only %}</span>
+    {% endif %}
+</button>

@@ -399,6 +399,29 @@ describe('a map opened with Conditions on (SNOW-1586)', () => {
   });
 });
 
+describe("a phone with the bar by subject, on ?mode=terrain (SNOW-1754)", () => {
+  // The bar has no Conditions switch, so the first frame has the day's
+  // layers: the core is read before map.js installs one.
+  beforeAll(async () => {
+    window.pwaPhoneTabsCore = { inGate: () => true };
+    await boot('/map/?d=2026-02-10&mode=terrain', {
+      [BULLETINS_KEY]: '0.75',
+      [REPORTS_KEY]: 'true',
+      'snowdesk.map.mode': 'terrain',
+    });
+  });
+
+  afterAll(() => {
+    delete window.pwaPhoneTabsCore;
+  });
+
+  it('installs the day drawn, and holds nothing', () => {
+    expect(mapStub.getPaintProperty('regions-fill', 'fill-opacity')).not.toBe(0);
+    expect(shown(mapStub, 'community-reports-point')).toBe('visible');
+    expect(window.pwaMapModeState.isSuppressed('community_reports')).toBe(false);
+  });
+});
+
 describe('Your season with Conditions off (SNOW-1742)', () => {
   const SEASON = ['trip-lines-recorded', 'trip-lines-recorded-casing', 'trip-lines-lift'];
 

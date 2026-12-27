@@ -52,6 +52,8 @@
     'favourite',
     'resort',
     'panel',
+    // SNOW-1754: the phone bar's links from the other pages.
+    'tab',
     'weather',
     // SNOW-1745: the homepage's "Open today's map" for one country.
     'country',

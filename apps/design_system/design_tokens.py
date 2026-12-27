@@ -105,6 +105,9 @@ from apps.design_system._component_fixtures import (
     OVERLAY_SHEET_VARIANTS,
     PAGE_TITLE_VARIANTS,
     PANEL_ADD_BUTTON_VARIANTS,
+    PANEL_LAYER_ROW_VARIANTS,
+    PHONE_TAB_VARIANTS,
+    PHONE_TABBAR_VARIANTS,
     PLACE_LINK_ROW_VARIANTS,
     PLACE_PIN_VARIANTS,
     PLACE_SHEET_RISK_EXPLAINER_VARIANTS,
@@ -2331,6 +2334,50 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="includes/_app_tabbar.html",
         variants=APP_TABBAR_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="phone-tabbar",
+        label="Phone tab bar",
+        description=(
+            "The phone's bottom bar by subject (SNOW-1754), behind the "
+            "phone_tabs flag: Avalanche, Weather, Terrain, Routes, Saved. It "
+            "takes the App tab bar's place and is drawn where that is. On the "
+            "map the tabs are buttons that open panels over it; elsewhere "
+            "they link to /map/?tab=…."
+        ),
+        kind="components",
+        partial="includes/_phone_tabbar.html",
+        variants=PHONE_TABBAR_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="phone-tab",
+        label="Phone tab",
+        description=(
+            "One tab of the Phone tab bar (SNOW-1754) and its two "
+            "independent marks: the short black bar while its panel is open "
+            "(aria-expanded), and blue strokes while a switch in the panel "
+            "is on (data-layers-on, with the hidden words 'layers on')."
+        ),
+        kind="components",
+        partial="includes/_phone_tab.html",
+        variants=PHONE_TAB_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="panel-layer-row",
+        label="Panel layer row",
+        description=(
+            "One row of a phone subject panel (SNOW-1754): a layer's switch, "
+            "or a chevron row that leads on to its settings or list. The "
+            "whole row is the control, 48px tall. A switch row owns no "
+            "setting: static/js/phone_tabs.js presses the layer's row in the "
+            "Layers menu and shows that row's state here."
+        ),
+        kind="components",
+        partial="includes/_panel_layer_row.html",
+        variants=PANEL_LAYER_ROW_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

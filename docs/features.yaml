@@ -126,7 +126,8 @@ groups:
   - name: Use it on the mountain
     question: Will it work with no signal?
     features:
-      - {name: Install as an app, status: live, who: installed app, what: "Home-screen app with Map, Today, Saved and You tabs"}
+      - {name: Install as an app, status: live, who: installed app, what: "Home-screen app with Map, Today, Saved and Help tabs"}
+      - {name: Bar by subject, status: live, flag: phone_tabs, who: installed app on a phone, what: "Avalanche, Weather, Terrain, Routes and Saved, each a panel over one map"}
       - {name: Offline areas, status: live, what: "Download an area, or the area around you, for use with no signal"}
       - {name: What this device holds, status: live, what: "/offline/ shows each downloaded area and what is cached"}
       - {name: Dark mode, status: live, what: "Follows the device, or set per browser"}

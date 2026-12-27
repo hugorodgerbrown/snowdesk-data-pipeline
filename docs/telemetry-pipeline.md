@@ -252,9 +252,10 @@ change the frozenset + document the property shape here.
 - **The app's tab bar** (SNOW-1758): `map.tab.tapped`, from
   `static/js/app_tab_taps.js`, for each tap on a tab of the installed
   app's bar, on every page that carries it. `properties.tab` is `map` /
-  `today` / `saved` / `help`; `opens` is false when the tap only closes a
-  panel, or is Map; `on_map` says whether the bar was the map's; `bar` is
-  `app`. No day, place or object. A fivebar goal, and sent only while the
+  `today` / `saved` / `help`, or `avalanche` / `weather` / `terrain` /
+  `routes` / `saved` on the bar by subject (SNOW-1754); `opens` is false
+  when the tap only closes a panel, or is Map; `on_map` says whether the
+  bar was the map's; `bar` is `app`, or `subject` for that second bar. No day, place or object. A fivebar goal, and sent only while the
   reader shares usage data, so it compares tabs with each other and does
   not count users.
 - **Uncaught client errors** (SNOW-894 — `js.error`, deliberately its own
