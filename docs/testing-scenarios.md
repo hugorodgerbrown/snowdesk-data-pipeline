@@ -1281,6 +1281,9 @@ for you.
 | 4 | In **Avalanche**, tap the settings row | Layers opens at the avalanche options |
 | 5 | Sign out, open **Routes** and switch **Your routes** on | The sign-in prompt opens and the switch stays off |
 | 6 | Open `/help/` and tap **Weather** | The map opens with the Weather panel up |
+| 7 | Tap a region, then **Terrain**, then **Terrain** again | The region's sheet comes back and the map does not move. The same for a resort, a pin and a weather point, and after ×, a drag down and a swap of tabs |
+| 8 | Tap a resort, then **Weather**, then the map outside every region, then × | The resort does not come back |
+| 9 | On an Android phone, open a panel and press Back, then Back again | The panel closes; the second press does what it did before |
 
 ### Scenario P14d: The Weather panel (SNOW-1750, behind `phone_tabs`)
 

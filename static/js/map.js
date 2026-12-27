@@ -12574,6 +12574,18 @@
       if (lngLat) panIntoView(/** @type {[number, number]} */ (lngLat.slice(0, 2)), 'place-sheet');
     });
 
+    // SNOW-1759: a phone panel that covered a place has closed, so the place
+    // comes back (phone_tabs.js), by the path that marks it on the map and
+    // with the camera left where it is.
+    document.addEventListener('snowdesk:place-return', (ev) => {
+      const place = /** @type {CustomEvent} */ (ev).detail;
+      if (!place) return;
+      if (place.kind === 'resort') openResortSheet(place.id, place.name, place.lngLat);
+      else if (place.kind === 'place') {
+        openPlace({ shortId: place.id, name: place.name, lngLat: place.lngLat, fly: false });
+      } else window.pwaPlaceSheet?.open(place);
+    });
+
     const showFavourite = (uuid) => {
       if (!uuid || !FAVOURITES_ELIGIBLE) return;
 

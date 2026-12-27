@@ -305,12 +305,16 @@ describe('dragging', () => {
 
   it('closes the sheet on a drag below the lowest detent', () => {
     const { sheet, handle, controller } = attachSheet('half,full', 'half');
+    // SNOW-1759: the reader closed it, and the sheet says so.
+    let said = 0;
+    sheet.addEventListener('snowdesk:sheet-dismissed', () => { said += 1; });
     controller.open();
     pointer(handle, 'pointerdown', 400, 0);
     pointer(handle, 'pointermove', 700, 500);
     pointer(handle, 'pointerup', 700, 500);
     expect(sheet.hasAttribute('hidden')).toBe(true);
     expect(sheet.hasAttribute('data-detent')).toBe(false);
+    expect(said).toBe(1);
   });
 
   it('does not also step the detent from the click a drag ends with', () => {

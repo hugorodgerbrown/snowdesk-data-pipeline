@@ -128,7 +128,7 @@ groups:
     question: Will it work with no signal?
     features:
       - {name: Install as an app, status: live, who: installed app, what: "Home-screen app with Map, Today, Saved and Help tabs"}
-      - {name: Bar by subject, status: live, flag: phone_tabs, who: installed app on a phone, what: "Avalanche, Weather, Terrain, Routes and Saved, each a panel over one map"}
+      - {name: Bar by subject, status: live, flag: phone_tabs, who: installed app on a phone, what: "Avalanche, Weather, Terrain, Routes and Saved, each a panel over one map; closing one, or Android's Back, returns to what was open"}
       - {name: Avalanche panel, status: live, flag: phone_tabs, who: installed app on a phone, what: "The danger in each region you follow for the day on the map, with its layers and a new observation; where an alert opens"}
       - {name: Weather panel, status: live, flag: phone_tabs, who: installed app on a phone, what: "The Alpine snowfall forecast, then each place you follow with its sky, high and new snow, for the day on the map"}
       - {name: Routes panel, status: live, flag: phone_tabs, who: installed app on a phone, what: "SAC routes, your routes and your season on the map, with your saved routes, drawing and GPX upload in one place"}

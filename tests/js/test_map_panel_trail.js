@@ -219,7 +219,7 @@ describe("the phone's Saved routes row (SNOW-1753)", () => {
     await settle();
     expect(saved.querySelector('[data-panel-back-name]').textContent).toBe('Routes');
     click(saved.querySelector('[data-panel-back]'));
-    expect(window.pwaPhoneTabs.select).toHaveBeenCalledWith('routes');
+    expect(window.pwaPhoneTabs.select).toHaveBeenCalledWith('routes', { back: true });
   });
 
   it('puts no pill on a list opened from Saved', async () => {
@@ -392,7 +392,7 @@ describe('the back pill', () => {
     const pill = place.querySelector('[data-panel-back]');
     expect(pill.getAttribute('aria-label')).toBe(`Back to ${label}`);
     click(pill);
-    expect(window.pwaPhoneTabs.select.mock.calls).toEqual(Array(selects).fill([name]));
+    expect(window.pwaPhoneTabs.select.mock.calls).toEqual(Array(selects).fill([name, { back: true }]));
     delete window.pwaPhoneTabs;
     delete window.pwaPhoneTabsCore;
   });

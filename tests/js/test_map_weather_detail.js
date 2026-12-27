@@ -266,3 +266,16 @@ describe('during playback', () => {
     expect(band()).not.toBeNull();
   });
 });
+
+describe('opening again (SNOW-1759)', () => {
+  it("asks for the last point on the map's day, moved while the sheet was closed", () => {
+    window.pwaWeatherDetail.open('abc', '2026-04-27', [7.2, 46.1]);
+    expect(window.pwaWeatherDetail.reopen()).toBe(false);
+    window.pwaWeatherDetail.close();
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-04-28' } }));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(window.pwaWeatherDetail.reopen()).toBe(true);
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/weather/abc/detail/?date=2026-04-28');
+    expect(window.pwaWeatherDetail.point()).toEqual([7.2, 46.1]);
+  });
+});

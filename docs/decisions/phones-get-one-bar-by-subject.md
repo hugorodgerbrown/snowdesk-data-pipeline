@@ -51,6 +51,15 @@ flag off.
   tap than the icons did, which buys names people can read. The tab always
   opens on the rows, never on the list last used. Nothing in it is a layer,
   so it never turns blue.
+- **Closing a panel puts you back** (SNOW-1759). A panel opened over a region,
+  place or weather point covers it. Closed by its tab, ×, Escape, a drag or
+  the phone's Back button, it brings that object back on the map's day, and
+  the camera stays put. Closed by anything else, it brings back nothing. A
+  sheet says which it was: `map_sheet.js` sends `snowdesk:sheet-dismissed`
+  for the closes a reader makes on the sheet itself. A tap on the map moves
+  on from a covered place, and a back pill leaves its sheet for good. An open
+  route is not covered, because a panel does not close it, and one opened from
+  the map while a panel is up takes the covered object's place.
 - **Three marks on a tab, never colour alone.** Open is the black bar and
   `aria-expanded`. Blue (`data-layers-on`) says one of the subject's layers
   is drawn, and hidden words say the same to a screen reader. The red dot
@@ -118,12 +127,18 @@ settings in one place, under a word people already use.
 - The gate is written twice, in `phone_tabs_core.js` and in the
   stylesheets, as the first bar's is. `tests/public/test_app_tabbar.py`
   holds them together.
-- The phone's Back button does not yet close a panel (SNOW-1759).
+- Back closes a panel only where the browser has `CloseWatcher`: Chrome on
+  Android from 126, Samsung Internet from 28, Firefox for Android from 149.
+  An older one keeps the Back button it had. There is no fallback.
 
 **Rejected.**
 
 - **A Conditions tab.** Weather and avalanche danger are read separately
   and come from different people.
+- **A history entry for each panel**, so that Back pops it. Three `popstate`
+  listeners would re-read the address on the way (the region, the day and
+  the stale-day check), and any day, resort or weather point written to the
+  address while the panel was up would be lost.
 - **Keeping Today as a tab.** Avalanche and Weather cover it between them,
   and two lists of the same bulletins would drift.
 - **Help in the bar.** It is not a subject; it stays on the map's "?".
