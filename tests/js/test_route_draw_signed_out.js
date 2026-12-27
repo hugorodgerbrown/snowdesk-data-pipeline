@@ -132,8 +132,8 @@ describe('a stamped draft with no one signed in', () => {
 
 describe('a guest\'s Save (SNOW-1761)', () => {
   /** Open draw mode on a guest's own two-point draft, and press Save. */
-  async function save(answer) {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, points: POINTS, name: 'Mine', taps: [0, 1], principal: null }));
+  async function save(answer, points = POINTS) {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, points, name: 'Mine', taps: [0, 1], principal: null }));
     window.pwaSavedRoutes = { onDevice: () => true, saveLine: vi.fn(answer) };
     window.pwaRowFocus = { reveal: vi.fn() };
     toast.mockClear();
@@ -159,6 +159,17 @@ describe('a guest\'s Save (SNOW-1761)', () => {
     expect(window.pwaRowFocus.reveal).toHaveBeenCalledTimes(1);
     expect(toast).not.toHaveBeenCalled();
     document.removeEventListener('snowdesk:routes-changed', changed);
+  });
+
+  it('keeps a line no account would take as a draft, and says so', async () => {
+    const long = [[7, 46], [7, 47]];
+    await save(async () => ({ status: 'saved', row: { id: 'r' }, told: true }), long);
+
+    expect(window.pwaSavedRoutes.saveLine).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith(expect.stringMatching(/too long/));
+    expect(JSON.parse(localStorage.getItem(DRAFT_KEY)).points).toEqual(long);
+    expect(sheet.hidden).toBe(false);
+    drawController.close();
   });
 
   it.each([

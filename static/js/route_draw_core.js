@@ -24,6 +24,7 @@
  *
  *   DRAFT_KEY                       — the localStorage key of the draft
  *   MAX_WAYPOINTS                   — the most points a draft may hold
+ *   savable(points)                 — whether an account would take the line
  *   addPoint(points, lon, lat)      — a new list with one more point
  *   undo(points)                    — a new list without the last point
  *   addLeg(points, taps, leg)       — the line and taps with one more leg
@@ -91,8 +92,13 @@
   /** Where the draft waits between visits, and across a sign-in. */
   const DRAFT_KEY = 'snowdesk.route-draft';
 
-  /** apps/routes/services/gpx.py's MAX_POINTS — the server's own bound. */
+  /** The most points a draft may hold while it is drawn. */
   const MAX_WAYPOINTS = 20000;
+
+  /** What a route may hold and measure: gpx.py's MAX_POINTS and drawn.py's
+   *  MAX_DRAWN_DISTANCE_M, which `clean_waypoints` refuses a line over. */
+  const MAX_SAVED_POINTS = 2000;
+  const MAX_SAVED_DISTANCE_M = 100000;
 
   /** Two points closer than this are one (drawn.py's _COINCIDENT_M). */
   const COINCIDENT_M = 0.5;
@@ -249,6 +255,22 @@
     let total = 0;
     for (let i = 1; i < points.length; i += 1) total += haversineM(points[i - 1], points[i]);
     return total;
+  }
+
+  /**
+   * Whether an account would take the line (drawn.py `clean_waypoints`). A
+   * guest's Save asks here, since no server sees the line until they sign
+   * in, when one that was too long would be refused and lost.
+   *
+   * @param {Array<Waypoint>} points
+   * @returns {boolean}
+   */
+  function savable(points) {
+    return (
+      points.length >= 2 &&
+      points.length <= MAX_SAVED_POINTS &&
+      lengthM(points) <= MAX_SAVED_DISTANCE_M
+    );
   }
 
   /**
@@ -677,6 +699,7 @@
   self.pwaRouteDrawCore = Object.freeze({
     DRAFT_KEY: DRAFT_KEY,
     MAX_WAYPOINTS: MAX_WAYPOINTS,
+    savable: savable,
     addPoint: addPoint,
     undo: undo,
     addLeg: addLeg,

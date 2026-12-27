@@ -1162,12 +1162,17 @@
   /**
    * Keep the draft on a guest's device (SNOW-1761), with a signal or
    * without. The preview's Feature goes with it when it is of these very
-   * points; otherwise device_routes.js asks for one later.
+   * points; otherwise device_routes.js asks for one later. A line no
+   * account would take is refused here, and stays a draft to be cut back.
    *
    * @returns {Promise<void>}
    */
   async function keepLine() {
     if (state.saving || state.points.length < 2) return;
+    if (!core.savable(state.points)) {
+      window.MapSheet.toast(STRINGS['preview-rejected']);
+      return;
+    }
     state.saving = true;
     renderFigures();
     const points = state.points;
