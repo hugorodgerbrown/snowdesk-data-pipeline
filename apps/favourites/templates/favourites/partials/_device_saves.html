@@ -1,0 +1,62 @@
+{% load i18n %}
+{% comment %}
+favourites/partials/_device_saves.html — what static/js/device_saves.js needs
+to keep a guest's saves on their device (SNOW-1760). Rendered by
+``{% device_saves %}`` in public/base.html, on every page of the site.
+
+Three templates, none drawn as they stand:
+
+  device-saves-template          the addresses, as data attributes, and who
+                                 is reading (data-on-device).
+  device-saves-strings-template  the words it says.
+  device-saves-offline-template  a list of saves with no signal: the names,
+                                 and one line. Stands in for Places, "Your
+                                 places" and "Your regions".
+
+Context (all from the tag):
+  on_device — bool: the reader is a guest.
+  limit     — int: how many places a reader may save.
+  urls      — dict of the addresses, one per data attribute. Absent when nobody
+              can say who is reading, and then nothing renders.
+{% endcomment %}
+{% if urls %}
+    <template
+        id="device-saves-template"
+        data-on-device="{{ on_device|yesno:'true,false' }}"
+        data-limit="{{ limit }}"
+        data-create="{{ urls.create }}"
+        data-resort-create="{{ urls.resort_create }}"
+        data-place-save="{{ urls.place_save }}"
+        data-region-toggle="{{ urls.region_toggle }}"
+        data-rename="{{ urls.rename }}"
+        data-remove="{{ urls.remove }}"
+        data-feed="{{ urls.feed }}"
+        data-places="{{ urls.places }}"
+        data-region-list="{{ urls.region_list }}"
+        data-weather-panel="{{ urls.weather_panel }}"
+        data-avalanche-panel="{{ urls.avalanche_panel }}"
+        data-pin-sheet="{{ urls.pin_sheet }}"
+        data-device-feed="{{ urls.device_feed }}"
+        data-device-places="{{ urls.device_places }}"
+        data-device-pin-sheet="{{ urls.device_pin_sheet }}"
+        data-import="{{ urls.import }}"
+    ></template>
+    <template id="device-saves-strings-template">
+        <span
+            data-string="first-save"
+        >{% trans "Saved on this device only. Sign in to keep it and see it on your other devices." %}</span>
+        <span data-string="may-go">{% trans "Your browser may delete it." %}</span>
+        <span data-string="full">{% trans "You've reached your saved-pin limit. Delete one to save another." %}</span>
+        <span data-string="unnamed">{% trans "Unnamed pin" %}</span>
+    </template>
+    <template id="device-saves-offline-template">
+        <div class="flex flex-col gap-2 py-1" data-testid="device-saves-offline">
+            <ul class="divide-y divide-border">
+                <li class="px-2 py-2 text-sm text-text-1" data-device-name></li>
+            </ul>
+            <p class="px-2 text-sm text-text-2">
+                {% trans "Today's danger, the weather and the menus need a connection." %}
+            </p>
+        </div>
+    </template>
+{% endif %}

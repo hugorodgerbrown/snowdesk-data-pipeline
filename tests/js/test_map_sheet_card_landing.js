@@ -129,8 +129,8 @@ afterEach(() => {
 });
 
 describe('Saved › Places', () => {
-  const surface = (eligible) => `
-    <button id="favourite-add-btn" data-saved-choice="places" data-favourites-eligible="${eligible}"
+  const surface = `
+    <button id="favourite-add-btn" data-saved-choice="places"
             data-signin-url="/sign-in/"
             data-favourite-places-url="/favourites/partials/places/"></button>
     <div id="favourite-sheet" ${CARD}>${HANDLE}</div>
@@ -142,18 +142,8 @@ describe('Saved › Places', () => {
     </template>
     <template id="favourite-create-template"></template>`;
 
-  it('signed out, lets go as the sign-in prompt is painted', async () => {
-    await boot(surface(false), ['favourites.js']);
-    const sheet = /** @type {HTMLElement} */ (document.getElementById('favourite-sheet'));
-    handOffFromAnotherCard();
-    window.pwaFavouritesSheet.open();
-    expect(sheet.style.height).toBe('332px');
-    await frames();
-    expectLetGo(sheet);
-  });
-
   it('signed in, holds while the rows are on their way and lets go when they land', async () => {
-    await boot(surface(true), ['favourites.js']);
+    await boot(surface, ['favourites.js']);
     const sheet = /** @type {HTMLElement} */ (document.getElementById('favourite-sheet'));
     handOffFromAnotherCard();
     window.pwaFavouritesSheet.open();
@@ -164,8 +154,33 @@ describe('Saved › Places', () => {
     expectLetGo(sheet);
   });
 
+  it("a guest's holds until the device's list has landed (SNOW-1760)", async () => {
+    document.body.innerHTML = '';
+    await boot(
+      surface +
+        `<template id="device-saves-template" data-on-device="true" data-limit="25"
+                   data-places="/favourites/partials/places/"
+                   data-device-places="/favourites/partials/device-places/"></template>`,
+      ['device_saves_core.js', 'device_saves.js', 'favourites.js'],
+    );
+    /** @type {(response: Response) => void} */
+    let land = () => {};
+    vi.stubGlobal('fetch', () => new Promise((resolve) => { land = resolve; }));
+    const sheet = /** @type {HTMLElement} */ (document.getElementById('favourite-sheet'));
+    handOffFromAnotherCard();
+    window.pwaFavouritesSheet.open();
+    await frames();
+    expect(sheet.style.height).toBe('332px');
+    land(new Response('<p>Nothing saved yet</p>', { status: 200 }));
+    await frames();
+    expectLetGo(sheet);
+    expect(sheet.textContent).toContain('Nothing saved yet');
+    vi.unstubAllGlobals();
+    delete window.pwaSavedPlaces;
+  });
+
   it('signed in, lets go when the rows fail to load', async () => {
-    await boot(surface(true), ['favourites.js']);
+    await boot(surface, ['favourites.js']);
     const sheet = /** @type {HTMLElement} */ (document.getElementById('favourite-sheet'));
     handOffFromAnotherCard();
     window.pwaFavouritesSheet.open();

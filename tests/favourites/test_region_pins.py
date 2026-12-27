@@ -18,6 +18,7 @@ coordinate, no elevation. Covers:
 from __future__ import annotations
 
 import datetime
+import re
 from typing import Any
 
 import pytest
@@ -270,7 +271,7 @@ class TestRegionPinSurfaces:
     @override_settings(SEASON_START_DATE=datetime.date(2025, 11, 1))
     @freeze_time("2026-02-17")
     def test_map_header_carries_the_pin_roundel(self, client: Client) -> None:
-        """SNOW-814: signed in, a toggle; signed out, a way in. Never nothing.
+        """SNOW-814: a toggle, for a guest as for an account (SNOW-1760).
 
         The roundel lives in the season ribbon's header, which only renders
         when the season has data — hence the frozen clock and the rating.
@@ -280,22 +281,20 @@ class TestRegionPinSurfaces:
             region=region, date=datetime.date(2026, 2, 17), max_rating="high"
         )
 
-        anonymous = client.get(reverse("public:map")).content.decode()
-        assert 'id="map-region-pin-control"' in anonymous
-        assert 'data-pin-state="signin"' in anonymous
-        assert reverse("accounts:sign_in") in anonymous
-        # SNOW-826: the roundel's way in returns the visitor to the map they
-        # were reading, not to a bare map. Asserted on the ?next= rather than
-        # the sign-in URL above, which passes either way.
-        assert f'href="{reverse("accounts:sign_in")}?next=/map/"' in anonymous
-
-        client.force_login(UserFactory.create())
-        signed_in = client.get(reverse("public:map")).content.decode()
-        assert 'data-pin-state="no-region"' in signed_in
-        assert 'aria-pressed="false"' in signed_in
-        # The state is derived client-side from the pinned list, so the
-        # toggle endpoint arrives as a template with the region-id token in.
-        assert "XX-0000/toggle/" in signed_in
+        for reader in (None, UserFactory.create()):
+            if reader is not None:
+                client.force_login(reader)
+            content = client.get(reverse("public:map")).content.decode()
+            roundel = re.search(
+                r'<button[^>]*id="map-region-pin-control"[^>]*>', content
+            )
+            assert roundel is not None
+            assert 'data-pin-state="no-region"' in roundel.group(0)
+            assert 'aria-pressed="false"' in roundel.group(0)
+            # The state is derived client-side from the pinned list, so the
+            # toggle endpoint arrives as a template with the region-id token.
+            assert 'data-region-pin-toggle-url="' in content
+            assert "XX-0000/toggle/" in content
 
     def test_region_tooltip_carries_no_pin_control(self, client: Client) -> None:
         """SNOW-814: the pin control left the summary for the ribbon header.

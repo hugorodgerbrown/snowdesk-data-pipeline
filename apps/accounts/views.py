@@ -187,7 +187,6 @@ _AUTH_ENTRY_URL_NAMES: tuple[str, ...] = (
 # the request's language.
 _SIGN_IN_INTENTS: dict[str, Promise] = {
     "upload": _lazy("The link brings you back to the map, ready to upload your GPX."),
-    "pin": _lazy("The link brings you back to the map, ready to pin your resort."),
 }
 
 

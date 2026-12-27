@@ -51,7 +51,7 @@ site_footer     : the global site footer. Default = the small SLF
 extra_js        : scripts loaded at end of <body>. Used by
                   accounts/ templates to inject HTMX.
 {% endcomment %}
-{% load app_tabbar i18n og_tags pwa_splash static %}
+{% load app_tabbar device_saves_tags i18n og_tags pwa_splash static %}
 <!DOCTYPE html>
 {# SNOW-1754: which bar the installed phone app gets, for the stylesheets #}
 {# and phone_tabs_core.js as well as the include below.                   #}
@@ -343,6 +343,19 @@ extra_js        : scripts loaded at end of <body>. Used by
         {# `map.tab.tapped`. On the map it is in the map_surfaces bundle.  #}
         {% app_tabbar_state as tabbar %}
         {% if not tabbar.on_map %}<script src="{% static 'js/app_tab_taps.js' %}" defer></script>{% endif %}
+        {# SNOW-1760: a guest's saves, on their device: the addresses and   #}
+        {# words, the rules, then window.pwaSavedPlaces, which every save   #}
+        {# control goes through. After db.js. Signed in, it moves what is   #}
+        {# waiting into the account.                                        #}
+        {% device_saves %}
+        {# forget_account.js is window.pwaForgetAccount, which              #}
+        {# mutation_queue.js calls when the account has changed: before it. #}
+        {# On the map all three are in the map_surfaces bundle.             #}
+        {% if not tabbar.on_map %}
+            <script src="{% static 'js/device_saves_core.js' %}" defer></script>
+            <script src="{% static 'js/device_saves.js' %}" defer></script>
+            <script src="{% static 'js/forget_account.js' %}" defer></script>
+        {% endif %}
         {# SNOW-376: pure backoff/classification helpers shared by the      #}
         {# page (below) and the SW's Background Sync self-drain path       #}
         {# (static/js/sw.js, via importScripts). Must load BEFORE          #}

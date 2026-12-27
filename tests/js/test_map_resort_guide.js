@@ -22,7 +22,7 @@ const POPULAR = [
   { slug: 'verbier', name: 'Verbier', region_id: 'CH-4115', region_name: 'Martigny-Verbier' },
 ];
 
-function buildFixture({ guideDate = DAY, signedIn = false } = {}) {
+function buildFixture({ guideDate = DAY } = {}) {
   document.body.innerHTML = `
     <div id="season-scrubber" data-today="${TODAY}" data-date="${TODAY}"></div>
     <span id="map-example-day-badge" hidden>Example day</span>
@@ -33,7 +33,7 @@ function buildFixture({ guideDate = DAY, signedIn = false } = {}) {
     </div>
     <ul id="search-results" hidden></ul>
     <div id="map">
-      <div id="map-resort-guide" data-guide-date="${guideDate}" data-map-url="/map/" hidden>
+      <div id="map-resort-guide" data-guide-date="${guideDate}" hidden>
         <div data-resort-guide-lead>
           <p data-resort-guide-eyebrow></p>
           <button type="button" data-resort-guide-exit>Exit</button>
@@ -60,9 +60,7 @@ function buildFixture({ guideDate = DAY, signedIn = false } = {}) {
       </div>
       <div id="map-resort-guide-finish" hidden>
         <h2 id="map-resort-guide-finish-title"></h2>
-        ${signedIn
-    ? '<button type="button" data-resort-star data-resort-guide-pin data-favourited="false" hidden></button>'
-    : '<a href="/accounts/sign-in/" data-resort-guide-signin hidden></a>'}
+        <button type="button" data-resort-star data-resort-guide-pin data-favourited="false" hidden></button>
         <button type="button" data-resort-guide-done>Done</button>
       </div>
       <script id="map-resort-guide-popular" type="application/json">${JSON.stringify(POPULAR)}</script>
@@ -353,7 +351,7 @@ describe('leaving', () => {
     expect(dispatched('snowdesk:search-suggestions').at(-1).detail.resorts).toEqual([]);
   });
 
-  it('Finish closes the bulletin and offers to sign in to save the resort', async () => {
+  it('Finish closes the bulletin and offers to save the resort', async () => {
     await load();
     await walkToRegion();
     const closed = vi.fn();
@@ -364,18 +362,14 @@ describe('leaving', () => {
     expect(closed).toHaveBeenCalled();
     expect($('map-resort-guide-finish').hidden).toBe(false);
     expect($('map-resort-guide-finish-title').textContent).toBe('Keep Verbier one tap away');
-    const link = document.querySelector('[data-resort-guide-signin]');
-    expect(link.hidden).toBe(false);
-    expect(link.textContent).toBe('Continue with email to save Verbier');
-    expect(link.getAttribute('href')).toBe('/accounts/sign-in/?next=%2Fmap%2F%3Fresort%3Dverbier&intent=pin');
+    expect(document.querySelector('[data-resort-guide-pin]').hidden).toBe(false);
     expect(emitted('map.resort_guide.finished')).toHaveLength(1);
 
     $('map-resort-guide-finish').querySelector('[data-resort-guide-done]').click();
     expect($('map-resort-guide-finish').hidden).toBe(true);
   });
 
-  it('signed in, Save carries the resort for favourites.js and then says it is saved (SNOW-1525)', async () => {
-    buildFixture({ signedIn: true });
+  it('Save carries the resort for favourites.js and then says it is saved (SNOW-1525)', async () => {
     await load();
     await walkToRegion();
     bar().querySelector('[data-resort-guide-finish]').click();
@@ -395,7 +389,6 @@ describe('leaving', () => {
   });
 
   it('claims no save on a device that cannot queue it', async () => {
-    buildFixture({ signedIn: true });
     window.MapSheet.canQueueMutations = () => false;
     await load();
     await walkToRegion();
@@ -411,7 +404,6 @@ describe('leaving', () => {
   });
 
   it('a resort already saved offers no Save', async () => {
-    buildFixture({ signedIn: true });
     await load();
     start();
     openResortSheet({ favourited: true });

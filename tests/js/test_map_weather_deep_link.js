@@ -128,11 +128,9 @@ function stubMapLibre(record) {
 
 /**
  * The DOM map.js's boot reads.
- *
- * @param {boolean} eligible - Value for `data-favourites-eligible`.
  * @returns {void}
  */
-function buildFixture(eligible) {
+function buildFixture() {
   document.body.innerHTML = `
     <div id="map"
          data-regions-url="/api/regions.geojson"
@@ -140,7 +138,6 @@ function buildFixture(eligible) {
          data-resorts-url="/api/resorts.json"
          data-favourites-url="/favourites/favourites.geojson"
          data-resorts-geojson-url="/api/resorts.geojson"
-         data-favourites-eligible="${eligible}"
          data-default-basemap-key="swisstopo_winter"
          data-season-end="2026-05-31"></div>
     <div id="search-pill" data-state="collapsed">
@@ -169,7 +166,7 @@ async function waitFor(predicate, timeoutMs = 1000) {
  */
 async function bootAt(url, payload) {
   window.history.replaceState({}, '', url);
-  buildFixture(true);
+  buildFixture();
   if (payload) {
     const el = document.createElement('script');
     el.id = 'map-weather-deep-link';

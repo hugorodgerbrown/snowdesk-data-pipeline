@@ -85,7 +85,6 @@
   const STRINGS = self.pwaStrings.read('map-layers-menu-strings-template', {
     'none-selected': 'None selected',
     'summary-overflow': '%(count)s of %(total)s on',
-    'signin-favourites': 'Sign in to save places and show them on the map.',
     'signin-routes': 'Sign in to upload routes and show them on the map.',
     'signin-cta': 'Sign in',
   });
@@ -152,12 +151,11 @@
     rest_zones: () => window.pwaRestZones,
   };
 
-  // The two rows that need an account, and the sentence each hands off
-  // with. ``community_reports`` is deliberately absent: #map's
+  // The row that needs an account, and the sentence it hands off with. A
+  // guest's saved places are on their device (SNOW-1760). ``community_reports`` is deliberately absent: #map's
   // ``data-community-reports-eligible`` is a hardcoded "true" because
   // community reports are public data that genuinely works signed out.
   const SIGNIN_GATED = {
-    favourites: 'signin-favourites',
     routes: 'signin-routes',
   };
 
@@ -170,16 +168,12 @@
    * the gate exists to redirect a visitor who has nothing to draw, never to
    * withhold a row from one who might.
    *
-   * @param {string} key - an overlay key.
    * @returns {boolean}
    */
-  const overlayEligible = (key) => {
+  const overlayEligible = () => {
     const el = document.getElementById('map');
     if (!el) return true;
-    const attr = key === 'favourites'
-      ? el.dataset.favouritesEligible
-      : el.dataset.routesEligible;
-    return attr !== 'false';
+    return el.dataset.routesEligible !== 'false';
   };
 
   /**
@@ -685,7 +679,7 @@
         // without one, is a hand-off and not a toggle. Checked BEFORE the
         // aria-checked flip so nothing is ticked and nothing is persisted
         // for a layer that has no data behind it.
-        if (SIGNIN_GATED[overlayKey] && !overlayEligible(overlayKey)) {
+        if (SIGNIN_GATED[overlayKey] && !overlayEligible()) {
           openSigninSheet(overlayKey);
           return;
         }

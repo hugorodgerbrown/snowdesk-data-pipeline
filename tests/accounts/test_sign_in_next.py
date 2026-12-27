@@ -492,12 +492,12 @@ class TestSignInIntent:
             reverse("accounts:sign_in"),
             {
                 "email": "new@example.com",
-                "next": "/map/?resort=verbier",
-                "intent": "pin",
+                "next": "/map/?panel=routes",
+                "intent": "upload",
             },
         )
         html = response.content.decode()
-        assert "ready to pin your resort" in html
+        assert "ready to upload your GPX" in html
         assert "If that address is registered" not in html
         assert len(mail.outbox) == 1
-        assert "?next=%2Fmap%2F%3Fresort%3Dverbier" in mail.outbox[0].body
+        assert "?next=%2Fmap%2F%3Fpanel%3Droutes" in mail.outbox[0].body

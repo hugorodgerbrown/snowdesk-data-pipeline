@@ -2,7 +2,7 @@
 name: saved-is-one-panel-on-every-screen
 description: Saved panel — Places · Routes · Trips · Observations · Downloads, saved_panel.js, pwaDownloadsSheet, docked left, "Saved" header
 status: current
-last-reviewed: 2026-11-28
+last-reviewed: 2026-12-27
 ---
 
 # Saved is one panel on every screen
@@ -16,6 +16,8 @@ last-reviewed: 2026-11-28
 > Amended by SNOW-1578: the binoculars (`#report-btn`) no longer open Saved › Observations. Their tap starts a new observation, as SNOW-1481 had it: the placing step, then the form, wherever the map is, filed for no trip. They are the one Saved roundel that opens no tab. The list is reached from the Saved tabs, the app's Saved tab and `?panel=reports`. The bullet and the Why below say so.
 
 > Amended by [phones-get-one-bar-by-subject](phones-get-one-bar-by-subject.md) (SNOW-1752, `phone_tabs`): in the installed phone app's bar by subject, Saved opens on five named rows (`#subject-saved-sheet`). A row opens one of the sheets below, whose icon tabs are hidden there and replaced by a way back.
+
+> Amended by [a-guests-saves-live-on-the-device](a-guests-saves-live-on-the-device.md) (SNOW-1760): signed out, Places lists what the visitor has saved on this device, with its +, and no longer asks them to sign in.
 
 **Decision.** Outside the installed phone app, the star roundel
 (`#favourite-add-btn`) opens the same **Saved** panel the app's Saved tab

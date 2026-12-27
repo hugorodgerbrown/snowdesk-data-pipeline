@@ -40,8 +40,10 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.cache import patch_cache_control
 from django.utils.translation import gettext as _
+from django.views.decorators.http import require_http_methods
 
 from apps.core.decorators import require_htmx
+from apps.favourites.device import device_ratelimit, posted_favourites
 from apps.favourites.models import Favourite
 from apps.favourites.today import place_states
 from apps.locations.models import Location
@@ -291,11 +293,25 @@ def _day_of(weather: Weather) -> dict[str, Any] | None:
     return dict(panel["days"][0]) if panel else None
 
 
-def build_followed_places(user: Any, day: datetime.date) -> FollowedPlaces:
+def _followed(user: Any) -> list[Favourite]:
+    """Return an account's favourites, every relation a row reads joined."""
+    if not user.is_authenticated:
+        return []
+    return list(
+        Favourite.objects.for_user(user).select_related(
+            "location", "resort__location", "resort__region", "region"
+        )
+    )
+
+
+def build_followed_places(
+    favourites: list[Favourite], day: datetime.date
+) -> FollowedPlaces:
     """Build Your places: the reader's places with the day's weather.
 
     Args:
-        user: The reader; a signed-out one follows nothing here.
+        favourites: The reader's, an account's or a guest's
+            (``apps.favourites.device``).
         day: The day the map is showing.
 
     Returns:
@@ -303,13 +319,6 @@ def build_followed_places(user: Any, day: datetime.date) -> FollowedPlaces:
         The query count does not grow with the list.
 
     """
-    if not user.is_authenticated:
-        return FollowedPlaces()
-    favourites = list(
-        Favourite.objects.for_user(user).select_related(
-            "location", "resort__location", "resort__region", "region"
-        )
-    )
     states = place_states(favourites)
     found = [_place_row(favourite, states) for favourite in favourites]
     rows = sorted((row for row in found if row is not None), key=_name_key)
@@ -337,18 +346,26 @@ def _weather_page_url(request: HttpRequest) -> str:
 
 
 @require_htmx
+@require_http_methods(["GET", "POST"])
+@device_ratelimit
 def weather_panel_partial(request: HttpRequest) -> HttpResponse:
     """Render the Weather panel's body for the day the map is showing.
 
     Args:
-        request: The incoming HTMX GET request; ``?d=`` is the day, today
-            when it is absent.
+        request: The incoming HTMX request; ``?d=`` is the day, today when
+            it is absent. A guest's device posts its saves (SNOW-1760); an
+            account's are read here and a body is ignored.
 
     Returns:
         ``public/partials/_weather_panel_body.html``, ``private, no-store``;
-        400 for a malformed day.
+        400 for a malformed day or saves, 429 past a guest's rate limit.
 
     """
+    favourites: list[Favourite] | HttpResponse = _followed(request.user)
+    if request.method == "POST" and not request.user.is_authenticated:
+        favourites = posted_favourites(request)
+    if isinstance(favourites, HttpResponse):
+        return favourites
     day = _target_date(request)
     if day is None:
         return JsonResponse({"error": "bad_date"}, status=400)
@@ -363,9 +380,8 @@ def weather_panel_partial(request: HttpRequest) -> HttpResponse:
             "points_until": points_until,
             "points_cover_day": today <= day <= points_until,
             "alps": build_alps(cached_story(), day),
-            "places": build_followed_places(request.user, day),
+            "places": build_followed_places(favourites, day),
             "first_places": FIRST_PLACES,
-            "signin_url": reverse("accounts:sign_in"),
             "weather_page_url": _weather_page_url(request),
         },
     )

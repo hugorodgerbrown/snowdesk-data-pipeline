@@ -102,7 +102,11 @@ Parameters (passed via {% include … with … only %}):
             {% endif %}
         {% elif subject == "saved" %}
             {% trans "Places" as name %}
-            {% trans "The regions and resorts you follow, and the pins you drop. Kept in your account, and only you see them." as text %}
+            {% if user.is_authenticated %}
+                {% trans "The regions and resorts you follow, and the pins you drop. Kept in your account, and only you see them." as text %}
+            {% else %}
+                {% trans "The regions and resorts you follow, and the pins you drop. Kept on this device until you sign in, and only you see them." as text %}
+            {% endif %}
             {% include "includes/_panel_help_entry.html" with icon="pin" label=name text=text covers="saved-places" only %}
             {% trans "Saved routes" as name %}
             {% trans "Lines with no date. Kept in your account, and only you see them unless you share one." as text %}

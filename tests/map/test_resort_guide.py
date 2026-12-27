@@ -159,22 +159,17 @@ class TestMapPage:
         assert "Save it and it waits at the top of search" in guide
         assert '<span data-string="pin">Save %(name)s</span>' in guide
         assert '<span data-string="pinned">%(name)s is saved</span>' in guide
-        assert "Continue with email to save %(name)s" in guide
+        assert "Continue with email" not in guide
         # The words a reader sees; the string keys and hooks keep "pin".
         words = re.sub(r"<[^>]+>", " ", guide)
         assert not re.search(r"\bpin(ned)?\b", words, re.I)
 
-    def test_anonymous_finish_card_signs_in_to_pin(self) -> None:
-        """A signed-out visitor is offered sign-in, not a star."""
-        content = Client().get(reverse("public:map")).content.decode()
-
-        assert "data-resort-guide-signin" in content
-        assert "data-resort-guide-pin" not in content
-
-    def test_signed_in_finish_card_carries_a_star(self) -> None:
-        """A signed-in visitor's pin is a favourites.js resort star."""
+    @pytest.mark.parametrize("signed_in", [True, False])
+    def test_the_finish_card_carries_a_star(self, signed_in: bool) -> None:
+        """The pin is a favourites.js resort star, a guest's too (SNOW-1760)."""
         client = Client()
-        client.force_login(UserFactory.create())
+        if signed_in:
+            client.force_login(UserFactory.create())
         content = client.get(reverse("public:map")).content.decode()
 
         assert re.search(r"data-resort-star\s+data-resort-guide-pin", content)

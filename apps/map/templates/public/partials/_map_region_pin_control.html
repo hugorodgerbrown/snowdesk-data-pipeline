@@ -1,4 +1,4 @@
-{% load i18n accounts_tags components %}
+{% load i18n components %}
 {% comment %}
 public/partials/_map_region_pin_control.html — the region pin roundel
 (SNOW-814).
@@ -33,32 +33,17 @@ pinned list it loads (for search, since SNOW-1173) — so the roundel and the li
 same fact read twice, and cannot disagree the way the pill and the list
 could. See that module's syncPinControl.
 
-A visitor gets an <a> to the sign-in page rather than nothing: show the
-control, offer the way in. It is the same choice the download roundel's
-'signin' state makes, in the same corner of the same header.
+A visitor's works too, and keeps the pin on their device (SNOW-1760).
 {% endcomment %}
-{% if request.user.is_authenticated %}
-    <button
-        type="button"
-        id="map-region-pin-control"
-        class="{% roundel_classes extra='map-region-pin-control' %}"
-        data-pin-state="no-region"
-        aria-disabled="true"
-        aria-pressed="false"
-        aria-label="{% trans 'Select a region to pin it' %}"
-        title="{% trans 'Select a region to pin it' %}"
-    >
-        {% include "includes/_icon_favourite.html" with size=18 svg_class="map-region-pin-control-icon" only %}
-    </button>
-{% else %}
-    <a
-        id="map-region-pin-control"
-        class="{% roundel_classes extra='map-region-pin-control' %}"
-        data-pin-state="signin"
-        href="{% sign_in_href %}"
-        aria-label="{% trans 'Sign in to pin a region' %}"
-        title="{% trans 'Sign in to pin a region' %}"
-    >
-        {% include "includes/_icon_favourite.html" with size=18 svg_class="map-region-pin-control-icon" only %}
-    </a>
-{% endif %}
+<button
+    type="button"
+    id="map-region-pin-control"
+    class="{% roundel_classes extra='map-region-pin-control' %}"
+    data-pin-state="no-region"
+    aria-disabled="true"
+    aria-pressed="false"
+    aria-label="{% trans 'Select a region to pin it' %}"
+    title="{% trans 'Select a region to pin it' %}"
+>
+    {% include "includes/_icon_favourite.html" with size=18 svg_class="map-region-pin-control-icon" only %}
+</button>

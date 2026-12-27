@@ -115,7 +115,7 @@ groups:
   - name: Keep watch
     question: Tell me when something changes.
     features:
-      - {name: Saved places, status: live, who: signed in, what: "Pins, resorts and whole regions you follow"}
+      - {name: Saved places, status: live, what: "Pins, resorts and whole regions you follow; on your device until you sign in, then on all of them"}
       - {name: Bulletin alerts, status: live, flag: bulletin_alerts, who: signed in, what: "One message per country when a followed bulletin changes; push first, email if not"}
       - {name: Powder alerts, status: live, who: signed in, what: "New snow about to fall at a saved place, once a day at most"}
       - {name: Alerts per region, status: live, what: "A switch at the foot of every bulletin"}

@@ -268,18 +268,6 @@ describe('the ways out', () => {
     $('[data-panel-go-to]').click();
     expect(scrub.mock.calls[0][0].detail).toEqual({ date: '2026-12-27', source: 'avalanche-panel' });
   });
-
-  it('binds a sign-in link to the map as it is now', async () => {
-    window.snowdeskSigninCta = { bindNext: vi.fn() };
-    answers = (day) => ({
-      ok: true,
-      text: async () => answer(day, { extra: '<a data-signin-url="/sign-in/">Sign in</a>' }),
-    });
-    await open();
-    expect(window.snowdeskSigninCta.bindNext).toHaveBeenCalledWith(
-      $('[data-signin-url]'), '/sign-in/'
-    );
-  });
 });
 
 describe('opened by an alert', () => {

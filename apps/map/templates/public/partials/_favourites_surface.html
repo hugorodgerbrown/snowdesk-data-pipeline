@@ -25,7 +25,6 @@ _report_surface.html) before this partial — none is repeated here:
 
 Context expected:
   favourite_create_url        — str: POST endpoint for favourites:create.
-  favourites_signin_url       — str: sign-in page URL for the anon CTA.
 {% endcomment %}
 {# Sheet container — hidden until favourites.js opens it. SNOW-486:    #}
 {# delegated to the shared sheet primitive (includes/_overlay_sheet.html) — #}
@@ -152,7 +151,7 @@ Context expected:
     </div>
 </template>
 {# SNOW-620: favourites.js builds its whole sheet through DOM APIs — the     #}
-{# pin-detail row and the anonymous sign-in CTA have no server partial — so  #}
+{# pin-detail row has no server partial — so                                 #}
 {# this copy never passed through a template and makemessages could not see  #}
 {# it. Read back via window.pwaStrings.read(); the module keeps the English  #}
 {# literal as the fallback. See static/js/i18n_strings.js.                   #}
@@ -161,8 +160,6 @@ Context expected:
     {# DOM-built sheet header. Every state the module renders now clones a     #}
     {# template that includes the real includes/_sheet_header.html, so both    #}
     {# strings went with that copy.                                            #}
-    <span data-string="signin-prompt">{% trans "Sign in to save a place." %}</span>
-    <span data-string="signin-cta">{% trans "Sign in" %}</span>
     {# SNOW-658: "name-label" and "remove" went with the pin popup's editable #}
     {# name field and Remove button — the panel renames and removes now, from #}
     {# server-rendered rows makemessages can already see. SNOW-1519:          #}

@@ -590,7 +590,7 @@ class TestSavedTabs:
     def test_five_tabs_in_order_and_the_current_one_checked(self) -> None:
         html = render_to_string(
             "includes/_saved_tabs.html",
-            {"saved_tab": "trips", "favourites_eligible": True},
+            {"saved_tab": "trips"},
         )
         values = re.findall(r'name="saved-tab"\s+value="(\w+)"', html)
         assert values == ["places", "routes", "trips", "observations", "downloads"]
@@ -646,12 +646,9 @@ class TestTheSavedRailSharesTheTabs:
     def _rail(context: dict[str, object]) -> str:
         return render_to_string("public/partials/_map_saved_rail.html", context)
 
-    @pytest.mark.parametrize("favourites_eligible", [True, False])
-    def test_the_rail_offers_what_the_tabs_offer_in_their_order(
-        self, favourites_eligible: bool
-    ) -> None:
-        """Signed in or out (SNOW-1518: all five either way)."""
-        context = {"saved_tab": "places", "favourites_eligible": favourites_eligible}
+    def test_the_rail_offers_what_the_tabs_offer_in_their_order(self) -> None:
+        """All five, for everyone (SNOW-1518)."""
+        context: dict[str, object] = {"saved_tab": "places"}
         tabs = re.findall(
             r'name="saved-tab"\s+value="(\w+)"',
             render_to_string("includes/_saved_tabs.html", context),

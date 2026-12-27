@@ -34,7 +34,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const MARKUP = `
   <div id="map-saved-rail">
-    <button id="favourite-add-btn" data-saved-choice="places" data-favourites-eligible="true" aria-expanded="false"></button>
+    <button id="favourite-add-btn" data-saved-choice="places" aria-expanded="false"></button>
     <button id="route-add-btn" data-saved-choice="routes" aria-expanded="false"></button>
     <button id="trips-btn" data-saved-choice="trips" aria-expanded="false"></button>
     <button id="report-btn" data-saved-choice="observations" aria-expanded="false"></button>
@@ -87,11 +87,8 @@ function reportPanel() {
 
 /**
  * Load a fresh copy of the module.
- *
- * @param {{signedIn?: boolean}} opts
  */
-async function load({ signedIn = true } = {}) {
-  star().setAttribute('data-favourites-eligible', String(signedIn));
+async function load() {
   window.pwaFavouritesSheet = panel('favourite-sheet');
   window.pwaRoutesSheet = panel('route-sheet');
   window.pwaReportSheet = reportPanel();
@@ -362,17 +359,17 @@ describe('the remembered tab', () => {
     expect($('map-downloads-sheet').hidden).toBe(false);
   });
 
-  it('is Downloads for a signed-out visitor who left it there (SNOW-1518)', async () => {
+  it('is Downloads for a visitor who left it there (SNOW-1518)', async () => {
     window.sessionStorage.setItem('snowdesk:app-tab-saved', 'downloads');
-    await load({ signedIn: false });
+    await load();
     openRemembered();
     expect($('map-downloads-sheet').hidden).toBe(false);
     expect($('favourite-sheet').hidden).toBe(true);
   });
 
-  it('is Trips for a signed-out visitor who left it there (SNOW-1518)', async () => {
+  it('is Trips for a visitor who left it there (SNOW-1518)', async () => {
     window.sessionStorage.setItem('snowdesk:app-tab-saved', 'trips');
-    await load({ signedIn: false });
+    await load();
     openRemembered();
     expect($('trips-sheet').hidden).toBe(false);
     expect($('favourite-sheet').hidden).toBe(true);
@@ -380,7 +377,7 @@ describe('the remembered tab', () => {
 
   it('is Places with nothing stored, or a value that is not a tab', async () => {
     window.sessionStorage.setItem('snowdesk:app-tab-saved', 'nonsense');
-    await load({ signedIn: false });
+    await load();
     openRemembered();
     expect($('favourite-sheet').hidden).toBe(false);
   });

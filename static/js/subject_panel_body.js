@@ -136,8 +136,6 @@
     // The server's own fragment, escaped there; nothing in it is built here.
     body.innerHTML = html;
     shownHtml = html;
-    const signIn = /** @type {HTMLAnchorElement|null} */ (body.querySelector('a[data-signin-url]'));
-    if (signIn) window.snowdeskSigninCta?.bindNext?.(signIn, signIn.dataset.signinUrl || '');
     // Fewer rows than the first view holds leave nothing to show all of.
     if (!body.querySelector('[data-panel-show-all]')) view = 'first';
     paintView();
@@ -193,7 +191,9 @@
    */
   async function ask(url, day, signal) {
     const asked = generation;
-    const res = await fetch(addressOf(url, day), {
+    // SNOW-1760: a guest's places are posted from the device.
+    const send = window.pwaSavedPlaces?.request ?? fetch;
+    const res = await send(addressOf(url, day), {
       credentials: 'same-origin',
       headers: { 'HX-Request': 'true' },
       signal: signal,

@@ -21,6 +21,7 @@ from __future__ import annotations
 import datetime
 import json
 import re
+import uuid
 from typing import Any
 from unittest.mock import patch
 
@@ -36,11 +37,13 @@ from apps.public.avalanche_panel import build_followed_regions
 from tests.factories import (
     AccountFactory,
     FavouriteFactory,
+    LocationFactory,
     MajorRegionFactory,
     MicroRegionFactory,
     ResortFactory,
     SubRegionFactory,
     TripFactory,
+    UserFactory,
 )
 from tests.public.test_alert_pages import _publish
 
@@ -346,9 +349,10 @@ class TestFollowingNothing:
         assert "Sign in" not in html
 
     def test_signed_out(self, client: Client) -> None:
-        """The same, and a way to sign in that comes back to this panel."""
+        """The same, and alerts for signing in, which comes back here."""
         html = _get(client)
-        assert "Sign in, then tap" in _text(html)
+        assert "Tap a region or a resort on the map, then its star" in _text(html)
+        assert "Sign in for alerts about your regions" in _text(html)
         assert "next=/map/%3Ftab%3Davalanche" in html
 
 
@@ -369,3 +373,55 @@ def test_the_queries_do_not_grow_with_the_list(reader: Client, user: User) -> No
     for n in range(2, 20):
         _follow(user, f"Region {n}", "low")
     assert count() == few
+
+
+class TestADevicesRegions:
+    """SNOW-1760: a guest's saves are on their device, which posts them."""
+
+    @staticmethod
+    def _post(client: Client, *refs: tuple[str, str | None]) -> str:
+        """Post saves as static/js/device_saves.js does, and return the body."""
+        rows = [
+            {"id": str(uuid.uuid4()), "kind": kind, "ref": ref} for kind, ref in refs
+        ]
+        response = client.post(URL, {"saves": json.dumps(rows)}, HTTP_HX_REQUEST="true")
+        assert response.status_code == 200
+        assert "no-store" in response["Cache-Control"]
+        return str(response.content.decode())
+
+    def test_a_region_and_a_resorts(self, client: Client) -> None:
+        """Rated as an account's, and a village in neither."""
+        owner = UserFactory.create()
+        region = _follow(owner, "Arolla", "high")
+        resort = ResortFactory.create(
+            name="Verbier",
+            region=MicroRegionFactory.create(name="Martigny"),
+            geocoded=True,
+        )
+        FavouriteFactory.create(user=owner, resort=resort)
+        village = LocationFactory.create(place=True, name="Trient")
+        account = Client()
+        account.force_login(owner)
+
+        html = self._post(
+            client,
+            ("region", region.region_id),
+            ("resort", resort.slug),
+            ("place", village.short_id),
+        )
+
+        assert _rows(html) == _rows(_get(account))
+        assert ["Arolla" in _rows(html)[0], "Martigny" in _rows(html)[1]] == [True] * 2
+        assert "Trient" not in html
+        assert "Sign in for alerts about your regions" in _text(html)
+
+    def test_an_account_keeps_its_own_and_its_trips(
+        self, reader: Client, user: User
+    ) -> None:
+        """What a signed-in reader posts is not looked at."""
+        _follow(user, "Arolla")
+        other = MicroRegionFactory.create(name="Zinal")
+        html = self._post(reader, ("region", other.region_id))
+        assert _rows(html) == _rows(_get(reader))
+        assert "Arolla" in _rows(html)[0]
+        assert "avalanche-alerts-signin" not in html

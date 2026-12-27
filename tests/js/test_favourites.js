@@ -32,7 +32,6 @@ import '../../static/js/map_sheet.js';
 
 document.body.innerHTML = `
   <button id="favourite-add-btn" data-saved-choice="places"
-          data-favourites-eligible="true"
           data-signin-url="/sign-in/"
           data-favourite-create-url="/favourites/create/"
           data-favourite-rename-url-template="/favourites/__UUID__/rename/"

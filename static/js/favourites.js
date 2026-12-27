@@ -1,13 +1,13 @@
 /*
  * static/js/favourites.js — SNOW-414 saved-pin add/rename/delete affordance.
  *
- * Loaded when the favourites flag is active (favourites_visible=True),
- * regardless of whether the user is authenticated. The floating
- * #favourite-add-btn carries the data attributes that drive branching:
+ * For everyone: an account's places are on the server, a guest's on their
+ * device (SNOW-1760). Every read and write here goes through
+ * window.pwaSavedPlaces (static/js/device_saves.js), which answers a
+ * guest's from the device, so there is one path and no sign-in branch.
+ * #favourite-add-btn carries the addresses:
  *
- *   data-favourites-eligible="true|false"        — True for authenticated users.
- *   data-signin-url="<url>"                      — Sign-in page for the anon CTA.
- *   data-favourite-create-url="<url>"            — HTMX create endpoint (eligible only).
+ *   data-favourite-create-url="<url>"            — HTMX create endpoint.
  *   data-favourite-rename-url-template="<url>"   — __UUID__-templated rename endpoint.
  *   data-favourite-delete-url-template="<url>"   — __UUID__-templated delete endpoint.
  *
@@ -27,7 +27,7 @@
  * the row); static/js/map_panel_overlay_switch.js owns it, and this module
  * only seeds it after each clone.
  *
- * Flow when eligible (authenticated), using the shared place-picker
+ * Flow, using the shared place-picker
  * (SNOW-475 — static/js/place_picker.js) rather than a draggable marker,
  * which on touch screens is occluded by the dragging finger:
  *   1. Tap #favourite-add-btn — opens Saved on Places (static/js/
@@ -65,13 +65,6 @@
  *   every width since SNOW-1519; the popup card this module built for a
  *   desktop click, and the snowdesk:favourite-selected event that asked for
  *   it, are gone.
- *
- * Flow when not eligible (anonymous):
- *   Tap opens the panel with a sign-in / sign-up CTA pointing at the
- *   sign-in page (data-signin-url) in place of the list and the add CTA —
- *   no map interaction is armed. The overlay switch stays: it is a view
- *   control for a layer that simply has nothing in it yet, and a control
- *   that vanishes reads as a bug (SNOW-658).
  */
 
 /*
@@ -111,8 +104,6 @@
     // SNOW-658: 'close' and 'sheet-title' went with buildSheetHeader — every
     // state this module renders now clones a template that includes the real
     // includes/_sheet_header.html.
-    'signin-prompt': 'Sign in to save a place.',
-    'signin-cta': 'Sign in',
     // 'unnamed-pin' went with the pin popup's card (SNOW-1519); 'name-label'
     // and 'remove' with its editable name field and Remove button
     // (SNOW-658) — the panel owns both, and renders its own copy
@@ -137,13 +128,10 @@
   const PLACES_URL = btn.dataset.favouritePlacesUrl;
   const RENAME_URL_TEMPLATE = btn.dataset.favouriteRenameUrlTemplate;
   const DELETE_URL_TEMPLATE = btn.dataset.favouriteDeleteUrlTemplate;
-  const SIGNIN_URL = btn.dataset.signinUrl;
-  const IS_ELIGIBLE = btn.dataset.favouritesEligible === 'true';
 
   // SNOW-499: resort star create URL — read from #map's own dataset
   // (not #favourite-add-btn's) since it is emitted alongside the other
-  // #map data-*-url attributes and gated the same way
-  // (favourites_eligible), independent of whether #map exists at all.
+  // #map data-*-url attributes, independent of whether #map exists at all.
   const mapEl = document.getElementById('map');
   const RESORT_CREATE_URL = mapEl ? mapEl.dataset.resortCreateUrl : undefined;
 
@@ -208,12 +196,6 @@
   const closeSheet = controller.close;
   const showToast = window.MapSheet.toast;
 
-  // SNOW-658: ``buildSheetHeader`` lived here — a DOM-API reimplementation of
-  // templates/includes/_sheet_header.html for the one state that had no
-  // server-rendered markup, the anonymous sign-in CTA. That state is now
-  // rendered inside #favourite-list-template, which includes the real partial,
-  // so the copy has no callers and the two can no longer drift.
-
   // ---------------------------------------------------------------------------
   // Create flow — show the create form and arm the place-picker (SNOW-475).
   // ---------------------------------------------------------------------------
@@ -248,20 +230,6 @@
     // itself, so the form is still reachable from the keyboard.
   }
 
-  /** Build the anonymous sign-in CTA — a prompt plus a link to the sign-in
-   * page. Built with createElement rather than
-   * innerHTML string concatenation: the same DOM-not-markup discipline the
-   * rest of this module uses for anything URL/name-bearing.
-   * @returns {HTMLDivElement}
-   */
-  function buildSigninCta() {
-    return window.snowdeskSigninCta.build(
-      SIGNIN_URL,
-      STRINGS['signin-prompt'],
-      STRINGS['signin-cta']
-    );
-  }
-
   // ---------------------------------------------------------------------------
   // The panel (SNOW-658) — the sheet's default body: the user's own pins, a
   // CTA to add another, and the map-overlay switch that used to be a layers-
@@ -275,13 +243,8 @@
 
   /** Clone #favourite-list-template into the sheet and populate it.
    *
-   * Eligible: the rows load over HTMX from favourites:places. Anonymous: the
-   * rows and the add CTA are removed and a sign-in CTA takes their place.
-   * The "Show on the map" switch stays through both branches, as SNOW-658's
-   * did: it is a view control for the map behind the sheet, not a row in a
-   * list the visitor hasn't got. Signed out, flipping it hands off to
-   * sign-in exactly as the layers-menu row does
-   * (static/js/map_panel_overlay_switch.js).
+   * The rows load from favourites:places, for a guest as for an account
+   * (SNOW-1760).
    *
    * @returns {boolean} Whether the panel was rendered — false when the
    *   surface carries no list template, so the caller can fall back.
@@ -293,16 +256,6 @@
     // A cloned switch starts unchecked; seed it from the overlay's setting.
     window.pwaPanelOverlaySwitch?.sync();
 
-    if (!IS_ELIGIBLE) {
-      // Every add control: the foot's button and, in the app, the header's
-      // + roundel (SNOW-1479) both carry the hook.
-      sheet.querySelectorAll('[data-panel-add]').forEach(function (el) {
-        el.remove();
-      });
-      const rows = sheet.querySelector('[data-favourites-rows]');
-      if (rows) rows.replaceChildren(buildSigninCta());
-      return true;
-    }
     loadRows();
     return true;
   }
@@ -320,7 +273,10 @@
   function loadRows() {
     const rows = sheet.querySelector('[data-favourites-rows]');
     if (!rows || !PLACES_URL || typeof htmx === 'undefined') return;
-    htmx.ajax('GET', PLACES_URL, { target: rows, swap: 'innerHTML' });
+    // SNOW-1760: a guest's are posted from the device, which can also list
+    // their names with no signal.
+    if (window.pwaSavedPlaces) window.pwaSavedPlaces.load(rows, PLACES_URL);
+    else htmx.ajax('GET', PLACES_URL, { target: rows, swap: 'innerHTML' });
   }
 
   /** Open the sheet on its list — what a roundel tap does when it is shut.
@@ -329,11 +285,8 @@
   function openSheet() {
     controller.open();
     if (showListPanel()) return;
-    // No list template on this surface. The create flow is still reachable,
-    // and a visitor still gets the sign-in CTA — an empty sheet would be a
-    // dead end with no explanation.
-    if (IS_ELIGIBLE) startCreateFlow();
-    else sheet.replaceChildren(buildSigninCta());
+    // No list template on this surface. The create flow is still reachable.
+    startCreateFlow();
   }
 
   // SNOW-1481: the star's click is static/js/saved_panel.js's, which opens
@@ -359,19 +312,13 @@
    * SNOW-1485: Save pin on the hold bar. The reader held the map and
    * fine-tuned the spot, so the list would be a step in the way: the form
    * opens with the coordinate written, and the place-picker is armed on it,
-   * so a further pan still moves the pin as it does from the panel's +. A
-   * visitor who cannot save gets the panel and its sign-in CTA, exactly as
-   * the star gives them.
+   * so a further pan still moves the pin as it does from the panel's +.
    *
    * @param {number} lat
    * @param {number} lon
    * @returns {void}
    */
   function createAt(lat, lon) {
-    if (!IS_ELIGIBLE) {
-      openSheet();
-      return;
-    }
     controller.open();
     showCreateForm(lat, lon);
     window.PlacePicker?.activate({
@@ -431,7 +378,6 @@
     if (handlePlaceFollow(event)) return;
     if (!target.closest('[data-panel-add]')) return;
     event.stopPropagation();
-    if (!IS_ELIGIBLE) return;
     startCreateFlow();
   });
 
@@ -708,7 +654,7 @@
     // preventDefault unconditionally — the endpoint is @require_htmx, so a
     // native form POST would 400; there is no meaningful no-JS fallback here.
     event.preventDefault();
-    if (!IS_ELIGIBLE || !CREATE_URL) return;
+    if (!CREATE_URL) return;
 
     const form = /** @type {HTMLFormElement} */ (event.target);
 
@@ -725,7 +671,7 @@
     // session cookie (fetch defaults to credentials: 'same-origin').
     const body = new URLSearchParams(new FormData(form)).toString();
 
-    window.pwaMutationQueue
+    (window.pwaSavedPlaces ?? window.pwaMutationQueue)
       .enqueue({
         method: 'POST',
         url: CREATE_URL,
@@ -765,7 +711,7 @@
     if (template) {
       sheet.innerHTML = '';
       sheet.appendChild(template.content.cloneNode(true));
-      if (!networkInUse()) {
+      if (!networkInUse() && !window.pwaSavedPlaces?.onDevice()) {
         const pending = sheet.querySelector('[data-favourite-pending]');
         if (pending) pending.removeAttribute('hidden');
       }
@@ -861,7 +807,7 @@
     const favUuid = star.dataset.favouriteUuid || '';
 
     if (!alreadyFavourited) {
-      if (!IS_ELIGIBLE || !RESORT_CREATE_URL) return;
+      if (!RESORT_CREATE_URL) return;
 
       // Same device-availability guard as the create-form submit handler.
       if (!window.MapSheet.canQueueMutations()) {
@@ -874,7 +820,7 @@
         resort_slug: resortSlug,
       }).toString();
 
-      window.pwaMutationQueue
+      (window.pwaSavedPlaces ?? window.pwaMutationQueue)
         .enqueue({
           method: 'POST',
           url: RESORT_CREATE_URL,
@@ -885,7 +831,7 @@
             'HX-Request': 'true',
           },
           body: body,
-        })
+        }, { name: name, lat: lat, lon: lon })
         .catch(function () {});
 
       if (!isNaN(lat) && !isNaN(lon)) {
@@ -931,7 +877,7 @@
     // (online-only, matching the dropped-pin detail flow's delete).
     if (!favUuid || !DELETE_URL_TEMPLATE) return;
 
-    fetch(DELETE_URL_TEMPLATE.replace('__UUID__', favUuid), {
+    (window.pwaSavedPlaces?.request ?? fetch)(DELETE_URL_TEMPLATE.replace('__UUID__', favUuid), {
       method: 'POST',
       headers: {
         'HX-Request': 'true',
@@ -961,14 +907,14 @@
     const star = target && target.closest ? target.closest('[data-location-star]') : null;
     if (!star) return;
     event.preventDefault();
-    if (!IS_ELIGIBLE || !CREATE_URL || star.getAttribute('aria-pressed') !== 'true') return;
+    if (!CREATE_URL || star.getAttribute('aria-pressed') !== 'true') return;
     // The place sheet turns the star only when the queue can take the save
     // (canQueueMutations), so a star still off here was refused there.
     const lat = parseFloat(star.dataset.lat || '');
     const lon = parseFloat(star.dataset.lon || '');
     if (!isFinite(lat) || !isFinite(lon)) return;
 
-    window.pwaMutationQueue
+    (window.pwaSavedPlaces ?? window.pwaMutationQueue)
       .enqueue({
         method: 'POST',
         url: CREATE_URL,

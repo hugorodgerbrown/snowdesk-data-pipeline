@@ -454,18 +454,16 @@ by a deploy. Keep it a 302, since the stickers are printed.
 
 **Favourites overlay (SNOW-414)**: the Favourites roundel
 (`#favourite-add-btn`) in the bottom-right control column
-(`#map-controls-br`) opens the favourites panel for every visitor — a
-signed-out tap gets a sign-in CTA — and a `favourites` row in the layers
-menu's Places section (SNOW-904) switches the layer; eligibility
-(`favourites_eligible`, authentication) is rendered by `apps/public/views.py`'s
-`_favourites_context()` and `_map_embed.html`. `#map` carries
-`data-favourites-eligible="true|false"` always, and `data-favourites-url`
-(the per-user `favourites:geojson` endpoint) only when eligible — anonymous
-and ineligible visitors' browsers never fetch the per-user endpoint.
+(`#map-controls-br`) opens the favourites panel for every visitor, and a
+`favourites` row in the layers menu's Places section (SNOW-904) switches the
+layer. `#map` carries `data-favourites-url` (`favourites:geojson`) always: a
+guest's feed is answered from their device through
+`window.pwaSavedPlaces.request`
+([decision](decisions/a-guests-saves-live-on-the-device.md), SNOW-1760).
 Unlike most overlays, favourites defaults **on**
 (`overlayState.favourites`, `localStorage["snowdesk.map.overlay.favourites"]`)
-and is fetched eagerly at boot for eligible users rather than waiting for a
-toggle, since it's the user's own saved data rather than a public dataset.
+and is fetched eagerly at boot rather than waiting for a toggle, since it's
+the reader's own saved data rather than a public dataset.
 The `favourites-pin` layer is a `symbol` layer rendering a `★` glyph (no
 sprite image needed) plus a zoom-banded `favourites-label` showing each
 pin's name; tapping an *existing* pin calls map.js's `activateFavourite`,

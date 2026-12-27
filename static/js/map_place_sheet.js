@@ -240,9 +240,9 @@
    * (SNOW-1318).
    *
    * Without map.js's accessor the star stays as rendered, a disabled
-   * outline. A reader who cannot save sees the sign-in link instead; a
-   * signed-in one sees the star once the feed is read — filled with its
-   * uuid when saved, filled and still disabled while a save is queued.
+   * outline. With it, the star is painted once the feed is read — filled
+   * with its uuid when saved, filled and still disabled while a save is
+   * queued. A guest's feed comes from the device (SNOW-1760).
    * Unread, it asks for the feed, which announces itself when it lands.
    *
    * @returns {void}
@@ -250,24 +250,7 @@
   const paintStar = () => {
     const resorts = window.pwaFavouritedResorts;
     const star = /** @type {?HTMLButtonElement} */ (sheet.querySelector('[data-resort-star]'));
-    const signIn = /** @type {?HTMLElement} */ (sheet.querySelector('[data-resort-star-signin]'));
-    if (!resorts || (!star && !signIn)) return;
-    if (!resorts.eligible()) {
-      if (star) star.remove();
-      if (signIn) {
-        signIn.hidden = false;
-        // SNOW-903: the sheet is an HTMX fragment, so the server cannot name
-        // the map url as `next` — the request it saw was the fragment's.
-        // Bound here instead, to the map url as it is when tapped.
-        window.snowdeskSigninCta?.bindNext?.(
-          /** @type {HTMLAnchorElement} */ (signIn),
-          signIn.dataset.signinUrl,
-        );
-      }
-      return;
-    }
-    if (signIn) signIn.remove();
-    if (!star) return;
+    if (!resorts || !star) return;
     const state = resorts.stateFor(star.getAttribute('data-resort-slug') || '');
     if (!state) {
       star.disabled = true;
@@ -297,6 +280,32 @@
     if (queued) star.setAttribute('aria-busy', 'true');
     else star.removeAttribute('aria-busy');
     star.disabled = queued;
+  };
+
+  /**
+   * Fill a listed place's star when a guest has saved it (SNOW-1760). The
+   * server renders an account's; it cannot know a guest's, whose saves are
+   * on the device.
+   *
+   * @returns {Promise<void>}
+   */
+  const paintPlaceStar = async () => {
+    const star = /** @type {?HTMLButtonElement} */ (sheet.querySelector('[data-place-star]'));
+    const saved = window.pwaSavedPlaces;
+    if (!star || !saved?.onDevice()) return;
+    const shortId = star.getAttribute('data-short-id');
+    const row = (await saved.list()).find(
+      (/** @type {any} */ each) => each.kind === 'place' && each.ref === shortId,
+    );
+    if (!row || !star.isConnected) return;
+    star.setAttribute('data-favourited', 'true');
+    star.setAttribute('data-favourite-uuid', row.id);
+    star.setAttribute('data-delete-url', saved.removeUrl(row.id));
+    star.setAttribute('aria-pressed', 'true');
+    const label = star.getAttribute('data-label-remove') || '';
+    star.setAttribute('aria-label', label);
+    star.setAttribute('title', label);
+    star.querySelector('svg')?.setAttribute('fill', 'currentColor');
   };
 
   /** @returns {string} The body's URL for the open place, or "". */
@@ -373,7 +382,8 @@
       painted = true;
       clearTimeout(budget);
     };
-    return fetch(url, {
+    // SNOW-1760: a guest's own pin is drawn from what the device posts.
+    return (window.pwaSavedPlaces?.request ?? fetch)(url, {
       headers: { 'HX-Request': 'true' },
       credentials: 'same-origin',
       signal: ask.signal,
@@ -393,12 +403,10 @@
         if (!ask.isCurrent() || !controller.isOpen()) return;
         sheet.innerHTML = html;
         paintStar();
-        // SNOW-1395: the sign-in star of a reader who cannot save names the
-        // live map url as `next`, as a resort's does (SNOW-903).
-        // SNOW-1610: so do a place's signed-out Add links.
-        sheet.querySelectorAll(
-          '[data-location-star-signin], [data-place-star-signin], [data-suggest-signin]',
-        ).forEach((link) => {
+        paintPlaceStar();
+        // SNOW-1610: a place's signed-out Add links name the live map url as
+        // `next` (SNOW-903); the server cannot, answering for a fragment.
+        sheet.querySelectorAll('[data-suggest-signin]').forEach((link) => {
           const signIn = /** @type {HTMLAnchorElement} */ (link);
           window.snowdeskSigninCta?.bindNext?.(signIn, signIn.dataset.signinUrl);
         });
@@ -590,7 +598,7 @@
       const url = star.getAttribute('data-delete-url') || '';
       if (!url) return;
       star.disabled = true;
-      fetch(url, {
+      (window.pwaSavedPlaces?.request ?? fetch)(url, {
         method: 'POST',
         headers: { 'HX-Request': 'true', 'X-CSRFToken': csrfToken() },
         credentials: 'same-origin',
@@ -610,7 +618,10 @@
       toast(STRINGS['place-save-failed']);
       return;
     }
-    window.pwaMutationQueue
+    const lat = parseFloat(star.getAttribute('data-lat') || '');
+    const lon = parseFloat(star.getAttribute('data-lon') || '');
+    const name = star.getAttribute('data-place-name') || '';
+    (window.pwaSavedPlaces ?? window.pwaMutationQueue)
       .enqueue({
         method: 'POST',
         url: url,
@@ -623,13 +634,11 @@
           csrfmiddlewaretoken: csrfToken(),
           short_id: star.getAttribute('data-short-id') || '',
         }).toString(),
-      })
+      }, { name: name, lat: lat, lon: lon })
       .catch(() => {});
-    const lat = parseFloat(star.getAttribute('data-lat') || '');
-    const lon = parseFloat(star.getAttribute('data-lon') || '');
     if (isFinite(lat) && isFinite(lon)) {
       document.dispatchEvent(new CustomEvent('snowdesk:favourite-pending', {
-        detail: { lat: lat, lon: lon, name: star.getAttribute('data-place-name') || '' },
+        detail: { lat: lat, lon: lon, name: name },
       }));
     }
     star.setAttribute('data-favourited', 'true');
@@ -810,7 +819,7 @@
     ev.preventDefault();
     const question = form.getAttribute('hx-confirm');
     if (question && !window.confirm(question)) return;
-    fetch(form.getAttribute('hx-post') || '', {
+    (window.pwaSavedPlaces?.request ?? fetch)(form.getAttribute('hx-post') || '', {
       method: 'POST',
       headers: { 'HX-Request': 'true', 'X-CSRFToken': csrfToken() },
       credentials: 'same-origin',

@@ -17,10 +17,9 @@ a panel of pins alone.
     <p class="mb-3 last:mb-0">
         {% blocktrans trimmed %}
             Places let you pin specific spots &mdash; a trailhead, a car park, a favourite line &mdash; directly on the
-            map. Sign in and tap Places, the pin at the top of the roundels on the left of the map: it opens Saved on
-            Places. Tap + to add a pin, then tap Place pin to drop it in the middle of the map. Move the map under the
-            pin to set it exactly, with one hand, then tap Save pin to name it; the map still moves under the pin while
-            you do.
+            map. Tap Places, the pin at the top of the roundels on the left of the map: it opens Saved on Places. Tap +
+            to add a pin, then tap Place pin to drop it in the middle of the map. Move the map under the pin to set it
+            exactly, with one hand, then tap Save pin to name it; the map still moves under the pin while you do.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-favourites-panel">
@@ -28,6 +27,14 @@ a panel of pins alone.
             Places lists the regions and resorts you follow, with the pins you dropped in each. Saved also holds your
             routes, trips, observations and the areas downloaded to this device, one tab each. The "Show on the map"
             switch at the foot draws your pins, as the Places row in the layers menu does.
+        {% endblocktrans %}
+    </p>
+    {# SNOW-1760 #}
+    <p class="mb-3 last:mb-0" data-testid="help-favourites-device">
+        {% blocktrans trimmed %}
+            You do not need an account to save a place. Until you sign in, your places are kept on this device only, and
+            a browser may delete them if you do not visit for a while. Signing in moves them into your account, where
+            every device you use shows them, and lets you turn on alerts.
         {% endblocktrans %}
     </p>
     {# SNOW-1752: the phone app's Saved tab, behind phone_tabs. #}

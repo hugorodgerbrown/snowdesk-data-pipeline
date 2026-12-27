@@ -29,7 +29,7 @@ order:
     (``views._resort_eyebrow``), omitted when every part is blank.
   * The title row: the H1, and at its right two round icon buttons, Save
     (``favourites/partials/_resort_favourite_button.html`` with
-    ``icon_only``; a sign-in link of the same shape when signed out) and
+    ``icon_only``; a guest's saves to their device) and
     Share (``static/js/resort_share.js``, which hands the page's URL to
     ``window.pwaShare``). Each is named by its ``aria-label``. The header
     is not a restricted area, so design rule 5 does not fold them.
@@ -195,6 +195,10 @@ keys by ``bulletin_panels.build_resort_body``, documented in
             <p class="text-meta text-text-2" role="status" data-share-status="failed" hidden>
                 {% translate "Couldn't share this page. Copy the address from your browser." %}
             </p>
+            {# SNOW-1760: what a guest's save says of itself, once. #}
+            {% if not can_favourite %}
+                <p class="text-meta text-text-2" role="status" data-device-save-note hidden></p>
+            {% endif %}
             <p class="text-lg leading-prose text-text-2" data-testid="resort-lede">{{ resort_lede }}</p>
         </header>
 
@@ -276,6 +280,8 @@ keys by ``bulletin_panels.build_resort_body``, documented in
     {# deferred scripts run in document order.                             #}
     <script defer src="{% static 'js/share.js' %}"></script>
     <script defer src="{% static 'js/resort_share.js' %}"></script>
+    {# SNOW-1760: a guest's Save button, whose saves are on the device. #}
+    {% if not can_favourite %}<script defer src="{% static 'js/resort_page_save.js' %}"></script>{% endif %}
     {% if map_payload %}
         {# The map card: MapLibre, the basemap resolver, the winter style #}
         {# past the Swiss border, then the card, which attaches it.        #}

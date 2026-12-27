@@ -43,7 +43,13 @@ the map page's saved-pins feature (SNOW-413) and the favourite detail card
   ``@require_htmx`` — this is consumed by a JS ``fetch()`` call, not an
   HTMX swap.
 
-All of them are authentication-gated (403 for anonymous users).
+- ``device_places``, ``device_feed`` (POST) — SNOW-1760: the list and the
+  feed for a guest, whose saves are on their device: it posts them, and
+  nothing is stored. ``device_import`` (POST) moves one into the account at
+  sign-in.
+
+All but the first two of those are authentication-gated (403 for anonymous
+users).
 
 ``favourite_card``, ``favourite_detail_redirect``, and ``favourite_rename``/
 ``favourite_delete`` are owner-scoped via ``Favourite.objects.for_user()``
@@ -80,7 +86,7 @@ from django.views.decorators.http import (
 from django_ratelimit.decorators import ratelimit
 
 from apps import analytics
-from apps.accounts.identity import user_identity
+from apps.accounts.identity import request_identity, user_identity
 from apps.bulletins.models import RegionDayRating
 from apps.bulletins.services.selection import select_bulletin_for_date
 from apps.core.coordinates import parse_coordinates
@@ -89,6 +95,14 @@ from apps.core.freshness import (
     DEFAULT_UNSAFE_AFTER_SECONDS,
     apply_freshness_headers,
     freshness_state as compute_freshness_state,
+)
+from apps.favourites.device import (
+    UnknownSave,
+    device_ratelimit,
+    facts,
+    import_save,
+    parse_saves,
+    posted_favourites,
 )
 from apps.favourites.models import Favourite
 from apps.favourites.relevance import annotate_problem_relevance
@@ -1150,6 +1164,29 @@ def region_pin_list(request: HttpRequest) -> HttpResponse:
     )
 
 
+def _render_places(
+    request: HttpRequest, favourites: list[Favourite], *, on_device: bool = False
+) -> HttpResponse:
+    """Render the Places list for these favourites.
+
+    Args:
+        request: The request being answered.
+        favourites: The reader's, every relation the list reads joined.
+        on_device: They are a guest's, saved on their device alone
+            (SNOW-1760), so the list ends by saying so.
+
+    """
+    listed = build_places(favourites, place_states(favourites))
+    pins = [pin.favourite for group in listed.regions for pin in group.pins]
+    pins += [pin.favourite for pin in listed.elsewhere]
+    _attach_share_text(request, pins)
+    return render(
+        request,
+        "favourites/partials/_places.html",
+        {"places": listed, "on_device": on_device},
+    )
+
+
 @require_htmx
 @require_GET
 def places(request: HttpRequest) -> HttpResponse:
@@ -1183,15 +1220,70 @@ def places(request: HttpRequest) -> HttpResponse:
             "region", "location", "resort", "resort__region"
         )
     )
-    listed = build_places(favourites, place_states(favourites))
-    pins = [pin.favourite for group in listed.regions for pin in group.pins]
-    pins += [pin.favourite for pin in listed.elsewhere]
-    _attach_share_text(request, pins)
-    return render(
-        request,
-        "favourites/partials/_places.html",
-        {"places": listed},
-    )
+    return _render_places(request, favourites)
+
+
+def favourites_feed(favourites: list[Favourite]) -> dict[str, Any]:
+    """Build the map's FeatureCollection of saved pins, resorts and places.
+
+    Args:
+        favourites: The placed favourites to draw, none of a retired resort,
+            with ``region``, ``location`` and ``resort__region`` joined.
+
+    Returns:
+        The collection ``favourites_geojson`` describes.
+
+    """
+    states = place_states(favourites)
+
+    features: list[dict[str, Any]] = []
+    for favourite in favourites:
+        location = favourite.location
+        if location is None:  # ``placed()`` excludes it; this is mypy's.
+            continue
+        properties: dict[str, Any] = {
+            "uuid": str(favourite.uuid),
+            "name": favourite.name,
+            "created_at": favourite.created_at.isoformat(),
+            "kind": "pin",
+            "short_id": None,
+            "resort_slug": None,
+            "resort_name": None,
+            "resort_region_id": None,
+            "resort_region_name": None,
+            "region_id": None,
+            "region_name": None,
+        }
+        if favourite.region is not None:
+            properties["region_id"] = favourite.region.region_id
+            properties["region_name"] = favourite.region.name
+        resort = favourite.resort
+        if favourite.pk in states:
+            resort = states[favourite.pk]
+            if resort is None:
+                properties["kind"] = "place"
+                properties["short_id"] = location.short_id
+        if resort is not None:
+            properties["kind"] = "resort"
+            properties["resort_slug"] = resort.slug
+            properties["resort_name"] = resort.name
+            # The resort's own region, not the favourite's snapshot: search
+            # opens the resort and falls back to this region, so it must be
+            # the one the resort sits in today.
+            properties["resort_region_id"] = resort.region.region_id
+            properties["resort_region_name"] = resort.region.name
+        # GeoJSON ordering: [longitude, latitude] per RFC 7946.
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": {
+                    "type": "Point",
+                    "coordinates": [location.longitude, location.latitude],
+                },
+                "properties": properties,
+            }
+        )
+    return {"type": "FeatureCollection", "features": features}
 
 
 def favourites_geojson(request: HttpRequest) -> JsonResponse:
@@ -1253,61 +1345,110 @@ def favourites_geojson(request: HttpRequest) -> JsonResponse:
         .listed()
         .select_related("resort__region", "region", "location")
     )
-    states = place_states(favourites)
-
-    features: list[dict[str, Any]] = []
-    for favourite in favourites:
-        location = favourite.location
-        if location is None:  # ``placed()`` excludes it; this is mypy's.
-            continue
-        properties: dict[str, Any] = {
-            "uuid": str(favourite.uuid),
-            "name": favourite.name,
-            "created_at": favourite.created_at.isoformat(),
-            "kind": "pin",
-            "short_id": None,
-            "resort_slug": None,
-            "resort_name": None,
-            "resort_region_id": None,
-            "resort_region_name": None,
-            "region_id": None,
-            "region_name": None,
-        }
-        if favourite.region is not None:
-            properties["region_id"] = favourite.region.region_id
-            properties["region_name"] = favourite.region.name
-        resort = favourite.resort
-        if favourite.pk in states:
-            resort = states[favourite.pk]
-            if resort is None:
-                properties["kind"] = "place"
-                properties["short_id"] = location.short_id
-        if resort is not None:
-            properties["kind"] = "resort"
-            properties["resort_slug"] = resort.slug
-            properties["resort_name"] = resort.name
-            # The resort's own region, not the favourite's snapshot: search
-            # opens the resort and falls back to this region, so it must be
-            # the one the resort sits in today.
-            properties["resort_region_id"] = resort.region.region_id
-            properties["resort_region_name"] = resort.region.name
-        # GeoJSON ordering: [longitude, latitude] per RFC 7946.
-        features.append(
-            {
-                "type": "Feature",
-                "geometry": {
-                    "type": "Point",
-                    "coordinates": [location.longitude, location.latitude],
-                },
-                "properties": properties,
-            }
-        )
-
-    response = JsonResponse(
-        {
-            "type": "FeatureCollection",
-            "features": features,
-        }
-    )
+    response = JsonResponse(favourites_feed(favourites))
     response["Cache-Control"] = "private, no-store"
     return response
+
+
+# ---------------------------------------------------------------------------
+# A guest's saves (SNOW-1760) — apps/favourites/device.py
+# ---------------------------------------------------------------------------
+
+
+@require_htmx
+@require_POST
+@device_ratelimit
+def device_places(request: HttpRequest) -> HttpResponse:
+    """Render the Places list of the saves a guest's device posts.
+
+    Args:
+        request: The HTMX POST request, its ``saves`` field the device's.
+
+    Returns:
+        ``places``'s own fragment, ``private, no-store``; 400 for saves that
+        cannot be read, 429 past the rate limit.
+
+    """
+    favourites = posted_favourites(request)
+    if isinstance(favourites, HttpResponse):
+        return favourites
+    response = _render_places(request, favourites, on_device=True)
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+@require_POST
+@device_ratelimit
+def device_feed(request: HttpRequest) -> HttpResponse:
+    """Return the map feed of the saves a guest's device posts.
+
+    Not ``@require_htmx``, as ``favourites_geojson`` is not: map.js fetches
+    it.
+
+    Args:
+        request: The POST request, its ``saves`` field the device's.
+
+    Returns:
+        ``favourites_geojson``'s collection with one more member, ``facts``:
+        each pin's and place's region and height, which the device keeps so
+        they are looked up once. 400 and 429 as ``device_places``.
+
+    """
+    favourites = posted_favourites(request)
+    if isinstance(favourites, HttpResponse):
+        return favourites
+    placed = [
+        favourite
+        for favourite in favourites
+        if favourite.location is not None and not favourite.is_retired_resort
+    ]
+    response = JsonResponse({**favourites_feed(placed), "facts": facts(favourites)})
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+@require_htmx
+@require_POST
+@ratelimit(key="user", rate="60/m", block=False)
+def device_import(request: HttpRequest) -> HttpResponse:
+    """Move one save from the device into the account that signed in.
+
+    One at a time, so one that is refused leaves the rest to go. Posting one
+    twice answers with the row it already is (``import_save``).
+
+    Errors:
+        403 — anonymous request; or ``account`` is not who is signed in, for
+            a tab left open by the last reader, whose saves these are.
+        400 — non-HTMX request; a save that cannot be read.
+        404 — it names a resort, place or region that is gone.
+        409 — the account holds ``settings.FAVOURITES_MAX_PER_USER``.
+        429 — over the rate limit: try again later.
+
+    Args:
+        request: The HTMX POST request, its ``saves`` field a list of one and
+            ``account`` the page's ``pwa-user-id``.
+
+    Returns:
+        ``{"uuid": …}``, the account's row, or an error response.
+
+    """
+    if not request.user.is_authenticated:
+        return HttpResponse("Authentication required.", status=403)
+    if request.POST.get("account", "") != request_identity(request):
+        return HttpResponse("Another account is signed in.", status=403)
+    if getattr(request, "limited", False):
+        return HttpResponse("Too many requests.", status=429)
+    try:
+        (save,) = parse_saves(request.POST.get("saves"))
+    except ValueError:  # BadDeviceSaves is one, and so is a list of two.
+        return HttpResponse("One save is required.", status=400)
+    try:
+        favourite = import_save(request.user, save)
+    except UnknownSave:
+        return HttpResponse("That place is gone.", status=404)
+    except FavouriteLimitReached:
+        logger.info("Device save refused: user=%s hit the cap", request.user.pk)
+        return render(
+            request, "favourites/partials/_favourite_limit.html", {}, status=409
+        )
+    return JsonResponse({"uuid": str(favourite.uuid)})

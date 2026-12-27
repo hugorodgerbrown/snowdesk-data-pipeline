@@ -109,7 +109,7 @@
     [strings.minor, strings.boundaries, ['sub-regions-line', 'sub-regions-label'], 'l2'],
     [strings.micro, strings.boundaries, ['regions-line', 'regions-label'], null],
   );
-  if (mapEl?.dataset.favouritesEligible === 'true') {
+  if (mapEl?.dataset.favouritesUrl) {
     groups.push([strings.locations, strings['saved-places'], ['favourites-pin', 'favourites-label'], 'favourites']);
   }
 

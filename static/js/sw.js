@@ -3979,6 +3979,32 @@ async function _currentPrincipal() {
 }
 
 /**
+ * SNOW-1760: delete every answer kept for one account, once it has gone from
+ * the device. The read side already refuses them to anyone else; a shared
+ * phone should not hold them at all.
+ *
+ * The basemap caches are left alone: they hold public tiles, unstamped, by
+ * the thousand.
+ *
+ * @param {string} principal
+ * @returns {Promise<void>}
+ */
+async function _forgetPrincipal(principal) {
+  // The two that are not an account name everyone.
+  if (principal === PRINCIPAL_ANONYMOUS || principal === PRINCIPAL_UNKNOWN) return;
+  for (const name of await caches.keys()) {
+    if (name === BASEMAP_CACHE || name.startsWith(BASEMAP_PINNED_CACHE_PREFIX)) continue;
+    const cache = await caches.open(name);
+    for (const request of await cache.keys()) {
+      const held = await cache.match(request, { ignoreVary: true });
+      if (held && _principalMatches(held, principal)) {
+        await cache.delete(request, { ignoreVary: true });
+      }
+    }
+  }
+}
+
+/**
  * Rebuild ``response`` with its ``X-SW-Principal`` stamp, ready for
  * ``cache.put``. Cached ``Response`` objects have immutable headers, so
  * the only way to add one is to build a new ``Response`` around the same
@@ -6020,6 +6046,12 @@ self.addEventListener('message', (event) => {
   // ``clients.claim()``), which hands control to this new shell.
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+  }
+  // SNOW-1760: an account has signed out of this device, or another has
+  // signed in (static/js/forget_account.js): drop what was kept for it.
+  if (event.data && event.data.type === 'forget-principal' && event.data.principal) {
+    const forgotten = _forgetPrincipal(String(event.data.principal)).catch(() => {});
+    if (typeof event.waitUntil === 'function') event.waitUntil(forgotten);
   }
   // SNOW-613: the page has deleted one or more pinned basemap buckets —
   // `evictBasemapAreas` in static/js/map.js posts this after every

@@ -1674,6 +1674,8 @@
       // pins sheet reads it whether or not the map overlay was ever
       // fetched, so rows there are shown even when the overlay is absent.
       if (Number.isFinite(stored) && stored > 0) return { status: 'yes' };
+      // SNOW-1760: a guest's places are on the device to begin with.
+      if (Number((r.stores || {})['data:device_saves']) > 0) return { status: 'yes' };
       return overlayAnswer(favourites, t, 'favourites');
     }
 

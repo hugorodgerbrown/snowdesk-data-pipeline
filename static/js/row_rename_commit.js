@@ -67,7 +67,9 @@
    * @returns {Promise<void>} Settles once either callback has run.
    */
   function commit(uuid, name, options) {
-    return fetch(options.urlTemplate.replace('__UUID__', uuid), {
+    // SNOW-1760: a guest's saved place is renamed on the device.
+    var send = window.pwaSavedPlaces ? window.pwaSavedPlaces.request : fetch;
+    return send(options.urlTemplate.replace('__UUID__', uuid), {
       method: 'POST',
       headers: {
         'HX-Request': 'true',

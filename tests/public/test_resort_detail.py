@@ -307,38 +307,34 @@ class TestResortDetailEdgeCases:
 class TestResortDetailFavouriteState:
     """Favourite-star state mirrors apps.public.api.resort_popup's contract."""
 
-    def test_anonymous_shows_signin_cta(self) -> None:
-        """An anonymous visitor sees the sign-in CTA, not the toggle button."""
-        resort = ResortFactory.create()
-
-        client = Client()
-        response = client.get(resort.get_absolute_url())
-
-        content = response.content.decode()
-        assert 'data-testid="resort-favourite-signin"' in content
-        assert 'data-testid="resort-favourite-toggle"' not in content
-
-    def test_anonymous_signin_cta_is_the_round_save_icon(self) -> None:
-        """SNOW-1627: the same round star as the toggle, linking to sign-in."""
-        resort = ResortFactory.create()
+    def test_a_guest_has_the_same_round_save_button(self) -> None:
+        """SNOW-1760: saved to the device by resort_page_save.js, not htmx."""
+        resort = ResortFactory.create(geocoded=True)
 
         content = Client().get(resort.get_absolute_url()).content.decode()
-        link = re.search(
-            r'<a\s+href="([^"]+)"\s+data-testid="resort-favourite-signin"'
-            r'\s+aria-label="([^"]+)"[^>]*class="([^"]+)"\s*>(.*?)</a>',
+        button = re.search(
+            r'<button\b[^>]*data-testid="resort-favourite-toggle"[^>]*>(.*?)</button>',
             content,
             re.S,
         )
 
-        assert link is not None
-        # SNOW-903: signing in returns the visitor to this resort page.
-        assert link.group(1) == (
-            f"{reverse('accounts:sign_in')}?next={resort.get_absolute_url()}"
-        )
-        assert link.group(2) == "Save resort"
-        assert "rounded-full" in link.group(3)
-        assert "<svg" in link.group(4)
-        assert "Save resort" not in _text(link.group(4))
+        assert button is not None
+        assert "hx-post" not in button.group(0)
+        assert f'data-resort-page-save="{resort.slug}"' in button.group(0)
+        assert 'aria-label="Save resort"' in button.group(0)
+        assert 'data-label-saved="Saved"' in button.group(0)
+        assert "rounded-full" in button.group(0)
+        assert "<svg" in button.group(1)
+        assert _text(button.group(1)) == ""
+        assert "js/resort_page_save.js" in content
+        assert "data-device-save-note" in content
+
+    def test_an_account_does_not_load_the_guests_script(self) -> None:
+        """Its button is htmx's, and there is no note to show."""
+        client = Client()
+        client.force_login(UserFactory.create())
+        content = client.get(ResortFactory.create().get_absolute_url())
+        assert "resort_page_save.js" not in content.content.decode()
 
     def test_authenticated_not_favourited_shows_unfavourited_button(self) -> None:
         """An eligible, not-yet-favouriting user sees the toggle, unfavourited."""
@@ -645,7 +641,7 @@ class TestResortForecastPoints:
 
         assert 'data-testid="resort-locations"' not in content
         assert "resort-location-0" not in content
-        assert "weather-panel" not in content
+        assert 'id="weather-panel' not in content
 
 
 @pytest.mark.django_db
@@ -1532,7 +1528,7 @@ class TestResortHeader:
         heading = content.index('data-testid="resort-heading"')
         actions = content.index('data-testid="resort-actions"')
         assert heading < actions < content.index('data-testid="resort-glance"')
-        assert actions < content.index('data-testid="resort-favourite-signin"')
+        assert actions < content.index('data-testid="resort-favourite-toggle"')
         assert actions < content.index('data-testid="resort-share"')
 
     def test_save_and_share_are_icons_named_by_aria_labels(self) -> None:

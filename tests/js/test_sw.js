@@ -294,6 +294,44 @@ describe('_networkFirst principal partitioning (C1)', () => {
   });
 });
 
+describe('forget-principal: an account that has left the device (SNOW-1760)', () => {
+  /** Post the message forget_account.js sends, and wait for the work. */
+  async function forget(sw, principal) {
+    let work = Promise.resolve();
+    sw.__listeners.message({
+      data: { type: 'forget-principal', principal },
+      waitUntil: (promise) => { work = promise; },
+    });
+    await work;
+  }
+
+  /** Caches holding one answer for each of A, B and nobody. */
+  async function filled() {
+    const caches = makeCaches();
+    const sw = loadSw({ caches });
+    const cache = await caches.open('snowdesk-shell-UNSUBSTITUTED');
+    for (const who of ['acct-a', 'acct-b', sw.PRINCIPAL_ANONYMOUS]) {
+      await cache.put(new Request(`${ORIGIN}/${who}/`), sw._stampPrincipal(basicResponse('x'), who));
+    }
+    return { caches, sw };
+  }
+
+  it("drops that account's answers and nobody else's", async () => {
+    const { caches, sw } = await filled();
+    await forget(sw, 'acct-a');
+    const cache = await caches.open('snowdesk-shell-UNSUBSTITUTED');
+    expect(await cache.match(`${ORIGIN}/acct-a/`)).toBeUndefined();
+    expect(caches.size('snowdesk-shell-UNSUBSTITUTED')).toBe(2);
+  });
+
+  it('never forgets everyone', async () => {
+    const { caches, sw } = await filled();
+    await forget(sw, sw.PRINCIPAL_ANONYMOUS);
+    await forget(sw, sw.PRINCIPAL_UNKNOWN);
+    expect(caches.size('snowdesk-shell-UNSUBSTITUTED')).toBe(3);
+  });
+});
+
 describe('/offline/ is public but still principal-partitioned (SNOW-930)', () => {
   beforeEach(async () => {
     await resetDb();

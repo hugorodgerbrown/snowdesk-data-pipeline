@@ -308,7 +308,6 @@ function buildFixture() {
          data-community-reports-url="/api/community-reports.geojson"
          data-community-reports-eligible="true"
          data-favourites-url="/api/favourites.geojson"
-         data-favourites-eligible="true"
          data-routes-url="/api/routes.geojson"
          data-routes-eligible="true"
          data-default-basemap-key="swisstopo_winter"

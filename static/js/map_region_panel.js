@@ -107,13 +107,10 @@
    * refuses the press — the same treatment the download roundel beside it
    * gives the same situation.
    *
-   * A visitor's control is an <a> to the sign-in page rendered in its
-   * 'signin' state, which nothing here touches.
-   *
    * @returns {void}
    */
   const syncPinControl = () => {
-    if (!pinControl || pinControl.dataset.pinState === 'signin') return;
+    if (!pinControl) return;
     if (!currentRegionId) {
       pinControl.dataset.pinState = 'no-region';
       pinControl.setAttribute('aria-disabled', 'true');
@@ -141,9 +138,13 @@
    */
   const loadPins = () => {
     if (!PIN_LIST_URL || typeof htmx === 'undefined') return Promise.resolve();
-    // `htmx.ajax` resolves once the swap has settled.
-    return htmx
-      .ajax('GET', PIN_LIST_URL, { target: pinnedRows, swap: 'innerHTML' })
+    // `htmx.ajax` resolves once the swap has settled. A guest's list comes
+    // from the device (SNOW-1760).
+    const saved = window.pwaSavedPlaces;
+    const loading = saved
+      ? saved.load(pinnedRows, PIN_LIST_URL)
+      : htmx.ajax('GET', PIN_LIST_URL, { target: pinnedRows, swap: 'innerHTML' });
+    return loading
       .then(() => {
         syncPinControl();
       });
@@ -204,19 +205,22 @@
   // happened — and taking it directly is what makes the control answer on
   // the same frame as the press rather than a request later.
   pinControl?.addEventListener('click', (ev) => {
-    if (pinControl.tagName === 'A') return;
     ev.preventDefault();
     if (!currentRegionId || pinControl.dataset.pinBusy === 'true') return;
     if (!PIN_TOGGLE_URL_TEMPLATE) return;
     pinControl.dataset.pinBusy = 'true';
-    fetch(PIN_TOGGLE_URL_TEMPLATE.replace('XX-0000', encodeURIComponent(currentRegionId)), {
+    // SNOW-1760: a guest's pin is kept on the device, with the region's name.
+    const name = chip.querySelector('.region-readout-leaf')?.textContent || '';
+    const url = PIN_TOGGLE_URL_TEMPLATE.replace('XX-0000', encodeURIComponent(currentRegionId));
+    const send = window.pwaSavedPlaces?.request ?? fetch;
+    send(url, {
       method: 'POST',
       headers: {
         // favourite_region_toggle is @require_htmx; this is a plain fetch.
         'HX-Request': 'true',
         'X-CSRFToken': readCsrfToken(),
       },
-    })
+    }, { name: name.trim() })
       .then((resp) => {
         if (!resp.ok) throw new Error('region pin ' + resp.status);
         return resp.json();
@@ -294,7 +298,7 @@
   });
 
   mirrorLabel();
-  // Load the list at boot for a signed-in user, not on first use: the pin
+  // Load the list at boot, not on first use: the pin
   // roundel is in the header from the first paint and its state comes from
   // this list, so deferring the fetch would leave the star lying about
   // whichever region the page opened on.

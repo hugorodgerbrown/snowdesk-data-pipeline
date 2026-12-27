@@ -95,20 +95,11 @@ Context:
   resort_url      — the resort page, or "".
   favourite       — the Favourite (kind "favourite" only), with
                     ``w3w_share_text`` hung on it.
-  signin_url      — the resort's sign-in star (kind "resort" only). The
-                    Save star itself carries no reader state (SNOW-1318):
-                    map_place_sheet.js paints it. The href is the BARE
-                    sign-in url and must stay so: this is a require_htmx
-                    fragment, so {% sign_in_href %} would name the
-                    fragment's url as `next`. map_place_sheet.js gives it
-                    the live map url through snowdeskSigninCta.bindNext
-                    (SNOW-903). Kind "location" passes it too.
   ground          — kind "location": apps.map.your_location.Ground.
   risk            — kind "location": the SLABS model's answer, or None.
   in_terrain      — kind "location": one line per problem whose ground
                     the fix stands on, or [].
   fix_lat, fix_lon — kind "location": the fix, for the star's new pin.
-  favourites_eligible — kind "location" or "place": whether the reader can save.
   place           — kind "place": the listed Location.
   place_country   — kind "place": its country's name, or "".
   saved_place     — kind "place": the reader's Favourite of it, or None.
@@ -162,18 +153,16 @@ Context:
                 {% endif %}
             </div>
             {% if kind == "resort" %}
-                {# The star and its sign-in link are glass roundels, the shape  #}
-                {# the region sheet's pin takes (Hugo, 4 Nov 2026: one shape    #}
-                {# for one act). components.roundel_classes is the one source.  #}
+                {# The star is a glass roundel, the shape the region sheet's    #}
+                {# pin takes (Hugo, 4 Nov 2026: one shape for one act).         #}
+                {# components.roundel_classes is the one source.                #}
                 {# SNOW-1318: the star is rendered the same for every reader — #}
-                {# a disabled outline, and a hidden sign-in link beside it —  #}
-                {# so one copy of this body serves everyone, offline too.      #}
-                {# map_place_sheet.js paints it from map.js's favourites feed  #}
-                {# (window.pwaFavouritedResorts): the star for a signed-in     #}
-                {# reader once the feed is read, the link for anyone else.     #}
+                {# a disabled outline — so one copy of this body serves       #}
+                {# everyone, offline too. map_place_sheet.js paints it from    #}
+                {# map.js's favourites feed (window.pwaFavouritedResorts),     #}
+                {# which for a guest comes from the device (SNOW-1760).        #}
                 {% trans "Save resort" as save_label %}
                 {% trans "Remove from saved places" as remove_label %}
-                {% trans "Sign in to save this resort" as signin_label %}
                 <button
                     type="button"
                     data-resort-star
@@ -193,90 +182,48 @@ Context:
                 >
                     {% include "includes/_icon_favourite.html" with size=18 only %}
                 </button>
-                <a
-                    href="{{ signin_url }}"
-                    data-signin-url="{{ signin_url }}"
-                    data-resort-star-signin
-                    data-resort-slug="{{ resort.slug }}"
-                    data-resort-name="{{ resort.name }}"
-                    data-resort-lat="{{ resort.pin_coordinates.0|default:'' }}"
-                    data-resort-lon="{{ resort.pin_coordinates.1|default:'' }}"
-                    hidden
-                    aria-label="{{ signin_label }}"
-                    title="{{ signin_label }}"
-                    class="{% roundel_classes extra='map-sheet-roundel' %}"
-                >
-                    {% include "includes/_icon_favourite.html" with size=18 only %}
-                </a>
             {% elif kind == "place" %}
                 {# SNOW-1608: the star saves the place itself — the favourite's  #}
                 {# Location is the listed row — through the favourites queue    #}
-                {# (map_place_sheet.js); a saved one is removed online.         #}
-                {% if favourites_eligible %}
-                    {% trans "Save place" as save_place_label %}
-                    {% trans "Remove from saved places" as remove_place_label %}
-                    <button
-                        type="button"
-                        data-place-star
-                        data-short-id="{{ place.short_id }}"
-                        data-place-name="{{ place.name }}"
-                        data-lat="{{ place.latitude|stringformat:'.6f' }}"
-                        data-lon="{{ place.longitude|stringformat:'.6f' }}"
-                        data-save-url="{% url 'favourites:save_place' %}"
-                        data-delete-url="{% if saved_place %}{% url 'favourites:delete' saved_place.uuid %}{% endif %}"
-                        data-favourited="{% if saved_place %}true{% else %}false{% endif %}"
-                        data-favourite-uuid="{{ saved_place.uuid|default:'' }}"
-                        data-label-save="{{ save_place_label }}"
-                        data-label-remove="{{ remove_place_label }}"
-                        aria-pressed="{% if saved_place %}true{% else %}false{% endif %}"
-                        aria-label="{% if saved_place %}{{ remove_place_label }}{% else %}{{ save_place_label }}{% endif %}"
-                        title="{% if saved_place %}{{ remove_place_label }}{% else %}{{ save_place_label }}{% endif %}"
-                        class="{% roundel_classes extra='map-sheet-roundel' %}"
-                    >
-                        {% include "includes/_icon_favourite.html" with size=18 filled=saved_place only %}
-                    </button>
-                {% else %}
-                    {% trans "Sign in to save this place" as signin_place_label %}
-                    <a
-                        href="{{ signin_url }}"
-                        data-signin-url="{{ signin_url }}"
-                        data-place-star-signin
-                        aria-label="{{ signin_place_label }}"
-                        title="{{ signin_place_label }}"
-                        class="{% roundel_classes extra='map-sheet-roundel' %}"
-                    >
-                        {% include "includes/_icon_favourite.html" with size=18 only %}
-                    </a>
-                {% endif %}
+                {# (map_place_sheet.js); a saved one is removed online. A       #}
+                {# guest's is on their device, and painted from there.          #}
+                {% trans "Save place" as save_place_label %}
+                {% trans "Remove from saved places" as remove_place_label %}
+                <button
+                    type="button"
+                    data-place-star
+                    data-short-id="{{ place.short_id }}"
+                    data-place-name="{{ place.name }}"
+                    data-lat="{{ place.latitude|stringformat:'.6f' }}"
+                    data-lon="{{ place.longitude|stringformat:'.6f' }}"
+                    data-save-url="{% url 'favourites:save_place' %}"
+                    data-delete-url="{% if saved_place %}{% url 'favourites:delete' saved_place.uuid %}{% endif %}"
+                    data-favourited="{% if saved_place %}true{% else %}false{% endif %}"
+                    data-favourite-uuid="{{ saved_place.uuid|default:'' }}"
+                    data-label-save="{{ save_place_label }}"
+                    data-label-remove="{{ remove_place_label }}"
+                    aria-pressed="{% if saved_place %}true{% else %}false{% endif %}"
+                    aria-label="{% if saved_place %}{{ remove_place_label }}{% else %}{{ save_place_label }}{% endif %}"
+                    title="{% if saved_place %}{{ remove_place_label }}{% else %}{{ save_place_label }}{% endif %}"
+                    class="{% roundel_classes extra='map-sheet-roundel' %}"
+                >
+                    {% include "includes/_icon_favourite.html" with size=18 filled=saved_place only %}
+                </button>
             {% elif kind == "location" %}
                 {# The star saves the spot as a dropped pin (map_place_sheet.js). #}
-                {% if favourites_eligible %}
-                    {% trans "Save as a pin" as save_pin_label %}
-                    <button
-                        type="button"
-                        data-location-star
-                        data-lat="{{ fix_lat|stringformat:'.6f' }}"
-                        data-lon="{{ fix_lon|stringformat:'.6f' }}"
-                        aria-pressed="false"
-                        aria-label="{{ save_pin_label }}"
-                        title="{{ save_pin_label }}"
-                        class="{% roundel_classes extra='map-sheet-roundel' %}"
-                    >
-                        {% include "includes/_icon_favourite.html" with size=18 only %}
-                    </button>
-                {% else %}
-                    {% trans "Sign in to save this spot" as signin_pin_label %}
-                    <a
-                        href="{{ signin_url }}"
-                        data-signin-url="{{ signin_url }}"
-                        data-location-star-signin
-                        aria-label="{{ signin_pin_label }}"
-                        title="{{ signin_pin_label }}"
-                        class="{% roundel_classes extra='map-sheet-roundel' %}"
-                    >
-                        {% include "includes/_icon_favourite.html" with size=18 only %}
-                    </a>
-                {% endif %}
+                {% trans "Save as a pin" as save_pin_label %}
+                <button
+                    type="button"
+                    data-location-star
+                    data-lat="{{ fix_lat|stringformat:'.6f' }}"
+                    data-lon="{{ fix_lon|stringformat:'.6f' }}"
+                    aria-pressed="false"
+                    aria-label="{{ save_pin_label }}"
+                    title="{{ save_pin_label }}"
+                    class="{% roundel_classes extra='map-sheet-roundel' %}"
+                >
+                    {% include "includes/_icon_favourite.html" with size=18 only %}
+                </button>
             {% else %}
                 {% blocktrans trimmed with name=label asvar row_actions_aria_label %}Actions for
                     {{ name }}{% endblocktrans %}

@@ -43,6 +43,8 @@ The root names the back pill a followed row leaves on the sheet it opens
 Context:
     places : Places — from build_places. The pins' rename is wired by
              favourites.js from the roundel's own dataset.
+    on_device : bool: a guest's, saved on this device alone (SNOW-1760),
+             which the foot says. Absent for an account.
 {% endcomment %}
 {% trans "Places" as places_label %}
 <div data-testid="places-list" data-panel-key="places:now" data-panel-label="{{ places_label }}">
@@ -170,6 +172,9 @@ Context:
                     {% endfor %}
                 </ul>
             </div>
+        {% endif %}
+        {% if on_device %}
+            {% include "favourites/partials/_device_note.html" only %}
         {% endif %}
     {% endif %}
 </div>

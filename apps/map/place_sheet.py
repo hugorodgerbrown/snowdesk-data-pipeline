@@ -79,12 +79,14 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.cache import patch_cache_control
 from django.utils.translation import gettext as _
+from django.views.decorators.http import require_POST
 
 from apps.accounts.identity import attest_principal
 from apps.bulletins.models import RegionDayRating
 from apps.bulletins.services.selection import select_bulletin_for_date
 from apps.core.coordinates import parse_coordinates
 from apps.core.decorators import require_htmx
+from apps.favourites.device import device_ratelimit, posted_favourites
 from apps.favourites.models import Favourite
 from apps.favourites.relevance import annotate_problem_relevance
 from apps.ingest.public import CoreZone, problems_at
@@ -384,7 +386,6 @@ def resort_sheet_partial(request: HttpRequest, slug: str) -> HttpResponse:
         # The ski area it is part of, after the name (Hugo, 27 Nov 2026:
         # "Verbier · 4 Vallées"); "" for a resort that stands alone.
         "ski_area": resort.name_alt.strip(),
-        "signin_url": reverse("accounts:sign_in"),
     }
     response = render(request, "public/partials/_place_sheet_body.html", context)
     # SNOW-1318: ``private`` keeps it out of shared caches; the worker keeps
@@ -426,7 +427,59 @@ def favourite_sheet_partial(request: HttpRequest, uuid: UUID) -> HttpResponse:
         ),
         uuid=uuid,
     )
+    response = _render_favourite_sheet(request, favourite, target_date)
+    # SNOW-1313: ``private, no-cache`` rather than ``no-store``, so the
+    # service worker may keep the owner's copy for an offline read of a
+    # downloaded area — stamped with the principal the answer names
+    # (``attest_principal``) and served back to that principal alone
+    # (``'private-partial'`` in basemap_cache_core.js). ``private`` keeps it
+    # out of every shared cache; ``no-cache`` makes an online read
+    # revalidate, so a pin deleted elsewhere stops opening the moment the
+    # network can say so (its 404 drops the kept copy).
+    response["Cache-Control"] = "private, no-cache"
+    return attest_principal(response, request)
 
+
+@require_htmx
+@require_POST
+@device_ratelimit
+def device_pin_sheet_partial(request: HttpRequest) -> HttpResponse:
+    """Render the place sheet's body for a pin saved on a guest's device.
+
+    Args:
+        request: The incoming HTMX POST request: ``saves`` is a list of the
+            one pin (``apps.favourites.device``), ``?d=`` the day.
+
+    Returns:
+        ``favourite_sheet_partial``'s fragment, ``private, no-store``; 400
+        for a malformed date or pin, 404 for a save that is gone, 429 past
+        the rate limit.
+
+    """
+    target_date = _target_date(request)
+    if target_date is None:
+        return JsonResponse({"error": "bad_date"}, status=400)
+    favourites = posted_favourites(request)
+    if isinstance(favourites, HttpResponse):
+        return favourites
+    if len(favourites) != 1 or favourites[0].location is None:
+        return HttpResponse(status=404)
+    response = _render_favourite_sheet(request, favourites[0], target_date)
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+def _render_favourite_sheet(
+    request: HttpRequest, favourite: Favourite, target_date: date
+) -> HttpResponse:
+    """Render the place sheet's body for one saved pin.
+
+    Args:
+        request: The request being answered.
+        favourite: The pin, with ``region``, ``location`` and ``resort``.
+        target_date: The day the map is showing.
+
+    """
     # The row menu's Share hands over "<name> - <what3words link>", composed
     # here so autoescaping owns the name (favourites.views._attach_share_text).
     location = favourite.location
@@ -461,17 +514,7 @@ def favourite_sheet_partial(request: HttpRequest, uuid: UUID) -> HttpResponse:
             else "",
         }
     )
-    response = render(request, "public/partials/_place_sheet_body.html", context)
-    # SNOW-1313: ``private, no-cache`` rather than ``no-store``, so the
-    # service worker may keep the owner's copy for an offline read of a
-    # downloaded area — stamped with the principal the answer names
-    # (``attest_principal``) and served back to that principal alone
-    # (``'private-partial'`` in basemap_cache_core.js). ``private`` keeps it
-    # out of every shared cache; ``no-cache`` makes an online read
-    # revalidate, so a pin deleted elsewhere stops opening the moment the
-    # network can say so (its 404 drops the kept copy).
-    response["Cache-Control"] = "private, no-cache"
-    return attest_principal(response, request)
+    return render(request, "public/partials/_place_sheet_body.html", context)
 
 
 # SNOW-1610: the facts a reader can suggest, in reading order, with the key
@@ -756,7 +799,6 @@ def place_sheet_partial(request: HttpRequest, short_id: str) -> HttpResponse:
             # The forecast's source line names this place, not a pin.
             "forecast_anchor": "place",
             "saved_place": saved,
-            "favourites_eligible": request.user.is_authenticated,
             "signin_url": reverse("accounts:sign_in"),
             "section_day": target_date,
             "another_day": target_date != timezone.localdate(),
@@ -1045,8 +1087,6 @@ def location_sheet_partial(request: HttpRequest) -> HttpResponse:
             else _in_problem_terrain(context["bulletin"], ground),
             "fix_lat": latitude,
             "fix_lon": longitude,
-            "favourites_eligible": request.user.is_authenticated,
-            "signin_url": reverse("accounts:sign_in"),
             "section_day": target_date,
             "another_day": target_date != timezone.localdate(),
         }

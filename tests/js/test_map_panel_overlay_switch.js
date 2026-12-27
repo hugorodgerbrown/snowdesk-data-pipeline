@@ -62,9 +62,9 @@ function fakeBridge(enabled) {
  * The layers menu (one section holding the four rows) and one panel body
  * carrying all four switches, as _ugc_panel.html renders each one's foot.
  *
- * @param {{favouritesEligible?: boolean, menu?: boolean}} [options]
+ * @param {{routesEligible?: boolean, menu?: boolean}} [options]
  */
-function buildFixture({ favouritesEligible = true, menu = true } = {}) {
+function buildFixture({ routesEligible = true, menu = true } = {}) {
   const row = (key, label) => `
     <li role="none">
       <button type="button" role="menuitemcheckbox"
@@ -95,8 +95,7 @@ function buildFixture({ favouritesEligible = true, menu = true } = {}) {
     : '';
   document.body.innerHTML = `
     <div id="map"
-         data-favourites-eligible="${favouritesEligible}"
-         data-routes-eligible="true"></div>
+         data-routes-eligible="${routesEligible}"></div>
     <div class="map-controls-br" id="map-controls-br" data-expanded="true">
       <div class="map-control-group" id="map-control-group-map">
         <div id="basemap-pill" data-state="collapsed">
@@ -269,21 +268,21 @@ describe('what the row declines, the switch declines', () => {
   it('hands a signed-out visitor to sign-in, and puts the switch back', async () => {
     // The layers-menu row's own hand-off, inherited rather than restated:
     // nothing is ticked and no overlay is asked for.
-    buildFixture({ favouritesEligible: false });
+    buildFixture({ routesEligible: false });
     installBridges();
     await loadModules();
     window.pwaPanelOverlaySwitch.sync();
 
-    flip('favourites');
+    flip('routes');
 
     expect(document.getElementById('map-layer-signin-sheet').hidden).toBe(false);
-    expect(window.pwaFavouritesOverlay.show).not.toHaveBeenCalled();
-    expect(rowFor('favourites').getAttribute('aria-checked')).toBe('false');
-    expect(toggle('favourites').checked).toBe(false);
+    expect(window.pwaRoutesOverlay.show).not.toHaveBeenCalled();
+    expect(rowFor('routes').getAttribute('aria-checked')).toBe('false');
+    expect(toggle('routes').checked).toBe(false);
   });
 
   it('leaves field observations working signed out', async () => {
-    buildFixture({ favouritesEligible: false });
+    buildFixture({ routesEligible: false });
     installBridges();
     await loadModules();
 

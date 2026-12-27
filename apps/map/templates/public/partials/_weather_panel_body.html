@@ -25,7 +25,6 @@ Context:
   first_places     — how many places the first view lists.
   weather_page_url — the full Alpine forecast, or "" for a reader who
                      cannot open it.
-  signin_url       — the bare sign-in URL; the script adds the way back.
 {% endcomment %}
 <div
     data-panel-key="weather-panel:{{ day|date:'Y-m-d' }}"
@@ -170,18 +169,9 @@ Context:
                 </button>
             </div>
         {% endif %}
-    {% elif user.is_authenticated %}
+    {% else %}
         <p class="px-2 pb-3 text-sm text-text-2" data-testid="weather-places-none">
             {% trans "Tap a resort or a village on the map, then its star, to see its weather here." %}
         </p>
-    {% else %}
-        <p class="px-2 text-sm text-text-2" data-testid="weather-places-none">
-            {% trans "Sign in, then tap a resort or a village on the map and its star, to see its weather here." %}
-        </p>
-        <a
-            href="{{ signin_url }}"
-            data-signin-url="{{ signin_url }}"
-            class="flex min-h-11 items-center px-2 text-sm font-semibold text-accent hover:text-accent-hover"
-        >{% trans "Sign in" %}</a>
     {% endif %}
 </div>

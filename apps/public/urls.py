@@ -378,6 +378,11 @@ urlpatterns += [
         place_sheet.favourite_sheet_partial,
         name="favourite_sheet_partial",
     ),
+    path(
+        "partials/device-pin-sheet/",
+        place_sheet.device_pin_sheet_partial,
+        name="device_pin_sheet_partial",
+    ),
     # SNOW-1608: a listed place's sheet — a village search found.
     path(
         "partials/place-sheet/place/<short_id:short_id>/",

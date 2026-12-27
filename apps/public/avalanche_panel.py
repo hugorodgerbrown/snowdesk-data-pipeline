@@ -46,12 +46,15 @@ from django.utils import timezone
 from django.utils.cache import patch_cache_control
 from django.utils.formats import date_format
 from django.utils.translation import gettext as _
+from django.views.decorators.http import require_http_methods
 
 from apps.accounts.services.time_zone import account_zone
 from apps.bulletins.models import RegionDayRating
 from apps.bulletins.services import alerts as alerts_service
 from apps.bulletins.services.alert_wording import ALERT_TZ
 from apps.core.decorators import require_htmx
+from apps.favourites.device import device_ratelimit, posted_favourites
+from apps.favourites.models import Favourite
 from apps.public.alert_views import TODAY_SHOWN_EVENT
 from apps.public.today_body import TodaySection, country_sections
 from apps.regions.models import MicroRegion
@@ -153,27 +156,37 @@ def _danger(row: dict[str, Any]) -> tuple[int, int]:
 
 
 def build_followed_regions(
-    user: Any, day: datetime.date, today: datetime.date
+    user: Any,
+    day: datetime.date,
+    today: datetime.date,
+    device: list[Favourite] | None = None,
 ) -> FollowedRegions:
     """Build Your regions for a reader and a day.
 
     Args:
-        user: The reader; a signed-out one follows nothing here.
+        user: The reader.
         day: The day the map is showing.
         today: The local date, which tells "not out yet" from "none".
+        device: A guest's favourites, posted by their device (SNOW-1760);
+            read only for a reader with no account.
 
     Returns:
         One row per region. The query count does not grow with the list.
 
     """
-    if not user.is_authenticated:
-        return FollowedRegions()
-    names = _names_by_region(
-        [
+    if user.is_authenticated:
+        places = [
             *alerts_service.account_places(user, alerts_only=False),
             *alerts_service.trip_places(user, day),
         ]
-    )
+    else:
+        places = alerts_service.favourite_places(
+            favourite
+            for favourite in reversed(device or [])
+            if favourite.is_region_pin
+            or (favourite.resort is not None and not favourite.is_retired_resort)
+        )
+    names = _names_by_region(places)
     if not names:
         return FollowedRegions()
     ratings = {
@@ -229,25 +242,35 @@ def next_day_is_out(rows: list[dict[str, Any]], day: datetime.date) -> bool:
 
 
 @require_htmx
+@require_http_methods(["GET", "POST"])
+@device_ratelimit
 def avalanche_panel_partial(request: HttpRequest) -> HttpResponse:
     """Render Your regions for the day the map is showing.
 
     Args:
-        request: The incoming HTMX GET request; ``?d=`` is the day. Without
-            it the answer is for today, and names it in ``HX-Trigger``.
+        request: The incoming HTMX request; ``?d=`` is the day. Without it
+            the answer is for today, and names it in ``HX-Trigger``. A
+            guest's device posts its saves (SNOW-1760); an account's are
+            read here and a body is ignored.
 
     Returns:
         ``public/partials/_avalanche_panel_body.html``, ``private,
-        no-store``; 400 for a malformed day.
+        no-store``; 400 for a malformed day or saves, 429 past a guest's
+        rate limit.
 
     """
+    device: list[Favourite] | HttpResponse = []
+    if request.method == "POST" and not request.user.is_authenticated:
+        device = posted_favourites(request)
+    if isinstance(device, HttpResponse):
+        return device
     today = timezone.localdate()
     asked = request.GET.get("d") or ""
     try:
         day = datetime.date.fromisoformat(asked) if asked else today
     except ValueError:
         return JsonResponse({"error": "bad_date"}, status=400)
-    regions = build_followed_regions(request.user, day, today)
+    regions = build_followed_regions(request.user, day, today, device)
     next_day = day + datetime.timedelta(days=1)
     response = render(
         request,
