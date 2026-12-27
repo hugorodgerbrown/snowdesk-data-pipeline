@@ -2,7 +2,7 @@
 name: environment-network-allowlist
 description: Canonical egress allowlist (bare + *. pairs) for Claude Code on the web — EGRESS_BLOCKED hosts, provider APIs, basemaps, scan sites
 status: current
-last-reviewed: 2026-12-09
+last-reviewed: 2026-12-27
 ---
 
 # Environment network allow-list
@@ -203,6 +203,16 @@ from that function, not from a style URL, when a basemap changes.
 | `tracxn.com`, `*.tracxn.com` | bare open, `www.` blocked |
 | `the-ski-guru.com`, `*.the-ski-guru.com` | bare open, `www.` blocked |
 | `uptodown.com`, `*.uptodown.com` | bare open, `www.` blocked |
+| `beyondmaps.app`, `*.beyondmaps.app` | blocked 2026-12-27, not yet applied |
+| `skitourenguru.ch`, `*.skitourenguru.ch` | blocked 2026-12-27, not yet applied |
+| `buycycle.com`, `*.buycycle.com` | blocked 2026-12-27, not yet applied |
+| `mountainsafetycollective.org`, `*.mountainsafetycollective.org` | blocked 2026-12-27, not yet applied |
+| `explorersweb.com`, `*.explorersweb.com` | blocked 2026-12-27, not yet applied |
+| `pitchbook.com`, `*.pitchbook.com` | blocked 2026-12-27, not yet applied |
+| `alpstrack.com`, `*.alpstrack.com` | blocked 2026-12-27, not yet applied |
+| `outmap.pro`, `*.outmap.pro` | blocked 2026-12-27, not yet applied |
+| `skiallday.app`, `*.skiallday.app` | blocked 2026-12-27, not yet applied |
+| `beyondmaps.nl`, `*.beyondmaps.nl` | blocked 2026-12-27, not yet applied |
 | `apps.apple.com` (exact host) | open |
 | `play.google.com` (exact host) | open |
 
@@ -214,7 +224,10 @@ listings for version history instead.
 
 ### Paste-ready
 
-The 87 entries above, one per line, in the same group order — all
+The 110 entries above, one per line. The last 20, from the 2026-12-27
+competitor scan, are **not yet applied**. The five before them (the BRA
+archive hosts and `suunto.com`) were in the tables but missing from this
+block until 2026-12-27; their status is in the tables. The other 85 are
 applied: the place-data pairs (SNOW-1609) by 2026-12-01, the
 `playwright.dev` pair on 2026-09-30, the other 81 on 2026-09-29 (the
 MaxMind R2 host in a second pass the same day, after review caught the
@@ -306,6 +319,31 @@ uptodown.com
 *.uptodown.com
 apps.apple.com
 play.google.com
+meteofrance.s3.sbg.io.cloud.ovh.net
+data.gouv.fr
+*.data.gouv.fr
+suunto.com
+*.suunto.com
+beyondmaps.app
+*.beyondmaps.app
+skitourenguru.ch
+*.skitourenguru.ch
+buycycle.com
+*.buycycle.com
+mountainsafetycollective.org
+*.mountainsafetycollective.org
+explorersweb.com
+*.explorersweb.com
+pitchbook.com
+*.pitchbook.com
+alpstrack.com
+*.alpstrack.com
+outmap.pro
+*.outmap.pro
+skiallday.app
+*.skiallday.app
+beyondmaps.nl
+*.beyondmaps.nl
 ```
 
 ### The live policy, and what to change
@@ -409,6 +447,30 @@ because git traffic goes through the session's own git proxy.
 Each section below records one block as it was found. The canonical list
 above supersedes them; they stay as the record of why each domain was
 asked for.
+
+## Requested — 2026-12-27 (competitor-scan routine)
+
+All refused by the session's network policy (`getaddrinfo ENOTFOUND` from
+WebFetch, or a 403 on CONNECT), not a site's own 403. `buycycle.com`
+(requested 2026-12-20) and `skitourenguru.ch` (requested earlier; this time
+`info.skitourenguru.ch`) failed again.
+
+- `www.beyondmaps.app` — BEYOND, a free browser-based ski-touring map using
+  our three providers' bulletins. **High priority.** Add `beyondmaps.app`
+  and `*.beyondmaps.app`.
+- `mountainsafetycollective.org` — announcement of its Skida partnership.
+  Add `mountainsafetycollective.org` and `*.mountainsafetycollective.org`.
+- `explorersweb.com` — article on TOPR's warning about third-party
+  avalanche apps. Add `explorersweb.com` and `*.explorersweb.com`.
+- `pitchbook.com` — AvaRisk's and Skida's funding entries; may be walled
+  even once allowed. Add `pitchbook.com` and `*.pitchbook.com`.
+- `alpstrack.com` — Alpine tour app with bulletins, seen in search only.
+  Add `alpstrack.com` and `*.alpstrack.com`.
+- `www.outmap.pro` — a profiled competitor's own site. Add `outmap.pro`
+  and `*.outmap.pro` if not already applied.
+- `skiallday.app` and `www.beyondmaps.nl` — a ski-app ranking and a bulletin
+  viewer that surfaced in search. Low priority. Add both domains and their
+  `*.` wildcards.
 
 ## Requested — 2026-12-20 (competitor-scan routine)
 
