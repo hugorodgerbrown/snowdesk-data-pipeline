@@ -97,6 +97,10 @@ class TestSend:
         assert "map.intro.card" not in fivebar.GOAL_EVENTS
         assert "map.welcome.chosen" not in fivebar.GOAL_EVENTS
 
+    def test_a_tab_tap_is_a_goal(self) -> None:
+        """SNOW-1758: taps on the app's tab bar are counted."""
+        assert "map.tab.tapped" in fivebar.GOAL_EVENTS
+
 
 class TestExplorerSite:
     """SNOW-1540: the GPX Explorer's goals go to a fivebar site of its own."""

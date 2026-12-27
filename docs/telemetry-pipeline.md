@@ -249,6 +249,14 @@ change the frozenset + document the property shape here.
   `resort` / `region`), `map.resort_guide.exited` with the `step` it was
   left on, `map.resort_guide.finished`, and `map.resort_guide.pinned` (the
   finish card's pin pressed). All but the per-step event are fivebar goals.
+- **The app's tab bar** (SNOW-1758): `map.tab.tapped`, from
+  `static/js/app_tab_taps.js`, for each tap on a tab of the installed
+  app's bar, on every page that carries it. `properties.tab` is `map` /
+  `today` / `saved` / `help`; `opens` is false when the tap only closes a
+  panel, or is Map; `on_map` says whether the bar was the map's; `bar` is
+  `app`. No day, place or object. A fivebar goal, and sent only while the
+  reader shares usage data, so it compares tabs with each other and does
+  not count users.
 - **Uncaught client errors** (SNOW-894 — `js.error`, deliberately its own
   namespace): every uncaught exception and unhandled rejection, from
   `static/js/error_reporting.js`. See the emitter table below for the

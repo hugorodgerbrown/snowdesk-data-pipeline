@@ -198,6 +198,15 @@ class TestOnEveryPage:
 
         assert _lit(bar) == []
 
+    @pytest.mark.parametrize("name", ["public:resorts", "public:map"])
+    def test_taps_are_counted_wherever_the_bar_is(
+        self, client: Client, name: str
+    ) -> None:
+        """SNOW-1758: the tap counter loads once, from the bundle on the map."""
+        content = client.get(reverse(name)).content.decode()
+
+        assert content.count("js/app_tab_taps") == 1
+
     def test_the_header_keeps_the_avatar_menu(self, client: Client) -> None:
         client.force_login(UserFactory.create())
 

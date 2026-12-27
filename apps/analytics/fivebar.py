@@ -87,6 +87,8 @@ GOAL_EVENTS: frozenset[str] = frozenset(
         "map.example.opened",
         "map.example.exited",
         "map.example.finished",
+        # SNOW-1758: which tab of the app's bar people tap.
+        "map.tab.tapped",
         # SNOW-1231: how far the "Find a resort" walkthrough gets.
         "map.resort_guide.opened",
         "map.resort_guide.exited",

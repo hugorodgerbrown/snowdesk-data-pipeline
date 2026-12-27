@@ -322,3 +322,6 @@ saved_flyout.js
 # panels every module above attaches (today_panel.js, saved_panel.js),
 # Saved › Downloads among them.
 app_tabbar.js
+# SNOW-1758: counts taps on the bar. public/base.html loads it on every
+# other page that carries the bar.
+app_tab_taps.js

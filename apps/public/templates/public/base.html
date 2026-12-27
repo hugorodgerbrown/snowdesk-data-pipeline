@@ -51,7 +51,7 @@ site_footer     : the global site footer. Default = the small SLF
 extra_js        : scripts loaded at end of <body>. Used by
                   accounts/ templates to inject HTMX.
 {% endcomment %}
-{% load i18n og_tags pwa_splash static %}
+{% load app_tabbar i18n og_tags pwa_splash static %}
 <!DOCTYPE html>
 <html lang="{{ LANGUAGE_CODE }}">
     <head>
@@ -332,6 +332,10 @@ extra_js        : scripts loaded at end of <body>. Used by
         {# below use optional chaining (window.pwaTelemetry?.emit) so    #}
         {# the load order is defensive rather than strict.                #}
         <script src="{% static 'js/telemetry.js' %}" defer></script>
+        {# SNOW-1758: counts taps on the app's tab bar, included above, as #}
+        {# `map.tab.tapped`. On the map it is in the map_surfaces bundle.  #}
+        {% app_tabbar_state as tabbar %}
+        {% if not tabbar.on_map %}<script src="{% static 'js/app_tab_taps.js' %}" defer></script>{% endif %}
         {# SNOW-376: pure backoff/classification helpers shared by the      #}
         {# page (below) and the SW's Background Sync self-drain path       #}
         {# (static/js/sw.js, via importScripts). Must load BEFORE          #}
