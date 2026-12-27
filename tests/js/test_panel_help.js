@@ -200,6 +200,21 @@ describe('the "?"', () => {
     expect(document.activeElement).toBe(sheet().querySelector('.all [data-panel-turn]'));
   });
 
+  it('leaves on its front a panel closed and opened again during the turn', async () => {
+    await load();
+    tab('weather').click();
+    turnButton().click();
+    tab('weather').click();
+    tab('weather').click();
+    settle();
+    expect(side()).toBe('front');
+    expect(document.activeElement.getAttribute('role')).not.toBe('heading');
+    expect(sheet().hasAttribute('data-panel-turning')).toBe(false);
+    turnButton().click();
+    settle();
+    expect(side()).toBe('back');
+  });
+
   it('leaves alone a panel closed during the turn', async () => {
     await load();
     tab('weather').click();
@@ -254,6 +269,32 @@ describe('leaving the back', () => {
     tab('avalanche').click();
     expect(sheet('avalanche').dataset.detent).toBe('half');
     expect(side('avalanche')).toBe('front');
+  });
+
+  it("another tab is handed the front's height, not one still gliding to it", async () => {
+    await load();
+    tab('weather').click();
+    turnButton().click();
+    settle();
+    // A browser reports the old height until the transition ends, unless the
+    // height was set, and laid out, with the transition off.
+    const laidOut = [];
+    Object.defineProperty(sheet(), 'offsetHeight', {
+      configurable: true,
+      get() {
+        laidOut.push([sheet().style.transition, side()]);
+        return 0;
+      },
+    });
+    let handed = null;
+    const handOff = window.MapSheet.handOff;
+    window.MapSheet.handOff = () => {
+      handed = [sheet().style.transition, laidOut.at(-1)];
+      return handOff();
+    };
+    tab('avalanche').click();
+    window.MapSheet.handOff = handOff;
+    expect(handed).toEqual(['', ['none', 'front']]);
   });
 
   it('an alert shows the panel, not its help', async () => {

@@ -117,14 +117,31 @@
    * @returns {void}
    */
   function turn(sheet, side, atOnce) {
-    if (atOnce || reducedMotion()) {
+    if (atOnce) {
+      // Whoever asked measures the panel next (MapSheet.handOff), so it takes
+      // its new height now, not over the sheet's height transition.
+      const was = sheet.style.transition;
+      sheet.style.transition = 'none';
+      show(sheet, side);
+      void sheet.offsetHeight;
+      sheet.style.transition = was;
+      return;
+    }
+    if (reducedMotion()) {
       show(sheet, side);
       return;
     }
     sheet.setAttribute('data-panel-turning', 'away');
+    // Each opening fills the sheet afresh, so this is the one being turned.
+    const opening = partsOf(sheet, side)[0];
     const finish = function () {
       if (turning) window.clearTimeout(turning.timer);
       turning = null;
+      // Closed during the turn, and perhaps opened again on its front.
+      if (!opening || !sheet.contains(opening) || sheet.hidden) {
+        sheet.removeAttribute('data-panel-turning');
+        return;
+      }
       show(sheet, side);
       sheet.setAttribute('data-panel-turning', 'back');
       window.setTimeout(function () {
