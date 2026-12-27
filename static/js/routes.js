@@ -208,6 +208,8 @@
     'upload-limit': "You've reached your saved-route limit. Remove one to upload another.",
     'upload-failed': "That route couldn't be uploaded. Try again.",
     'tour-action-failed': "That couldn't be done. Try again.",
+    'under-routes': 'On the map under Your routes.',
+    'under-season': 'On the map under Your season, on %(day)s.',
     'share-copied': 'Link copied.',
     'share-failed': "That link couldn't be created. Try again.",
     'failed-invalid': "The line couldn't be saved as a route. Edit it and try again.",
@@ -529,10 +531,13 @@
   // ``open`` is the roundel's own open path, so it goes through
   // MapSheet.attach's registration with window.pwaMapOverlays. Frozen,
   // like every other window.pwa* bridge.
+  // ``upload`` (SNOW-1753) is the phone Routes panel's Upload GPX: the same
+  // picker and the same card, which opens this sheet when it is shut.
   window.pwaRoutesSheet = Object.freeze({
     open: openSheet,
     close: closeSheet,
     isOpen: controller.isOpen,
+    upload: openPicker,
   });
 
   // ---------------------------------------------------------------------------
@@ -559,7 +564,14 @@
     if (handleFocusClick(event)) return;
     if (handleShareClick(event)) return;
     if (handleRenameClick(event)) return;
-    if (!target.closest('[data-panel-add]')) return;
+    if (target.closest('[data-panel-add]')) openPicker();
+  });
+
+  /** Ask for a GPX file, which `upload` then sends.
+   *
+   * @returns {void}
+   */
+  function openPicker() {
     if (!UPLOAD_ELIGIBLE || !uploadInput) return;
     // Refuse before the picker rather than after the choice: making
     // somebody find a file, then telling them it cannot be sent, wastes
@@ -569,7 +581,7 @@
       return;
     }
     uploadInput.click();
-  });
+  }
 
   // SNOW-830: the Remove confirm is NOT here. It is `hx-confirm` on the
   // form itself (routes/partials/_route_row_menu_items.html), which htmx
@@ -1075,6 +1087,60 @@
     input.addEventListener('blur', commitName);
   }
 
+  /** Open this sheet for a card, when the upload was asked for elsewhere.
+   *
+   * The phone's Routes panel uploads with this sheet shut (SNOW-1753), and
+   * the card replaces that panel at the height it had.
+   *
+   * @returns {void}
+   */
+  function openForCard() {
+    if (controller.isOpen()) return;
+    window.MapSheet.handOff?.();
+    controller.open();
+  }
+
+  /** Whether the phone's bar by subject is drawn, whose Routes panel has
+   * the switches the cards name (SNOW-1753).
+   *
+   * @returns {boolean}
+   */
+  function hasRoutesPanel() {
+    return !!window.pwaPhoneTabsCore?.inGate();
+  }
+
+  /** Say on the open card which switch draws the new line.
+   *
+   * @param {string} text
+   * @returns {void}
+   */
+  function sayUnderSwitch(text) {
+    const line = /** @type {HTMLElement|null} */ (sheet.querySelector('[data-card-switch-line]'));
+    if (!line) return;
+    line.textContent = text;
+    line.hidden = false;
+  }
+
+  /** Show a new recording's line, and say where it is (SNOW-1753).
+   *
+   * Your season draws the date row's day only, so the row moves to the
+   * trip's day; it stays there, as it does when a recorded day is opened
+   * from Saved. Elsewhere than the phone's bar nothing moves.
+   *
+   * @param {string} html The answer: _tour_uploaded.html.
+   * @returns {void}
+   */
+  function revealTrip(html) {
+    const day = parseAnswer(html)?.querySelector('[data-upload-tour]')?.getAttribute('data-upload-date');
+    if (!day || !hasRoutesPanel()) return;
+    window.pwaYourSeasonLayer?.show();
+    document.dispatchEvent(new CustomEvent('snowdesk:scrub-to', { detail: { date: day } }));
+    window.pwaRowFocus?.reveal({ overlay: null, coordinates: uploadedBounds(html) });
+    sayUnderSwitch(
+      interpolate(STRINGS['under-season'], { day: formatDateWeekday(day, readTodayDateParam()) }),
+    );
+  }
+
   /** Post one of the trip card's actions and show its answer (SNOW-1568).
    *
    * Add to answers the joined trip's card, shown whole. Any refusal is a
@@ -1114,6 +1180,7 @@
           // SNOW-1731: and the plan it joined is Recorded now, the upload's
           // own line gone, so the trips' lines are read again too.
           announceTripsChanged();
+          revealTrip(answer.body);
           return;
         }
         if (button) button.disabled = false;
@@ -1219,10 +1286,13 @@
         // card says so and carries its actions. SNOW-1731: the trip's line
         // is a Recorded line on the map, so the trips are announced and
         // map.js reads their lines again; the routes feed has nothing new,
-        // so there is no routes announcement and no reveal.
+        // so there is no routes announcement. SNOW-1753: on the phone's bar
+        // it is revealed on its own day.
+        openForCard();
         if (uploadedTour(html)) {
           showTourCard(html, 'route-tour-confirmation-template');
           announceTripsChanged();
+          revealTrip(html);
           return;
         }
 
@@ -1244,6 +1314,7 @@
           }
           // SNOW-1734: the route's name, editable, from its row's rename
           // hook (the uuid) and label.
+          if (hasRoutesPanel()) sayUnderSwitch(STRINGS['under-routes']);
           const parsed = parseAnswer(html);
           const pencil = parsed ? parsed.querySelector('[data-route-rename]') : null;
           showCardTools(pencil ? pencil.getAttribute('data-route-rename') || '' : '');
@@ -1676,6 +1747,7 @@
     if (!uploadedTour(detail.xhr.responseText)) return;
     showTourCard(detail.xhr.responseText, 'route-tour-confirmation-template');
     announceTripsChanged();
+    revealTrip(detail.xhr.responseText);
   });
 
   // ---------------------------------------------------------------------------

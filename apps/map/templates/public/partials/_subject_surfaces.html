@@ -21,7 +21,8 @@ loaded into ``data-subject-body`` by static/js/subject_panel_body.js, which
 also swaps the panel's two views (``data-panel-view``): the first, and the
 whole list. Terrain (SNOW-1749) shows what the steep terrain filter is set to,
 in three rows, and lets the bulletin set it (static/js/terrain_panel.js).
-Routes holds its first rows; SNOW-1753 adds the rest. docs/decisions/phones-get-one-bar-by-subject.md.
+Routes (SNOW-1753) ends with the saved list, drawing and uploading, which
+route_draw.js and routes.js already do. docs/decisions/phones-get-one-bar-by-subject.md.
 
 Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
 ``routes_upload_eligible``, as _map_embed.html's Layers menu reads them.
@@ -132,10 +133,14 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
     <div data-sheet-drag>
         {% include "includes/_sheet_header.html" with title=routes_title icon_template="includes/_icon_route.html" close_action="dismiss" title_class="text-lg font-semibold" only %}
     </div>
-    <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4">
+    <div
+        class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4"
+        data-panel-key="routes-panel:now"
+        data-panel-label="{{ routes_title }}"
+    >
         {% if route_drawing_enabled %}
             {% trans "SAC routes" as row_sac_routes %}
-            {% include "includes/_panel_layer_row.html" with switch="ski_touring" label=row_sac_routes icon="compass" only %}
+            {% include "includes/_panel_layer_row.html" with switch="ski_tours" label=row_sac_routes icon="compass" only %}
         {% endif %}
         {% trans "Your routes" as row_your_routes %}
         {% include "includes/_panel_layer_row.html" with switch="routes" label=row_your_routes icon="route" only %}
@@ -146,7 +151,15 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
         {% endif %}
         <div class="mt-1 border-t border-border pt-1">
             {% trans "Saved routes" as row_saved_routes %}
-            {% include "includes/_panel_layer_row.html" with lead="saved-routes" label=row_saved_routes icon="favourite" only %}
+            {% include "includes/_panel_layer_row.html" with open="saved-routes" label=row_saved_routes icon="favourite" only %}
+            {% if route_drawing_enabled %}
+                {% trans "Draw a route" as row_draw_route %}
+                {% include "includes/_panel_layer_row.html" with lead="draw-route" label=row_draw_route icon="pencil" only %}
+            {% endif %}
+            {% if routes_upload_eligible %}
+                {% trans "Upload GPX" as row_upload_gpx %}
+                {% include "includes/_panel_layer_row.html" with lead="upload-route" label=row_upload_gpx icon="plus" only %}
+            {% endif %}
         </div>
     </div>
 </template>

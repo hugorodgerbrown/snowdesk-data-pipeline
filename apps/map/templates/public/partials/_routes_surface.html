@@ -131,7 +131,7 @@ Context expected:
     {# SNOW-904 took it away; the two-capsule column brought it back as    #}
     {# "Show on the map", bound to the layers menu's Routes row by         #}
     {# static/js/map_panel_overlay_switch.js, which finds it by this id.   #}
-    {% include "includes/_ugc_panel.html" with title=route_list_title icon_template="includes/_icon_route.html" context_line=routes_context_line section_label=routes_section_label rows_template="public/partials/_routes_panel_rows.html" cta_label=route_add_label toggle_id="map-routes-overlay-toggle" header_actions_template=route_add_menu_template foot_replaces_add=route_drawing_enabled saved_tab="routes" %}
+    {% include "includes/_ugc_panel.html" with title=route_list_title icon_template="includes/_icon_route.html" context_line=routes_context_line section_label=routes_section_label rows_template="public/partials/_routes_panel_rows.html" cta_label=route_add_label toggle_id="map-routes-overlay-toggle" header_actions_template=route_add_menu_template foot_replaces_add=route_drawing_enabled saved_tab="routes" panel_key="saved-routes:list" panel_label=route_list_title %}
 </template>
 {# Optimistic-confirmation template (SNOW-886) — cloned into #route-sheet  #}
 {# by routes.js the instant route_create answers 200, modelled on           #}
@@ -185,6 +185,8 @@ Context expected:
         <p class="text-sm text-text-2" data-route-tour-notice data-testid="route-tour-notice">
             {% trans "Your file has times, so it is a trip on the day you skied." %}
         </p>
+        {# SNOW-1753: the switch its line belongs to, on the phone's bar.  #}
+        <p class="text-sm text-text-2" data-card-switch-line hidden></p>
         <div data-tour-actions-slot data-testid="route-tour-actions" class="grid w-full max-w-xs gap-2"></div>
         <button
             type="button"
@@ -207,7 +209,9 @@ Context expected:
         <p class="text-base font-medium text-text-1">{% trans "Route saved!" %}</p>
         {# SNOW-1734: the route's name, editable; routes.js fills it. #}
         {% include "includes/_card_name_field.html" with label=route_name_label only %}
-        <p class="text-sm text-text-2">
+        {# SNOW-1753: on the phone's bar by subject, routes.js names the    #}
+        {# switch the line belongs to here instead.                         #}
+        <p class="text-sm text-text-2" data-card-switch-line>
             {% trans "Your route has been added to the map." %}
         </p>
         {# SNOW-996: "Imported the first of 3 tracks", copied in by routes.js #}
@@ -299,6 +303,9 @@ Context expected:
     <span data-string="upload-failed">{% trans "That route couldn't be uploaded. Try again." %}</span>
     {# SNOW-1568: Add to, on the trip's card, refused.                      #}
     <span data-string="tour-action-failed">{% trans "That couldn't be done. Try again." %}</span>
+    {# SNOW-1753: which of the phone Routes panel's switches draws it.     #}
+    <span data-string="under-routes">{% trans "On the map under Your routes." %}</span>
+    <span data-string="under-season">{% blocktrans %}On the map under Your season, on %(day)s.{% endblocktrans %}</span>
     {# SNOW-764: the two outcomes of Share that need words. The other two   #}
     {# deliberately say nothing — a share sheet that opened is on screen    #}
     {# and needs no announcement, and a user who cancelled it declined, so  #}

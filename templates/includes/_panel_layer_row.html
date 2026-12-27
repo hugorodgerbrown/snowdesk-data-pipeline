@@ -22,7 +22,10 @@ Parameters (passed via {% include … with … only %}):
             script turns and paints ("terrain-sync", terrain_panel.js). It
             is not a layer, so it never turns the tab blue. A switch row.
   lead    (string) — where the row leads, a key of phone_tabs.js's LEADS.
-            Renders a chevron row. One of `switch`, `toggle` and `lead` is given.
+            Renders a chevron row.
+  open    (string) — the list the row opens with a way back to this panel,
+            a kind static/js/map_panel_trail.js knows ("saved-routes"). A
+            chevron row. One of `switch`, `toggle`, `lead` and `open` is given.
   detail  (string, optional) — one small line under the name.
   checked (bool, optional) — draw the switch on: the component library.
 {% endcomment %}
@@ -37,6 +40,9 @@ Parameters (passed via {% include … with … only %}):
         role="switch"
         aria-checked="{{ checked|yesno:'true,false' }}"
         data-panel-toggle="{{ toggle }}"
+    {% elif open %}
+        data-panel-open="{{ open }}"
+        data-panel-id="list"
     {% else %}
         data-panel-lead="{{ lead }}"
     {% endif %}

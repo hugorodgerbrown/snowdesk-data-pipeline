@@ -12,6 +12,9 @@ an upload's response — the bbox as ``data-row-focus`` and one line as
 routes.js to show the trip's confirmation card. The row is read, never
 swapped into the page.
 
+``data-upload-date`` (SNOW-1753) is the trip's day, which routes.js moves the
+phone map's date row to: Your season draws a recording on its own day only.
+
 ``[data-tour-actions]`` (SNOW-1568) is what the card offers, and routes.js
 copies it into the card: Open trip, Edit recording (SNOW-1741, opening the
 trip on the map with the recording's panel), and one "Add to <trip> ·
@@ -34,7 +37,7 @@ Context:
     {% else %}
         {% trans "Your file has times, so it is a trip on the day you skied." as row_notice %}
     {% endif %}
-    <ul data-upload-tour="{{ uuid }}">
+    <ul data-upload-tour="{{ uuid }}" data-upload-date="{{ trip.date|date:'Y-m-d' }}">
         {% include "includes/_ugc_panel_row.html" with row_id="tour-"|add:uuid label=trip.display_name label_testid="tour-uploaded-label" meta=row_meta notice=row_notice focus_target=row_focus_target focus_label=row_focus_label %}
     </ul>
     <div data-tour-actions class="grid w-full gap-2">

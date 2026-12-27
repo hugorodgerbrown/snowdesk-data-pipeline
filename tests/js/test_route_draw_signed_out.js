@@ -94,6 +94,18 @@ await import('../../static/js/route_draw.js');
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 
+describe('drawing as a guest (SNOW-1753)', () => {
+  it('starts without asking to sign in', async () => {
+    const href = window.location.href;
+    window.pwaRouteDraw.start();
+    await settle();
+    expect(sheet.hidden).toBe(false);
+    expect(sheet.querySelector('[data-route-draw-add]')).not.toBeNull();
+    expect(window.location.href).toBe(href);
+    drawController.close();
+  });
+});
+
 describe('a stamped draft with no one signed in', () => {
   it('is kept exactly as stored, through load and queue changes', async () => {
     await settle();

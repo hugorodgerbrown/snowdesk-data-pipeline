@@ -61,6 +61,9 @@
   'use strict';
 
   var SHEET_IDS = ['region-sheet', 'place-sheet', 'weather-sheet'];
+  // SNOW-1753: Saved › Routes gets a pill too, back to the phone's Routes
+  // panel, whose Saved routes row opened it.
+  var PILL_SHEET_IDS = SHEET_IDS.concat(['route-sheet']);
   // SNOW-1366: the Today card's header links (SNOW-1507) open a
   // region the same way, so a link in it is followed too. It is not one of
   // the place sheets above (it gets no back pill of its own and is not
@@ -70,8 +73,9 @@
   // SNOW-1479: so is the favourites sheet, whose Places list's root carries
   // `data-panel-key="places:now"` (the `places` kind in openKey).
   // So are the phone's Weather and Avalanche panels (`weather-panel:<day>`,
-  // SNOW-1750; `avalanche-panel:<day>`, SNOW-1751).
-  var LINK_SHEET_IDS = SHEET_IDS.concat(['today-sheet', 'favourite-sheet', 'subject-weather-sheet', 'subject-avalanche-sheet']);
+  // SNOW-1750; `avalanche-panel:<day>`, SNOW-1751) and its Routes panel
+  // (`routes-panel:now`, SNOW-1753).
+  var LINK_SHEET_IDS = SHEET_IDS.concat(['today-sheet', 'favourite-sheet', 'subject-weather-sheet', 'subject-avalanche-sheet', 'subject-routes-sheet']);
   var found = document.getElementById('panel-trail-back-template');
   if (!(found instanceof HTMLTemplateElement)) return;
   var template = found;
@@ -101,7 +105,7 @@
    * @returns {HTMLElement[]}
    */
   function sheets() {
-    return SHEET_IDS
+    return PILL_SHEET_IDS
       .map(function (id) { return document.getElementById(id); })
       .filter(function (el) { return el !== null; });
   }
@@ -144,9 +148,10 @@
       if (window.pwaTodayPanel) window.pwaTodayPanel.open({ followMap: true });
     } else if (kind === 'places') {
       if (window.pwaFavouritesSheet) window.pwaFavouritesSheet.open();
-    } else if (kind === 'weather-panel' || kind === 'avalanche-panel') {
-      /** @type {'weather' | 'avalanche'} */
-      var tab = kind === 'weather-panel' ? 'weather' : 'avalanche';
+    } else if (kind === 'saved-routes') {
+      if (window.pwaSavedPanel) window.pwaSavedPanel.openAt('routes');
+    } else if (kind === 'weather-panel' || kind === 'avalanche-panel' || kind === 'routes-panel') {
+      var tab = /** @type {'weather' | 'avalanche' | 'routes'} */ (kind.replace('-panel', ''));
       if (window.pwaPhoneTabs && window.pwaPhoneTabs.openTab() !== tab) window.pwaPhoneTabs.select(tab);
     } else if (kind === 'weather') {
       if (window.pwaWeatherDetail) window.pwaWeatherDetail.open(id, dateKey || undefined);
@@ -233,7 +238,7 @@
     following = null;
     var target = /** @type {Element|null} */ (ev.target instanceof Element ? ev.target : null);
     if (!target) return;
-    var link = target.closest('a[data-panel-open]');
+    var link = target.closest('[data-panel-open]');
     if (!link) return;
     var inSheet = LINK_SHEET_IDS.some(function (id) {
       var sheet = document.getElementById(id);
@@ -255,7 +260,7 @@
         shown: false,
       }
       : null;
-    following = { key: to, href: /** @type {HTMLAnchorElement} */ (link).href };
+    following = { key: to, href: /** @type {HTMLAnchorElement} */ (link).href || '' };
     window.MapSheet?.handOff?.();
   }, true);
 
