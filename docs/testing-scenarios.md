@@ -1282,6 +1282,30 @@ for you.
 | 5 | Sign out, open **Routes** and switch **Your routes** on | The sign-in prompt opens and the switch stays off |
 | 6 | Open `/help/` and tap **Weather** | The map opens with the Weather panel up |
 
+### Scenario P14d: The Weather panel (SNOW-1750, behind `phone_tabs`)
+
+> Manual for the app, as P14 is. What the panel says is asserted in
+> [tests/map/test_weather_panel.py](../tests/map/test_weather_panel.py), and
+> loading, the two views and the ways out in
+> [tests/js/test_weather_panel.js](../tests/js/test_weather_panel.js).
+
+**Goal**: Verify the panel gives the Alpine forecast, then the reader's own
+places, for the day the map shows.
+
+**Preconditions**: As P14c, with four or more places followed, one a dropped
+pin.
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | Tap **Weather** | **Weather points** and its switch; **Across the Alps** shut, with the wind in one line; **Your places** with the first three, A to Z, each with its height, sky, high and new snow |
+| 2 | Tap **Across the Alps** | It opens in place: four days of snowfall for the Northern, Inner and Southern Alps, the map's day tinted |
+| 3 | Move the date row a day on | The table and every place follow it; Across the Alps stays open |
+| 4 | Tap **Show all N places**, then the arrow in the header | The panel lists every place, then returns to the first three |
+| 5 | Tap a resort, then **‹ Weather** in its sheet | The resort's sheet opens with its snowfall chart; the pill brings the Weather panel back |
+| 6 | Tap the dropped pin's row | The pin's sheet opens; the map does not move |
+| 7 | Move the date row past the forecast | "There is no Alpine forecast for this day" with **Go to today**, which moves the date row back |
+| 8 | Remove every followed place and open the panel | **Across the Alps** is open, and a line says how to follow a place |
+
 ### Scenario P14b: Saved from the star, in a browser (SNOW-1481)
 
 > Manual: the docking is layout, asserted from the stylesheet and the

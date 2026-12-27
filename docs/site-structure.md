@@ -112,6 +112,7 @@ guarded by `require_htmx` (a plain HTTP request gets a 400 — invariant 4 in
 - `/partials/season/<region_id>/` — the bulletin page's danger calendar, from the region's first rated day ([`docs/calendar.md`](calendar.md))
 - `/partials/region-sheet/<region_id>/` — the phone region sheet's body, opened by any region selection on a phone (SNOW-1098, `apps/map/region_sheet.py`)
 - `/partials/place-sheet/resort/<slug>/` and `/partials/place-sheet/favourite/<uuid>/` — the phone place sheet's body, opened by a resort-pin or saved-pin tap on a phone; the favourite one is owner-only, a 404 for anyone else (SNOW-1100, `apps/map/place_sheet.py`)
+- `/partials/weather-panel/?d=<date>` — the phone's Weather panel under its switch: Across the Alps and the reader's own places, `private, no-store` (SNOW-1750, `apps/map/weather_panel.py`)
 - `/partials/report/`, `/partials/report/form/`, `/partials/report/list/`,
   `/partials/report/<uuid>/delete/` — field-report submission, the
   reporter's own list, and delete

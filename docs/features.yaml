@@ -128,6 +128,7 @@ groups:
     features:
       - {name: Install as an app, status: live, who: installed app, what: "Home-screen app with Map, Today, Saved and Help tabs"}
       - {name: Bar by subject, status: live, flag: phone_tabs, who: installed app on a phone, what: "Avalanche, Weather, Terrain, Routes and Saved, each a panel over one map"}
+      - {name: Weather panel, status: live, flag: phone_tabs, who: installed app on a phone, what: "The Alpine snowfall forecast, then each place you follow with its sky, high and new snow, for the day on the map"}
       - {name: Offline areas, status: live, what: "Download an area, or the area around you, for use with no signal"}
       - {name: What this device holds, status: live, what: "/offline/ shows each downloaded area and what is cached"}
       - {name: Dark mode, status: live, what: "Follows the device, or set per browser"}

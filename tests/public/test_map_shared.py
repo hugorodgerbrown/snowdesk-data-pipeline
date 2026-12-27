@@ -30,6 +30,7 @@ from apps.public.map_shared import (
     map_3d_view_enabled,
     map_beyond_switzerland_contours_enabled,
     map_modes_enabled,
+    weather_page_open,
 )
 from apps.routes.services.map_3d_grant import GRANT_SESSION_KEY
 from tests.factories import RouteShareFactory, UserFactory
@@ -184,3 +185,18 @@ def test_basemap_context_is_the_whole_catalogue_and_the_default() -> None:
     }
     # A copy: a caller cannot change the settings through it.
     assert context["basemaps"] is not settings.BASEMAP_STYLES
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("staff", "flag", "opens"),
+    [(False, False, False), (False, True, True), (True, False, True)],
+)
+def test_the_weather_page_opens_for_staff_or_the_flag(
+    rf: RequestFactory, staff: bool, flag: bool, opens: bool
+) -> None:
+    """The page's own gate, for whoever links to it (SNOW-1750)."""
+    request = _request(rf, signed_in=True)
+    request.user = UserFactory.create(is_staff=staff)
+    with override_flag("weather_page", active=flag):
+        assert weather_page_open(request) is opens

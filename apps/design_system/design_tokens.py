@@ -112,6 +112,7 @@ from apps.design_system._component_fixtures import (
     PLACE_PIN_VARIANTS,
     PLACE_SHEET_RISK_EXPLAINER_VARIANTS,
     PLACE_STATUS_LADDER_VARIANTS,
+    PLACE_WEATHER_ROW_VARIANTS,
     PLACES_VARIANTS,
     POINT_CARD_VARIANTS,
     PWA_FIRST_LAUNCH_VARIANTS,
@@ -2222,7 +2223,8 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="snow-strip",
         label="Snow strip",
         description=(
-            "A place's last week of snowfall on every Today card (SNOW-1574): "
+            "A place's last week of snowfall on every Today card (SNOW-1574) "
+            "and in the map's place sheet (SNOW-1750), which names the point: "
             "a bar per day from seven days before today to three after, today "
             "marked, on one fixed scale (30 cm fills a bar; more is capped "
             "with a +). Two totals: the last 48 h and the 7 days before today. "
@@ -2378,6 +2380,21 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="includes/_panel_layer_row.html",
         variants=PANEL_LAYER_ROW_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="place-weather-row",
+        label="Place weather row",
+        description=(
+            "One followed place with one day's weather, in the phone's Weather "
+            "panel (SNOW-1750): its name and height, the sky, the day's high "
+            "and its new snow. The whole row opens the place: a link for a "
+            "resort or a village, a button for a dropped pin. No snow is 0 cm; "
+            "a figure we do not hold is a dash."
+        ),
+        kind="components",
+        partial="includes/_place_weather_row.html",
+        variants=PLACE_WEATHER_ROW_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(
@@ -3045,7 +3062,8 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "SNOW-1518: the star, Saved and × on one row, at the other "
             "panels' icon and title size, then the tabs with the + beside "
             "them. handle=True draws the phone grab handle the Help menu's "
-            "header carries (SNOW-1486)."
+            "header carries (SNOW-1486). back_label draws a back arrow in the "
+            "glyph's place, for a panel's second view (SNOW-1750)."
         ),
         kind="components",
         partial="includes/_sheet_header.html",

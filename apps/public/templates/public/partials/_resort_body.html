@@ -35,6 +35,8 @@ Context (beyond what each included partial documents):
                     leads with the status ladder
                     (includes/_place_status_ladder.html, ``ladder_reached``
                     steps lit: Described once a fact is set).
+  snow_strip, snow_strip_place — the lead point's SnowStrip, or None, and
+                    the point's name and height (SNOW-1750).
   section_day, another_day — the day the bulletin and weather eyebrows
                     name (includes/_dated_eyebrow.html, Hugo, 29 Oct 2026).
 {% endcomment %}
@@ -45,6 +47,9 @@ Context (beyond what each included partial documents):
         {% endif %}
         {# The region row, then the forecast: shared with the resort page. #}
         {% include "public/partials/_resort_conditions.html" %}
+        {% if snow_strip %}
+            {% include "includes/_snow_strip.html" with strip=snow_strip place=snow_strip_place only %}
+        {% endif %}
         {% include "public/partials/_resort_facts.html" with folded=True %}
     </div>
 </div>

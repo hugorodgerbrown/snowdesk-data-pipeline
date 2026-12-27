@@ -5,7 +5,8 @@ Covers ``apps.weather.services.snow_strip.build_snow_strip`` (SNOW-1574):
 the eleven-day window and its today marker, the 7-day total over the days
 before today only, the 48 h total from the hours up to now (and from the
 daily sum when a row has no hours), a gap against a zero, the four states,
-the fixed bar scale, and a place with no rows at all (no centroid).
+the fixed bar scale, and a place with no rows at all (no centroid). And
+``strip_rows`` (SNOW-1750), the one query that reads the window's rows.
 """
 
 from __future__ import annotations
@@ -22,7 +23,9 @@ from apps.weather.services.snow_strip import (
     SnowStrip,
     build_snow_strip,
     local_today,
+    strip_rows,
 )
+from tests.factories import LocationFactory, WeatherFactory
 
 TODAY = datetime.date(2026, 11, 27)
 ZURICH = datetime.timezone(datetime.timedelta(hours=1))
@@ -260,3 +263,31 @@ class TestScale:
         assert day.height == height
         assert day.capped is capped
         assert day.has_bar is bool(height)
+
+
+@pytest.mark.django_db
+def test_strip_rows_reads_the_window_for_each_location(
+    django_assert_num_queries: Any,
+) -> None:
+    """Seven days back to three ahead, by location, in one query."""
+    here, there, other = (LocationFactory.create() for _ in range(3))
+    for offset in (-8, -7, 0, 3, 4):
+        WeatherFactory.create(location=here, observed_on=_day(offset))
+    WeatherFactory.create(location=other, observed_on=TODAY)
+    with django_assert_num_queries(1):
+        rows = strip_rows({here.pk, there.pk}, TODAY)
+    assert list(rows) == [here.pk]
+    assert sorted(row.observed_on for row in rows[here.pk]) == [
+        _day(-7),
+        TODAY,
+        _day(3),
+    ]
+
+
+@pytest.mark.django_db
+def test_strip_rows_asks_nothing_for_no_location(
+    django_assert_num_queries: Any,
+) -> None:
+    """A card with no centroid costs no query."""
+    with django_assert_num_queries(0):
+        assert strip_rows([], TODAY) == {}

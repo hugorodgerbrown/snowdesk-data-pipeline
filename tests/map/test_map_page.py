@@ -5224,6 +5224,23 @@ def test_each_subject_panel_carries_its_rows() -> None:
 
 
 @pytest.mark.django_db
+def test_the_weather_panel_asks_for_its_body() -> None:
+    """Two views of one panel, and the fragment its script fills them from."""
+    content = _subject_map()
+    start = content.index('<template id="subject-weather-sheet-template">')
+    panel = content[start : content.index("</template>", start)]
+    assert (
+        f'data-weather-panel-url="{reverse("public:weather_panel_partial")}"' in panel
+    )
+    assert re.findall(r'data-panel-view="(\w+)"( hidden)?', panel) == [
+        ("first", ""),
+        ("all", " hidden"),
+        ("first", ""),
+    ]
+    assert 'aria-label="Back to Weather"' in panel
+
+
+@pytest.mark.django_db
 def test_a_gated_row_goes_with_its_gate() -> None:
     """No terrain tiles, no route drawing, signed out."""
     content = _subject_map(signed_in=False, terrain=False, drawing=False)

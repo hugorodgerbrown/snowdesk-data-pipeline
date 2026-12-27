@@ -52,6 +52,10 @@ not have. Once a resort is created at it, its sheet is the resort's.
 SNOW-1610: readers suggest its facts (``PlaceSuggestions``); an open one is
 shown tagged unchecked, a checked one lights Described.
 
+SNOW-1750: a resort's, a village's and a saved pin's sheet carry the Today
+card's snow strip, seven days back and three ahead of today, at the point
+their weather is read from (a resort's: its snow week's lead point).
+
 Every view reads the day the map is showing (``?d=``, today by default), as
 the region sheet does, so a reader looking at a past day reads that day's
 weather and rating. A saved pin with no rating for the day and no resort
@@ -67,6 +71,7 @@ from typing import Any
 from uuid import UUID
 
 import waffle
+from django.contrib.humanize.templatetags.humanize import intcomma
 from django.db.models import Q
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render
@@ -91,7 +96,7 @@ from apps.locations.services.place_suggestions import (
 )
 from apps.locations.services.what3words import what3words_map_url
 from apps.map.problem_terrain import bulletin_core_zone
-from apps.map.region_sheet import CURRENT_DAY_MAX_AGE_S, PAST_DAY_MAX_AGE_S
+from apps.map.region_sheet import CURRENT_DAY_MAX_AGE_S
 from apps.map.your_location import STEEP_BAND, Ground, read_ground
 from apps.public.bulletin_panels import (
     COUNTRY_NAMES,
@@ -100,12 +105,20 @@ from apps.public.bulletin_panels import (
     build_resort_body,
     problem_cards_for_bulletin,
     resort_own_points,
+    week_point_name,
 )
 from apps.public.errors import error_response
 from apps.regions.models import MicroRegion, Resort
 from apps.regions.services.point_match import region_for_point
 from apps.weather.services.nearest import nearest_forecast
 from apps.weather.services.resort_weather_request import request_resort_weather
+from apps.weather.services.snow_strip import (
+    SnowStrip,
+    build_snow_strip,
+    local_today,
+    strip_rows,
+)
+from apps.weather.services.snow_week import lead_index
 from apps.weather.services.weather_display import (
     build_point_forecast_panel,
     build_weather_display,
@@ -263,6 +276,60 @@ def _place_context(
     }
 
 
+def _snow_strip(location_id: int) -> SnowStrip | None:
+    """Return a forecast point's snow strip, or None when it has no figures.
+
+    Anchored on today whatever day the map shows, as every Today card's is.
+
+    Args:
+        location_id: The point's Location.
+
+    """
+    now = timezone.now()
+    today = local_today(now)
+    rows = strip_rows([location_id], today).get(location_id, [])
+    strip = build_snow_strip(rows, today, now)
+    # A new point has the days ahead before it has a past, and they are worth
+    # drawing: ``state`` speaks for the past week alone.
+    return strip if any(day.cm is not None for day in strip.days) else None
+
+
+def _place_snow_strip(context: dict[str, Any]) -> SnowStrip | None:
+    """Return the strip of the point a pin's or a village's weather is from.
+
+    Args:
+        context: ``_place_context``'s answer.
+
+    """
+    source = context["forecast_source"]
+    return _snow_strip(source.location.pk) if source is not None else None
+
+
+def _resort_snow_strip(resort: Resort, points: list[dict[str, Any]]) -> dict[str, Any]:
+    """Return a resort's strip and the name of the point it is for.
+
+    The point is the one the resort page's "Snow this week" leads with, so
+    the sheet and the page never give two figures for one day.
+
+    Args:
+        resort: The resort.
+        points: ``build_resort_body``'s ``forecast_points``.
+
+    Returns:
+        ``snow_strip`` (or None) and ``snow_strip_place``.
+
+    """
+    if not points:
+        return {"snow_strip": None, "snow_strip_place": ""}
+    lead = points[lead_index([(p["role"], p["elevation_m"]) for p in points])]
+    name = week_point_name(resort, lead)
+    height = lead["elevation_m"]
+    return {
+        "snow_strip": _snow_strip(lead["location_id"]),
+        "snow_strip_place": f"{name}, {intcomma(height)} m" if height else name,
+    }
+
+
 @require_htmx
 def resort_sheet_partial(request: HttpRequest, slug: str) -> HttpResponse:
     """Render the place sheet's body for one resort.
@@ -282,9 +349,8 @@ def resort_sheet_partial(request: HttpRequest, slug: str) -> HttpResponse:
 
     Returns:
         The rendered ``public/partials/_place_sheet_body.html`` fragment,
-        privately cacheable for a day when ``d`` is a past day and for ten
-        minutes otherwise; 404 for an unknown resort, 410 for a retired one
-        (SNOW-1404), 400 for a malformed date.
+        privately cacheable for ten minutes; 404 for an unknown resort, 410
+        for a retired one (SNOW-1404), 400 for a malformed date.
 
     """
     target_date = _target_date(request)
@@ -308,6 +374,7 @@ def resort_sheet_partial(request: HttpRequest, slug: str) -> HttpResponse:
     context = {
         # The body states the region's level itself (its bulletin callout).
         **body,
+        **_resort_snow_strip(resort, body["forecast_points"]),
         # The day the body's dated eyebrows name (includes/_dated_eyebrow.html;
         # Hugo, 29 Oct 2026) — the sheet's only, since the page's title names it.
         "section_day": target_date,
@@ -320,15 +387,14 @@ def resort_sheet_partial(request: HttpRequest, slug: str) -> HttpResponse:
         "signin_url": reverse("accounts:sign_in"),
     }
     response = render(request, "public/partials/_place_sheet_body.html", context)
-    # SNOW-1318: the region sheet's policy (``region_sheet_partial``) — a
-    # past day's body for a day, today's or a forward day's for ten
-    # minutes. ``private`` keeps it out of shared caches; the worker keeps
-    # its own copy for a downloaded area under path and ``d``.
-    settled = target_date < timezone.localdate()
+    # SNOW-1318: ``private`` keeps it out of shared caches; the worker keeps
+    # its own copy for a downloaded area under path and ``d``. Ten minutes on
+    # every day (SNOW-1750), not a day for a past one as the region sheet
+    # has: the snow strip is about today whatever day the body is for.
     patch_cache_control(
         response,
         private=True,
-        max_age=PAST_DAY_MAX_AGE_S if settled else CURRENT_DAY_MAX_AGE_S,
+        max_age=CURRENT_DAY_MAX_AGE_S,
     )
     return response
 
@@ -384,6 +450,7 @@ def favourite_sheet_partial(request: HttpRequest, uuid: UUID) -> HttpResponse:
     context.update(
         {
             "kind": "favourite",
+            "snow_strip": _place_snow_strip(context),
             "name": favourite.name,
             "favourite": favourite,
             "resort": favourite.resort,
@@ -667,6 +734,7 @@ def place_sheet_partial(request: HttpRequest, short_id: str) -> HttpResponse:
     context.update(
         {
             "kind": "place",
+            "snow_strip": _place_snow_strip(context),
             "name": location.name,
             "place": location,
             "place_country": COUNTRY_NAMES.get(country, country),

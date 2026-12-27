@@ -22,6 +22,7 @@ document.body.innerHTML = `
   <div id="place-sheet" hidden></div>
   <div id="weather-sheet" hidden></div>
   <div id="today-sheet"></div>
+  <div id="subject-weather-sheet"></div>
   <template id="panel-trail-back-template">
     <button type="button" data-panel-back data-testid="panel-back">
       <span data-panel-back-name></span>
@@ -249,6 +250,28 @@ describe('the back pill', () => {
     expect(window.pwaTodayPanel.open).toHaveBeenCalledTimes(1);
     expect(window.pwaTodayPanel.open).toHaveBeenCalledWith({ followMap: true });
     delete window.pwaTodayPanel;
+  });
+
+  it.each([
+    ['opens', null, 1],
+    ['leaves open', 'weather', 0],
+  ])("leads back to the phone's Weather panel, which it %s (SNOW-1750)", async (_verb, tab, selects) => {
+    const panel = /** @type {HTMLElement} */ (document.getElementById('subject-weather-sheet'));
+    panel.innerHTML = `<div data-panel-key="weather-panel:2026-12-27" data-panel-label="Weather">
+      <a href="/resorts/verbier/" data-panel-open="resort" data-panel-id="verbier"
+         data-resort-slug="verbier">Verbier</a></div>`;
+    window.pwaPhoneTabs = { openTab: () => tab, select: vi.fn() };
+    const asked = listen('snowdesk:resort-open');
+    click(panel.querySelector('[data-panel-open]'));
+    expect(asked.mock.calls[0][0].detail.slug).toBe('verbier');
+    panel.innerHTML = '';
+    show(place, 'resort:verbier', 'Verbier');
+    await settle();
+    const pill = place.querySelector('[data-panel-back]');
+    expect(pill.getAttribute('aria-label')).toBe('Back to Weather');
+    click(pill);
+    expect(window.pwaPhoneTabs.select.mock.calls).toEqual(Array(selects).fill(['weather']));
+    delete window.pwaPhoneTabs;
   });
 
   it('names the panel the reader came from, at the top of the new one', async () => {

@@ -2,7 +2,7 @@
 name: public-splits-by-surface
 description: apps/public splits into design_system and map; bulletin_panels first; URL and template names stay; allowed imports
 status: current
-last-reviewed: 2026-11-05
+last-reviewed: 2026-12-27
 ---
 
 # apps/public splits by surface, not by layer (SNOW-1409)
@@ -61,6 +61,7 @@ template tags stay in `apps/public`.
 | `apps/public/urls.py` | `apps.design_system` | `views` |
 | `apps/public/urls.py`, `api_urls.py`, `config/urls.py` | `apps.map` | its view modules |
 | `apps.map` | `apps.public` | `bulletin_panels`, `weather_points`, `decorators`, `errors`, `season_calendar`, `map_shared` |
+| `apps.map` | `apps.weather_site` | `services.story`, `services.snowfall` |
 
 Nothing else in `apps/` or `config/` imports either new app.
 
@@ -70,6 +71,10 @@ bulletin season page. `map_shared.py` holds `map_modes_enabled` and
 `trip_url_templates`, two answers the help and `/offline/` pages must give
 exactly as the map does. Hugo chose this over duplicating them, on
 2026-11-05.
+
+The `apps.weather_site` row was added by SNOW-1750. The phone's Weather panel
+shows the weather page's own Alpine forecast, so it reads the page's stored
+run and its snowfall table rather than a copy that could come to differ.
 
 **Consequences.**
 

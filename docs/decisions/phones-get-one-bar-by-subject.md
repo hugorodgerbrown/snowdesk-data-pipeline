@@ -39,6 +39,18 @@ flag off.
 - **No Today and no Help tab.** The sun, the "?" and the (i) return to the
   map in the app, and Today is in the avatar menu again until Avalanche
   lists the reader's regions (SNOW-1751).
+- **Weather is the Alps, then your places** (SNOW-1750). The panel opens on
+  the weather page's snowfall table for the map's day. Once the reader
+  follows a place, "Across the Alps" shuts to one row with its wind line,
+  and **Your places** lists each followed resort, village and pin with that
+  day's sky, high and new snow. The first three show, A to Z, then "Show all
+  N places", which names the one with the most new snow and turns the panel
+  over to the whole list. The order never follows the figures, so a place is
+  where it was yesterday. Regions are left out: they have no weather of
+  their own, and belong to Avalanche. The panel's content is one fragment
+  (`weather_panel.py`, `public:weather_panel_partial`) asked for as the panel
+  opens, so `/map/` costs no more. The place sheet, on every screen, gained
+  the snow strip the Today cards have.
 - **`?tab=<subject>`** opens a panel. It is honoured inside the gate only,
   except `?tab=saved`, which every screen has. `?panel=` keeps working.
 - **Panels are cards on Saved's contract**: peek, half and full, opening at
