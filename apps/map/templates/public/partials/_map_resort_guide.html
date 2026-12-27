@@ -40,7 +40,6 @@ the map page only (show_intro).
 <div
     id="map-resort-guide"
     data-guide-date="{{ resort_guide_date|date:'Y-m-d' }}"
-    data-map-url="{% url 'public:map' %}"
     hidden
 >
     {# The lead: cloned into the top of search's dropdown for step one. #}
@@ -158,26 +157,17 @@ the map page only (show_intro).
             if you want it again.
         {% endblocktrans %}
     </p>
-    {% if favourites_eligible %}
-        {# favourites.js's own [data-resort-star] handler saves it; the JS #}
-        {# copies the slug and pin from the star on the resort's sheet.   #}
-        <button
-            type="button"
-            class="map-example-finish-btn map-example-finish-btn--primary"
-            data-resort-star
-            data-resort-guide-pin
-            data-favourited="false"
-            hidden
-        >
-        </button>
-    {% else %}
-        <a
-            href="{% url 'accounts:sign_in' %}"
-            class="map-example-finish-btn map-example-finish-btn--primary"
-            data-resort-guide-signin
-            hidden
-        ></a>
-    {% endif %}
+    {# favourites.js's own [data-resort-star] handler saves it; the JS #}
+    {# copies the slug and pin from the star on the resort's sheet.    #}
+    <button
+        type="button"
+        class="map-example-finish-btn map-example-finish-btn--primary"
+        data-resort-star
+        data-resort-guide-pin
+        data-favourited="false"
+        hidden
+    >
+    </button>
     {% if example_route_url %}
         <a href="{{ example_route_url }}" class="map-example-finish-btn">{% trans "Try the example route" %}</a>
     {% endif %}
@@ -192,7 +182,6 @@ the map page only (show_intro).
     <span data-string="finish-title">{% blocktrans %}Keep %(name)s one tap away{% endblocktrans %}</span>
     <span data-string="pin">{% blocktrans %}Save %(name)s{% endblocktrans %}</span>
     <span data-string="pinned">{% blocktrans %}%(name)s is saved{% endblocktrans %}</span>
-    <span data-string="sign-in-to-pin">{% blocktrans %}Continue with email to save %(name)s{% endblocktrans %}</span>
     <span data-string="back-to-day">{% blocktrans %}Back to %(date)s{% endblocktrans %}</span>
     <span data-string="back-to-today">{% blocktrans %}Back to today · %(date)s{% endblocktrans %}</span>
 </template>

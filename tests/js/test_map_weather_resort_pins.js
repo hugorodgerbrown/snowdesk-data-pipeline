@@ -206,7 +206,6 @@ function buildFixture() {
          data-resorts-geojson-url="/api/resorts.geojson"
          data-weather-url="/api/weather.geojson"
          data-favourites-url="/favourites/favourites.geojson"
-         data-favourites-eligible="true"
          data-default-basemap-key="swisstopo_winter"
          data-season-end="2026-05-31"></div>
     <div id="search-pill" data-state="collapsed">

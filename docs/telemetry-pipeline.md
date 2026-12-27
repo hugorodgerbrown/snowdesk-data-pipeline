@@ -183,7 +183,10 @@ change the frozenset + document the property shape here.
   create-form submit whose response carries a favourite row),
   `map.favourite.deleted` (same file, a delete response with an empty
   body), `map.favourite.shared` (same file, the row's Share control,
-  before the share sheet opens), `map.favourite.overlay_toggled` with
+  before the share sheet opens), `map.favourite.device_saves_moved` with
+  `properties.count` (SNOW-1760, `static/js/device_saves.js`: how many of a
+  guest's places a sign-in moved into the account; never which),
+  `map.favourite.overlay_toggled` with
   `properties.visible` (emitted by `window.pwaFavouritesOverlay`'s own
   show/hide in `static/js/map.js`, which the layers menu's Favourites row
   drives — SNOW-904).
@@ -569,6 +572,7 @@ below the table.
 | `static/js/mutation_queue.js` (real queue, SNOW-376) | `pwa.mutation.enqueued` (`enqueue`) / `.drained` with the real count of rows a 2xx removed (`drain`) / `.failed_permanent` with `properties.attempts` reflecting the attempt that just failed — a permanent 4xx or the 20th retry (`_markRowFailed`, and `markFailed` for a caller-driven report outside the queue) |
 | `static/js/db.js::_checkStorageEstimate` (cold-start, inside `open()`'s `onsuccess`) | `pwa.storage.evicted_probable` — conservative heuristic (implausibly low `navigator.storage.estimate()` quota, or zero usage alongside a surviving `pwa.install.installed_at` localStorage marker); a `TODO` in the source (no ticket filed) marks it for tightening once real eviction cases surface |
 | `static/js/favourites.js` (SNOW-414) | `map.favourite.created` (create-form `htmx:afterSwap` whose response carries `[data-favourite-uuid]`, gated on a module-level "currently creating" flag so a rename doesn't also fire it) / `map.favourite.deleted` (delete's empty-body `htmx:afterSwap`) / `map.favourite.shared` (the row's Share control, emitted before `pwaShare.shareOrCopy` runs) |
+| `static/js/device_saves.js` (SNOW-1760) | `map.favourite.device_saves_moved` with `properties.count` — once per sign-in that moved a guest's places into the account; never what or where they are |
 | `static/js/map.js` — `window.pwaFavouritesOverlay` (SNOW-414) | `map.favourite.overlay_toggled` with `properties.visible` — emitted by the bridge's own `show()`/`hide()`, whatever drives them (the layers menu's Favourites row since SNOW-904, the panel switch before it) |
 | `static/js/map.js` — `window.pwaCommunityReportsOverlay` (SNOW-419, SNOW-658) | `map.community_reports.overlay_toggled` with `properties.visible` — emitted by the bridge's own `show()`/`hide()`, whatever drives them (the layers menu's "Field observations" row since SNOW-904) |
 | `static/js/map.js` (main IIFE, SNOW-419) | `map.community_reports.marker_tapped` with `properties.observation_type` — the `community-reports-point` layer's click handler, fired before the popup opens |

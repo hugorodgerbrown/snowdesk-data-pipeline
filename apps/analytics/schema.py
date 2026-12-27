@@ -105,6 +105,9 @@ ALLOWED_EVENTS: frozenset[str] = frozenset(
         "map.favourite.created",
         "map.favourite.deleted",
         "map.favourite.overlay_toggled",
+        # SNOW-1760: how many of a guest's places a sign-in moved into the
+        # account (device_saves.js), and nothing about them.
+        "map.favourite.device_saves_moved",
         # SNOW-887's share control on a favourite row (favourites.js) —
         # emitted since the row gained Share but never allowlisted, so the
         # receiver answered 400 and dropped every one.

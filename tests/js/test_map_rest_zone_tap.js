@@ -154,7 +154,6 @@ beforeAll(async () => {
          data-resorts-url="/api/resorts.json"
          data-resorts-geojson-url="/api/resorts.geojson"
          data-favourites-url="/favourites/favourites.geojson"
-         data-favourites-eligible="true"
          data-routes-url="/routes/routes.geojson"
          data-routes-eligible="true"
          data-ski-routes-eligible="true"

@@ -68,11 +68,10 @@
   // Fetched one settled day at a time and memoised per date (see
   // fetchBulletinGroupingsForDate at module scope).
   const BULLETIN_GROUPINGS_URL = mapEl.dataset.bulletinGroupingsUrl || null;
-  // SNOW-414: per-user favourites GeoJSON — only rendered when eligible
-  // (flag active + authenticated); anonymous/ineligible requests must never
-  // fetch this endpoint (it 403s, and there's nothing to show anyway).
+  // SNOW-414: per-user favourites GeoJSON. Everyone has one: a guest's is
+  // answered from the device (SNOW-1760), so read it through
+  // fetchFavouritesFeed and never by itself.
   const FAVOURITES_URL = mapEl.dataset.favouritesUrl || null;
-  const FAVOURITES_ELIGIBLE = mapEl.dataset.favouritesEligible === 'true';
   // SNOW-419: community-reports GeoJSON — public, anonymised data, so
   // "eligible" here means only "the flag is on" (no per-user auth gate,
   // unlike favourites).
@@ -752,29 +751,8 @@
     MAP_DEFAULTS.opacityStep,
   );
   bulletinsVisibility = createBulletinsVisibility(overlayState.bulletins);
-  /**
-   * The favourites overlay's boot preference, gated on eligibility.
-   *
-   * Favourites is the one overlay that defaults ON, so an ineligible visitor
-   * would otherwise start with it "enabled" over a layer that can never load:
-   * the lazy-load path returns early without a ``FAVOURITES_URL`` and nothing
-   * is drawn. That was invisible while the only control was a switch inside
-   * the favourites panel, which already said "sign in" beside it — but
-   * SNOW-904 put the row in the layers menu next to a header that counts the
-   * layers reported on, and a count of one over an empty map is a false
-   * statement about the map.
-   *
-   * The gate is on the READ rather than on the render, so ``isEnabled()`` is
-   * honest for the roundel overlay state too. Nothing here writes storage, so a real
-   * preference survives signing out and back in.
-   *
-   * @returns {boolean} True when the overlay may start visible.
-   */
-  const readFavouritesPreference = () =>
-    FAVOURITES_ELIGIBLE &&
-    readBoolStorage(OVERLAY_STORAGE_KEY.favourites, true);
-
-  overlayState.favourites = readFavouritesPreference();
+  // SNOW-414: the one overlay that defaults on.
+  overlayState.favourites = readBoolStorage(OVERLAY_STORAGE_KEY.favourites, true);
 
   // SNOW-172: Country toggle state — which country's geometry is shown.
   // Each key maps to a boolean (visible/hidden), persisted in localStorage
@@ -2704,6 +2682,27 @@
     document.dispatchEvent(new CustomEvent('snowdesk:favourited-resorts-changed'));
   };
 
+  /**
+   * Read the saved places: an account's from the server, a guest's from the
+   * device (static/js/device_saves.js).
+   *
+   * @returns {Promise<Response>}
+   */
+  const fetchFavouritesFeed = () => {
+    const saved = window.pwaSavedPlaces;
+    return saved ? saved.request(FAVOURITES_URL) : fetch(FAVOURITES_URL);
+  };
+  /**
+   * Keep an account's feed for offline. A guest's is on the device already,
+   * and a copy would outlive the place it copies.
+   *
+   * @param {object} fc The feed.
+   */
+  const keepFavouritesFeed = (fc) => {
+    if (window.pwaSavedPlaces?.onDevice()) return;
+    window.pwaMapOverlayCache?.putOverlay('favourites', fc);
+  };
+
   let favouritesFeedLoading = null;
   /**
    * Read the favourites feed when the favourites layer has not (SNOW-1229).
@@ -2721,16 +2720,16 @@
    * @returns {Promise<void>}
    */
   const loadFavouritesFeed = () => {
-    if (favouritesFeedProps !== null || !FAVOURITES_ELIGIBLE || !FAVOURITES_URL) {
+    if (favouritesFeedProps !== null || !FAVOURITES_URL) {
       return Promise.resolve();
     }
     if (!favouritesFeedLoading) {
-      favouritesFeedLoading = fetch(FAVOURITES_URL)
+      favouritesFeedLoading = fetchFavouritesFeed()
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null)
         .then(async (fc) => {
           if (fc) {
-            window.pwaMapOverlayCache?.putOverlay('favourites', fc);
+            keepFavouritesFeed(fc);
             return fc;
           }
           return (await window.pwaMapOverlayCache?.getOverlay('favourites')) || null;
@@ -8477,16 +8476,13 @@
         groupingsDrawn = true;
       }
     } else if (key === 'favourites') {
-      // SNOW-414: eligible-gated — anonymous/ineligible visitors never see
-      // the toggle, but guard the fetch too in case this is ever reached
-      // some other way (e.g. the eager boot-time call below).
-      if (!FAVOURITES_ELIGIBLE || !FAVOURITES_URL) return;
-      const data = await fetch(FAVOURITES_URL)
+      if (!FAVOURITES_URL) return;
+      const data = await fetchFavouritesFeed()
         .then(r => r.json()).catch(() => null);
       if (data) {
         // SNOW-492: write-through — favourites never expire, so the
         // cached copy is installed as-is on a later offline read-back.
-        window.pwaMapOverlayCache?.putOverlay('favourites', data);
+        keepFavouritesFeed(data);
         installFavouritesLayer(data);
       } else {
         const cached = await window.pwaMapOverlayCache?.getOverlay('favourites');
@@ -8669,7 +8665,6 @@
         if (key) await ensureOverlayLoaded(key);
         return {
           date: currentDisplayedDate,
-          favouritesEligible: FAVOURITES_ELIGIBLE,
           // The explainer's capture is always flat.
           fillOpacity: regionFillOpacity(
             BULLETINS_CORE.regionsFillLayout(true, bulletinsVisibility).opacity || 0.5,
@@ -10003,13 +9998,10 @@
   // create/rename/delete so the map's own pin layer reflects the change
   // without a full page reload. Installs the layer first if this is the
   // very first favourite the user has ever saved (overlayLoaded.favourites
-  // is only true once ensureOverlayLoaded('favourites') has run, which
-  // requires at least one prior fetch — install here covers the case
-  // where an ineligible-at-boot state doesn't apply, since the toggle
-  // itself is eligible-gated).
+  // is only true once ensureOverlayLoaded('favourites') has run).
   document.addEventListener('snowdesk:favourites-changed', () => {
-    if (!FAVOURITES_ELIGIBLE || !FAVOURITES_URL) return;
-    fetch(FAVOURITES_URL).then(r => r.json()).then((fc) => {
+    if (!FAVOURITES_URL) return;
+    fetchFavouritesFeed().then(r => r.json()).then((fc) => {
       // Authoritative server state replaces the whole collection — this is
       // what drops any optimistic ``pending`` feature once the real pin
       // lands (SNOW-479). Keep the cache in sync so a subsequent optimistic
@@ -10044,7 +10036,7 @@
   // failure). Renders at half opacity via the favourites-pin icon-opacity
   // expression.
   document.addEventListener('snowdesk:favourite-pending', (event) => {
-    if (!FAVOURITES_ELIGIBLE) return;
+    if (!FAVOURITES_URL) return;
     const detail = (event && event.detail) || {};
     // SNOW-1229: a starred resort is drawn as a blue resort dot, not a
     // pending star — so it turns blue at once, offline too, and the refetch
@@ -10235,7 +10227,7 @@
   // ``snowdesk:favourited-resorts-changed``.
   window.pwaFavouritedResorts = Object.freeze({
     /** @returns {boolean} Whether this reader can save a resort at all. */
-    eligible: () => FAVOURITES_ELIGIBLE && !!FAVOURITES_URL,
+    eligible: () => !!FAVOURITES_URL,
     /**
      * @param {string} slug
      * @returns {?{favourited: boolean, uuid: string}} ``uuid`` is "" for a
@@ -11477,13 +11469,10 @@
     if (overlayState.bulletins) restoreOverlay('l3');
 
     // SNOW-414: favourites is default-ON (unlike the tiers above), so an
-    // eligible user's saved pins load at boot rather than waiting for a
-    // toggle. Anonymous/ineligible visitors never reach this branch —
-    // ensureOverlayLoaded('favourites') also short-circuits on
-    // !FAVOURITES_ELIGIBLE as a second guard.
-    if (FAVOURITES_ELIGIBLE && overlayState.favourites) {
+    // reader's saved pins load at boot rather than waiting for a toggle.
+    if (FAVOURITES_URL && overlayState.favourites) {
       restoreOverlay('favourites');
-    } else if (FAVOURITES_ELIGIBLE) {
+    } else if (FAVOURITES_URL) {
       // SNOW-1504: a saved resort is drawn with no switch, so its dot needs
       // the feed even with the favourites overlay off. Reading it loads the
       // resorts feed when there is one (syncFavouritedResortIds).
@@ -12587,7 +12576,7 @@
     });
 
     const showFavourite = (uuid) => {
-      if (!uuid || !FAVOURITES_ELIGIBLE) return;
+      if (!uuid || !FAVOURITES_URL) return;
 
       // Someone who followed a link to one specific pin means to see that
       // pin, so an overlay left switched off is switched back on rather
@@ -15106,7 +15095,7 @@
       bulletinsVisibility = BULLETINS_CORE.setPreference(
         bulletinsVisibility, overlayState.bulletins,
       );
-      overlayState.favourites = readFavouritesPreference();
+      overlayState.favourites = readBoolStorage(OVERLAY_STORAGE_KEY.favourites, true);
 
       // SNOW-478: the new basemap has its own glyph server and fonts, so
       // re-derive the overlay label font before re-installing any layer.

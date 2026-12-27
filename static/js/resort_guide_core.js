@@ -27,7 +27,6 @@
  *   isStepDone(step, state)          — whether the map shows it done
  *   surface(phase, step, state)      — {show, pill}: what to draw
  *   barPosition(box)                 — {top, left}: where the bar sits
- *   signInHref(signInUrl, mapUrl, slug) — sign-in, back to the resort
  */
 
 // @ts-check
@@ -147,22 +146,6 @@
     };
   }
 
-  /**
-   * The sign-in link that returns to the map with the resort open, so
-   * "Continue with email to pin Verbier" lands where the star is one tap away.
-   *
-   * @param {string} signInUrl The sign-in page, without a query.
-   * @param {string} mapUrl The map's path.
-   * @param {string} slug The resort's slug.
-   * @returns {string}
-   */
-  function signInHref(signInUrl, mapUrl, slug) {
-    if (!slug) return signInUrl;
-    var next = mapUrl + '?resort=' + encodeURIComponent(slug);
-    // intent=pin: the sign-in page says the link comes back ready to pin.
-    return signInUrl + '?next=' + encodeURIComponent(next) + '&intent=pin';
-  }
-
   self.pwaResortGuideCore = Object.freeze({
     STEPS: STEPS,
     stepNumber: stepNumber,
@@ -170,6 +153,5 @@
     isStepDone: isStepDone,
     surface: surface,
     barPosition: barPosition,
-    signInHref: signInHref,
   });
 })();

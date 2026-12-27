@@ -412,7 +412,6 @@ def test_the_places_roundel_carries_the_favourites_configuration() -> None:
     assert "data-overlay-shown" not in places
     assert "data-favourite-list-url" not in places
     assert f'data-favourite-places-url="{reverse("favourites:places")}"' in places
-    assert 'data-favourites-eligible="true"' in places
 
 
 @pytest.mark.django_db

@@ -56,13 +56,11 @@
     'finish-title': 'Keep %(name)s one tap away',
     pin: 'Save %(name)s',
     pinned: '%(name)s is saved',
-    'sign-in-to-pin': 'Continue with email to save %(name)s',
     'back-to-day': 'Back to %(date)s',
     'back-to-today': 'Back to today · %(date)s',
   });
   const locale = document.documentElement.lang || undefined;
   const guideDate = root.dataset.guideDate || '';
-  const mapUrl = root.dataset.mapUrl || '/map/';
   const scrubber = document.getElementById('season-scrubber');
   const today = (scrubber && scrubber.dataset.today) || '';
   const badge = document.getElementById('map-example-day-badge');
@@ -75,7 +73,6 @@
   const dots = Array.from(bar.querySelectorAll('.map-example-guide-dots li'));
   const backToDay = pill.querySelector('[data-resort-guide-back-to-day]');
   const pinBtn = finishCard.querySelector('[data-resort-guide-pin]');
-  const signInLink = finishCard.querySelector('[data-resort-guide-signin]');
   const finishTitle = document.getElementById('map-resort-guide-finish-title');
   const DESKTOP_QUERY = '(min-width: 640px)';
   // A beat between a step done and the next, so the sheet that answered
@@ -139,8 +136,6 @@
   const readResort = () => {
     const row = regionRow();
     if (!row) return;
-    // The star is there only for a signed-in visitor; the body's panel key
-    // ("resort:<slug>") is there for everyone.
     const star = placeSheet.querySelector('[data-resort-star]');
     const keyed = placeSheet.querySelector('[data-panel-key^="resort:"]');
     const key = keyed ? keyed.getAttribute('data-panel-key') || '' : '';
@@ -410,7 +405,7 @@
     }
   };
 
-  /** The finish card's pin: favourites.js saves it, or sign-in first. */
+  /** The finish card's pin: favourites.js saves it. */
   const paintFinish = () => {
     const name = resort ? resort.name : '';
     if (finishTitle) {
@@ -430,12 +425,6 @@
         pinBtn.setAttribute('data-resort-lon', resort.lon);
         pinBtn.setAttribute('data-favourited', 'false');
       }
-    }
-    if (signInLink) {
-      signInLink.hidden = !resort || !resort.name;
-      signInLink.textContent = self.pwaStrings.interpolate(STRINGS['sign-in-to-pin'], { name: name });
-      const base = (signInLink.getAttribute('href') || '').split('?')[0];
-      signInLink.setAttribute('href', core.signInHref(base, mapUrl, resort ? resort.slug : ''));
     }
   };
 

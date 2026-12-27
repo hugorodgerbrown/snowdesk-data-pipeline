@@ -100,6 +100,7 @@ from __future__ import annotations
 
 import datetime
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
@@ -288,6 +289,21 @@ def account_places(user: User, *, alerts_only: bool = True) -> list[AlertPlace]:
     favourites = followed.select_related(
         "region__subregion__major", "resort__region__subregion__major"
     ).order_by("created_at")
+    return favourite_places(favourites)
+
+
+def favourite_places(favourites: Iterable[Favourite]) -> list[AlertPlace]:
+    """
+    Return the regions some favourites cover, one entry per region.
+
+    Args:
+        favourites: Region pins and saved resorts, oldest first, with their
+            regions joined; nothing else has a region to report.
+
+    Returns:
+        The places, ordered by label.
+
+    """
     by_region: dict[int, AlertPlace] = {}
     for fav in favourites:
         if fav.resort is not None and fav.resort.region is not None:

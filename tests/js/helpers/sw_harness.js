@@ -52,6 +52,7 @@ export const SW_EXPORTS = [
   '_warmCacheWorseReason',
   '_networkFirst',
   '_principalFromHtml',
+  '_stampPrincipal',
   '_isNoStore',
   '_pinnedCacheNames',
   '_invalidatePinnedCacheNames',

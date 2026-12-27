@@ -340,3 +340,28 @@ describe("the star's toggle announces region-pin-changed (SNOW-1498)", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("a guest's star (SNOW-1760)", () => {
+  it('reads and writes through the device, with the region named', async () => {
+    window.pwaSavedPlaces = {
+      load: vi.fn(async (target) => { target.innerHTML = rowsHtml(); }),
+      request: vi.fn(async () => ({ ok: true, json: async () => ({ pinned: true }) })),
+    };
+    globalThis.fetch.mockClear();
+    chip.querySelector('.region-readout-leaf').textContent = ' Bas-Valais ';
+    selectRegion('CH-4999');
+    pinnedIds.push(['CH-4999', 'Bas-Valais']);
+
+    pinControl.click();
+    await settle();
+
+    const [url, , about] = window.pwaSavedPlaces.request.mock.calls[0];
+    expect(url).toBe(TOGGLE_URL_TEMPLATE.replace('XX-0000', 'CH-4999'));
+    expect(about).toEqual({ name: 'Bas-Valais' });
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(globalThis.htmx.ajax).not.toHaveBeenCalled();
+    expect(window.pwaSavedPlaces.load).toHaveBeenCalled();
+    expect(pinControl.getAttribute('aria-pressed')).toBe('true');
+    delete window.pwaSavedPlaces;
+  });
+});

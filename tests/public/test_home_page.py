@@ -361,8 +361,9 @@ class TestHomePageReadoutData:
         assert 'id="region-sheet"' in content
         assert 'id="region-panel"' not in content
         assert 'id="region-pin-rows"' in content
-        # A visitor has no pinned list, so the host carries no URL to load.
-        assert "data-region-pin-list-url" not in content
+        # SNOW-1760: a guest's pinned regions are on their device, which
+        # answers for this address.
+        assert "data-region-pin-list-url" in content
         assert 'id="region-readout-action"' not in content
         assert "map-download-control" in content
 
@@ -629,63 +630,37 @@ class TestHomePageReportButtonParity:
         assert 'data-report-unverified="true"' in content
 
 
-@pytest.mark.django_db
 class TestFavouritesContext:
-    """Unit tests for _favourites_context() (SNOW-414).
+    """Unit tests for _favourites_context() (SNOW-414)."""
 
-    Called directly (via RequestFactory) rather than through the full
-    home() round-trip — mirrors the existing _default_region_label() unit
-    tests in TestDefaultRegionLabel above.
-    """
-
-    def _request(self, *, user: "AbstractBaseUser | AnonymousUser") -> HttpRequest:
-        request = RequestFactory().get("/")
-        request.user = user  # type: ignore[assignment]
-        return request
-
-    def test_anon_not_eligible(self) -> None:
-        """Anonymous: not eligible, but the URLs are always present (anon CTA)."""
-        ctx = _favourites_context(self._request(user=AnonymousUser()))
-        assert ctx["favourites_eligible"] is False
+    def test_the_addresses(self) -> None:
+        """One set for everyone: a guest's device answers them (SNOW-1760)."""
+        ctx = _favourites_context()
         assert ctx["favourites_geojson_url"] == reverse("favourites:geojson")
         assert ctx["favourite_create_url"] == reverse("favourites:create")
         assert ctx["favourites_signin_url"] == reverse("accounts:sign_in")
         assert "__UUID__" in ctx["favourite_rename_url_template"]
         assert "__UUID__" in ctx["favourite_delete_url_template"]
 
-    def test_auth_eligible(self) -> None:
-        """Authenticated: eligible."""
-        account = AccountFactory.create()
-        ctx = _favourites_context(self._request(user=account.user))
-        assert ctx["favourites_eligible"] is True
-
 
 @pytest.mark.django_db
 class TestHomePageFavouritesParity:
     """The favourites map controls render on / per SNOW-414's eligibility rules."""
 
-    def test_controls_shown_for_anonymous(self) -> None:
-        """Anonymous visitors see the favourites roundel (with a sign-in CTA)
-        but not the per-user geojson URL.
+    def test_controls_are_the_same_for_a_guest(self) -> None:
+        """SNOW-1760: a guest's places are on their device.
 
-        The overlay control is a layers-menu row (SNOW-904) and, since the
-        two-capsule control column, also a "Show on the map" switch in the
-        panel the roundel opens. Both render for every visitor — a control
-        that vanishes reads as a bug — and tapping either while signed out
-        opens the menu's own sign-in sheet rather than ticking a box over an
-        empty layer.
+        So the roundel, the layers-menu row and the switch are a reader's
+        with an account, and the page says who is reading, which is what
+        sends every save and list to the device.
         """
         client = Client(SERVER_NAME="localhost")
         content = client.get(reverse("public:map")).content.decode()
         assert "favourite-add-btn" in content
-        assert 'data-favourites-eligible="false"' in content
-        assert "data-signin-url" in content
         assert 'data-overlay-key="favourites"' in content
         assert 'id="map-favourites-overlay-toggle"' in content
-        # SNOW-1488: the Downloads sheet's hidden report host carries the
-        # attribute EMPTY for a signed-out reader, as /offline/'s does; no
-        # per-user url renders.
-        assert not re.search(r'data-favourites-url="[^"]', content)
+        assert f'data-favourites-url="{reverse("favourites:geojson")}"' in content
+        assert 'data-on-device="true"' in content
 
     def test_add_control_and_overlay_eligible_for_account(self) -> None:
         """A logged-in account sees the roundel, the layers-menu overlay row,
@@ -697,7 +672,7 @@ class TestHomePageFavouritesParity:
         client.force_login(account.user)
         content = client.get(reverse("public:map")).content.decode()
         assert "favourite-add-btn" in content
-        assert 'data-favourites-eligible="true"' in content
+        assert 'data-on-device="false"' in content
         # The layers-menu row (SNOW-904) and the panel's switch bound to it.
         assert 'data-overlay-key="favourites"' in content
         assert 'id="map-favourites-overlay-toggle"' in content

@@ -525,6 +525,11 @@ interface Window {
   pwaLayersMenu?: { openAt(page: string): void };
   /** static/js/map_sheet.js — the sheet controller; attach/bindDetents/handOff/toast. */
   MapSheet: any;
+  /** device_saves_core.js, device_saves.js and forget_account.js (SNOW-1760). */
+  pwaDeviceSavesCore: any;
+  pwaSavedPlaces: any;
+  pwaForgetAccount: ((principal: string) => Promise<void>) | undefined;
+  pwaMutationQueue: any;
   /** static/js/route_rail.js — rail one below the map; open/close/cursor. */
   pwaRouteRail: any;
   /** static/js/route_point_card.js — the point card on the map; attach/detach. */

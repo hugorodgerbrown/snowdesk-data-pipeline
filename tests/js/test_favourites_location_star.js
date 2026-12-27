@@ -20,7 +20,6 @@ const CREATE_URL = '/favourites/create/';
 
 document.body.innerHTML = `
   <button id="favourite-add-btn" data-saved-choice="places"
-          data-favourites-eligible="true"
           data-signin-url="/sign-in/"
           data-favourite-create-url="${CREATE_URL}"
           data-favourite-places-url="/favourites/partials/places/"

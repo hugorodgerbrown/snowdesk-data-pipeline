@@ -233,12 +233,15 @@ def test_a_plain_request_is_a_400(client: Client, place: Location) -> None:
     assert client.get(_url(place.short_id)).status_code == 400
 
 
-def test_a_visitor_gets_the_sign_in_star(client: Client, place: Location) -> None:
-    """No account, no save: the star is the sign-in link."""
+def test_a_guest_gets_the_star_unsaved(client: Client, place: Location) -> None:
+    """SNOW-1760: theirs are on the device, which paints a saved one."""
     content = _get(client, place.short_id).content.decode()
 
-    assert "data-place-star-signin" in content
-    assert "data-place-star\n" not in content
+    star = re.search(r"<button[^>]*data-place-star\b[^>]*>", content)
+    assert star is not None
+    assert f'data-short-id="{place.short_id}"' in star.group(0)
+    assert 'data-favourited="false"' in star.group(0)
+    assert 'data-delete-url=""' in star.group(0)
 
 
 def test_a_reader_who_saved_it_sees_the_filled_star(

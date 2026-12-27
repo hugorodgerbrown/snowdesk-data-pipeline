@@ -123,19 +123,16 @@ for it was dead.
             and publishes the ids as window.pwaPinnedRegions, which search lists
             before anything is typed and the pin roundel reads its state from.
             It was the last section of the chip's dropdown panel until SNOW-1173
-            retired the panel; nothing here is drawn. Rendered with its URLs for
-            a signed-in user only — their absence is how the module knows there
-            is no list to load.
+            retired the panel; nothing here is drawn. A guest's list is built on
+            the device (SNOW-1760).
                 {% endcomment %}
                 <div
                     id="region-pin-rows"
                     data-region-pin-rows
-                    {% if request.user.is_authenticated %}
-                        data-region-pin-list-url="{% url 'favourites:region_list' %}"
-                        {# The 'XX-0000' token is the codebase's placeholder for  #}
-                        {# a region id in a JS-built URL.                         #}
-                        data-region-pin-toggle-url="{% url 'favourites:region_toggle' region_id='XX-0000' %}"
-                    {% endif %}
+                    data-region-pin-list-url="{% url 'favourites:region_list' %}"
+                    {# The 'XX-0000' token is the codebase's placeholder for  #}
+                    {# a region id in a JS-built URL.                         #}
+                    data-region-pin-toggle-url="{% url 'favourites:region_toggle' region_id='XX-0000' %}"
                     hidden
                 >
                 </div>

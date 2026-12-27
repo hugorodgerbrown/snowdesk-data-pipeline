@@ -21,7 +21,7 @@ nothing and puts the sign-in prompt here, to ``data-signin-url``.
 <div
     data-trips-rows
     data-trips-url="{% url 'trips:panel_list' %}"
-    data-trips-eligible="{{ favourites_eligible|yesno:'true,false' }}"
+    data-trips-eligible="{{ request.user.is_authenticated|yesno:'true,false' }}"
     data-signin-url="{{ favourites_signin_url }}"
     data-trips-share-url-template="{% url 'trips:share_create' '00000000-0000-0000-0000-000000000000' %}"
     data-trips-line-share-url-template="{% url 'lines:trip_share' '00000000-0000-0000-0000-000000000000' %}"

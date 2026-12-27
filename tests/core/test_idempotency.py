@@ -557,7 +557,7 @@ def test_non_exempt_path_still_replays(path: str) -> None:
 
 
 def test_exempt_paths_match_the_urlconf() -> None:
-    """The hard-coded paths are exactly where the seven routes are mounted.
+    """The hard-coded paths are exactly where the routes are mounted.
 
     If a route is remounted, this fails until the exemption moves with it —
     otherwise the moved endpoint would silently regain replay.
@@ -572,6 +572,11 @@ def test_exempt_paths_match_the_urlconf() -> None:
             "oauth2_provider:token",
             "oauth2_provider:dcr-register",
             "oauth2_provider:revoke-token",
+            "favourites:device_places",
+            "favourites:device_feed",
+            "public:device_pin_sheet_partial",
+            "public:weather_panel_partial",
+            "public:avalanche_panel_partial",
         )
     )
 

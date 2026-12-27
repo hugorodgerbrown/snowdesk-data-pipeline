@@ -129,18 +129,15 @@ function stubMapLibre(record) {
 
 /**
  * The DOM map.js's boot reads.
- *
- * @param {boolean} eligible - Value for `data-favourites-eligible`.
  * @returns {void}
  */
-function buildFixture(eligible) {
+function buildFixture() {
   document.body.innerHTML = `
     <div id="map"
          data-regions-url="/api/regions.geojson"
          data-ratings-url="/api/ratings/"
          data-resorts-url="/api/resorts.json"
          data-favourites-url="/favourites/favourites.geojson"
-         data-favourites-eligible="${eligible}"
          data-default-basemap-key="swisstopo_winter"
          data-season-end="2026-05-31"></div>
     <div id="search-pill" data-state="collapsed">
@@ -153,7 +150,7 @@ function buildFixture(eligible) {
 /** Boot the map bundle at `url` with the three sheet bridges stubbed. */
 async function bootAt(url) {
   window.history.replaceState({}, '', url);
-  buildFixture(true);
+  buildFixture();
   const bridges = {
     favourites: { open: vi.fn(), close: vi.fn(), isOpen: () => false },
     routes: { open: vi.fn(), close: vi.fn(), isOpen: () => false },
@@ -252,7 +249,7 @@ describe('?panel= opens the named sheet', () => {
 
   it('survives a missing bridge', async () => {
     window.history.replaceState({}, '', '/?panel=routes');
-    buildFixture(true);
+    buildFixture();
     delete window.pwaRoutesSheet;
     const mapStub = stubMapLibre({ flights: [], popups: [] });
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({

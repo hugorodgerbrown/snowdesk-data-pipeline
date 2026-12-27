@@ -1617,7 +1617,8 @@ async function cacheOverlayFeedsForDownload() {
     ],
     [
       'favourites',
-      mapEl.dataset.favouritesEligible === 'true' ? mapEl.dataset.favouritesUrl : null,
+      // A guest's places are on the device already (SNOW-1760).
+      window.pwaSavedPlaces?.onDevice() ? null : mapEl.dataset.favouritesUrl,
     ],
     ['routes', mapEl.dataset.routesEligible === 'true' ? mapEl.dataset.routesUrl : null],
     // SNOW-1731: every trip's line at rest, read back by map.js's

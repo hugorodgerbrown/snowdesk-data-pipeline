@@ -57,6 +57,9 @@ meta.setAttribute('name', 'pwa-user-id');
 meta.setAttribute('content', USER_B);
 document.head.appendChild(meta);
 
+// SNOW-1760: what else leaves with the account that has gone.
+await import('../../static/js/forget_account.js');
+await window.pwaDb.put('data:panel_rows', { key: 'trips', principal: USER_A });
 await import('../../static/js/mutation_queue_core.js');
 await import('../../static/js/telemetry.js');
 await import('../../static/js/mutation_queue.js');
@@ -84,5 +87,10 @@ describe('reconcile-on-load — account change', () => {
       );
     });
     expect(discardedEvent.properties.count).toBe(1);
+  });
+
+  it("takes A's offline copies with it, then records B (SNOW-1760)", async () => {
+    await waitFor(async () => (await window.pwaDb.getAll('data:panel_rows')).length === 0);
+    await waitFor(async () => (await window.pwaDb.get('meta:app', 'mutations.principal')).value === USER_B);
   });
 });

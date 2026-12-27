@@ -21,7 +21,9 @@ Covers:
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
+import uuid
 from collections.abc import Iterator
 from typing import Any
 from unittest import mock
@@ -324,10 +326,10 @@ class TestYourPlaces:
         assert "Sign in" not in content
 
     def test_signed_out(self, client: Client) -> None:
-        """The same, by way of signing in."""
+        """The same: a guest's star works too (SNOW-1760)."""
         content = _get(client)
-        assert "Sign in, then tap a resort" in content
-        assert f'data-signin-url="{reverse("accounts:sign_in")}"' in content
+        assert "Tap a resort or a village on the map, then its star" in content
+        assert "Sign in" not in content
 
     def test_a_resort(self, reader: Client, user: User) -> None:
         """Its height, sky, high and new snow, and a link the map opens."""
@@ -495,3 +497,46 @@ class TestYourPlaces:
         for n in range(2, 20):
             follow(n)
         assert count() == two
+
+
+class TestADevicesPlaces:
+    """SNOW-1760: a guest's saves are on their device, which posts them."""
+
+    @staticmethod
+    def _post(client: Client, saves: str) -> Any:
+        """Post saves as static/js/device_saves.js does."""
+        return client.post(URL, {"saves": saves}, HTTP_HX_REQUEST="true")
+
+    @staticmethod
+    def _save(slug: str | None) -> str:
+        """Return the payload of one saved resort."""
+        row = {"id": str(uuid.uuid4()), "kind": "resort", "ref": slug}
+        return json.dumps([row])
+
+    def test_a_guests_places_are_an_accounts(self, client: Client) -> None:
+        """The same row, and "Across the Alps" folded above it."""
+        other = UserFactory.create()
+        saved = _follow(other, "Verbier", snow=14.2, weather_code=75)
+        assert saved.resort is not None
+        account = Client()
+        account.force_login(other)
+
+        response = self._post(client, self._save(saved.resort.slug))
+
+        content = response.content.decode()
+        assert _rows(content) == _rows(_get(account))
+        assert "Verbier" in _rows(content)[0]
+        assert "no-store" in response["Cache-Control"]
+
+    def test_an_accounts_own_are_read_here(self, reader: Client, user: User) -> None:
+        """What a signed-in reader posts is not looked at."""
+        _follow(user, "Verbier")
+        other = _follow(UserFactory.create(), "Zinal")
+        assert other.resort is not None
+        for saves in (self._save(other.resort.slug), "nope"):
+            (row,) = _rows(self._post(reader, saves).content.decode())
+            assert "Verbier" in row
+
+    def test_what_cannot_be_read(self, client: Client) -> None:
+        """A 400, as the Places list gives."""
+        assert self._post(client, "nope").status_code == 400

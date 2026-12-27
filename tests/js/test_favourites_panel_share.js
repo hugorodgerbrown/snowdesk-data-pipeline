@@ -40,7 +40,6 @@ const SHARE_TEXT = 'Mont Fort - https://w3w.co/filled.count.soap';
 
 document.body.innerHTML = `
   <button id="favourite-add-btn" data-saved-choice="places"
-          data-favourites-eligible="true"
           data-signin-url="/sign-in/"
           data-favourite-create-url="/favourites/partials/create/"
           data-favourite-places-url="${PLACES_URL}"

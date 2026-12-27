@@ -67,6 +67,7 @@ from apps.design_system._component_fixtures import (
     DAY_FIGURES_VARIANTS,
     DAY_STRIPS_VARIANTS,
     DAY_WINDOWS_VARIANTS,
+    DEVICE_NOTE_VARIANTS,
     DOWNLOADS_INVENTORY_VARIANTS,
     EDIT_PLACE_SHEET_VARIANTS,
     EXPLORER_DAY_HEADER_VARIANTS,
@@ -3255,6 +3256,18 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="favourites/partials/_places.html",
         variants=PLACES_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="device-note",
+        label="Device note",
+        description=(
+            "The foot of a guest's Saved → Places (SNOW-1760): what is listed is "
+            "on this device only, and Sign in, which comes back to the map."
+        ),
+        kind="components",
+        partial="favourites/partials/_device_note.html",
+        variants=DEVICE_NOTE_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

@@ -10,6 +10,15 @@
 # and favourites) — loaded once here, ahead of both surface partials.
 htmx.min.js
 
+# SNOW-1760: a guest's saved places, on their device
+# (window.pwaSavedPlaces), and what leaves it when an account does
+# (window.pwaForgetAccount). Ahead of every surface that saves or lists a
+# place, and of base.html's mutation_queue.js. public/base.html loads the
+# three on every other page.
+device_saves_core.js
+device_saves.js
+forget_account.js
+
 # SNOW-475: place_picker.js is likewise shared by both sheet surfaces
 # — loaded once here, ahead of both surface partials. Each partial
 # carried its own tag until the 2026-08-03 JS review (C5): browsers

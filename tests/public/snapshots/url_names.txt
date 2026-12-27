@@ -86,6 +86,7 @@ public:region_sheet_partial  partials/region-sheet/<region_id:region_id>/  apps.
 public:slopes_notice_key_partial  partials/slopes-notice-key/<region_id:region_id>/  apps.map.region_sheet.slopes_notice_key_partial
 public:resort_sheet_partial  partials/place-sheet/resort/<slug:slug>/  apps.map.place_sheet.resort_sheet_partial
 public:favourite_sheet_partial  partials/place-sheet/favourite/<uuid:uuid>/  apps.map.place_sheet.favourite_sheet_partial
+public:device_pin_sheet_partial  partials/device-pin-sheet/  apps.map.place_sheet.device_pin_sheet_partial
 public:place_sheet_partial  partials/place-sheet/place/<short_id:short_id>/  apps.map.place_sheet.place_sheet_partial
 public:place_suggest  partials/place-sheet/place/<short_id:short_id>/suggest/  apps.map.place_suggest.place_suggest_partial
 public:location_sheet_partial  partials/place-sheet/location/  apps.map.place_sheet.location_sheet_partial

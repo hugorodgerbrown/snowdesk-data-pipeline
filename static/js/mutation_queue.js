@@ -1123,6 +1123,9 @@
         // is where the user hears that a route they drew offline went.
         _tellDiscarded(rows);
       }
+      // SNOW-1760: the account that has gone takes its offline copies with
+      // it, before the row that says it was here is written over.
+      if (storedValue) await window.pwaForgetAccount?.(storedValue);
       await window.pwaDb.put('meta:app', { key: 'mutations.principal', value: current });
     } catch (_e) {
       // Non-fatal — see the docstring above.

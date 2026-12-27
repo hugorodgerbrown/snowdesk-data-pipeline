@@ -2,10 +2,14 @@
 name: a-download-carries-its-principal
 description: Why basemap.regions / customAreas records carry `principal`, and an unowned one is claimed once (pwaDownloadsSync.ownership, SNOW-1142)
 status: current
-last-reviewed: 2026-10-20
+last-reviewed: 2026-12-27
 ---
 
 # A download carries its principal; an unowned one is claimed once
+
+> Since SNOW-1760 signing out also drops the account's cached lists and answers
+> from the device ([a-guests-saves-live-on-the-device](a-guests-saves-live-on-the-device.md)).
+> The areas this record is about stay, as below.
 
 **Decision.** Every local area record in `meta:app` (`basemap.regions`,
 `basemap.customAreas`) carries `principal` — the `<meta name="pwa-user-id">`

@@ -370,7 +370,7 @@ def map_page(request: HttpRequest) -> HttpResponse:
         # of the map wants.
         "zoom_camera_visible": bool(settings.DEBUG),
     }
-    favourites_ctx = _favourites_context(request)
+    favourites_ctx = _favourites_context()
     routes_ctx = _routes_context(request)
     route_rail_menu_ctx = _route_rail_menu_context(
         request, gpx_download_enabled=routes_ctx["route_drawing_enabled"]
@@ -833,38 +833,31 @@ def _report_context(request: HttpRequest) -> dict[str, Any]:
     }
 
 
-def _favourites_context(request: HttpRequest) -> dict[str, Any]:
+def _favourites_context() -> dict[str, Any]:
     """Build the template context dict for the saved-pin favourites affordance.
 
-    ``favourites_eligible`` requires the user to be authenticated —
-    favourites.js and map.js branch on this to show the real add/rename/
-    delete flow versus an anonymous sign-in CTA.
+    The same for everyone: a guest's places are on their device, and
+    static/js/device_saves.js answers these addresses there (SNOW-1760).
 
-    The dict also includes the HTMX endpoint URLs, a sign-in URL for the
-    anonymous CTA, and two ``__UUID__``-templated URLs (mirroring
+    The dict holds the HTMX endpoint URLs, a sign-in URL for the
+    trips panel's visitor, and two ``__UUID__``-templated URLs (mirroring
     ``edit_save_url_template`` in ``home()``) that favourites.js
     string-replaces at runtime to build the rename/delete requests for a
     pin selected on the map — there is no server-side "fetch one
     favourite" endpoint, so the client reconstructs the same rename/delete
     markup ``favourites/partials/_favourite.html`` renders after create.
 
-    Args:
-        request: The current HTTP request.
-
     Returns:
-        Dict with ``favourites_eligible``, ``favourites_geojson_url``,
-        ``favourite_create_url``,
+        Dict with ``favourites_geojson_url``, ``favourite_create_url``,
         ``favourite_places_url``, ``favourite_rename_url_template``,
         ``favourite_delete_url_template``, and ``favourites_signin_url``.
 
     """
-    favourites_eligible = request.user.is_authenticated
     # __UUID__ placeholder, mirroring the __SLUG__ trick used above for
     # edit_save_url_template — reverse with a dummy uuid, then string-
     # replace at runtime with the uuid of the pin actually selected.
     dummy_uuid = uuid.UUID(int=0)
     return {
-        "favourites_eligible": favourites_eligible,
         "favourites_geojson_url": reverse("favourites:geojson"),
         "favourite_create_url": reverse("favourites:create"),
         # SNOW-1479: Saved → Places, the sheet's only list since SNOW-1481
@@ -883,8 +876,8 @@ def _favourites_context(request: HttpRequest) -> dict[str, Any]:
 def _routes_context(request: HttpRequest) -> dict[str, Any]:
     """Build the template context dict for the map's saved-routes panel (SNOW-686).
 
-    ``routes_eligible`` was authentication alone until SNOW-764, mirroring
-    ``favourites_eligible``. routes.js branches on it to show the real list
+    ``routes_eligible`` was authentication alone until SNOW-764, as the
+    trips list is. routes.js branches on it to show the real list
     and upload control versus an anonymous sign-in CTA
     (tests/js/test_routes_panel_anonymous.js covers that branch), and the
     panel itself is now in the DOM for every visitor.
@@ -1092,8 +1085,8 @@ def _route_rail_menu_context(
 def _downloads_context(request: HttpRequest) -> dict[str, Any]:
     """Build the template context dict for the offline-downloads affordances (SNOW-749).
 
-    ``downloads_eligible`` is authentication, mirroring ``routes_eligible``
-    and ``favourites_eligible``. It gates *starting* a download, not reading
+    ``downloads_eligible`` is authentication, mirroring
+    ``routes_eligible``. It gates *starting* a download, not reading
     one: static/js/map_region_download.js and
     static/js/map_downloads_manager.js paint a sign-in state on their two
     start controls when it is false, and the controls stay visible either

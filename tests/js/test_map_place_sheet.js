@@ -642,8 +642,7 @@ describe('during playback', () => {
 });
 
 describe("the resort star, painted from the map's favourites (SNOW-1318)", () => {
-  // The body as the server renders it for every reader: a disabled outline
-  // beside a hidden sign-in link.
+  // The body as the server renders it for every reader: a disabled outline.
   const NEUTRAL_STAR_BODY = `
     <div data-testid="place-sheet-body" data-place-kind="resort">
       <div data-sheet-peek><h2 data-row-label>Verbier</h2>
@@ -653,15 +652,13 @@ describe("the resort star, painted from the map's favourites (SNOW-1318)", () =>
                 aria-pressed="false" aria-label="Save resort" title="Save resort" disabled>
           <svg fill="none"></svg>
         </button>
-        <a href="/account/sign-in/" data-signin-url="/account/sign-in/" data-resort-star-signin hidden>Sign in</a>
       </div>
     </div>
   `;
 
   /** A stand-in for map.js's accessor. */
-  const stubResorts = ({ eligible = true, state = null } = {}) => {
+  const stubResorts = ({ state = null } = {}) => {
     const resorts = {
-      eligible: vi.fn(() => eligible),
       stateFor: vi.fn(() => state),
       load: vi.fn(() => Promise.resolve()),
     };
@@ -676,7 +673,6 @@ describe("the resort star, painted from the map's favourites (SNOW-1318)", () =>
   };
 
   const star = () => /** @type {?HTMLButtonElement} */ (sheet.querySelector('[data-resort-star]'));
-  const signIn = () => /** @type {?HTMLElement} */ (sheet.querySelector('[data-resort-star-signin]'));
 
   afterEach(() => {
     delete window.pwaFavouritedResorts;
@@ -685,30 +681,6 @@ describe("the resort star, painted from the map's favourites (SNOW-1318)", () =>
   it('leaves the disabled outline as rendered without the map', async () => {
     await openVerbier();
     expect(star().disabled).toBe(true);
-    expect(signIn().hidden).toBe(true);
-  });
-
-  it('shows a reader who cannot save the sign-in link, and no star', async () => {
-    stubResorts({ eligible: false });
-    await openVerbier();
-    expect(star()).toBeNull();
-    expect(signIn().hidden).toBe(false);
-  });
-
-  it('sends the reader back to the map, never the fragment, once signed in (SNOW-903)', async () => {
-    stubResorts({ eligible: false });
-    window.history.replaceState(null, '', '/map/?d=2026-01-06&place=resort:verbier');
-    await openVerbier();
-    window.history.replaceState(null, '', '/map/?d=2026-01-07&place=resort:verbier');
-    const link = /** @type {HTMLAnchorElement} */ (signIn());
-    link.addEventListener('click', (event) => event.preventDefault());
-
-    link.click();
-
-    const next = new URL(link.getAttribute('href'), window.location.origin).searchParams.get('next');
-    expect(next).toBe('/map/?d=2026-01-07&place=resort:verbier');
-    expect(next).not.toContain('/partials/');
-    window.history.replaceState(null, '', '/');
   });
 
   it('keeps the outline disabled while the feed is unread, and asks for it', async () => {
@@ -716,7 +688,6 @@ describe("the resort star, painted from the map's favourites (SNOW-1318)", () =>
     // The feed is still in flight.
     resorts.load.mockImplementation(() => new Promise(() => {}));
     await openVerbier();
-    expect(signIn()).toBeNull();
     expect(star().disabled).toBe(true);
     expect(resorts.stateFor).toHaveBeenCalledWith('verbier');
     expect(resorts.load).toHaveBeenCalled();
@@ -1129,5 +1100,50 @@ describe('what the open sheet was opened with (SNOW-1759)', () => {
     expect(window.pwaPlaceSheet.current()).not.toBe(place);
     window.pwaPlaceSheet.close();
     expect(window.pwaPlaceSheet.current()).toBeNull();
+  });
+});
+
+describe("a listed place's star, filled from a guest's device (SNOW-1760)", () => {
+  const PLACE_BODY = `
+    <div data-testid="place-sheet-body" data-place-kind="place">
+      <div data-sheet-peek><h2 data-row-label>Trient</h2>
+        <button type="button" data-place-star data-short-id="abc" data-favourited="false"
+                data-label-remove="Remove from saved places" aria-pressed="false"><svg fill="none"></svg></button>
+      </div>
+    </div>`;
+
+  /** Open Trient with these rows on the device. */
+  const openTrient = async (rows, onDevice = true) => {
+    window.pwaSavedPlaces = {
+      onDevice: () => onDevice,
+      list: async () => rows,
+      removeUrl: (id) => `/f/${id}/delete/`,
+      request: (...args) => fetchMock(...args),
+    };
+    fetchMock.mockImplementation(() => answer(PLACE_BODY));
+    window.pwaPlaceSheet.open({ kind: 'place', id: 'abc', name: 'Trient' });
+    await settle();
+    await settle();
+    return sheet.querySelector('[data-place-star]');
+  };
+
+  afterEach(() => {
+    delete window.pwaSavedPlaces;
+  });
+
+  it('shows a place the guest has saved, ready to remove', async () => {
+    const star = await openTrient([{ id: 'save-1', kind: 'place', ref: 'abc' }]);
+    expect(star.getAttribute('aria-pressed')).toBe('true');
+    expect(star.getAttribute('data-delete-url')).toBe('/f/save-1/delete/');
+    expect(star.getAttribute('aria-label')).toBe('Remove from saved places');
+    expect(star.querySelector('svg').getAttribute('fill')).toBe('currentColor');
+  });
+
+  it('leaves one they have not saved, and an account\'s, as the server drew it', async () => {
+    const other = await openTrient([{ id: 'save-2', kind: 'place', ref: 'xyz' }]);
+    expect(other.getAttribute('aria-pressed')).toBe('false');
+    window.pwaPlaceSheet.close?.();
+    const accounts = await openTrient([{ id: 'save-1', kind: 'place', ref: 'abc' }], false);
+    expect(accounts.getAttribute('aria-pressed')).toBe('false');
   });
 });

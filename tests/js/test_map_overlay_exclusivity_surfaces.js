@@ -160,7 +160,6 @@ function buildFixture() {
       </ul>
     </div>
     <button id="favourite-add-btn" data-saved-choice="places"
-            data-favourites-eligible="true"
             data-favourite-create-url="/favourites/partials/create/"
             data-favourite-places-url="/favourites/partials/places/"
             data-favourite-rename-url-template="/favourites/partials/__UUID__/rename/"

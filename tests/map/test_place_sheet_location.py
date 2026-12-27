@@ -451,15 +451,20 @@ class TestRisk:
 
 @pytest.mark.django_db
 class TestStar:
-    """The star saves the spot; a reader who cannot save is offered sign-in."""
+    """The star saves the spot, for a guest as for an account (SNOW-1760)."""
 
-    def test_signed_in_reader_gets_the_save_star(self, client: Client) -> None:
-        client.force_login(UserFactory.create())
+    @pytest.mark.parametrize("signed_in", [True, False])
+    def test_every_reader_gets_the_save_star(
+        self, client: Client, signed_in: bool
+    ) -> None:
+        """A guest's pin is kept on their device."""
+        if signed_in:
+            client.force_login(UserFactory.create())
         content = _get(client).content.decode()
         assert "data-location-star" in content
         assert 'data-lat="46.090500"' in content
         assert 'data-lon="7.273700"' in content
-        assert "data-location-star-signin" not in content
+        assert reverse("accounts:sign_in") not in content
 
     def test_the_star_is_a_glass_roundel(self, client: Client) -> None:
         """The resort sheet's star shape, and the region sheet's pin's."""
@@ -469,18 +474,6 @@ class TestStar:
         assert star is not None
         assert "map-glass-roundel" in star.group(0)
         assert "map-sheet-roundel" in star.group(0)
-
-    def test_the_sign_in_link_is_a_glass_roundel(self, client: Client) -> None:
-        """A visitor's way in takes the same shape as the star it stands for."""
-        content = _get(client).content.decode()
-        link = re.search(r"<a\b[^>]*data-location-star-signin[^>]*>", content)
-        assert link is not None
-        assert "map-glass-roundel" in link.group(0)
-
-    def test_anonymous_reader_gets_sign_in(self, client: Client) -> None:
-        content = _get(client).content.decode()
-        assert "data-location-star-signin" in content
-        assert reverse("accounts:sign_in") in content
 
 
 @pytest.mark.django_db

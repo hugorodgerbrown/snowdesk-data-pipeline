@@ -29,7 +29,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const MARKUP = `
-  <button id="favourite-add-btn" data-saved-choice="places" data-favourites-eligible="true"></button>
+  <button id="favourite-add-btn" data-saved-choice="places"></button>
   <button id="map-today-panel-toggle"><span data-today-dot hidden></span></button>
   <div data-app-tabbar data-app-tabbar-on-map>
     <button data-app-tab="map" aria-current="page">Map</button>
@@ -69,9 +69,8 @@ function panel(id) {
 }
 
 /** Publish every stubbed panel the map would. */
-function stubPanels({ signedIn = true } = {}) {
+function stubPanels() {
   window.MapSheet = { attach: vi.fn((el) => panel(el.id)), handOff: vi.fn(), takeOver: vi.fn() };
-  $('favourite-add-btn').setAttribute('data-favourites-eligible', String(signedIn));
   // The Today card renders for every reader (SNOW-1507).
   window.pwaTodayPanel = panel('today-sheet');
   // SNOW-1518: the trips sheet renders for every reader, and Downloads is
@@ -86,11 +85,11 @@ function stubPanels({ signedIn = true } = {}) {
 /**
  * Load a fresh copy of the module.
  *
- * @param {{signedIn?: boolean, url?: string}} opts
+ * @param {{url?: string}} opts
  */
-async function load({ signedIn = true, url = '/map/' } = {}) {
+async function load({ url = '/map/' } = {}) {
   window.history.replaceState(null, '', url);
-  stubPanels({ signedIn });
+  stubPanels();
   window.pwaMapHelpMenu = panel('map-help-menu');
   vi.resetModules();
   await import('../../static/js/saved_panel.js');
@@ -126,13 +125,6 @@ describe('Today', () => {
     expect(window.pwaTodayPanel.open).toHaveBeenCalledOnce();
     expect($('today-sheet').hidden).toBe(false);
     expect($('today-sheet').hasAttribute('data-tab-open')).toBe(true);
-    expect(lit()).toEqual(['today']);
-  });
-
-  it('opens signed out too', async () => {
-    await load({ signedIn: false });
-    tab('today').click();
-    expect($('today-sheet').hidden).toBe(false);
     expect(lit()).toEqual(['today']);
   });
 
@@ -239,16 +231,16 @@ describe('Saved', () => {
     expect($('favourite-sheet').hidden).toBe(false);
   });
 
-  it('opens on Places signed out at first', async () => {
-    await load({ signedIn: false });
+  it('opens on Places at first', async () => {
+    await load();
     tab('saved').click();
     expect($('favourite-sheet').hidden).toBe(false);
     expect(lit()).toEqual(['saved']);
   });
 
-  it('opens on the tab a signed-out visitor left it on (SNOW-1518)', async () => {
+  it('opens on the tab a visitor left it on (SNOW-1518)', async () => {
     window.sessionStorage.setItem('snowdesk:app-tab-saved', 'routes');
-    await load({ signedIn: false });
+    await load();
     tab('saved').click();
     expect($('route-sheet').hidden).toBe(false);
     expect($('favourite-sheet').hidden).toBe(true);

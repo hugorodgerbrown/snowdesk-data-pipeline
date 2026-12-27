@@ -1,4 +1,4 @@
-{% load i18n components accounts_tags %}
+{% load i18n components %}
 {% comment %}
 apps/favourites/templates/favourites/partials/_resort_favourite_button.html —
 Resort-page favourite/unfavourite toggle button (SNOW-504).
@@ -16,8 +16,7 @@ SNOW-1155: drawn as the resort page header's secondary action, beside the
 primary "See on the map" — the shared ``button_classes`` secondary/compact
 chrome (the same string ``includes/_button.html`` emits) with the house
 star (``includes/_icon_favourite.html``), outline when unsaved and filled
-when saved. The anonymous branch is the SAME button shape as a link to
-sign-in, labelled "Save resort", so the header reads identically to every
+when saved. The header reads identically to every
 visitor. ``min-h-11`` is the 44px tap target; ``flex-1 lg:flex-none``
 lets the two header actions share a phone row half-and-half and size to
 their labels on a desktop. Both live here rather than at the include site
@@ -27,7 +26,7 @@ ICON ONLY (SNOW-1627). With ``icon_only`` the toggle is a round 44px icon
 button beside the resort page's H1: the star alone, its name in
 ``aria-label`` ("Save resort" / "Saved"), ``aria-pressed`` as before. The
 flag rides back to the toggle view in ``hx-vals`` so the swapped-in button
-keeps the shape. The signed-out link takes the same round shape.
+keeps the shape.
 
 Context:
   resort         — regions.Resort instance.
@@ -36,72 +35,47 @@ Context:
   can_favourite  — bool: True when the requesting user is authenticated.
   icon_only      — bool, optional: the round icon button (SNOW-1627).
 
-SNOW-903: the anonymous link is {% sign_in_href %}, so signing in returns
-the visitor to this resort page. Safe here, though this is also a fragment:
-the toggle view re-renders it only for an authenticated user with
-can_favourite True, so the signed-out branch only ever renders in the full
-resort page, whose request path is the page's own.
+A GUEST'S (SNOW-1760). The same button with no htmx on it: the save is on
+their device, which static/js/resort_page_save.js reads and writes, and paints
+the button from.
 {% endcomment %}
-{% if icon_only %}
-    {% if favourited %}
-        {% trans "Saved" as favourite_label %}
+{% trans "Saved" as saved_label %}
+{% trans "Save resort" as save_label %}
+<button
+    type="button"
+    {% if can_favourite %}
+        hx-post="{% url 'favourites:resort_toggle' resort.slug %}"
+        hx-target="this"
+        hx-swap="outerHTML"
+        hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+        {% if icon_only %}hx-vals='{"icon_only": "1"}'{% endif %}
     {% else %}
-        {% trans "Save resort" as favourite_label %}
+        data-resort-page-save="{{ resort.slug }}"
+        data-resort-name="{{ resort.name }}"
+        data-resort-lat="{{ resort.pin_coordinates.0|default:'' }}"
+        data-resort-lon="{{ resort.pin_coordinates.1|default:'' }}"
+        data-label-save="{{ save_label }}"
+        data-label-saved="{{ saved_label }}"
     {% endif %}
-{% endif %}
-{% if can_favourite and icon_only %}
-    <button
-        type="button"
-        hx-post="{% url 'favourites:resort_toggle' resort.slug %}"
-        hx-target="this"
-        hx-swap="outerHTML"
-        hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
-        hx-vals='{"icon_only": "1"}'
-        data-testid="resort-favourite-toggle"
-        data-favourited="{{ favourited|yesno:'true,false' }}"
-        aria-pressed="{{ favourited|yesno:'true,false' }}"
-        aria-label="{{ favourite_label }}"
-        title="{{ favourite_label }}"
+    data-testid="resort-favourite-toggle"
+    data-favourited="{{ favourited|yesno:'true,false' }}"
+    aria-pressed="{{ favourited|yesno:'true,false' }}"
+    {% if icon_only %}
+        aria-label="{% if favourited %}{{ saved_label }}{% else %}{{ save_label }}{% endif %}"
+        title="{% if favourited %}{{ saved_label }}{% else %}{{ save_label }}{% endif %}"
         class="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-border bg-card text-text-1 hover:border-border-strong"
-    >
-        {% include "includes/_icon_favourite.html" with filled=favourited only %}
-    </button>
-{% elif icon_only %}
-    <a
-        href="{% sign_in_href %}"
-        data-testid="resort-favourite-signin"
-        aria-label="{{ favourite_label }}"
-        title="{{ favourite_label }}"
-        class="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-border bg-card text-text-1 hover:border-border-strong"
-    >
-        {% include "includes/_icon_favourite.html" only %}
-    </a>
-{% elif can_favourite %}
-    <button
-        type="button"
-        hx-post="{% url 'favourites:resort_toggle' resort.slug %}"
-        hx-target="this"
-        hx-swap="outerHTML"
-        hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
-        data-testid="resort-favourite-toggle"
-        data-favourited="{{ favourited|yesno:'true,false' }}"
-        aria-pressed="{{ favourited|yesno:'true,false' }}"
+    {% else %}
         class="{% button_classes variant='secondary' size='compact' %} inline-flex min-h-11 flex-1 items-center justify-center gap-2 lg:flex-none"
-    >
-        {% include "includes/_icon_favourite.html" with filled=favourited only %}
-        {% if favourited %}
-            {% trans "Saved" %}
-        {% else %}
-            {% trans "Save resort" %}
-        {% endif %}
-    </button>
-{% else %}
-    <a
-        href="{% sign_in_href %}"
-        data-testid="resort-favourite-signin"
-        class="{% button_classes variant='secondary' size='compact' %} inline-flex min-h-11 flex-1 items-center justify-center gap-2 lg:flex-none"
-    >
-        {% include "includes/_icon_favourite.html" only %}
-        {% trans "Save resort" %}
-    </a>
-{% endif %}
+    {% endif %}
+>
+    {% include "includes/_icon_favourite.html" with filled=favourited only %}
+    {% if not icon_only %}
+        <span data-save-word>
+            {% if favourited %}
+                {{ saved_label }}
+            {% else %}
+                {{ save_label }}
+            {% endif %}
+        </span>
+    {% endif %}
+</button>

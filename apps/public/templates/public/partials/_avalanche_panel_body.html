@@ -71,18 +71,17 @@ Context:
                     {% endif %}
                 </button>
             {% endif %}
-        {% elif user.is_authenticated %}
+        {% else %}
             <p class="px-2 pb-3 text-sm text-text-2" data-testid="avalanche-regions-none">
                 {% trans "Tap a region or a resort on the map, then its star, to see its danger here." %}
             </p>
-        {% else %}
-            <p class="px-2 text-sm text-text-2" data-testid="avalanche-regions-none">
-                {% trans "Sign in, then tap a region or a resort on the map and its star, to see its danger here." %}
-            </p>
+        {% endif %}
+        {% if not user.is_authenticated %}
             <a
                 href="{{ signin_url }}"
                 class="flex min-h-11 items-center px-2 text-sm font-semibold text-accent hover:text-accent-hover"
-            >{% trans "Sign in" %}</a>
+                data-testid="avalanche-alerts-signin"
+            >{% trans "Sign in for alerts about your regions" %}</a>
         {% endif %}
     </div>
     {% if regions.has_more %}

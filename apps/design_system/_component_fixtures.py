@@ -2773,6 +2773,14 @@ PLACES_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
+# Guest's places note -----------------------------------------------------------
+# SNOW-1760: the foot of a guest's Places. It takes no context.
+
+DEVICE_NOTE_VARIANTS: tuple[dict[str, Any], ...] = (
+    {"caption": "Saved on this device only", "solo": True, "context": {}},
+)
+
+
 # Trips list ------------------------------------------------------------------
 # SNOW-1479: the Saved tab's Trips rows — an organiser's row with its "…",
 # a participant's tour with a "…" of View on the map, Add observation and

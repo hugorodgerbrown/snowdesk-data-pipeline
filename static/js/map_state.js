@@ -85,8 +85,7 @@ const OVERLAY_STORAGE_KEY = {
   // (seedFromLegacy), so an existing 'l4=false' comes back with both rows
   // off rather than silently acquiring a choropleth the user switched off.
   bulletins: 'snowdesk.map.overlay.bulletins',
-  // SNOW-414: eligible-only — the toggle only exists in the DOM (and this
-  // key is only ever read/written) when data-favourites-eligible="true".
+  // SNOW-414; everyone's since SNOW-1760.
   favourites: 'snowdesk.map.overlay.favourites',
   // SNOW-419: flag-gated only — the toggle exists in the DOM (and this key
   // is only ever read/written) when data-community-reports-eligible="true".

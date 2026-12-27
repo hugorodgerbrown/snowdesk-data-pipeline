@@ -422,7 +422,7 @@ comes back to today.
 | 3 | Close the sheet, then click Resume on the pill | A pill reads "Find a resort · paused" with Resume and Exit; Resume reopens Verbier and the bar comes back on step 2 |
 | 4 | Tap the ringed region row | The region's sheet opens: "3 of 3" says how to read it (the danger level first, then each problem) with a Finish button. On a phone the bar sits along the foot of the map |
 | 5 | Pick another day in the calendar, then "Back to 10 Apr" on the pill | The pill reads "You've left the example day"; the button returns the map and the bar comes back |
-| 6 | Click "Finish" | The region sheet closes, the map returns to today with the toast "Back to today · <date>", and a card reads "Keep Verbier one tap away" with "Continue with email to save Verbier" (signed in: "Save Verbier", which saves it and turns to "Verbier is saved"), "Try the example route" (once one is set) and "Done" |
+| 6 | Click "Finish" | The region sheet closes, the map returns to today with the toast "Back to today · <date>", and a card reads "Keep Verbier one tap away" with "Save Verbier", which saves it and turns to "Verbier is saved" (signed out too, on this device: SNOW-1760), "Try the example route" (once one is set) and "Done" |
 | 7 | On a day with a bulletin, repeat from step 1 | The map stays on today: no badge, no move, no toast at the end |
 
 ### Scenario MS8: The tour reads the map in eleven steps, in screen order
@@ -573,7 +573,7 @@ pages redirect into the map's sheets.
 | 2 | Open the "…" menu and choose Save | The region is saved (no page reload); opened again, the item reads "Remove from saved places" |
 | 3 | Open search and leave the field empty | The region is listed under "Pinned regions" before anything is typed, as a region row with its danger tile, flag and code, and a bar at its left edge while it is the selected region |
 | 4 | Open the pins sheet from its roundel | The region is NOT listed there — that sheet lists places (SNOW-814) |
-| 5 | Sign out and reload | The sheet's menu still offers Save, which goes to the sign-in page. An empty search lists nothing |
+| 5 | Sign out and reload | The sheet's menu still offers Save, which now saves on this device (Scenario 12d). An empty search lists nothing of the account's |
 
 ### Scenario 12: Switch region from the pinned list, and unpin
 
@@ -608,6 +608,20 @@ pages redirect into the map's sheets.
 | 2 | Open search and leave the field empty | Both are listed under "Pinned places", above "Pinned resorts" and "Pinned regions": "Col de Mille" first, then "Unnamed pin", each with a blue star tile and "in <region>" |
 | 3 | Type "mille" | "Col de Mille" is listed under "Pinned places"; typing "unnamed" lists no pin |
 | 4 | Pan far away, turn the Favourites panel's "Show on the map" off, then pick "Col de Mille" from search | The stars come back on, the map flies to the pin and its sheet opens, as a tap on the star would |
+
+### Scenario 12d: Save places without an account (SNOW-1760)
+
+**Goal**: Verify a guest saves on their device, and signing in moves what they saved.
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | Signed out, open a resort on the map and press its star | It fills and the resort's dot turns blue. Once on this device, a line reads "Saved on this device only. Sign in to keep it and see it on your other devices." In a browser it adds "Your browser may delete it." |
+| 2 | Hold on the map, **Save pin**, name it and save; pin a region from its sheet | Both save, with no sign-in |
+| 3 | Open Saved › Places | The region, the resort and the pin are listed as an account's are, the pin with its height, and the list ends with where they are kept and **Sign in** |
+| 4 | Rename the pin, then delete the resort from its "…" | Both show at once |
+| 5 | Turn the network off and reload the map | The pins are on the map; Saved › Places lists the names and says the rest needs a connection. Saving another pin still works |
+| 6 | Turn it on and sign in | The places are in the account, once each, and one the account already had is not repeated |
+| 7 | Sign out | None of them show, and Saved › Places is empty |
 
 ### Scenario 12c: Hold on the map to add a pin or report there
 
@@ -720,7 +734,7 @@ docstrings cite by number — do not shift.
 |------|--------|-----------------|
 | 1 | Open a new private/incognito browser window | Fresh session with no cookies |
 | 2 | Navigate to http://localhost:8000/account/settings/ | Browser redirects to http://localhost:8000/account/sign-in/ |
-| 3 | Navigate to http://localhost:8000/account/manage/ | Browser 301s to the map (`/map/?panel=favourites`); the pins sheet shows its signed-out state |
+| 3 | Navigate to http://localhost:8000/account/manage/ | Browser 301s to the map (`/map/?panel=favourites`); the pins sheet opens on what is saved on this device, here nothing |
 
 ### Scenario 21: Returning user re-authenticates via the sign-in page
 

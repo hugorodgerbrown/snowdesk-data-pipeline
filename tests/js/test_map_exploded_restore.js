@@ -140,7 +140,7 @@ function mount({ terrain = true } = {}) {
       for (const layer of late[key] || []) {
         if (!map.getLayer(layer.id)) map.install(layer);
       }
-      return { date: '2026-03-12', favouritesEligible: false, fillOpacity: 0.5 };
+      return { date: '2026-03-12', fillOpacity: 0.5 };
     }),
     focusSwitzerland: vi.fn(async () => restoreCountries),
   };
@@ -217,7 +217,7 @@ describe('map_exploded.js hands the map back as it found it', () => {
     mount();
     window.snowdeskLayerExplainer.prepare = vi.fn(async (key) => {
       if (key === 'l1') throw new Error('feed unavailable');
-      return { date: null, favouritesEligible: false, fillOpacity: 0.5 };
+      return { date: null, fillOpacity: 0.5 };
     });
     await import(MODULE);
     for (let step = 0; step < 20; step += 1) await vi.advanceTimersByTimeAsync(300);

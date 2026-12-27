@@ -45,9 +45,10 @@ Design notes
   view, or the claim could not be settled (transient — retry);
   ``{"error": "idempotency_key_reused"}`` for a fingerprint mismatch
   (permanent). The mutation queue classifies on it.
-* Machine endpoints are exempt (SNOW-1169). ``IDEMPOTENCY_EXEMPT_PATHS``
-  — the MCP endpoint and the OAuth token / register / revoke endpoints —
-  pass straight through: no reservation, no replay, no
+* Machine endpoints are exempt (SNOW-1169), and a guest's reads of the
+  places on their device (SNOW-1760). ``IDEMPOTENCY_EXEMPT_PATHS``
+  — the MCP endpoint, the OAuth token / register / revoke endpoints and
+  those reads — pass straight through: no reservation, no replay, no
   ``pwa.idempotency.missing`` log. The MCP endpoint authenticates its
   bearer token *inside* the view, so the fingerprint's principal is
   always ``""`` and a replay would hand the cached 200 to anyone holding
@@ -99,8 +100,8 @@ KEY_REUSED_ERROR: str = "idempotency_key_reused"
 # Retention window — one day. Matches spec §5.5 ("default 24h").
 IDEMPOTENCY_RECORD_TTL_SECONDS: int = 24 * 60 * 60
 
-# Paths the middleware never deduplicates (SNOW-1169). Each is a
-# client-only machine protocol, not a PWA mutation:
+# Paths the middleware never deduplicates (SNOW-1169). None is a
+# PWA mutation:
 #
 # * ``/api/mcp/`` and ``/api/ops/mcp/``, with their slash-less aliases,
 #   authenticate a bearer token inside the view, after this middleware
@@ -112,6 +113,10 @@ IDEMPOTENCY_RECORD_TTL_SECONDS: int = 24 * 60 * 60
 #   the OAuth 2.1 endpoints an MCP client calls. They are not
 #   session-authenticated, and replaying a token response would hand
 #   out a credential without re-checking the code or refresh token.
+# * The device paths and the two panels are reads (SNOW-1760): a guest's
+#   device posts its saved places and the server draws them, storing
+#   nothing. There is nothing to deduplicate, and a kept answer would be
+#   a copy of somebody's places.
 #
 # No first-party client sends ``Idempotency-Key`` to any of them, so
 # exempting them loses nothing. Exact matches only — the paths are
@@ -126,6 +131,11 @@ IDEMPOTENCY_EXEMPT_PATHS: frozenset[str] = frozenset(
         "/oauth/token/",
         "/oauth/register/",
         "/oauth/revoke/",
+        "/favourites/partials/device/places/",
+        "/favourites/device.geojson",
+        "/partials/device-pin-sheet/",
+        "/partials/weather-panel/",
+        "/partials/avalanche-panel/",
     }
 )
 
@@ -140,7 +150,8 @@ class IdempotencyMiddleware:
     exists within the retention window, return it verbatim. Otherwise
     the view runs and its response is cached before being returned.
     Requests to ``IDEMPOTENCY_EXEMPT_PATHS`` (the MCP and OAuth machine
-    endpoints, SNOW-1169) pass straight through, header or not.
+    endpoints, SNOW-1169, and a guest's reads, SNOW-1760) pass straight through,
+    header or not.
     """
 
     def __init__(

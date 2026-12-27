@@ -1,0 +1,17 @@
+{% load i18n %}
+{% comment %}
+favourites/partials/_device_note.html — where a guest's places are, and how
+to keep them (SNOW-1760). The foot of Saved › Places for a guest.
+
+The link is given its `next` in the browser (signin_cta.js bindNext): this
+renders in a fragment, whose own address is not where the reader is.
+{% endcomment %}
+{% url "accounts:sign_in" as signin_url %}
+<p class="mt-4 text-sm text-text-2" data-testid="device-note">
+    {% trans "Saved on this device only. Sign in to keep these places and see them on your other devices." %}
+    <a
+        href="{{ signin_url }}"
+        data-signin-url="{{ signin_url }}"
+        class="font-semibold text-accent hover:text-accent-hover"
+    >{% trans "Sign in" %}</a>
+</p>

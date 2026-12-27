@@ -1464,6 +1464,12 @@ describe('degraded readings', () => {
       expect(row(report, id).status).toBe('unknown');
     });
   });
+
+  it("a guest's own saves are saved places, with nothing cached (SNOW-1760)", () => {
+    const places = (stores) => row(core.buildReport(healthy({ overlays: {}, stores }), {}), 'saved-places').status;
+    expect(places({ 'data:favourites': 0, 'data:device_saves': 2 })).toBe('yes');
+    expect(places({ 'data:favourites': 0, 'data:device_saves': 0 })).not.toBe('yes');
+  });
 });
 
 describe('the tally', () => {

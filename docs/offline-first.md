@@ -158,7 +158,10 @@ classify staleness itself rather than never caching at all:
 - The roster half went with the pins list (`favourites:list`) in
   SNOW-1481. The map's favourites sheet is Saved › Places
   (`favourites:places`), online only as Today is: offline it says your
-  places couldn't be loaded rather than showing cached pins.
+  places couldn't be loaded rather than showing cached pins. A guest's
+  are on the device, so offline it lists their names and says the rest needs
+  a connection (SNOW-1760,
+  [decision](decisions/a-guests-saves-live-on-the-device.md)).
 - A cached rating past its `unsafe_after_seconds` horizon (48h) renders
   as explicitly **EXPIRED** ("Rating expired — reconnect to see today's
   danger level"), never a stale-looking `danger-tile` chip. Weather

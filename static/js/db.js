@@ -96,7 +96,11 @@
   // read, and trimmed to the newest five, without walking every area's.
   // The first store with an index, which is why STORES entries may now
   // carry `indexes` and _runMigrations creates a missing one.
-  const DB_VERSION = 9;
+  // v10 (SNOW-1760): added 'data:device_saves' — what a guest saves, which
+  // lives on the device alone until they sign in (device_saves.js). Not
+  // 'queue:mutations': that is cleared when the account changes, and
+  // signing in is exactly when these rows must still be here.
+  const DB_VERSION = 10;
 
   // Static store definitions (name → createObjectStore options). Any
   // store present here is created by _runMigrations when it is missing.
@@ -127,6 +131,9 @@
     // thing it lists because a row here is a response body, not a record:
     // see observations_offline.js for why the markup is what is kept.
     'data:panel_rows': { keyPath: 'key' },
+    // SNOW-1760 (v10) — a guest's saved places, keyed by the device's own
+    // uuid. The row's shape is device_saves_core.js's.
+    'data:device_saves': { keyPath: 'id' },
     // SNOW-1582 (v9) — one entry per pinned download run, written by
     // download_run_log.js whether or not Record (log:debug) is on. Indexed
     // by the area the run was for; download_run_log.js keeps an area's

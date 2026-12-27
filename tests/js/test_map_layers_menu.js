@@ -54,13 +54,13 @@ let writes;
  * wrapper carrying the header, a level-one `role="menu"` of layer rows, and
  * one hidden `role="menu"` page per layer with options.
  *
- * @param {{favouritesEligible?: boolean, routesEligible?: boolean, step?: string, tier?: string, modes?: boolean}} [options]
+ * @param {{routesEligible?: boolean, step?: string, tier?: string, modes?: boolean}} [options]
  *   `modes`: the map_modes flag's shape (SNOW-1586) — the Conditions group
  *   first, its rows ticks, then Steep terrain, Regions, Basemap and User
  *   data, with no tabs.
  */
 function buildFixture({
-  favouritesEligible = true, routesEligible = true, step = 'none', tier = 'none', modes = false,
+  routesEligible = true, step = 'none', tier = 'none', modes = false,
 } = {}) {
   const switchRow = (key, label, tick = false) => `
     <li role="none">
@@ -138,7 +138,6 @@ function buildFixture({
 
   document.body.innerHTML = `
     <div id="map"
-         data-favourites-eligible="${favouritesEligible}"
          data-routes-eligible="${routesEligible}"></div>
     <div class="map-controls-br" id="map-controls-br" data-expanded="true">
       <div class="map-control-group" id="map-control-group-map">
@@ -597,21 +596,15 @@ describe('the four rows driven by a bridge', () => {
 });
 
 describe('the sign-in hand-off', () => {
-  it('opens the sheet instead of ticking the row, for favourites', async () => {
-    buildFixture({ favouritesEligible: false });
+  it('toggles favourites signed out: a guest has places too (SNOW-1760)', async () => {
+    buildFixture({ routesEligible: false });
     await loadPicker();
     openMenu();
 
     rowFor('favourites').click();
 
-    const sheet = document.getElementById('map-layer-signin-sheet');
-    expect(sheet.hidden).toBe(false);
-    expect(sheet.textContent).toContain('save places and show them on the map');
-    // SNOW-903: with a `next` back to the page it was tapped on.
-    expect(sheet.querySelector('a').getAttribute('href')).toMatch(/^\/account\/sign-in\/\?next=/);
-    // Nothing was toggled and no overlay was asked for.
-    expect(rowFor('favourites').getAttribute('aria-checked')).toBe('false');
-    expect(window.pwaFavouritesOverlay.show).not.toHaveBeenCalled();
+    expect(document.getElementById('map-layer-signin-sheet').hidden).toBe(true);
+    expect(window.pwaFavouritesOverlay.show).toHaveBeenCalledTimes(1);
   });
 
   it('opens the sheet for routes, with its own sentence', async () => {
@@ -624,13 +617,17 @@ describe('the sign-in hand-off', () => {
     const sheet = document.getElementById('map-layer-signin-sheet');
     expect(sheet.hidden).toBe(false);
     expect(sheet.textContent).toContain('upload routes');
+    // SNOW-903: with a `next` back to the page it was tapped on.
+    expect(sheet.querySelector('a').getAttribute('href')).toMatch(/^\/account\/sign-in\/\?next=/);
+    // Nothing was toggled.
+    expect(rowFor('routes').getAttribute('aria-checked')).toBe('false');
     expect(window.pwaRoutesOverlay.show).not.toHaveBeenCalled();
   });
 
   it('leaves field observations working signed out', async () => {
     // #map's data-community-reports-eligible is a hardcoded "true" because
     // community reports are public data. This row must toggle, not hand off.
-    buildFixture({ favouritesEligible: false, routesEligible: false });
+    buildFixture({ routesEligible: false });
     await loadPicker();
     openMenu();
 

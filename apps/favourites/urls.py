@@ -102,6 +102,11 @@ urlpatterns = [
         views.places,
         name="places",
     ),
+    # SNOW-1760: a guest's saves are on their device, which posts them to be
+    # drawn; at sign-in it moves them into the account one by one.
+    path("partials/device/places/", views.device_places, name="device_places"),
+    path("partials/device/import/", views.device_import, name="device_import"),
+    path("device.geojson", views.device_feed, name="device_feed"),
     path(
         "favourites.geojson",
         views.favourites_geojson,

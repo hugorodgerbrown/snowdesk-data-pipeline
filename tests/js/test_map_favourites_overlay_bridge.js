@@ -170,7 +170,6 @@ function buildFixture() {
          data-resorts-url="/api/resorts.json"
          data-resorts-geojson-url="/api/resorts.geojson"
          data-favourites-url="/favourites/favourites.geojson"
-         data-favourites-eligible="true"
          data-community-reports-url="/api/community-reports.geojson"
          data-community-reports-eligible="true"
          data-default-basemap-key="swisstopo_winter"

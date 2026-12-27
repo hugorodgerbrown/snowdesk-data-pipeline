@@ -111,6 +111,7 @@
   // neither of which is content the user would miss offline.
   var DATA_STORES = [
     'data:favourites',
+    'data:device_saves',
     'data:map_overlays',
     'data:panel_rows',
   ];
