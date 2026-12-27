@@ -19,7 +19,7 @@ flag off.
 - **A panel holds what the map can show for its subject.** Avalanche has
   the danger colours, problem terrain and observations; Weather its layer;
   Terrain the terrain layer, steep terrain and the wildlife rest zones;
-  Routes the ski touring network, your routes and your season. The rows
+  Routes the SAC routes, your routes and your season. The rows
   are in `_subject_surfaces.html`, one per `_panel_layer_row.html`, and
   each carries the same condition as the Layers row it presses.
 - **A switch presses its Layers row.** `phone_tabs.js` clicks the row and
@@ -33,6 +33,16 @@ flag off.
   with bulletin** lets the bulletin set them
   ([`sync-with-bulletin-is-the-filter-set-by-the-bulletin.md`](sync-with-bulletin-is-the-filter-set-by-the-bulletin.md)).
   It is a setting of a layer, not a layer, so it never turns the tab blue.
+- **Routes is what the map draws, then what you can do** (SNOW-1753). The
+  switches come first, then Saved routes, Draw a route and Upload GPX. The SAC
+  switch presses the routes' own tick, not the ski touring master: summits
+  stay in Layers, and never turn the tab blue. Drawing is for guests too; a
+  file needs an account, so its row is left out for them.
+- **An upload shows its line and names its switch.** A file with no times
+  becomes a route under Your routes. A recording becomes a trip under Your
+  season, which draws one day only, so the date row moves to the trip's day
+  and stays there. Saved › Routes opened from the panel has a "‹ Routes" pill
+  back to it (`map_panel_trail.js`).
 - **Three marks on a tab, never colour alone.** Open is the black bar and
   `aria-expanded`. Blue (`data-layers-on`) says one of the subject's layers
   is drawn, and hidden words say the same to a screen reader. The red dot

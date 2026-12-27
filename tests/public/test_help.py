@@ -1346,6 +1346,15 @@ class TestTerrainFilterHelpTopic:
             assert "hatched" in paragraph
             assert re.search(r"does\s+not\s+make\s+it\s+safe", paragraph)
 
+    @pytest.mark.parametrize("phone_tabs", [True, False])
+    def test_routes_topic_explains_the_apps_tab(
+        self, client: Client, phone_tabs: bool
+    ) -> None:
+        """SNOW-1753: for readers whose bar has the tab."""
+        with override_flag("phone_tabs", active=phone_tabs):
+            content = client.get(reverse("public:help")).content.decode()
+        assert ('data-testid="help-routes-tab"' in content) is phone_tabs
+
     def test_topic_says_it_covers_the_alps(self, client: Client) -> None:
         """SNOW-1459: the filter reaches the Alps, from surveys of varying detail."""
         content = client.get(reverse("public:help")).content.decode()

@@ -430,7 +430,7 @@ interface Window {
   };
   /** SNOW-1479: the Saved tab's Trips sheet (static/js/trips_panel.js). */
   pwaTripsSheet: { open(): void; close(): void; isOpen(): boolean };
-  pwaRoutesSheet: { open(): void; close(): void; isOpen(): boolean };
+  pwaRoutesSheet: { open(): void; close(): void; isOpen(): boolean; upload(): void };
   /** SNOW-1485: reportAt opens the report form at a held point. */
   pwaReportSheet: {
     open(): void;

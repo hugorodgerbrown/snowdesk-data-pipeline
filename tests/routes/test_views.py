@@ -447,6 +447,7 @@ class TestRouteCreateTour:
         assert not Route.objects.for_user(user).exists()
         body = response.content.decode()
         assert f'data-upload-tour="{tour.uuid}"' in body
+        assert f'data-upload-date="{tour.date:%Y-%m-%d}"' in body
         assert "data-row-focus" in body
         assert "it is a trip on the day you skied" in body
 

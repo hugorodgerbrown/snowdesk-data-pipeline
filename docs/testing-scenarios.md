@@ -1358,6 +1358,29 @@ over Swiss mountains.
 | 6 | Switch **Sync with bulletin** off | The rows and the map go back to your own settings |
 | 7 | Open the site in the phone's browser with sync left on | The map shows your own filter, and Layers has no sync |
 
+### Scenario P14g: The Routes panel (SNOW-1753, behind `phone_tabs`)
+
+> Manual for the app, as P14 is. The rows are asserted in
+> [tests/map/test_map_page.py](../tests/map/test_map_page.py), the upload in
+> [tests/js/test_routes_panel.js](../tests/js/test_routes_panel.js) and the way
+> back in [tests/js/test_map_panel_trail.js](../tests/js/test_map_panel_trail.js).
+
+**Goal**: Verify routes are shown, drawn, uploaded and listed from one panel.
+
+**Preconditions**: As P14c, signed in, with one GPX file that has times and one
+that has none.
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | Tap **Routes** | **SAC routes**, **Your routes** and **Your season**, then **Saved routes**, **Draw a route** and **Upload GPX** |
+| 2 | Switch **SAC routes** on and open Layers › SAC ski touring | Its routes are ticked and its summits are as they were |
+| 3 | Tap **Upload GPX** and pick the file with no times | "Route saved!", with "On the map under Your routes."; the map frames the line |
+| 4 | Upload the file with times | "Trip saved!", with "On the map under Your season" and the day; the date row is on that day and the recording is drawn |
+| 5 | Tap **Upload GPX**, then cancel the picker | The Routes panel is still open |
+| 6 | Tap **Saved routes**, then **‹ Routes** | Saved opens at Routes; the pill brings the panel back |
+| 7 | Tap **Draw a route** | The panel closes and drawing starts |
+| 8 | Sign out and tap **Routes** | No **Your season** and no **Upload GPX**; **Draw a route** still starts drawing |
+
 ### Scenario P14b: Saved from the star, in a browser (SNOW-1481)
 
 > Manual: the docking is layout, asserted from the stylesheet and the

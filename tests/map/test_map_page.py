@@ -40,6 +40,7 @@ from tests.factories import (
     MicroRegionFactory,
     RegionDayRatingFactory,
     RouteShareFactory,
+    SkiTourFactory,
     UserFactory,
 )
 
@@ -5170,7 +5171,7 @@ def test_a_visitor_gets_no_your_season_row(flag: bool) -> None:
 
 SUBJECTS = ("avalanche", "weather", "terrain", "routes")
 # phone_tabs_core.js's MASTERS: the switches with no data-overlay-key.
-PANEL_MASTERS = {"danger": "bulletins", "ski_touring": "ski_touring"}
+PANEL_MASTERS = {"danger": "bulletins"}
 
 
 def _subject_map(
@@ -5195,7 +5196,7 @@ def _panel_rows(content: str, subject: str) -> list[str]:
     opener = f'<template id="subject-{subject}-sheet-template">'
     start = content.index(opener)
     body = content[start : content.index("</template>", start)]
-    return re.findall(r'data-panel-(?:switch|lead)="([\w-]+)"', body)
+    return re.findall(r'data-panel-(?:switch|lead|open)="([\w-]+)"', body)
 
 
 @pytest.mark.django_db
@@ -5220,7 +5221,14 @@ def test_each_subject_panel_carries_its_rows() -> None:
         ],
         "weather": ["weather"],
         "terrain": ["terrain", "rest_zones"],
-        "routes": ["ski_touring", "routes", "your_season", "saved-routes"],
+        "routes": [
+            "ski_tours",
+            "routes",
+            "your_season",
+            "saved-routes",
+            "draw-route",
+            "upload-route",
+        ],
     }
 
 
@@ -5262,6 +5270,45 @@ def test_a_gated_row_goes_with_its_gate() -> None:
         "terrain": [],
         "routes": ["routes", "saved-routes"],
     }
+
+
+@pytest.mark.django_db
+def test_a_guest_can_draw_but_not_upload() -> None:
+    """Drawing works signed out; a file needs an account (SNOW-1753)."""
+    content = _subject_map(signed_in=False)
+    assert _panel_rows(content, "routes") == [
+        "ski_tours",
+        "routes",
+        "saved-routes",
+        "draw-route",
+    ]
+    # What the two rows need: the drawing surface and the tours' feed.
+    assert 'id="route-draw-config"' in content
+    assert f'data-ski-tours-url="{reverse("api:ski_tours_geojson")}"' in content
+
+
+@pytest.mark.django_db
+def test_a_guest_opens_a_sac_tour() -> None:
+    """The feed and one tour's details both answer signed out (SNOW-1753)."""
+    tour = SkiTourFactory.create()
+    with override_flag("route_drawing", active=True):
+        feed = Client().get(
+            reverse("api:ski_tours_geojson"), {"bbox": "7.0,46.0,7.1,46.1"}
+        )
+        opened = Client().get(
+            reverse("routes:ski_tour_feature", args=[tour.source_uuid])
+        )
+    assert feed.status_code == 200
+    assert opened.status_code == 200
+    assert opened.json()["feature"]["type"] == "Feature"
+
+
+@pytest.mark.django_db
+def test_the_routes_panel_and_its_list_know_each_other() -> None:
+    """The keys the list's way back to the Routes panel is made of."""
+    content = _subject_map()
+    assert 'data-panel-key="routes-panel:now"' in content
+    assert 'data-panel-key="saved-routes:list"' in content
 
 
 @pytest.mark.django_db

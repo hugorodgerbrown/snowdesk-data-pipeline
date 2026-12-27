@@ -98,6 +98,7 @@ document.body.innerHTML = `
       <p>Trip saved!</p>
       <input type="text" data-card-name-input aria-label="Trip name">
       <p data-route-tour-notice>Your file has times.</p>
+      <p data-card-switch-line hidden></p>
       <div data-tour-actions-slot></div>
       <button type="button" data-action="dismiss">Close</button>
     </div>
@@ -106,6 +107,7 @@ document.body.innerHTML = `
     <div>
       <p>Route saved!</p>
       <input type="text" data-card-name-input aria-label="Route name">
+      <p data-card-switch-line>Your route has been added to the map.</p>
       <p data-route-confirmation-notice hidden></p>
       <div data-route-confirmation-tools hidden>
         <div data-open-tool="edit" data-open-route=""><button type="button">Edit recording</button></div>
@@ -824,6 +826,90 @@ describe('uploading a chosen file', () => {
     choose(null);
 
     expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("an upload from the phone's Routes panel (SNOW-1753)", () => {
+  const TRIP =
+    '<ul data-upload-tour="t-1" data-upload-date="2026-02-21"><li><button type="button" ' +
+    'data-row-focus="6.1,45.9,6.3,46.1">Pigne</button></li></ul>' + TOUR_ACTIONS;
+  const answer = (body) => {
+    globalThis.fetch = vi.fn(() =>
+      Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(body) }),
+    );
+  };
+  const line = () => sheet.querySelector('[data-card-switch-line]');
+  let scrubbed;
+  let moves;
+  const onScrub = (event) => {
+    scrubbed.push(event.detail.date);
+    moves.push('day');
+  };
+
+  beforeEach(() => {
+    scrubbed = [];
+    moves = [];
+    document.addEventListener('snowdesk:scrub-to', onScrub);
+    vi.stubGlobal('formatDateWeekday', (day) => `<${day}>`);
+    vi.stubGlobal('readTodayDateParam', () => '2026-12-27');
+    window.pwaPhoneTabsCore = { inGate: () => true };
+    window.pwaYourSeasonLayer = { show: vi.fn(() => moves.push('layer')) };
+    window.pwaMapFocus = { point: vi.fn(), bounds: vi.fn(() => moves.push('camera')) };
+  });
+
+  afterEach(() => {
+    document.removeEventListener('snowdesk:scrub-to', onScrub);
+    vi.unstubAllGlobals();
+    delete window.pwaPhoneTabsCore;
+    delete window.pwaYourSeasonLayer;
+    delete window.pwaMapFocus;
+  });
+
+  it('asks for the file with the list shut, and refuses offline', () => {
+    const picker = vi.spyOn(uploadInput, 'click').mockImplementation(() => {});
+    window.pwaRoutesSheet.upload();
+    expect(picker).toHaveBeenCalledOnce();
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    window.pwaRoutesSheet.upload();
+    expect(picker).toHaveBeenCalledOnce();
+    expect(sheet.hidden).toBe(true);
+  });
+
+  it('opens the card and says a route is under Your routes', async () => {
+    choose(gpxFile());
+    await settleUpload();
+    expect(sheet.hidden).toBe(false);
+    expect(sheet.textContent).toContain('Route saved!');
+    expect(line().textContent).toBe('On the map under Your routes.');
+    expect(window.pwaRoutesOverlay.show).toHaveBeenCalled();
+    expect(scrubbed).toEqual([]);
+  });
+
+  it('shows a trip on its own day, and says it is under Your season', async () => {
+    answer(TRIP);
+    choose(gpxFile());
+    await settleUpload();
+    expect(sheet.hidden).toBe(false);
+    expect(line().hidden).toBe(false);
+    expect(line().textContent).toBe('On the map under Your season, on <2026-02-21>.');
+    expect(window.pwaYourSeasonLayer.show).toHaveBeenCalledOnce();
+    expect(scrubbed).toEqual(['2026-02-21']);
+    expect(window.pwaMapFocus.bounds).toHaveBeenCalledWith([6.1, 45.9, 6.3, 46.1]);
+    expect(window.pwaRoutesOverlay.show).not.toHaveBeenCalled();
+    // The layer, then its day, then the camera: Your season draws the
+    // date row's day only, so framing first would frame an empty map.
+    expect(moves).toEqual(['layer', 'day', 'camera']);
+  });
+
+  it('leaves the day and the words alone without the bar', async () => {
+    window.pwaPhoneTabsCore = { inGate: () => false };
+    answer(TRIP);
+    btn.click();
+    choose(gpxFile());
+    await settleUpload();
+    expect(line().hidden).toBe(true);
+    expect(scrubbed).toEqual([]);
+    expect(window.pwaYourSeasonLayer.show).not.toHaveBeenCalled();
   });
 });
 

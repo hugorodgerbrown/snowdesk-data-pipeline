@@ -22,6 +22,7 @@
  *   inGate()           the bar is drawn now
  *   onGateChange(fn)   fn(inGate) whenever that changes
  *   sourceSelector(key) the Layers row behind one panel switch
+ *   hintFor(key)       that layer's "zoom in" hint, wherever it stands
  *   askedTab(search)   the tab `?tab=` names, or null
  */
 (function phoneTabsCoreInit() {
@@ -39,15 +40,23 @@
   const TAB_PARAM = 'tab';
 
   /**
-   * The two layers whose switch is a master over several rows, so has no
+   * The layer whose switch is a master over several rows, so has no
    * `data-overlay-key` of its own (map_basemap_picker.js).
    *
    * @type {Readonly<Record<string, string>>}
    */
   const MASTERS = Object.freeze({
     danger: 'bulletins',
-    ski_touring: 'ski_touring',
   });
+
+  /**
+   * The zoom gate of a layer whose own Layers row does not say it. SAC's
+   * routes are one tick on the SAC ski touring page (SNOW-1753), and the
+   * row that opens that page carries the "zoom in" hint for both.
+   *
+   * @type {Readonly<Record<string, string>>}
+   */
+  const HINT_GATES = Object.freeze({ ski_tours: 'ski_routes' });
 
   /**
    * @param {unknown} value
@@ -99,6 +108,19 @@
   }
 
   /**
+   * The "zoom in" hint of the Layers row a panel switch stands for.
+   *
+   * @param {string} key The switch's `data-panel-switch`.
+   * @returns {HTMLElement|null}
+   */
+  function hintFor(key) {
+    const row = Object.prototype.hasOwnProperty.call(HINT_GATES, key)
+      ? document.querySelector('#basemap-menu [data-zoom-gate="' + HINT_GATES[key] + '"]')
+      : document.querySelector(sourceSelector(key))?.closest('[data-zoom-gate]');
+    return row?.querySelector('[data-zoom-hint]') || null;
+  }
+
+  /**
    * @param {string} search `location.search`.
    * @returns {PhoneTab|null}
    */
@@ -116,6 +138,7 @@
     inGate,
     onGateChange,
     sourceSelector,
+    hintFor,
     askedTab,
   });
 })();

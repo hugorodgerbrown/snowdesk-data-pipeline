@@ -24,6 +24,8 @@ document.body.innerHTML = `
   <div id="today-sheet"></div>
   <div id="subject-weather-sheet"></div>
   <div id="subject-avalanche-sheet"></div>
+  <div id="subject-routes-sheet"></div>
+  <div id="route-sheet" hidden></div>
   <template id="panel-trail-back-template">
     <button type="button" data-panel-back data-testid="panel-back">
       <span data-panel-back-name></span>
@@ -183,6 +185,43 @@ describe('a place row', () => {
     show(place, 'resort:nendaz', 'Nendaz');
     await settle();
     expect(place.querySelector('[data-panel-back-name]').textContent).toBe('Martigny-Verbier');
+  });
+});
+
+describe("the phone's Saved routes row (SNOW-1753)", () => {
+  const routes = /** @type {HTMLElement} */ (document.getElementById('subject-routes-sheet'));
+  const saved = /** @type {HTMLElement} */ (document.getElementById('route-sheet'));
+
+  afterEach(() => {
+    routes.innerHTML = '';
+    saved.innerHTML = '';
+    saved.setAttribute('hidden', '');
+    delete window.pwaSavedPanel;
+    delete window.pwaPhoneTabs;
+  });
+
+  it('opens the list, whose pill opens the Routes panel again', async () => {
+    window.pwaSavedPanel = { openAt: vi.fn() };
+    window.pwaPhoneTabs = { select: vi.fn(), openTab: () => null };
+    routes.innerHTML = `<div data-panel-key="routes-panel:now" data-panel-label="Routes">
+      <button type="button" data-panel-open="saved-routes" data-panel-id="list">Saved routes</button></div>`;
+    click(routes.querySelector('[data-panel-open]'));
+    expect(window.pwaSavedPanel.openAt).toHaveBeenCalledWith('routes');
+
+    saved.innerHTML = `<div data-panel-key="saved-routes:list" data-panel-label="Saved routes">
+      <h2>Saved</h2></div>`;
+    saved.removeAttribute('hidden');
+    await settle();
+    expect(saved.querySelector('[data-panel-back-name]').textContent).toBe('Routes');
+    click(saved.querySelector('[data-panel-back]'));
+    expect(window.pwaPhoneTabs.select).toHaveBeenCalledWith('routes');
+  });
+
+  it('puts no pill on a list opened from Saved', async () => {
+    saved.innerHTML = '<div data-panel-key="saved-routes:list" data-panel-label="Saved routes"></div>';
+    saved.removeAttribute('hidden');
+    await settle();
+    expect(saved.querySelector('[data-panel-back]')).toBeNull();
   });
 });
 

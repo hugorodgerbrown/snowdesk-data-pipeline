@@ -36,10 +36,10 @@ const PANELS = {
   avalanche: ['danger', 'problem_terrain', 'community_reports'],
   weather: ['weather'],
   terrain: ['terrain', 'rest_zones'],
-  routes: ['ski_touring', 'routes', 'your_season'],
+  routes: ['ski_tours', 'routes', 'your_season'],
 };
 
-const MASTERS = { danger: 'bulletins', ski_touring: 'ski_touring' };
+const MASTERS = { danger: 'bulletins' };
 
 const layersRow = (key) => {
   const attr = MASTERS[key] ? `data-layer-master="${MASTERS[key]}"` : `data-overlay-key="${key}"`;
@@ -58,7 +58,7 @@ const panelMarkup = (tab) => `
     ${tab === 'avalanche' ? '<div data-subject-body data-subject-url="/avalanche/"></div>' : ''}
     ${tab === 'avalanche' ? '<button data-panel-lead="new-observation"></button><button data-panel-lead="avalanche-settings"></button>' : ''}
     ${tab === 'terrain' ? '<button role="switch" aria-checked="true" data-panel-toggle="terrain-sync"></button>' : ''}
-    ${tab === 'routes' ? '<button data-panel-lead="saved-routes"></button>' : ''}
+    ${tab === 'routes' ? '<button data-panel-lead="draw-route"></button><button data-panel-lead="upload-route"></button>' : ''}
   </template>`;
 
 const MARKUP = `
@@ -69,7 +69,7 @@ const MARKUP = `
       ${tab === 'avalanche' ? '<span data-app-tab-dot hidden></span>' : ''}
       ${tab === 'saved' ? '' : '<span data-app-tab-layers-on hidden>layers on</span>'}</button>`).join('')}
   </div>
-  <div id="basemap-menu" hidden><ul>${Object.values(PANELS).flat().map(layersRow).join('')}</ul></div>
+  <div id="basemap-menu" hidden><span data-zoom-gate="ski_routes"><i data-zoom-hint hidden></i></span><ul>${Object.values(PANELS).flat().map(layersRow).join('')}</ul></div>
   ${Object.keys(PANELS).map(panelMarkup).join('')}
   <div id="region-sheet" tabindex="-1" data-overlay data-detents="peek,half,full" hidden></div>`;
 
@@ -147,13 +147,16 @@ beforeEach(() => {
   window.pwaLayersMenu = { openAt: vi.fn() };
   window.pwaTerrainFilterSheet = { open: vi.fn() };
   window.pwaReportSheet = { openForm: vi.fn() };
+  window.pwaRouteDraw = { start: vi.fn() };
+  window.pwaRoutesSheet = { upload: vi.fn() };
 });
 
 afterEach(() => {
   for (const [type, fn, opts] of added) document.removeEventListener(type, fn, opts);
   for (const key of [
     'MapSheet', 'pwaMapOverlays', 'pwaPhoneTabs', 'pwaPhoneTabsCore', 'pwaSavedPanel',
-    'pwaTodayPanel', 'pwaMapHelpMenu', 'pwaLayersMenu', 'pwaTerrainFilterSheet', 'pwaReportSheet', 'matchMedia',
+    'pwaTodayPanel', 'pwaMapHelpMenu', 'pwaLayersMenu', 'pwaTerrainFilterSheet', 'pwaReportSheet', 'pwaRouteDraw',
+    'pwaRoutesSheet', 'matchMedia',
   ]) delete window[key];
   document.documentElement.removeAttribute('data-phone-tabs');
   vi.unstubAllGlobals();
@@ -327,11 +330,42 @@ describe('Sync with bulletin (SNOW-1749)', () => {
   });
 });
 
+describe("SAC routes' zoom hint (SNOW-1753)", () => {
+  it('is the one on the row that opens its Layers page', async () => {
+    await load();
+    const hint = document.querySelector('[data-zoom-gate="ski_routes"] [data-zoom-hint]');
+    hint.textContent = '· zoom in';
+    hint.hidden = false;
+    tab('routes').click();
+    await tick();
+    expect(control('ski_tours').querySelector('[data-panel-switch-hint]').textContent).toBe('· zoom in');
+    expect(control('routes').querySelector('[data-panel-switch-hint]').textContent).toBe('');
+  });
+});
+
+describe('SAC summits (SNOW-1753)', () => {
+  it('keep their own tick, and never turn Routes blue', async () => {
+    $('basemap-menu').querySelector('ul').insertAdjacentHTML(
+      'beforeend',
+      '<li><button data-overlay-key="ski_summits" role="menuitemcheckbox" aria-checked="true"></button></li>',
+    );
+    await load();
+    expect(blue()).not.toContain('routes');
+    tab('routes').click();
+    control('ski_tours').click();
+    expect(presses).toEqual([row('ski_tours')]);
+    expect(row('ski_summits').getAttribute('aria-checked')).toBe('true');
+    await tick();
+    expect(blue()).toContain('routes');
+  });
+});
+
 describe('the rows that lead on', () => {
   it.each([
     ['avalanche', 'new-observation', () => window.pwaReportSheet.openForm, []],
     ['avalanche', 'avalanche-settings', () => window.pwaLayersMenu.openAt, ['bulletins']],
-    ['routes', 'saved-routes', () => window.pwaSavedPanel.openAt, ['routes']],
+    ['routes', 'draw-route', () => window.pwaRouteDraw.start, []],
+    ['routes', 'upload-route', () => window.pwaRoutesSheet.upload, []],
   ])('%s leads to %s once the tap is over', async (name, lead, opener, args) => {
     await load();
     tab(name).click();

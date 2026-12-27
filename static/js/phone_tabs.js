@@ -199,10 +199,8 @@
   const LEADS = {
     'avalanche-settings': () => window.pwaLayersMenu?.openAt('bulletins'),
     'new-observation': () => window.pwaReportSheet?.openForm(),
-    'saved-routes': () => {
-      window.MapSheet.handOff?.();
-      window.pwaSavedPanel?.openAt('routes');
-    },
+    'draw-route': () => window.pwaRouteDraw?.start(),
+    'upload-route': () => window.pwaRoutesSheet?.upload(),
   };
 
   /**
@@ -241,9 +239,7 @@
       if (disabled) control.setAttribute('aria-disabled', 'true');
       else control.removeAttribute('aria-disabled');
       const hint = /** @type {HTMLElement|null} */ (control.querySelector('[data-panel-switch-hint]'));
-      const said = /** @type {HTMLElement|null|undefined} */ (
-        source?.closest('[data-zoom-gate]')?.querySelector('[data-zoom-hint]')
-      );
+      const said = phoneTabs.hintFor(control.dataset.panelSwitch || '');
       if (hint) {
         hint.textContent = said && !said.hidden ? said.textContent : '';
         hint.hidden = !hint.textContent;
