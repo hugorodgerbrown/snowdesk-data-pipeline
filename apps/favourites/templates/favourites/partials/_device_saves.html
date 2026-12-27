@@ -16,7 +16,7 @@ Three templates, none drawn as they stand:
 Context (all from the tag):
   on_device — bool: the reader is a guest.
   limit     — int: how many places a reader may save.
-  urls      — dict of data-attribute name → address. Absent when nobody
+  urls      — dict of the addresses, one per data attribute. Absent when nobody
               can say who is reading, and then nothing renders.
 {% endcomment %}
 {% if urls %}
@@ -24,7 +24,22 @@ Context (all from the tag):
         id="device-saves-template"
         data-on-device="{{ on_device|yesno:'true,false' }}"
         data-limit="{{ limit }}"
-        {% for name, url in urls.items %}data-{{ name }}="{{ url }}" {% endfor %}
+        data-create="{{ urls.create }}"
+        data-resort-create="{{ urls.resort_create }}"
+        data-place-save="{{ urls.place_save }}"
+        data-region-toggle="{{ urls.region_toggle }}"
+        data-rename="{{ urls.rename }}"
+        data-remove="{{ urls.remove }}"
+        data-feed="{{ urls.feed }}"
+        data-places="{{ urls.places }}"
+        data-region-list="{{ urls.region_list }}"
+        data-weather-panel="{{ urls.weather_panel }}"
+        data-avalanche-panel="{{ urls.avalanche_panel }}"
+        data-pin-sheet="{{ urls.pin_sheet }}"
+        data-device-feed="{{ urls.device_feed }}"
+        data-device-places="{{ urls.device_places }}"
+        data-device-pin-sheet="{{ urls.device_pin_sheet }}"
+        data-import="{{ urls.import }}"
     ></template>
     <template id="device-saves-strings-template">
         <span
