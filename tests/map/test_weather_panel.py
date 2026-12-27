@@ -429,6 +429,26 @@ class TestYourPlaces:
         assert "Show all 4 places" in _text(content)
         assert "Most:" not in content
 
+    def test_a_tie_names_the_first(self, reader: Client, user: User) -> None:
+        """Equal most snow goes to the first in the list's own order."""
+        for name, snow in (("D", 9.0), ("C", 1.0), ("B", 9.0), ("A", 2.0)):
+            _follow(user, name, snow=snow)
+        assert "Most: B 9 cm" in _text(_get(reader))
+
+    def test_an_unnamed_pin_can_be_the_snowiest(
+        self, reader: Client, user: User
+    ) -> None:
+        """Called what its row calls it, and listed last."""
+        for name in "ABC":
+            _follow(user, name, snow=1.0)
+        pin = _follow(user, "Z", snow=30.0)
+        assert pin.resort is not None
+        pin.location, pin.resort, pin.name = pin.resort.location, None, ""
+        pin.save()
+        content = _get(reader)
+        assert "Most: Unnamed pin 30 cm" in _text(content)
+        assert "Unnamed pin" in _rows(content)[-1]
+
     def test_a_retired_resort_is_a_pin(self, reader: Client, user: User) -> None:
         """Its page is gone, so its row links to none."""
         saved = _follow(user, "Verbier")
