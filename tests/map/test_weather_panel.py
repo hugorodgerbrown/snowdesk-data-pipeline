@@ -472,7 +472,13 @@ class TestYourPlaces:
         assert "Zermatt" not in content
 
     def test_the_queries_do_not_grow(self, reader: Client, user: User) -> None:
-        """Twenty places cost what two do."""
+        """Twenty places cost what two do, promoted villages among them."""
+
+        def follow(n: int) -> None:
+            _follow(user, f"Resort {n}")
+            village = LocationFactory.create(name=f"Village {n}", listed=True)
+            FavouriteFactory.create(user=user, location=village, resort=None)
+            ResortFactory.create(name=f"Was a village {n}", location=village)
 
         def count() -> int:
             with CaptureQueriesContext(
@@ -482,9 +488,10 @@ class TestYourPlaces:
             return len(queries)
 
         for n in range(2):
-            _follow(user, f"Resort {n}")
+            follow(n)
+        assert "Was a village 1" in _get(reader)
         count()
         two = count()
         for n in range(2, 20):
-            _follow(user, f"Resort {n}")
+            follow(n)
         assert count() == two

@@ -289,7 +289,9 @@ def _snow_strip(location_id: int) -> SnowStrip | None:
     today = local_today(now)
     rows = strip_rows([location_id], today).get(location_id, [])
     strip = build_snow_strip(rows, today, now)
-    return None if strip.state == "no_data" and not strip.has_recent_snow else strip
+    # A new point has the days ahead before it has a past, and they are worth
+    # drawing: ``state`` speaks for the past week alone.
+    return strip if any(day.cm is not None for day in strip.days) else None
 
 
 def _place_snow_strip(context: dict[str, Any]) -> SnowStrip | None:

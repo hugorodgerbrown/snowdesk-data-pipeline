@@ -1122,6 +1122,19 @@ class TestSnowStrip:
         assert strip.count('data-kind="today"') == 1
         assert "9 cm" in _text(strip)
 
+    def test_a_new_point_shows_the_days_ahead(self, client: Client) -> None:
+        """No past yet, and snow to come: the chart is drawn for it."""
+        resort = _resort()
+        today = timezone.localdate()
+        WeatherFactory.create(
+            location=resort.resort_locations.get().location,
+            observed_on=today + datetime.timedelta(days=1),
+            snowfall_sum=17.0,
+        )
+        strip = _strip(_get(client, _resort_url(resort.slug)).content.decode())
+        assert strip.count('data-kind="ahead"') == 3
+        assert "17 cm" in _text(strip)
+
     def test_none_without_figures(self, client: Client) -> None:
         """The sheet draws no placeholder."""
         resort = _resort()
