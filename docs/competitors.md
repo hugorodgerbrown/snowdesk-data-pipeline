@@ -1,35 +1,34 @@
 ---
 name: competitors
-description: Competitor list — Skida (main competitor), WhiteRisk, SnowSafe, Whympr, OpenSnow, Outmap — profiles and feature ideas for Snowdesk
+description: Competitor list — Skida (main), WhiteRisk, SnowSafe, Whympr, OpenSnow, Outmap, PeakVisor — profiles and feature ideas
 status: current
-last-reviewed: 2026-12-20
+last-reviewed: 2026-12-27
 ---
 
 # Competitor list
 
-**Last updated: 2026-12-20 (automated competitor scan complete).
-Last automated competitor scan: 2026-12-20** — headline: **WhiteRisk 9.1
-(~16 Dec) adds RiskCheck**, a mode on its automatic cruxes that weighs the
-day's avalanche situation to estimate how high the risk is on a drawn
-route: SLF, the author of our Swiss bulletin, now couples route and
-bulletin itself. **topo^alpin shipped four more releases (6.4.0–6.6.0,
-~15–20 Dec)**: fresh snow over the last and next 24/48/72 h, a push that
-opens the map, and **regions striped in two colours when the danger
-changes during the day**. **PeakVisor launched an MCP connector
-("Mountain Intelligence" / TopoMCP, 9 Dec)** for ChatGPT and Claude that
-plans ski tours with ATES classes but no bulletin, the same channel as our
-own MCP server. New on the list: **nivia**, a German GPS transceiver
-maker whose free companion app (launched Nov 2026) shows SnowSafe
-bulletins. Skida's new CEO is now **better corroborated** (a Skida team
-LinkedIn post names Trond Marius Gabrielsen, ex-iTeam, as CEO) but still
-absent from `skida.app/team`. Minor: AvalancheClarity 1.2.19 (copyable
-bulletin text), Whympr 3.2.1 (re-release of 3.2), Hanglage 5.0.21 (cache
-clean-up). SnowSafe, OpenSnow, Outmap, ARVA and Skitourenguru show no new
-release or news. No funding, partnership or exit news for any named
-competitor.
-Findings from this pass are marked inline as "2026-12-20 scan"; the full
+**Last updated: 2026-12-27 (automated competitor scan complete).
+Last automated competitor scan: 2026-12-27** — headline: **Skida now
+publishes the full bulletin on the open web**, one indexable page per
+region, in one layout, for all three of our providers
+(`skida.app/en/avalanche-forecast/`). That is Snowdesk's own core job on
+Snowdesk's own channel, and it ends the "their edge is the app, ours is
+the web" reading. Its site also answers most of this doc's open questions
+about it: it reads every service into **CAAML**, Premium is **€40/year**,
+Skida PRO is **€99 per guide per year**, and its route suggestions **do not
+react to the day's forecast**. **PeakVisor** shows, along a ski tour,
+**every region's bulletin and where each avalanche problem applies**, and is
+promoted to a full profile. **WhiteRisk** documents how **RiskCheck** works
+(a probability range per crux; it does not know the avalanche problem) and
+shipped 9.2. **topo^alpin** went from 6.6 to **8.0** in a week (accounts,
+saved tours, bulletin sharing). New on the list: **BEYOND**, **First
+Chair** and **AvaRisk**. **TOPR**, the Polish rescue service, warned against
+third-party apps that reinterpret its bulletin. SnowSafe, Whympr, OpenSnow,
+Outmap and AvalancheClarity show no new release. No acquisition or exit
+news for any named competitor.
+Findings from this pass are marked inline as "2026-12-27 scan"; the full
 source list is in the PR description and commit message for that change.
-Findings from the prior 2026-12-13, 2026-12-06, 2026-11-29, 2026-11-22,
+Findings from the prior 2026-12-20, 2026-12-13, 2026-12-06, 2026-11-29, 2026-11-22,
 2026-11-15, 2026-11-08, 2026-11-01, 2026-10-25, 2026-10-18, 2026-10-11, 2026-10-04, 2026-09-27, 2026-09-20, 2026-09-13, 2026-09-06, 2026-08-30,
 2026-08-23 and 2026-08-19 passes remain marked as such below.
 
@@ -89,6 +88,7 @@ Every routine scan (whoever or whatever runs it) must, in the PR it opens:
 | [Skitourenguru & Yéti](#skitourenguru--yéti) | Schmudlach (CH) / Petzl Foundation (FR) | Daily per-tour avalanche risk rating | Direct — route↔bulletin coupling, our own backlog item, shipped |
 | [Outmap](#outmap) | Outmap Technologies Inc. (CA/US) | 3D mountain map app, positioned as the FATMAP successor | Partial — bulletins are one map layer, no interpretation; as much a possible channel as a rival |
 | [topo^alpin](#topoalpin) | Timo Braun (indie, DE) | Free Alps-wide ski-tour planner: bulletins of every Alpine service, route rated against the day's bulletin | Direct — route↔bulletin coupling across all three of our providers, free, shipping weekly |
+| [PeakVisor](#peakvisor) | Routes Software S.R.L. (IT) | 3D peak, hiking and ski-touring maps with a bulletin layer | Partial, growing — bulletin and problems shown along a ski tour; sources unnamed |
 
 ---
 
@@ -282,6 +282,55 @@ its own promotion.
   Foundation, swisstopo, Varsom/NVE, Lavinprognoser and Avalanche Canada**,
   and discounts with Smart Elevation and Wemountain. No funding or exit
   news.
+  **2026-12-27 scan** (primary sources: `skida.app/en/…` pages and the App
+  Store listing). The biggest update to this profile so far; the earlier
+  passes read the homepage, team and partner pages only.
+  - **Public bulletin pages.** `/en/avalanche-forecast/` lists 16
+    countries, then a page per region, for example Albulatal (SLF), Bauges
+    (Météo-France) and Brandenberger Alpen (LWD Tirol). Each carries the
+    danger level, validity and issue times, problems with aspects and
+    elevations, size, stability and frequency where the service gives
+    them, the forecaster's text, the snowpack and trend, a source and licence line, and the region's ski
+    tours. The site is in seven languages, and each page checked has a
+    canonical URL and no `noindex`; `robots.txt` also invites AI search
+    crawlers. First seen this pass; launch date
+    unknown. In the English pages checked, the Météo-France text stayed in
+    French.
+  - **It normalises to CAAML.** Its 30 November post says it reads every
+    source into the EAWS CAAML format, follows the information pyramid,
+    leaves out what a service does not publish, and keeps an archive from
+    the start of 2025/26, including SLF's morning and evening issues. It
+    lists 925 regions from 60 services: CH 149, AT 144, IT 144, FR 35.
+    This settles the "depth unverified" question below.
+  - **Problems on the map** (21 December post; Premium). "Highlight in
+    map" sits under the problems in the forecast. The reader turns on
+    single problems, each in its own colour, on slopes of **27° and over**
+    inside the region, with the rest dimmed, in 2D and 3D. With no problem
+    listed it shades the danger level's own aspects and elevations. The
+    post says plainly that unshaded slopes can still be avalanche terrain.
+  - **Route suggestions ignore the forecast.** The App Store listing says
+    they are "based on the terrain model, not on the day's avalanche
+    forecast", which answers the 15 November question.
+  - **Prices.** Premium **€40/year** on the web with a 7-day trial; maps,
+    3D, slope steepness, bulletins and collections are free. **Skida PRO
+    €99 per guide per year** excluding VAT: private route database, tour
+    assignment, briefing and debrief templates, a who-is-out dashboard,
+    guest access that ends 7 days after the tour, and a **briefing that
+    keeps a copy of the forecast it was made on**.
+  - **3.0.27 (25 Dec):** an **aspect layer**, shorter onboarding, and
+    forecasts shown in every language they are published in.
+  - **Partnership:** Mountain Safety Collective (Australia) reports have
+    been in the app since 20 May 2026, with 20% off Premium for its members
+    (search snippet of MSC's post). PowderGuide and Gipfelbuch are now named
+    as observation sources.
+  - **Team:** the team page lists Lara D'Agostino as Brand Marketing
+    Manager (previously General Manager Italy at Farmable) and Ketil
+    Sundelin on the board; neither was noted here before, and no start
+    dates are given. The CEO question stays open: the search index holds a
+    `skida.app/team/trond-marius-gabrielsen` page giving the title CEO, but
+    that address now serves the general team page, which names no CEO.
+  - **Funding:** an "Invest in Skida" page invites contact by email, with
+    no round, amount or date.
 - **Shape:** like [AvalancheClarity](#avalancheclarity), it **pulls
   together official bulletins from multiple national providers in one app
   without altering their content** — Varsom (Norway), WhiteRisk
@@ -309,7 +358,8 @@ its own promotion.
   from WhiteRisk's or SnowSafe's; no evidence of a normalised CAAML-depth
   render — it reads as a wrapper over each provider's own map/tile output,
   not our render-model approach *(2026-11-29: weaker claim now — 3.0.16
-  puts every service in one EAWS-pyramid layout; depth unverified)*; Italy is not mentioned in any source
+  puts every service in one EAWS-pyramid layout; depth unverified.
+    2026-12-27: no longer true — it reads every service into CAAML)*; Italy is not mentioned in any source
   found; and three straight blocked scan passes mean nothing here is
   primary-verified.
 - **Business model:** free core app; a Premium tier (US$39.99 in-app,
@@ -324,7 +374,11 @@ its own promotion.
   depth behind them. *(2026-11-29)* Skida 3.0.16–3.0.20 has started on
   that ground too, with one EAWS-pyramid layout for 60 services, so the edge
   is now depth and fidelity rather than the idea of a common layout; check
-  it against a real 3.0.20 screen. Earlier read, still true: a third independent proof
+  it against a real 3.0.20 screen. *(2026-12-27)* That check is done from
+  its web pages, and the fidelity gap is small: same structure, same
+  fields, on indexable pages. What Skida's pages lack, on the evidence
+  seen, is a translated Météo-France text, and a route read against the
+  day. Earlier read, still true: a third independent proof
   point (after AvalancheClarity and Skitourenguru/Yéti) that cross-provider
   bulletin consolidation is replicable by a small team, and the second (after SnowSafe) to ship the
   aspect/elevation rose our own [Feature inspiration](#feature-inspiration)
@@ -470,6 +524,18 @@ other app in this list is measured against, including ours.
   against its bulletin — the Skitourenguru/topo^alpin idea, now inside the
   canonical Swiss app. No coverage found in search; no team or funding
   news.
+  **2026-12-27 scan:** the App Store listing (primary source) shows **9.2
+  (21 Dec)**: the **interactive terrain layer**, until now web-only, reaches
+  the app. The user picks aspects, a slope range and an elevation range and
+  the matching ground is marked; the help page's own example enters a
+  bulletin's aspects and elevation by hand. The help centre now also
+  documents the **automatic RiskCheck** (primary source): danger comes from
+  the bulletin, consequences from the terrain around the crux, combined in
+  a **Bayesian** estimate the user can refine with alarm signs or terrain
+  traps. The result is one of five classes, shown as a **probability range
+  rather than one value**. SLF states that it is not a decision tool and
+  **does not know the avalanche problem**, the snowpack or local features.
+  No team, funding or partnership news.
 - **Shape:** a web portal plus a companion iOS/Android app, four
   languages, organised into four modules:
   - **EXPLORE** — the avalanche knowledge base: text, images and
@@ -647,6 +713,10 @@ other app in this list is measured against, including ours.
   app's bulletins come from SnowSafe, per French trade-press snippets (see
   [Not yet profiled](#not-yet-profiled)) — SnowSafe is licensing its
   aggregation to a hardware maker.
+  **Re-scanned again 2026-12-27** — no change: the App Store still ends at
+  6.5.1109 (9 Nov) and `snowsafe.at/en/` lists the same 12 countries, 25
+  services, 529 regions and 1,600+ stations. It names nivia among its data
+  partners, which confirms the 2026-12-20 finding from a primary source.
 - **Overlap with Snowdesk:** the closest in scope of anything here. Same
   job, same editorial instinct, overlapping regions — its Austrian, South
   Tyrolean, Trentino and Veneto coverage is the same EAWS/ALBINA family
@@ -820,6 +890,8 @@ other app in this list is measured against, including ours.
   Dec)** with 3.2's notes unchanged (HD winter satellite, LiDAR 3D in 32
   countries). The blog adds an explainer on winter satellite imagery (18
   Dec). Nothing avalanche-related; no team or funding news.
+  **Re-scanned again 2026-12-27** — no change: still 3.2.1 (14 Dec), no new
+  blog post since 18 Dec, no team or funding news.
 - **Overlap with Snowdesk:** the avalanche bulletin is *one tab* of a
   planning app. Geolocated bulletins for FR, CH, IT, AT, AD, ES, US, CA
   and Scotland — broader country coverage than our three providers, but
@@ -983,6 +1055,8 @@ other app in this list is measured against, including ours.
   **Re-scanned again 2026-12-20** — `opensnow.com/news` unchanged (same
   winter-release posts, Kalispell guide newest); search found no December
   feature. No funding, team or acquisition news.
+  **Re-scanned again 2026-12-27** — no change on `opensnow.com/news`; no
+  funding, team or acquisition news found.
 - **Overlap with Snowdesk:** adjacent rather than direct. Its avalanche
   forecasts cover the US and Canada only, so it does not compete in the
   Alps today — but its *shape* is the most commercially proven in this
@@ -1195,6 +1269,10 @@ competitor, not a watch item.
   **Re-scanned again 2026-12-20** — the App Store shows **1.2.19 (~18
   Dec)**: bulletin text can now be selected and copied. Minor; no team or
   funding news.
+  **Re-scanned again 2026-12-27** — no change: still 1.2.19 (18 Dec); no
+  team or funding news. See also **AvaRisk** under
+  [Not yet profiled](#not-yet-profiled), whose description is close to this
+  product's; no link between the two is established.
 - **Read:** the clearest evidence yet that cross-provider consolidation is
   a race, not a moat — a single guidebook author shipped a rough version
   of our core differentiator before we did. Our answer has to be depth (a
@@ -1295,6 +1373,11 @@ the way the four originally-profiled products were; three scans
   its ratings with mountain guides'. It appears on Skida's partners page
   (see [Skida](#skida-alpine-adventures)). No product, team or funding
   news.
+  **Re-scanned again 2026-12-27** — search only (`info.skitourenguru.ch`
+  is blocked). A December 2026 buycycle.com comparison says a **mobile app is
+  announced for winter 2026/27**; no primary source found, so unconfirmed.
+  Its ATHM terrain method keeps spreading: [PeakVisor](#peakvisor) now ships
+  an ATHM layer.
 - **2026-08-19 finding:** Petzl Foundation funding made both **free to
   all users** (previously gated). The combined route database is now
   ~13,000 tours across the Alps (~4,600 in the French Alps alone), with
@@ -1425,6 +1508,11 @@ it carries avalanche bulletins as a map layer.
   avalanche layer with user conditions reports and recent snowfall — the
   same "is the forecast still true on the ground" loop as
   [Feature inspiration](#feature-inspiration) items 4 and 7.
+- **2026-12-20 scan:** no change. The App Store listing (primary source)
+  still ends at **5.19.2 (9 Dec)**; no news found. *(Filed under topo^alpin
+  by mistake; moved here 2026-12-27.)*
+- **2026-12-27 scan:** no new release (still 5.19.2). The listing's name is
+  now "Outmap: Backcountry Ski Maps". No team or funding news.
 
 ## topo^alpin
 
@@ -1434,11 +1522,9 @@ listing (primary source), the way the other profiles were checked, and it
 has kept shipping. It is the most complete free version of the
 route↔bulletin job in our territory, so a one-liner undersold it.
 
-- **2026-12-20 scan:** no change. The App Store listing (primary source)
-  still ends at **5.19.2 (9 Dec)**; no news found.
 - **What it is:** "topo^alpin: Weather & Ski Tour", a free iPhone app
   (iOS/iPadOS 17.4+, 13 MB) for planning alpine tours, by one developer,
-  **Timo Braun**. No account, no ads, no in-app purchases. Languages:
+  **Timo Braun**. Account optional (since 8.0), no ads, no in-app purchases. Languages:
   English, French, German and Italian. Not enough ratings to show a score.
 - **Checked:** 2026-11-22 and 2026-11-29, against the App Store listing
   (`apps.apple.com/app/id6760226028`). The only link on the listing is
@@ -1500,6 +1586,13 @@ route↔bulletin job in our territory, so a one-liner undersold it.
   the day**. The last is a map answer to split (morning/afternoon) danger
   days, which our model holds as an all-day/earlier and a later period;
   see [Feature inspiration](#feature-inspiration) item 8.
+- **2026-12-27 scan:** two more versions (App Store, primary source).
+  **7.1.2 (22 Dec)**: an Alps-wide weather **Outlook** map, fresh snow and
+  snow depth joined in one layer, and a Tour-Check that "rates more
+  precisely" (no detail). **8.0.2 (24 Dec)**: **saved tours on all devices**
+  through an optional account, own tours with a name, type and grade, and
+  **sharing the avalanche bulletin**. The "no account" note below is out of
+  date. Still free, still iPhone only.
 - **Framing:** "topo^alpin is a decision aid, not a clearance"; method
   papers for terrain, the AI model, Tour-Check and the weather maths are
   published — the same "show your working" stance a route colouring of
@@ -1515,6 +1608,49 @@ route↔bulletin job in our territory, so a one-liner undersold it.
   not a differentiator. Our opening is the web, and the full normalised
   bulletin beside the route rather than only a colour on it.
 
+## PeakVisor
+
+**Promoted from "Not yet profiled" 2026-12-27.** It was held back because
+it never says which bulletins it uses. That is still true, but its December
+releases put the bulletin's problems on the route itself, which matters
+more than the missing source list.
+
+- **What it is:** a 3D mountain-map app (peak identification, hiking, ski
+  touring, resorts) by Routes Software S.R.L., Lomazzo, Italy; founder Denis
+  Bulichenko; about ten years old, no funding found. iPhone, Android and web.
+- **Checked:** 2026-09-20 to 2026-12-27 against `peakvisor.com/en/news.html`
+  and the App Store listing (id 1187259191), both fetched directly.
+- **Avalanche features:** a bulletin map layer with EAWS colours and
+  problem icons (Feb 2026), 7-day **Danger History**, a bulletin widget
+  (9 Dec), and in December:
+  - **5.134 (22 Dec): ski-tour pages show the bulletin of every region the
+    tour passes through, and "On this route" shows where each avalanche
+    problem applies along the way**; "At the treeline" becomes its own
+    elevation band;
+  - **5.133 (18 Dec):** the problem layer now shades slopes that face the
+    bulletin's aspects (a fix), and the **ATHM** terrain layer extends to
+    the Pyrenees, Tatras, Norway and parts of North America;
+  - **5.132 (16 Dec):** ATHM for the whole Alps (experimental, terrain
+    only) and **wildlife rest zones** in CH, LI, AT, Bavaria and FR, with
+    today's restrictions and each zone's rules on tap.
+- **Other:** heatmap of recorded tours (28 Oct), Snow Report with
+  one-minute audio briefings (19 Nov), community observations translated to
+  the reader's language, and the **Mountain Intelligence** connector for
+  ChatGPT and Claude (9 Dec; MCP at `peakvisor.com/topo/mcp`, PRO only),
+  which plans ski tours but gives no bulletin or danger level.
+- **Where it is weaker:** no named bulletin providers, so coverage of our
+  three is unconfirmed; the bulletin is a summary beside a map, not a full
+  read; ski touring is one of many activities.
+- **Business model:** subscription; the US store lists $9.99 a month and
+  $39.99 a year.
+- **Cadence:** five releases from 16 to 26 December.
+- **Read:** it does what [Feature inspiration](#feature-inspiration) item 2
+  called unclaimed: the day's problems placed along a tour, for each region
+  crossed. The remaining gap is the full bulletin beside it, with the
+  source named.
+
+---
+
 ## Not yet profiled
 
 Names worth a profile when someone has an hour, kept here so the list
@@ -1528,7 +1664,6 @@ Ordered by how much a profile would probably change our thinking.
 
 | Product | Who | Why it might matter |
 |---|---|---|
-| **PeakVisor** | Routes Software S.R.L. (IT) — new find, 2026-09-06 scan | Small, unfunded 3D-peaks-and-ski-touring-map app (founder Denis Bulichenko, Lomazzo, Italy, ~10 years old, PRO tier $5–25/mo) that added an **avalanche bulletin map layer** to its Ski Touring Map in 2026: EAWS-style five-level danger colouring plus avalanche-problem-type icons (persistent weak layer, wet snow, gliding snow, no distinct problem), a compact bulletin summary in the sidebar when a route or peak is opened, and daily-refreshed indicators tied into route planning — a lighter-weight but live example of [Feature inspiration](#feature-inspiration) item 2 (route↔bulletin coupling), independent of WhiteRisk/Yéti/Skitourenguru. Found via search snippets of peakvisor.com's own `/en/news/avalanche-bulletins-on-the-map.html` announcement (page itself blocked to direct fetch — new `EGRESS_BLOCKED` domain, see [environment-network-allowlist.md](environment-network-allowlist.md)) and Tracxn/AlternativeTo for company background; not yet primary-verified, and it's still an open question which national bulletins it actually pulls from (our three providers, or pass-through links) — that's the first thing a full profile would need to settle. **2026-09-13 scan:** still blocked to direct fetch (`peakvisor.com`, `EGRESS_BLOCKED`). Via web search only, one new detail: v5.84 (Feb 2026) added a **Danger History** feature showing how avalanche conditions evolved over the past 7 days, plus community observations auto-translated to the viewer's language — both touch our own [Feature inspiration](#feature-inspiration) items 4 (field observations) and 9 (danger history), independent implementations of each. This is the **second** scan pass; the open coverage question from the first pass is still unresolved. **2026-09-20 scan (decision made):** a direct fetch of `peakvisor.com/en/news.html` and the avalanche-layer announcement page both succeeded (first primary-source access, after two passes of `EGRESS_BLOCKED`) — but the announcement itself never names which national bulletins feed the layer, only that it uses "the standard 5-level scale adopted by many agencies (EAWS-style)"; the coverage question is unresolved even with the page in hand, not just unattempted. The only other 2026 news since Feb (destination pages for Austria/Italy, sun-and-moon tracking, video mountain-ID) is non-avalanche. Three passes in, per the doc's own promotion bar this **stays a one-liner** — not because the feature set stopped growing, but because the one fact a profile needs (which providers it actually pulls from) still isn't published anywhere reachable; revisit if PeakVisor ever states its sources. **2026-09-27 scan:** no material change found via web search — the Feb 2026 avalanche-layer and Danger History features already recorded remain current, and the sourcing question is still unresolved. **2026-11-15 scan:** direct fetch of `peakvisor.com/en/news/app-updates.html` lists four autumn releases, none avalanche-specific: a **heatmap of recorded hiking and ski-touring routes** ("see where people actually hike and ski", 28 Oct), a **PRO web subscription** usable across iOS, Android and web (10 Oct), **two-click route planning** that suggests routes to compare (9 Oct), and faster Panorama 3D (30 Sep). The heatmap is the interesting one for [Feature inspiration](#feature-inspiration) item 2 — a crowd-sourced "where the lines are" layer without a curated corpus. Sourcing of the avalanche layer still unpublished, so the one-liner decision stands. **2026-11-22 scan:** direct fetch of the app-updates page shows one new release, **Snow Report** (19 Nov: snow conditions at a glance, detailed snow maps and ~1-minute **audio briefings**, app and web) — not avalanche-related, and still no named bulletin provider. Decision stands. **2026-12-06 scan:** the app-updates page adds only "Mountains Near Me" (25 Nov) and a heli-skiing guide (1 Dec); nothing avalanche-related, still no named provider. Decision stands. **2026-12-20 scan:** `peakvisor.com/en/news.html` (fetched directly) shows a **"Mountain Intelligence" connector (TopoMCP, 9 Dec)**: an MCP server (`peakvisor.com/topo/mcp`) for ChatGPT and Claude that plans hikes and **ski tours** on its trail network, shows **ATES** classes where mapped, checks recent and forecast snowfall and returns a 3D map and GPX; PRO only. It explicitly **does not give bulletins or danger levels** and tells users to check the bulletin separately — the gap our own MCP server's trip tools fill (see [Feature inspiration](#feature-inspiration) item 2). Also an ATES explainer (11 Dec) and iPhone widgets including a bulletin danger widget (9 Dec). Still no named bulletin provider; decision stands, but the MCP move is worth watching. |
 | **onX Backcountry** | onX Maps (US) — new find, 2026-08-23 scan | Not a bulletin competitor (US/Canada only, no Alps coverage) but relevant to [Feature inspiration](#feature-inspiration) item 6 (slope-angle overlay): it ships an **Avalanche Terrain Exposure Scale (ATES)** map layer — colour-coded terrain classification plus a distinct "safe zone" rating marking areas with no avalanche exposure regardless of conditions — alongside slope-angle, slope-aspect and an "avalanche simulator" tool, and has a formal partnership with the American Avalanche Association feeding forecasts from local avalanche centres into the app. Worth a look as prior art for how a terrain-hazard layer earns its safety framing, given our own disclaimer concerns about a slope-angle layer inviting "the map said it was fine" misreadings. **2026-08-30 scan:** no material change — the ATES/safe-zone expansion traces to a 12 Nov 2025 announcement, already reflected above; onxmaps.com remains blocked to direct fetch. **2026-09-06 scan (decision made):** a promising-looking "Expands Winter Tools and Content Coverage" release turned out, on checking its publication date, to be a January 2025 article resurfacing in search — not new news, and no material product change found this pass. Three scan passes (08-23, 08-30, 09-06) now show the same picture: real prior art for item 6, but zero Alps coverage and no bulletin ingestion of any kind, so per the doc's own promotion bar this **stays a one-liner permanently** rather than a full profile — it's a feature reference, not a competitor in our market. **2026-09-27 scan update (permanent one-liner, but a real feature move):** onX Backcountry has tripled its ATES coverage to 23 million acres across ten US states and formalised a **Level 0** classification — "non-avalanche terrain" drawn as its own named tier rather than an inferred safe zone — sharpening the "rules terrain in as safe, not everything else as dangerous" framing [Feature inspiration](#feature-inspiration) item 6 already points to. Still zero Alps coverage and no bulletin ingestion, so the permanent-one-liner call doesn't change, but the safe-zone reference is worth re-reading before finalising our own slope-angle-layer caveats. |
 | **avalanche.report** | EUREGIO / ALBINA | The provider's own web front end — one of our three upstreams. Sets the expectation for how an ALBINA bulletin "should" look, and its region map is the thing our AT/IT users already know. 2026-08-19 scan found no material product changes since last review — only a backend admin-GUI fix, not user-facing. 2026-08-30 scan found nothing further — only the standing project infrastructure (GitHub repos, EAWS governance). **2026-09-06 scan (decision made):** GitLab/GitHub activity is still backend-only (branch and release history, no user-facing changelog entry). Three passes (08-19, 08-30, 09-06) with no material change earns the call: this **stays a one-liner** — it isn't an independent rival competing for the same users, it's the ALBINA provider's own front end for data we already ingest, and a full profile would only restate what [`apps/bulletins/CLAUDE.md`](../apps/bulletins/CLAUDE.md) already says about that provider. **2026-09-13 scan:** reconfirmed — GitHub/GitLab activity remains backend-only; no user-facing change found. Decision above stands. **2026-09-27 scan:** no material change — GitHub/GitLab activity remains backend-only. **2026-12-06 scan (user-facing change):** per search snippets of Land Tirol's release and Tiroler Tageszeitung (`www.tirol.gv.at` and `www.tt.com` fail DNS), the Euregio report started its season on **26 Nov 2026 with a new, clearer design**, more weather-station data and weather maps, a **new snow-profile program** and a **new avalanche-event database**, and the CAIROS software went to all 346 Euregio avalanche commissions. Our ALBINA users' reference for how a bulletin should look has just changed; worth a side-by-side with our render before the season peaks. Not primary-verified. The one-liner decision stands (it is our provider's front end). |
 | **Regobs / Varsom** | NVE (NO) | State-run observation-plus-forecast platform at national scale — still the reference design for `FieldObservation` if that surface ever grows past a stream. **2026-08-30 scan update:** Regobs and Varsom have been consolidated into a single **Varsom** app (an Ionic 6 rewrite) combining observations, warnings and map layers in one place; its most recent update (28 May 2026) added **slope-angle and slope-angle-with-runout map layers** for Norway and Svalbard — a fourth independent example feeding [Feature inspiration](#feature-inspiration) item 6. **2026-09-06 scan:** minor confirmation only — in-app image resolution rose from 1800px to 2500px and more detailed maps were added for Longyearbyen/Ny-Ålesund (per the App Store changelog, app updated 14 Apr 2026); no change to the slope-angle-layer finding above. **2026-09-13 scan:** no material change — same slope-angle/runout layers and app-listing detail found; no newer update. |
@@ -1553,11 +1688,14 @@ Ordered by how much a profile would probably change our thinking.
 | **Euregio CAIROS → Risiko.report / Pro.Lawinen.Report** | Euregio Tirol–Südtirol–Trentino (Interreg, 2024–Jan 2026) — new find, 2026-11-15 scan | Not a consumer competitor: the EU-funded CAIROS project (closed 28 Jan 2026, now in regular operation) built shared training, **avalanche scenario maps** and a new software platform with app for **avalanche commissions** across the Euregio, available from the 2026/27 season. The scenario maps are **generated daily from the avalanche.report bulletin** and show which avalanches are possible for the day's danger situation and their damage potential. That is our own ALBINA upstream turned into a terrain map by the provider itself — prior art for [Feature inspiration](#feature-inspiration) item 2 from inside EAWS. The platform's name differs between releases (Risiko.report in a Tirol press release, Pro.Lawinen.Report in a Euregio one). Found via search (tirol.gv.at, europaregion.info, stol.it, provincia.tn.it); all four direct fetches failed DNS, so not primary-verified. First scan pass. |
 | **SNOPRO** | Dutch developer — new find, 2026-11-15 scan | iPhone app that projects the day's official bulletin onto topography for FR, CH, IT and AT, from location, altitude, aspect and slope: a **"Bird's Eye"** map coloured by that day's danger level, and an **"Aim & Go"** camera mode that gives the danger level about a kilometre in the direction the phone points. Season 15 Dec–29 Apr; it must be synced each morning. Coverage is launch-era (App Store id 1052083502, roughly 2015), so it may be dormant — check that it is still maintained before spending time. A camera-direction take on [Feature inspiration](#feature-inspiration) item 8 (aspect/elevation rose). First scan pass; found via search (appadvice, traveldailynews, Product Hunt). |
 | **Slopes (Slopes Explore)** | Breakwater Labs (US) — new find, 2026-11-22 scan | The ski-tracking app's 10 Nov 2026 press release (GlobeNewswire, seen in search snippets only; `www.globenewswire.com` and `snowbrains.com` failed DNS) announces **Slopes Explore**: a mobile route editor, offline maps and **avalanche forecasts from 73 forecast centres in 20 countries shown on planned routes**. Which centres, and whether Alps providers are among them, is not confirmed. A mass-market resort app moving into backcountry planning with bulletins on the route; another instance of item 2. Not primary-verified. First scan pass. **2026-12-06 scan:** the release is now found on Slopes' own news site (`news.getslopes.com`, via search; Yahoo Finance syndication): Explore rolls out on iOS from 10 Nov, Android later in the season, and costs **$79.99/year**, while the avalanche forecasts are **free**. Which centres are among the 73 is still not stated. Second scan pass. |
-| **AlpiCheck** | Sebastian Lemens (DE, indie) — new find, 2026-12-06 scan | iPhone ski-day planner over **165 ski areas in AT, CH, IT and Bavaria** with official bulletins (SLF and Météo-France named; danger level, problems and the service's text, saved for offline). Three ideas worth noting: a **day planner comparing up to five open areas** by new snow, sun, estimated crowds, drive time and danger level, with a **voting link friends open in a browser without an account**; **"Avalanche conditions unknown"** shown when no valid bulletin exists rather than an estimated level; and **evening-before, new-snow and danger-rise alerts** on favourites (Pro). Pro: $6.99 season pass 2026/27, $2.99 two weeks, $8.99/year or $2.99/month. Shipping fast — 1.2 (20 Oct, winter prep) to 1.9 (~3 Dec). Resort-goer rather than tourer, but on our territory and on our item 5 (resort comparison). Source: App Store listing (primary, id 6760110817); `alpicheck.de` not tried. First scan pass. |
+| **AlpiCheck** | Sebastian Lemens (DE, indie) — new find, 2026-12-06 scan | iPhone ski-day planner over **165 ski areas in AT, CH, IT and Bavaria** with official bulletins (SLF and Météo-France named; danger level, problems and the service's text, saved for offline). Three ideas worth noting: a **day planner comparing up to five open areas** by new snow, sun, estimated crowds, drive time and danger level, with a **voting link friends open in a browser without an account**; **"Avalanche conditions unknown"** shown when no valid bulletin exists rather than an estimated level; and **evening-before, new-snow and danger-rise alerts** on favourites (Pro). Pro: $6.99 season pass 2026/27, $2.99 two weeks, $8.99/year or $2.99/month. Shipping fast — 1.2 (20 Oct, winter prep) to 1.9 (~3 Dec). Resort-goer rather than tourer, but on our territory and on our item 5 (resort comparison). Source: App Store listing (primary, id 6760110817); `alpicheck.de` not tried. First scan pass. **2026-12-27 scan (decision made):** 1.10 to 1.12.1 (16–24 Dec): a resort's danger level takes its **elevation range** into account, **Today says when the bulletin for a later ski day will appear**, levels 3 and 4 say what applies without avalanche training, and the widget and Siri name the service, issue time and validity. **Stays a one-liner** — a resort-day planner, not a bulletin reader, though a source of good small ideas. |
 | **SoGnar Snow** | SoGnar Technologies LLC (US) — new find, 2026-12-06 scan | iPhone/iPad/Mac app (1.0 on 5 Sep; 1.4.3 on 19 Nov; 5.0 from 16 ratings) mixing **arcade-style avalanche-training games**, a field book (plans, debriefs, snow pits, observations), lift-aware tracking and crews, with forecasts: avalanche.org and Avalanche Canada, and **"37 warning services across 705 micro-regions" in Europe** (services not named) with two seasons of forecast history. Free; Pro $1.99/month or $19.99/year. US-led, but it claims our three providers' regions among the 37. Interesting for [Feature inspiration](#feature-inspiration) item 11 (structured explainer content) — training as games rather than lessons. Source: App Store listing (primary, id 6787466757) and Rocky Mountain PBS coverage via search. First scan pass. |
-| **Hanglage: Ski Touring Maps** | Bernhard Hering (indie; country not stated, German-language name) — new find, 2026-12-13 scan | iPhone/iPad/Apple Watch app (iOS 26+) to "find ski tours in the Alps and check official avalanche bulletins": bulletins from **DE, AT, CH and IT warning services, readable offline**; **avalanche problems drawn on the 2D and 3D map** (5.0.16, 4 Dec) and tappable (5.0.20, ~11 Dec); a **region overview showing the highest danger level**; **danger widgets** per chosen region with validity; **SNOWGRID modelled snow depth along routes in Austria**, labelled as a model and not a danger assessment; inclinometer and altimeter. Free tier keeps tours, bulletins and tools; Pro $3.99 / $17.99 subscriptions or **$50 lifetime** (added 5.0.17). Five releases 3–11 Dec. The second app after [Skida](#skida-alpine-adventures) to map each problem — relevant to [Feature inspiration](#feature-inspiration) item 8. Source: App Store listing (id 344104114, fetched directly). First scan pass. **2026-12-20 scan:** App Store (primary source) adds only **5.0.21 (~16 Dec)**, an automatic map-cache clean-up. Second pass; no promotion call yet. |
-| **ARVA: Avalanche Safety** | NIC IMPEX SA (Annecy, FR) — new find, 2026-12-13 scan | Transceiver maker's free app (no in-app purchases; 4.5 from 11 ratings): NEO BT PRO set-up, search training, group check, and a **bulletin map** for the US, Canada, France, Switzerland, Austria, Italy and "many other European countries" (unnamed), with followed areas and widgets. **2.0.0 (4 Nov)** added the map and redesign; **2.1.0 (~8 Dec)** lets a user **share any bulletin with a group as an image with a link** and shows **fuller Météo-France bulletins with amended ones flagged**. Two small ideas for us: a share image per bulletin (our page metadata already makes share cards) and a visible "amended" marker when a provider re-issues. A counter-example to the "Brand safety apps" row, which found Ortovox and Mammut had grown no bulletin features. Source: App Store listing (id 1552365121, fetched directly). First scan pass. **2026-12-20 scan:** no change; App Store still ends at 2.1.0 (8 Dec). Second pass. |
-| **nivia** | nivia GmbH (DE) — new find, 2026-12-20 scan | Maker of the **3D finder**, billed as the first GPS-guided avalanche transceiver ($649 device / $749 set; commercial launch in 15 countries per iloveski.org, 19 Nov 2026). Its **free iOS/Android companion app** (launched Nov 2026) is for planning rather than rescue: high-resolution maps, **meteoblue** weather, emergency numbers and **avalanche bulletins sourced from [SnowSafe](#snowsafe)** (not direct from Météo-France), across the Alps, the US and Canada. Interesting as a second hardware maker (after ARVA) putting bulletins in its app, and as SnowSafe's aggregation being resold. First pass; found via search (metaobs.media, sportsmarketing.fr, GearJunkie snippets); `www.sportsmarketing.fr` fails DNS. |
+| **Hanglage: Ski Touring Maps** | Bernhard Hering (indie; country not stated, German-language name) — new find, 2026-12-13 scan | iPhone/iPad/Apple Watch app (iOS 26+) to "find ski tours in the Alps and check official avalanche bulletins": bulletins from **DE, AT, CH and IT warning services, readable offline**; **avalanche problems drawn on the 2D and 3D map** (5.0.16, 4 Dec) and tappable (5.0.20, ~11 Dec); a **region overview showing the highest danger level**; **danger widgets** per chosen region with validity; **SNOWGRID modelled snow depth along routes in Austria**, labelled as a model and not a danger assessment; inclinometer and altimeter. Free tier keeps tours, bulletins and tools; Pro $3.99 / $17.99 subscriptions or **$50 lifetime** (added 5.0.17). Five releases 3–11 Dec. The second app after [Skida](#skida-alpine-adventures) to map each problem — relevant to [Feature inspiration](#feature-inspiration) item 8. Source: App Store listing (id 344104114, fetched directly). First scan pass. **2026-12-20 scan:** App Store (primary source) adds only **5.0.21 (~16 Dec)**, an automatic map-cache clean-up. Second pass; no promotion call yet. **2026-12-27 scan (decision made):** 5.0.22 (26 Dec) only changes how Pro is offered after the trial; tours and bulletins stay free. Third pass: **stays a one-liner** — its one distinctive idea, problems on the map, is now covered by the Skida and PeakVisor profiles. |
+| **ARVA: Avalanche Safety** | NIC IMPEX SA (Annecy, FR) — new find, 2026-12-13 scan | Transceiver maker's free app (no in-app purchases; 4.5 from 11 ratings): NEO BT PRO set-up, search training, group check, and a **bulletin map** for the US, Canada, France, Switzerland, Austria, Italy and "many other European countries" (unnamed), with followed areas and widgets. **2.0.0 (4 Nov)** added the map and redesign; **2.1.0 (~8 Dec)** lets a user **share any bulletin with a group as an image with a link** and shows **fuller Météo-France bulletins with amended ones flagged**. Two small ideas for us: a share image per bulletin (our page metadata already makes share cards) and a visible "amended" marker when a provider re-issues. A counter-example to the "Brand safety apps" row, which found Ortovox and Mammut had grown no bulletin features. Source: App Store listing (id 1552365121, fetched directly). First scan pass. **2026-12-20 scan:** no change; App Store still ends at 2.1.0 (8 Dec). Second pass. **2026-12-27 scan (decision made):** still 2.1.0 (8 Dec). Third pass: **stays a one-liner** — a transceiver companion. |
+| **nivia** | nivia GmbH (DE) — new find, 2026-12-20 scan | Maker of the **3D finder**, billed as the first GPS-guided avalanche transceiver ($649 device / $749 set; commercial launch in 15 countries per iloveski.org, 19 Nov 2026). Its **free iOS/Android companion app** (launched Nov 2026) is for planning rather than rescue: high-resolution maps, **meteoblue** weather, emergency numbers and **avalanche bulletins sourced from [SnowSafe](#snowsafe)** (not direct from Météo-France), across the Alps, the US and Canada. Interesting as a second hardware maker (after ARVA) putting bulletins in its app, and as SnowSafe's aggregation being resold. First pass; found via search (metaobs.media, sportsmarketing.fr, GearJunkie snippets); `www.sportsmarketing.fr` fails DNS. **2026-12-27 scan:** a retailer listing gives the parent as Rosenberger Hochfrequenztechnik, a German radio-frequency engineering firm, and SnowSafe's own site names nivia as a data partner. No funding or partnership news. |
+| **BEYOND** | beyondmaps.app, maker not found — new find, 2026-12-27 scan | Free **browser-based 3D map** for ski touring and off-piste in the Alps and Pyrenees, with no native app: the closest thing to our own channel after Skida. It shows bulletins from **SLF, avalanche.report (Tyrol) and Météo-France** — our three providers — draws the day's danger on the slopes, and rates a drawn line with **SLABS**, "our own implementation of the published method", as ours is. It publishes comparison guides against WhiteRisk, Skitourenguru, realitymaps and FATMAP alternatives. Its index page showed a last SLF bulletin of 20 Oct 2026 in the search result, so currency is unproven. Search snippets only; `www.beyondmaps.app` is blocked. First scan pass; **check this one first next time**. |
+| **First Chair** | Solo developer — new find, 2026-12-27 scan | iPhone app that compares the user's **GPS position, elevation and aspect with the day's bulletin** and flags slopes over a reference angle on the lock screen, with a push for a new bulletin. Alps coverage is Tyrol, South Tyrol and Trentino (avalanche.report), plus the US and Canada. Free; Pro €5.99 to €40; Android announced. It says it cannot declare a slope safe. Known only from a December 2026 buycycle.com comparison, seen in search. First scan pass. |
+| **AvaRisk** | New York (per PitchBook) — new find, 2026-12-27 scan | PitchBook describes translated avalanche bulletins, daily insights, maps and visual risk analysis for the French Alps, with an early-stage deal dated 1 Feb 2026 (investor listed as Hale Capital Partners; no amount seen). No product page found, and `pitchbook.com` is blocked, so nothing is primary-verified. If real, the only venture-backed entrant on Météo-France's bulletin. First scan pass. |
 | **AspectAvy** | Colorado (US) — new find, 2026-10-25 scan | US-only backcountry avalanche-avoidance app raising on Wefunder ($4M valuation cap; page undated, URL references 2025). No Alps coverage; logged only as a funding signal in the category. First scan pass; found via search snippet. |
 | **Trail Connect (Trace de Trail) / Visorando** | FR | New finds, 2026-10-11 scan. French route-planning apps that surface the Météo-France BERA, in two different presentations. **Trail Connect (map overlay):** Trace de Trail announced on 2 Feb 2026 an "Avalanche Risks – France" overlay (daily-updated bulletin per massif across Alps, Pyrenees and Corsica; tap an area for the smartphone-formatted bulletin, also as PDF; sits alongside slope-angle and IGN winter-route layers). **Visorando (route detail, not a map layer):** per its support page (as surfaced in search; the page itself did not fetch), the BERA is a Premium item in a French route's details. Pass-through of one provider, France only, no normalisation — another instance of [Feature inspiration](#feature-inspiration) item 2's "bulletin where the route is", and a sign the Météo-France bulletin is being embedded by French route apps generally. First scan pass; found via search (`tracedetrail.fr` fetch failed with a DNS error, not a policy block). |
 
@@ -1647,6 +1785,10 @@ bulletins** in the app. Our alerts already treat a re-issued bulletin as
 an update; whether the bulletin page itself marks a re-issue as amended is
 worth checking, because a user who read the morning version needs to know
 the text changed.
+**2026-12-27 scan update:** AlpiCheck 1.12 tells a user looking at a later
+day **when that day's bulletin will appear**. Issue times are predictable
+per provider, so an empty future day on our pages could say the same and
+offer the alert.
 
 **2. Route ↔ bulletin coupling** *(WhiteRisk's crux analysis; Whympr, inverted)*
 WhiteRisk already analyses a drawn route and flags its critical cruxes
@@ -1689,7 +1831,7 @@ the spectrum. First, Skitourenguru's own route database — currently
 privately licensed — is scheduled to switch to **CC BY-ND 4.0 on 15
 October 2026**, which lowers the barrier for anyone building this feature
 without digitising a route corpus from scratch. Second, **PeakVisor** (see
-[Not yet profiled](#not-yet-profiled)) shipped a lighter version of the
+[PeakVisor](#peakvisor)) shipped a lighter version of the
 same idea in 2026 — an avalanche-bulletin layer with problem-type icons
 tied into its route planner — independent of WhiteRisk, Yéti and
 Skitourenguru. Four unrelated products now converge on "show the bulletin
@@ -1735,12 +1877,24 @@ its automatic cruxes now factor in the day's avalanche situation to give a
 rough risk level for the drawn route. SLF itself now does route↔bulletin
 coupling for Switzerland, so our remaining edge is the same route rated
 against ALBINA and Météo-France too. Separately,
-[PeakVisor](#not-yet-profiled) launched an **MCP connector** for ChatGPT
+[PeakVisor](#peakvisor) launched an **MCP connector** for ChatGPT
 and Claude that plans ski tours with ATES classes but tells users to fetch
 the bulletin themselves. Our MCP server's trip tools
 ([`mcp-server.md`](mcp-server.md)) already put a planned trip next to the
 bulletin, which no other connector found does; worth saying so on the
 `/claude/` page.
+**2026-12-27 scan update — the last unclaimed part has a first claimant.**
+[PeakVisor](#peakvisor) 5.134 shows the bulletin of **every region a tour
+crosses** and marks **where each avalanche problem applies along the
+route**. We store a route's crossed regions and show each one's level;
+the problem-by-stretch reading is what SNOW-839 built and SNOW-1062
+withdrew, so PeakVisor's version is evidence for looking at that again.
+[WhiteRisk](#whiterisk)'s RiskCheck gives a **range, not a single value**,
+and says it does not know the avalanche problem. Both are worth copying
+into any route rating of ours: show the uncertainty, and say what the
+rating leaves out. [Skida](#skida-alpine-adventures)'s route suggestions
+ignore the day's forecast, so this stays our clearest opening against our
+main competitor.
 
 **3. A written daily read** *(OpenSnow's Daily Snow)*
 OpenSnow's spine is a named meteorologist writing a regional narrative
@@ -1772,7 +1926,7 @@ without login or subscription and auto-expire after 90 days unless
 corroborated by another user — a concrete staleness/trust mechanic worth
 copying alongside the join, so an unconfirmed report doesn't sit on a
 bulletin page indefinitely.
-**2026-09-13 scan update:** [PeakVisor](#not-yet-profiled) (v5.84, Feb 2026)
+**2026-09-13 scan update:** [PeakVisor](#peakvisor) (v5.84, Feb 2026)
 auto-translates community observations to the viewer's language before
 showing them — worth folding into the join above so a French- or
 German-language report doesn't need a reader fluent in it.
@@ -1895,6 +2049,13 @@ second implementation of the map layer within a fortnight of Skida's.
 map region in two colours when its danger changes during the day**. We
 hold split days as an all-day/earlier and a later rating; worth checking
 that our map shows a split day as clearly as the bulletin page does.
+**2026-12-27 scan update:** [Skida](#skida-alpine-adventures) explains its
+map layer in full, and three details are worth weighing for our
+problem-terrain layer: a **"Highlight in map" action under the problems**
+in the bulletin; **one problem at a time**, so a reader can ask "where is
+the wind slab?"; and, when a bulletin lists no problems, shading the
+**danger level's own aspects and elevations**, labelled as that. Ours is
+free where theirs is Premium, and rates Swiss ground with SLABS.
 
 **9. Snow and danger history** *(OpenSnow's 10-day lookback)*
 OpenSnow sells 10 days of past snowfall and snow line per mountain. We
@@ -1902,7 +2063,7 @@ have the danger half of this already — `RegionDayRating` and the season
 calendar ([`calendar.md`](calendar.md)) — but not the weather half, and
 the two are far more useful together: a danger rating means something
 different after 40 cm than after a dry fortnight. Cheap once (7) lands.
-**2026-09-13 scan update:** [PeakVisor](#not-yet-profiled) shipped a
+**2026-09-13 scan update:** [PeakVisor](#peakvisor) shipped a
 7-day **Danger History** view in v5.84 (Feb 2026) — a shorter lookback than
 OpenSnow's 10 days, but a second independent proof that a rolling danger
 timeline is a wanted feature, not a speculative one.
@@ -1958,6 +2119,25 @@ implementation date published). Relevant to item 11: if the wording changes,
 our rendered danger-level copy and `/how-to-read-a-bulletin/` need to follow,
 and it is an opening for plain-language explainers of Level 3 on the page.
 
+**16. Search-facing region pages** *(Skida)*
+*(New, 2026-12-27 scan.)* Skida now has a public page per warning region
+with the full bulletin, the region's ski tours and links to neighbouring
+regions, on a site in seven languages. "Avalanche forecast Bauges" is a
+search we should win, and Skida is now competing for it. Compare our
+region pages with theirs on title, description, language versions and
+internal links, and check how each ranks. Linking a region's tours from its
+bulletin page is the part to consider copying.
+
+**17. Say what we change and what we don't** *(TOPR's warning)*
+*(New, 2026-12-27 scan.)* ExplorersWeb reported in December that TOPR, the
+Polish mountain rescue service, warned against sites and apps that restyle
+or reinterpret its bulletin. It named none, and the article found no
+accident caused by one. Skida answers this on its page: the forecaster's
+assessment is unchanged, with the source, licence and original linked. We
+do more interpretation than that (SLABS terrain, headlines), so a short
+plain statement of which words are the provider's and which are ours is
+worth having beside them. Seen in search only.
+
 ### Not for us
 
 **12. Clinometer / on-site analyser / AR peak viewer** *(WhiteRisk, SnowSafe, Whympr)*
@@ -1990,3 +2170,8 @@ for guides, so a small team is now going after the guide market from the
 planning side rather than the teaching side. The verdict above stands. Our
 main competitor moving there is worth knowing, but it is not a reason to
 follow.
+**2026-12-27 scan update:** Skida PRO is priced at €99 per guide per year.
+One of its ideas works without a guide product: the **forecast is saved
+with the briefing**, so a party can see later what it decided and on what
+basis. A trip page that keeps the bulletin it was planned on would be the
+consumer version.

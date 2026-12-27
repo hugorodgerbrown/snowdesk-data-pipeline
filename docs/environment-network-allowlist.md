@@ -2,7 +2,7 @@
 name: environment-network-allowlist
 description: Canonical egress allowlist (bare + *. pairs) for Claude Code on the web — EGRESS_BLOCKED hosts, provider APIs, basemaps, scan sites
 status: current
-last-reviewed: 2026-12-09
+last-reviewed: 2026-12-27
 ---
 
 # Environment network allow-list
@@ -409,6 +409,30 @@ because git traffic goes through the session's own git proxy.
 Each section below records one block as it was found. The canonical list
 above supersedes them; they stay as the record of why each domain was
 asked for.
+
+## Requested — 2026-12-27 (competitor-scan routine)
+
+All refused by the session's network policy (`getaddrinfo ENOTFOUND` from
+WebFetch, or a 403 on CONNECT), not a site's own 403. `buycycle.com`
+(requested 2026-12-20) and `skitourenguru.ch` (requested earlier; this time
+`info.skitourenguru.ch`) failed again.
+
+- `www.beyondmaps.app` — BEYOND, a free browser-based ski-touring map using
+  our three providers' bulletins. **High priority.** Add `beyondmaps.app`
+  and `*.beyondmaps.app`.
+- `mountainsafetycollective.org` — announcement of its Skida partnership.
+  Add `mountainsafetycollective.org` and `*.mountainsafetycollective.org`.
+- `explorersweb.com` — article on TOPR's warning about third-party
+  avalanche apps. Add `explorersweb.com` and `*.explorersweb.com`.
+- `pitchbook.com` — AvaRisk's and Skida's funding entries; may be walled
+  even once allowed. Add `pitchbook.com` and `*.pitchbook.com`.
+- `alpstrack.com` — Alpine tour app with bulletins, seen in search only.
+  Add `alpstrack.com` and `*.alpstrack.com`.
+- `www.outmap.pro` — a profiled competitor's own site. Add `outmap.pro`
+  and `*.outmap.pro` if not already applied.
+- `skiallday.app` and `www.beyondmaps.nl` — a ski-app ranking and a bulletin
+  viewer that surfaced in search. Low priority. Add both domains and their
+  `*.` wildcards.
 
 ## Requested — 2026-12-20 (competitor-scan routine)
 
