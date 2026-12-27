@@ -1278,7 +1278,7 @@ for you.
 | 1 | Open the app on the map | The bar shows **Avalanche**, **Weather**, **Terrain**, **Routes** and **Saved**. "?" and (i) are on the map; there is no sun, no Conditions switch and no Conditions in Layers, and no Today in the avatar menu |
 | 2 | Tap each tab in turn, then the last one again | Each card takes the last one's place at half the screen; a black bar marks the open tab; the last tap closes it |
 | 3 | In **Avalanche**, switch **Danger colours** off and on | The map's colours go and come back, and Layers says the same. The Avalanche icon is blue while any of its layers is drawn |
-| 4 | In **Terrain**, tap **Steep terrain**; in **Avalanche**, tap the settings row | The steep terrain filter opens; Layers opens at the avalanche options |
+| 4 | In **Avalanche**, tap the settings row | Layers opens at the avalanche options |
 | 5 | Sign out, open **Routes** and switch **Your routes** on | The sign-in prompt opens and the switch stays off |
 | 6 | Open `/help/` and tap **Weather** | The map opens with the Weather panel up |
 
@@ -1333,6 +1333,30 @@ through resorts, and bulletin alerts on.
 | 7 | Close the app and tap an alert | The map opens with the Avalanche panel up on today |
 | 8 | On today, once tomorrow's bulletin is out, tap **Tomorrow's bulletin is out** | The date row and the rows move to tomorrow |
 | 9 | Tap an alert on a tablet or in a phone's browser | The Today page opens, as before |
+
+### Scenario P14f: The Terrain panel and Sync with bulletin (SNOW-1749, behind `phone_tabs`)
+
+> Manual for the app, as P14 is. The rows are asserted in
+> [tests/map/test_map_page.py](../tests/map/test_map_page.py), what is painted in
+> [tests/js/test_terrain_sync_core.js](../tests/js/test_terrain_sync_core.js) and
+> [tests/js/test_map_terrain_sync.js](../tests/js/test_map_terrain_sync.js), and
+> the panel in [tests/js/test_terrain_panel.js](../tests/js/test_terrain_panel.js).
+
+**Goal**: Verify the panel shows and sets the steep terrain filter, and that the
+bulletin can set it.
+
+**Preconditions**: As P14c, on a day with bulletins, the map at zoom 12 or closer
+over Swiss mountains.
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | Tap **Terrain** | **Steep terrain** with **Slope**, **Aspect** and **Elevation** under it, each with its value, then **Sync with bulletin** and **Wildlife rest zones** |
+| 2 | With Steep terrain off, tap **Aspect** and pick the north sectors | The filter's sheet opens at Aspect and says the layer is off; the map does not change. Back in the panel the row reads the new value |
+| 3 | Switch **Steep terrain** on, then **Sync with bulletin** | The rows lock, Slope at "30° and above"; the map marks the aspects and heights of each region's bulletin; the date line names the day |
+| 4 | Move the date row | The old day's ground clears at once and the new day's is drawn |
+| 5 | Pan to a region with no bulletin | Its steep ground is hatched and the panel says there is no bulletin here for the day |
+| 6 | Switch **Sync with bulletin** off | The rows and the map go back to your own settings |
+| 7 | Open the site in the phone's browser with sync left on | The map shows your own filter, and Layers has no sync |
 
 ### Scenario P14b: Saved from the star, in a browser (SNOW-1481)
 

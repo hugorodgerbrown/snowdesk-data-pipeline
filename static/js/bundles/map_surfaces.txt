@@ -334,6 +334,8 @@ phone_tabs_core.js
 # snowdesk:subject-open by then.
 subject_panel_body.js
 weather_panel.js
+# SNOW-1749: the Terrain panel's settings and Sync with bulletin.
+terrain_panel.js
 phone_tabs.js
 # SNOW-1758: counts taps on the bar. public/base.html loads it on every
 # other page that carries the bar.

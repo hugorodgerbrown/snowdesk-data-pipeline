@@ -55,6 +55,11 @@ MapSheet.attach empties the sheet on every close, so the body is a
 shape the sign-in sheet in _map_embed.html uses. The JS talks only to
 window.pwaTerrainFilter (static/js/map.js) and knows nothing of MapLibre.
 
+SNOW-1749: the phone's Terrain panel opens it too, at one of its three
+settings. Opened from there it leaves the filter off if it is off, says so,
+and shows no Colour, which stays in the layers menu. While the bulletin
+sets the filter ("Sync with bulletin") the three settings are inert.
+
 Included by public/map.html only for an eligible page
 (settings.TERRAIN_CLASS_TILE_URL set).
 {% endcomment %}
@@ -65,10 +70,12 @@ Included by public/map.html only for an eligible page
     {# the opening roundel's glyph, the title, the ×, then one context line #}
     {# at the same -mt-1.5 / px-2 / text-summary the UGC panels use.       #}
     {% include "includes/_sheet_header.html" with title=terrain_filter_title icon_template="includes/_icon_layers.html" close_action="dismiss" title_class="text-lg font-semibold" %}
-    <p class="-mt-1.5 px-2 text-summary text-text-3">{% trans "The map changes as you change these." %}</p>
+    <p class="-mt-1.5 px-2 text-summary text-text-3" data-terrain-filter-context>
+        {% trans "The map changes as you change these." %}
+    </p>
     {# SNOW-1194: the swatch sits above the word, which three tiles needed. #}
     {% with mode_tile="flex min-h-11 cursor-pointer flex-col items-center justify-center gap-1 rounded-sm border border-border bg-card px-2 py-2 text-center text-sm text-text-2 has-checked:border-accent has-checked:bg-accent-tint has-checked:text-accent has-focus-visible:outline-2 has-focus-visible:outline-accent" %}
-        <fieldset class="mt-4">
+        <fieldset class="mt-4" data-terrain-filter-colour>
             <legend class="text-sm font-semibold text-text-1">{% trans "Colour" %}</legend>
             <div class="mt-2 grid grid-cols-2 gap-2">
                 <label class="{{ mode_tile }}">
@@ -90,8 +97,8 @@ Included by public/map.html only for an eligible page
             </div>
         </fieldset>
     {% endwith %}
-    <div>
-        <section class="mt-4" aria-labelledby="map-terrain-filter-slope-heading">
+    <div data-terrain-filter-controls class="inert:opacity-50">
+        <section class="mt-4" aria-labelledby="map-terrain-filter-slope-heading" data-terrain-filter-section="slope">
             <div class="flex items-baseline justify-between gap-3">
                 <h3 id="map-terrain-filter-slope-heading" class="text-sm font-semibold text-text-1">
                     {% trans "Slope angle" %}
@@ -140,7 +147,7 @@ Included by public/map.html only for an eligible page
             </div>
         </section>
         <div class="mt-4 grid grid-cols-2 gap-3">
-            <section aria-labelledby="map-terrain-filter-aspect-heading">
+            <section aria-labelledby="map-terrain-filter-aspect-heading" data-terrain-filter-section="aspect">
                 <h3 id="map-terrain-filter-aspect-heading" class="text-sm font-semibold text-text-1">
                     {% trans "Aspect" %}
                 </h3>
@@ -248,7 +255,7 @@ Included by public/map.html only for an eligible page
                     </g>
                 </svg>
             </section>
-            <section aria-labelledby="map-terrain-filter-elevation-heading">
+            <section aria-labelledby="map-terrain-filter-elevation-heading" data-terrain-filter-section="elevation">
                 <h3 id="map-terrain-filter-elevation-heading" class="text-sm font-semibold text-text-1">
                     {% trans "Elevation" %}
                 </h3>
@@ -316,20 +323,28 @@ Included by public/map.html only for an eligible page
                 </select>
             </label>
         </div>
-        <p class="mt-3 text-meta text-text-3">
-            {% trans "Terrain only: it shows where the ground matches, not where it is safe, and it does not show runout zones. It covers the Alps." %}
-            <a
-                class="underline"
-                href="{% url 'public:help' %}#help-topic-terrain-filter"
-            >{% trans "More about the terrain filter" %}</a>
-        </p>
     </div>
+    <p class="mt-3 text-meta text-text-3">
+        {% trans "Terrain only: it shows where the ground matches, not where it is safe, and it does not show runout zones. It covers the Alps." %}
+        <a
+            class="underline"
+            href="{% url 'public:help' %}#help-topic-terrain-filter"
+        >{% trans "More about the terrain filter" %}</a>
+    </p>
 </template>
 {# The words terrain_filter_sheet.js assembles: the menu row's second    #}
 {# line, the legend's summary and the sheet's heading lines. The compass #}
 {# names are the aspect wheel's msgids, so they read in the reader's     #}
 {# language.                                                              #}
 <template id="map-terrain-filter-strings-template">
+    <span data-string="context">{% trans "The map changes as you change these." %}</span>
+    <span
+        data-string="context-off"
+    >{% trans "Steep terrain is off. These show on the map when you switch it on." %}</span>
+    <span
+        data-string="context-synced"
+    >{% trans "The bulletin sets these. To use your own, switch off Sync with bulletin in Terrain." %}</span>
+    <span data-string="synced-summary">{% trans "Set by the bulletin · 30°+" %}</span>
     <span data-string="availability-zoom-in">{% trans "Zoom in further to see the filter." %}</span>
     <span
         data-string="availability-out-of-coverage"

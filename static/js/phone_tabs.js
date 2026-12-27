@@ -199,7 +199,6 @@
   const LEADS = {
     'avalanche-settings': () => window.pwaLayersMenu?.openAt('bulletins'),
     'new-observation': () => window.pwaReportSheet?.openForm(),
-    'steep-terrain': () => window.pwaTerrainFilterSheet?.open(),
     'saved-routes': () => {
       window.MapSheet.handOff?.();
       window.pwaSavedPanel?.openAt('routes');

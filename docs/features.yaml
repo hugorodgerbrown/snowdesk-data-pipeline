@@ -69,6 +69,7 @@ groups:
       - {name: Other basemaps, status: live, what: "swisstopo light, IGN for France, basemap.at for Austria"}
       - {name: 3D map, status: live, flag: map_3d, what: "Tilt into terrain anywhere in the Alps"}
       - {name: Steep terrain, status: live, what: "Slope angle, aspect and height filters painted on the device"}
+      - {name: Sync with bulletin, status: live, flag: phone_tabs, what: "The bulletin sets the steep terrain filter, region by region, in the phone app"}
       - {name: SAC ski tours, status: live, flag: route_drawing, what: "The touring network, tours, summits and huts, all searchable"}
       - {name: Wildlife rest zones, status: live, flag: route_drawing, what: "FOEN's protected zones, binding and recommended"}
       - {name: Search, status: live, what: "Regions, resorts, villages, summits, huts and your own pins"}

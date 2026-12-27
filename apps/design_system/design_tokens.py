@@ -106,6 +106,7 @@ from apps.design_system._component_fixtures import (
     PAGE_TITLE_VARIANTS,
     PANEL_ADD_BUTTON_VARIANTS,
     PANEL_LAYER_ROW_VARIANTS,
+    PANEL_SETTING_ROW_VARIANTS,
     PHONE_TAB_VARIANTS,
     PHONE_TABBAR_VARIANTS,
     PLACE_LINK_ROW_VARIANTS,
@@ -680,6 +681,12 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         "We cannot place you — a pin struck through",
         18,
         why="the banner roundel's glyph size",
+    ),
+    _icon(
+        "lock",
+        "A value the reader cannot set here — a closed padlock",
+        16,
+        why="sized to sit on a panel row's value line",
     ),
     _icon("map", "See on the map — a folded map", 18),
     _icon("minus", "Zoom out", 18),
@@ -2382,6 +2389,21 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="includes/_panel_layer_row.html",
         variants=PANEL_LAYER_ROW_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="panel-setting-row",
+        label="Panel setting row",
+        description=(
+            "One setting in a phone subject panel (SNOW-1749): its name, what "
+            "it is set to and a chevron to where it is changed. The Terrain "
+            "panel's Slope, Aspect and Elevation. Locked while the bulletin "
+            "sets it: dimmed, no chevron, and a padlock where the value would "
+            "be. The row keeps its height, so nothing moves as it locks."
+        ),
+        kind="components",
+        partial="includes/_panel_setting_row.html",
+        variants=PANEL_SETTING_ROW_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

@@ -6035,6 +6035,16 @@
   const terrainClassCache = TERRAIN_FILTER_ELIGIBLE && TERRAIN_CORE
     ? TERRAIN_CORE.createTileCache(TERRAIN_CLASS_CACHE_TILES)
     : null;
+  // SNOW-1749: "Sync with bulletin", the phone's Terrain panel. The filter
+  // with its aspects and heights set by each region's bulletin: the same
+  // layer and colours, painted by terrain_sync_core.js from the day the
+  // problem-terrain layer holds. Its switch is only where the phone's bar
+  // is, so it works only there (terrainSynced).
+  const TERRAIN_SYNC_CORE = self.pwaTerrainSyncCore;
+  let terrainSync = readBoolStorage(TERRAIN_SYNC_STORAGE_KEY, false);
+  // The Terrain panel is open, and its date line needs the day.
+  let terrainDayWatched = false;
+  let terrainSyncHere = null;
   let terrainProtocolRegistered = false;
   let terrainRepaintTimer = null;
   let terrainAvailability = null;
@@ -6046,6 +6056,77 @@
    * @returns {boolean}
    */
   const terrainFilterRasterShown = () => overlayDrawn('terrain_filter');
+
+  /**
+   * Whether this page can sync: the phone's bar is drawn, and the bulletin's
+   * terrain can be read.
+   *
+   * @returns {boolean}
+   */
+  const terrainSyncOffered = () =>
+    BULLETIN_TERRAIN_ELIGIBLE && !!TERRAIN_SYNC_CORE && !!self.pwaPhoneTabsCore?.inGate();
+
+  /**
+   * Whether the bulletin sets the filter. A choice stored in the app holds
+   * nowhere else: with no switch to turn it off, it has no effect.
+   *
+   * @returns {boolean}
+   */
+  const terrainSynced = () => terrainSync && terrainSyncOffered();
+
+  /**
+   * How the bulletin's day stands for sync.
+   *
+   * @returns {'loading'|'ready'|'failed'}
+   */
+  const terrainSyncStatus = () => {
+    if (bulletinTerrainDay) return 'ready';
+    return !currentDisplayedDate || bulletinTerrainFailed === currentDisplayedDate
+      ? 'failed'
+      : 'loading';
+  };
+
+  /**
+   * Whether the region in the middle of the map has a bulletin for the day;
+   * null while the day is not held.
+   *
+   * @returns {boolean|null}
+   */
+  const bulletinAtCentre = () => {
+    if (!bulletinTerrainDay || !TERRAIN_SYNC_CORE) return null;
+    const centre = map.getCenter();
+    return !!TERRAIN_SYNC_CORE.regionAt(bulletinTerrainDay.regions, centre.lng, centre.lat);
+  };
+
+  /**
+   * The filter layer's tiles for what it paints now: the reader's filter,
+   * or the bulletin's day.
+   *
+   * @returns {string}
+   */
+  const terrainFilterTileUrl = () => TERRAIN_CORE.protocolTileUrl(
+    terrainSynced()
+      ? TERRAIN_SYNC_CORE.syncHash(terrainSyncStatus(), bulletinTerrainDay, terrainFilter.mode)
+      : TERRAIN_CORE.filterHash(terrainFilter),
+  );
+
+  /**
+   * The classifier for one of the filter's tiles.
+   *
+   * @param {{z: number, x: number, y: number}} tile
+   * @returns {Function}
+   */
+  const terrainClassifierFor = (tile) => {
+    if (!terrainSynced()) return terrainClassify;
+    const mode = terrainFilter.mode;
+    const status = terrainSyncStatus();
+    if (status === 'loading') return TERRAIN_SYNC_CORE.emptyClassifier();
+    if (status === 'failed') return TERRAIN_SYNC_CORE.tileClassifier([], null, mode);
+    const { hits, index } = bulletinTerrainAt(bulletinTerrainDay, tile);
+    return TERRAIN_SYNC_CORE.tileClassifier(
+      hits.map((r) => TERRAIN_SYNC_CORE.regionClassifier(r.rules, mode)), index, mode,
+    );
+  };
 
   /**
    * Keep the problem-terrain raster above Steep terrain's (SNOW-1586).
@@ -6177,7 +6258,7 @@
     const size = TERRAIN_CORE.TILE_SIZE;
     const out = new Uint8ClampedArray(size * size * 4);
     if (pixels) {
-      TERRAIN_CORE.paintTile(pixels, out, terrainClassify, terrainPalette, tile);
+      TERRAIN_CORE.paintTile(pixels, out, terrainClassifierFor(tile), terrainPalette, tile);
     }
     return { data: await createImageBitmap(new ImageData(out, size, size)) };
   };
@@ -6220,6 +6301,7 @@
         enabled: !!overlayState.terrain_filter,
         filter: TERRAIN_CORE.normaliseFilter(terrainFilter),
         availability: terrainAvailability,
+        synced: terrainSynced(),
       },
     }));
   };
@@ -6339,7 +6421,7 @@
 
     map.addSource(TERRAIN_SOURCE_ID, {
       type: 'raster',
-      tiles: [TERRAIN_CORE.protocolTileUrl(TERRAIN_CORE.filterHash(terrainFilter))],
+      tiles: [terrainFilterTileUrl()],
       tileSize: TERRAIN_CORE.TILE_SIZE,
       // The tiles exist at z12–14 only; above 14 MapLibre overzooms the z14
       // tile, which for a nearest-sampled raster of facts is exact.
@@ -6412,7 +6494,7 @@
       terrainRepaintTimer = null;
       const source = map.getSource(TERRAIN_SOURCE_ID);
       if (!source) return;
-      const tiles = [TERRAIN_CORE.protocolTileUrl(TERRAIN_CORE.filterHash(terrainFilter))];
+      const tiles = [terrainFilterTileUrl()];
       if (typeof source.setTiles === 'function') {
         source.setTiles(tiles);
         return;
@@ -6434,6 +6516,7 @@
     writeStorage(OVERLAY_STORAGE_KEY.terrain_filter, String(on));
     installTerrainFilterLayer();
     syncTerrainFilterRaster();
+    refreshBulletinTerrainDay();
     // SNOW-1377: the bulletin's slopes give way to the filter while it is
     // on, and come back when it goes off — the raster, the regions'
     // `terrain` state (so the edge band shows) and the switches' state.
@@ -6463,10 +6546,28 @@
     // when the answer changes, so a pan inside one state costs nothing.
     map.on('moveend', () => {
       const next = currentTerrainAvailability();
-      if (next === terrainAvailability) return;
+      // SNOW-1749: and so does whether the ground in the middle has a
+      // bulletin, which only the Terrain panel says.
+      const here = terrainDayWatched ? bulletinAtCentre() : null;
+      if (next === terrainAvailability && here === terrainSyncHere) return;
       terrainAvailability = next;
+      terrainSyncHere = here;
       announceTerrainFilter();
     });
+
+    /**
+     * Repaint and say so after sync's state moved: its switch, the bar
+     * coming or going, or the day it paints by.
+     *
+     * @returns {void}
+     */
+    const applyTerrainSync = () => {
+      scheduleTerrainRepaint();
+      refreshBulletinTerrainDay();
+      announceTerrainFilter();
+    };
+
+    self.pwaPhoneTabsCore?.onGateChange?.(applyTerrainSync);
 
     // The terrain filter's one owner of state. terrain_filter_sheet.js is
     // its only control and knows nothing about MapLibre; this owns the
@@ -6486,6 +6587,42 @@
         announceTerrainFilter();
       },
       availability: () => terrainAvailability || currentTerrainAvailability(),
+      /** @returns {boolean} Whether the bulletin sets the filter now. */
+      isSynced: terrainSynced,
+      /**
+       * SNOW-1749: let the bulletin set the aspects and heights, or give
+       * them back to the reader. Their own filter is never written.
+       *
+       * @param {boolean} on
+       */
+      setSynced(on) {
+        if (!terrainSyncOffered() || terrainSync === !!on) return;
+        terrainSync = !!on;
+        writeStorage(TERRAIN_SYNC_STORAGE_KEY, String(terrainSync));
+        applyTerrainSync();
+      },
+      /**
+       * What the panel's date line says: the day the map is on, how its
+       * bulletins stand, and whether the middle of the map has one.
+       *
+       * @returns {{date: ?string, status: 'loading'|'ready'|'failed', here: ?boolean}}
+       */
+      syncState: () => ({
+        date: currentDisplayedDate,
+        status: terrainSyncStatus(),
+        here: bulletinAtCentre(),
+      }),
+      /**
+       * Hold the day while the panel is open, whatever is drawn, so its
+       * date line knows whether there is a bulletin. It paints nothing.
+       *
+       * @param {boolean} on
+       */
+      watchDay(on) {
+        terrainDayWatched = !!on && terrainSyncOffered();
+        terrainSyncHere = terrainDayWatched ? bulletinAtCentre() : null;
+        if (terrainDayWatched) refreshBulletinTerrainDay();
+      },
       /**
        * SNOW-1421: hold or release the raster for the mode, without
        * writing the reader's choice. Since SNOW-1586 map_mode.js only ever
@@ -6574,6 +6711,8 @@
    * @property {number} featureId Its id in the 'regions' source.
    * @property {Array} rings Its lng/lat rings.
    * @property {Array<number>} bbox Its lng/lat box.
+   * @property {Array<object>} rules Its bulletin's rules, for the terrain
+   *   filter while the bulletin sets it (SNOW-1749).
    * @property {Function} classify Its bulletin's classifier.
    * @property {?Function} rate Its bulletin's SLABS rater (slabs_core.js
    *   `raterFor`), or null where the model gives no answer that day.
@@ -6585,6 +6724,10 @@
    * @type {?{date: string, hash: string, regions: Array<BulletinTerrainRegion>}}
    */
   let bulletinTerrainDay = null;
+  // The response that day was read from, read again as more regions load.
+  let bulletinTerrainRaw = null;
+  // The last day whose request failed, or null.
+  let bulletinTerrainFailed = null;
 
   // ---- the slope the risk colours are rated by (SNOW-1728) ----
   //
@@ -6758,6 +6901,29 @@
   };
 
   /**
+   * The day's regions that touch a tile, each with its mask, and the grid
+   * saying which of them holds each pixel.
+   *
+   * @param {{regions: Array<BulletinTerrainRegion>}} day
+   * @param {{z: number, x: number, y: number}} tile
+   * @returns {{hits: Array<BulletinTerrainRegion>, masks: Array<?Uint8Array>, index: ?Uint8Array}}
+   */
+  const bulletinTerrainAt = (day, tile) => {
+    const box = BULLETIN_TERRAIN_CORE.tileBBox(tile);
+    const hits = day.regions.filter((r) => BULLETIN_TERRAIN_CORE.bboxesOverlap(r.bbox, box));
+    const masks = hits.map((r) => {
+      const key = `${r.regionId}/${tile.z}/${tile.x}/${tile.y}`;
+      let mask = bulletinTerrainMasks.get(key);
+      if (mask === undefined) {
+        mask = BULLETIN_TERRAIN_CORE.regionMask(r.rings, tile, TERRAIN_CORE.TILE_SIZE);
+        bulletinTerrainMasks.set(key, mask);
+      }
+      return mask;
+    });
+    return { hits, masks, index: BULLETIN_TERRAIN_CORE.regionIndex(masks) };
+  };
+
+  /**
    * MapLibre's handler for `bulletinterrain://`. Like the terrain filter's,
    * it always resolves with an image — "nothing here" is transparent.
    *
@@ -6772,18 +6938,7 @@
     const out = new Uint8ClampedArray(size * size * 4);
     const day = bulletinTerrainDay;
     if (day) {
-      const box = BULLETIN_TERRAIN_CORE.tileBBox(tile);
-      const hits = day.regions.filter((r) => BULLETIN_TERRAIN_CORE.bboxesOverlap(r.bbox, box));
-      const masks = hits.map((r) => {
-        const key = `${r.regionId}/${tile.z}/${tile.x}/${tile.y}`;
-        let mask = bulletinTerrainMasks.get(key);
-        if (mask === undefined) {
-          mask = BULLETIN_TERRAIN_CORE.regionMask(r.rings, tile, size);
-          bulletinTerrainMasks.set(key, mask);
-        }
-        return mask;
-      });
-      const index = BULLETIN_TERRAIN_CORE.regionIndex(masks);
+      const { hits, masks, index } = bulletinTerrainAt(day, tile);
       if (index) {
         // SNOW-1728: the 40 m figures too, where a region here is rated by
         // the model. Both requests at once; without the second the pixels
@@ -6947,16 +7102,20 @@
         featureId: feature.id,
         rings,
         bbox,
+        rules: day.bulletins.get(bulletinId),
         classify: classifiers.get(bulletinId),
         rate: raters.get(bulletinId) || null,
       });
     }
-    return { date: day.date, hash: BULLETIN_TERRAIN_CORE.dayHash(day), regions, issued };
+    // The count too: more regions on the map is another picture of one day.
+    const hash = `${BULLETIN_TERRAIN_CORE.dayHash(day)}~${regions.length}`;
+    return { date: day.date, hash, regions, issued };
   };
 
   /**
-   * Fetch the day the map shows, if the layer shows or a saved route wants
-   * its risk marks, and another day is held.
+   * Fetch the day the map shows, if the layer shows, a saved route wants
+   * its risk marks, the bulletin sets the terrain filter or its panel is
+   * open (SNOW-1749), and another day is held.
    * A failed fetch paints nothing and leaves every danger fill in place;
    * the next day or toggle tries again.
    *
@@ -6965,7 +7124,12 @@
   const refreshBulletinTerrainDay = () => {
     // SNOW-1723: a saved route's risk marks need the day too, whether or not
     // the slopes are drawn. One fetch serves both.
-    if (!bulletinTerrainShown() && !routeRiskShown()) return;
+    if (!BULLETIN_TERRAIN_ELIGIBLE) return;
+    const synced = terrainSynced() && terrainFilterRasterShown();
+    if (!bulletinTerrainShown() && !routeRiskShown() && !synced && !terrainDayWatched) return;
+    // Before the regions are on the map the day would be read as covering
+    // none; syncBulletinTerrain asks again once they are.
+    if (!map.getSource('regions')) return;
     const date = currentDisplayedDate;
     if (!date) {
       setBulletinTerrainDay(null);
@@ -6976,18 +7140,23 @@
     if (bulletinTerrainFetch) bulletinTerrainFetch.controller.abort();
     const controller = new AbortController();
     bulletinTerrainFetch = { date, controller };
+    bulletinTerrainFailed = null;
+    followTerrainDay();
     fetch(`/api/problem-terrain/?d=${encodeURIComponent(date)}`, { signal: controller.signal })
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`))))
       .then((raw) => {
         if (bulletinTerrainFetch && bulletinTerrainFetch.controller !== controller) return;
         bulletinTerrainFetch = null;
         if (date !== currentDisplayedDate) return;
+        bulletinTerrainRaw = raw;
         setBulletinTerrainDay(readBulletinTerrainDay(raw));
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
         if (bulletinTerrainFetch && bulletinTerrainFetch.controller === controller) bulletinTerrainFetch = null;
         console.warn('[map] problem terrain: could not fetch the day', date, err);
+        bulletinTerrainFailed = date;
+        followTerrainDay();
       });
   };
 
@@ -7005,6 +7174,19 @@
   };
 
   /**
+   * The day moved under the terrain filter: repaint it where the bulletin
+   * sets it, and tell the open panel (SNOW-1749).
+   *
+   * @returns {void}
+   */
+  const followTerrainDay = () => {
+    if (terrainSynced()) scheduleTerrainRepaint();
+    if (!terrainSynced() && !terrainDayWatched) return;
+    terrainSyncHere = terrainDayWatched ? bulletinAtCentre() : null;
+    announceTerrainFilter();
+  };
+
+  /**
    * Paint another day (or none): new tiles, and the fills to match.
    *
    * @param {?{date: string, hash: string, regions: Array<BulletinTerrainRegion>}} day
@@ -7019,6 +7201,7 @@
     // SNOW-1195: the row says when the day has no bulletin to paint by, so
     // it has to hear that the day moved.
     announceProblemTerrain();
+    followTerrainDay();
   };
 
   /**
@@ -7202,6 +7385,19 @@
     // sync. A zoom inside one side of it writes nothing.
     map.on('zoomend', () => {
       if ((map.getZoom() >= bulletinTerrainFrom()) !== bulletinTerrainAtZoom) syncBulletinTerrainFill();
+    });
+
+    // SNOW-1749: a country's regions can land after the day did. Read the
+    // day again, or its regions would stand unpainted, and be hatched as
+    // having no bulletin, until the next day.
+    document.addEventListener('snowdesk:regions-loaded', (e) => {
+      if (!bulletinTerrainDay || !bulletinTerrainRaw) return;
+      const issued = bulletinTerrainRaw.regions || {};
+      const held = new Set(bulletinTerrainDay.regions.map((r) => r.regionId));
+      const landed = (e.detail && e.detail.regionIDs) || [];
+      if (landed.some((id) => id in issued && !held.has(id))) {
+        setBulletinTerrainDay(readBulletinTerrainDay(bulletinTerrainRaw));
+      }
     });
 
     // The day comes off the event: the listener that moves

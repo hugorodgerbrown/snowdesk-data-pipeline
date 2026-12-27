@@ -57,7 +57,7 @@ const panelMarkup = (tab) => `
       <span data-panel-switch-hint hidden></span></button>`).join('')}
     ${tab === 'avalanche' ? '<div data-subject-body data-subject-url="/avalanche/"></div>' : ''}
     ${tab === 'avalanche' ? '<button data-panel-lead="new-observation"></button><button data-panel-lead="avalanche-settings"></button>' : ''}
-    ${tab === 'terrain' ? '<button data-panel-lead="steep-terrain"></button>' : ''}
+    ${tab === 'terrain' ? '<button role="switch" aria-checked="true" data-panel-toggle="terrain-sync"></button>' : ''}
     ${tab === 'routes' ? '<button data-panel-lead="saved-routes"></button>' : ''}
   </template>`;
 
@@ -314,11 +314,23 @@ describe('the two marks', () => {
   });
 });
 
+describe('Sync with bulletin (SNOW-1749)', () => {
+  it('is a setting, not a layer: it never turns the tab blue, and a tap here moves no layer', async () => {
+    await load();
+    tab('terrain').click();
+    const pressed = vi.fn();
+    document.getElementById('basemap-menu').addEventListener('click', pressed);
+    sheet('terrain').querySelector('[data-panel-toggle]').click();
+    await tick();
+    expect(blue()).not.toContain('terrain');
+    expect(pressed).not.toHaveBeenCalled();
+  });
+});
+
 describe('the rows that lead on', () => {
   it.each([
     ['avalanche', 'new-observation', () => window.pwaReportSheet.openForm, []],
     ['avalanche', 'avalanche-settings', () => window.pwaLayersMenu.openAt, ['bulletins']],
-    ['terrain', 'steep-terrain', () => window.pwaTerrainFilterSheet.open, []],
     ['routes', 'saved-routes', () => window.pwaSavedPanel.openAt, ['routes']],
   ])('%s leads to %s once the tap is over', async (name, lead, opener, args) => {
     await load();

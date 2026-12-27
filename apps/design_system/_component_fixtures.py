@@ -5026,6 +5026,38 @@ PANEL_LAYER_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
             "icon": "layers",
         },
     },
+    {
+        "caption": "A setting's switch, on",
+        "context": {
+            "toggle": "terrain-sync",
+            "label": "Sync with bulletin",
+            "detail": "Bulletin for Sun 27 Dec",
+            "icon": "calendar",
+            "checked": True,
+        },
+    },
+)
+
+
+# ── Panel setting row (SNOW-1749) ───────────────────────────────────────────
+PANEL_SETTING_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Set by the reader",
+        "context": {"setting": "aspect", "label": "Aspect", "value": "N, NE, NW"},
+    },
+    {
+        "caption": "Locked, its value known",
+        "context": {
+            "setting": "slope",
+            "label": "Slope",
+            "value": "30° and above",
+            "locked": True,
+        },
+    },
+    {
+        "caption": "Locked, set by the bulletin",
+        "context": {"setting": "elevation", "label": "Elevation", "locked": True},
+    },
 )
 
 

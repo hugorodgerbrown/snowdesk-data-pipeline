@@ -5219,7 +5219,7 @@ def test_each_subject_panel_carries_its_rows() -> None:
             "avalanche-settings",
         ],
         "weather": ["weather"],
-        "terrain": ["terrain", "steep-terrain", "rest_zones"],
+        "terrain": ["terrain", "rest_zones"],
         "routes": ["ski_touring", "routes", "your_season", "saved-routes"],
     }
 
@@ -5262,6 +5262,22 @@ def test_a_gated_row_goes_with_its_gate() -> None:
         "terrain": [],
         "routes": ["routes", "saved-routes"],
     }
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("terrain", [True, False])
+def test_the_terrain_panel_sets_its_filter_in_place(terrain: bool) -> None:
+    """Steep terrain, what narrows it, who sets it, then the rest zones."""
+    content = _subject_map(terrain=terrain)
+    start = content.index('<template id="subject-terrain-sheet-template">')
+    panel = content[start : content.index("</template>", start)]
+    rows = re.findall(r'data-panel-(?:switch|setting|toggle)="([\w-]+)"', panel)
+    assert rows == (
+        ["terrain", "slope", "aspect", "elevation", "terrain-sync", "rest_zones"]
+        if terrain
+        else ["rest_zones"]
+    )
+    assert ("Problem terrain, in Avalanche, is its own layer." in panel) is terrain
 
 
 @pytest.mark.django_db
