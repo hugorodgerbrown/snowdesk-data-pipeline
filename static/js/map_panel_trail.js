@@ -201,7 +201,7 @@
       toTopOnNewPlace(sheet, body);
       var match = trail !== null && body !== null && !sheet.hasAttribute('hidden') &&
         body.getAttribute('data-panel-key') === trail.to;
-      var from = match && trail ? trail.from : savedRows(sheet, body);
+      var from = match && trail ? leadsBack(trail.from) : savedRows(sheet, body);
       if (match) showing = true;
       if (pill && from && pill.getAttribute('data-panel-back') === from.key) return;
       if (pill) pill.remove();
@@ -213,6 +213,18 @@
     if (!trail) return;
     if (showing) trail.shown = true;
     else if (trail.shown) trail = null;
+  }
+
+  /**
+   * The trail's origin, unless it is a phone panel and the phone's bar is
+   * not drawn: turned on its side, the phone has no such panel to go to. The
+   * trail is kept, so the pill is back once the phone is upright.
+   *
+   * @param {{key: string, label: string}} from
+   * @returns {{key: string, label: string}|null}
+   */
+  function leadsBack(from) {
+    return /-panel:/.test(from.key) && !window.pwaPhoneTabsCore?.inGate() ? null : from;
   }
 
   /**
@@ -317,6 +329,8 @@
   document.addEventListener('snowdesk:date-changed', function (ev) {
     dateKey = /** @type {CustomEvent} */ (ev).detail?.date || null;
   });
+
+  document.addEventListener('snowdesk:phone-tabs-gate', sync);
 
   if (typeof MutationObserver === 'function') {
     var observer = new MutationObserver(sync);

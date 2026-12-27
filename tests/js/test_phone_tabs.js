@@ -545,6 +545,21 @@ describe('around the bar', () => {
     expect(openSheets()).toEqual([]);
   });
 
+  it('opens no phone panel where the bar is not drawn, and says when that changes', async () => {
+    await load({ inGate: false });
+    window.pwaPhoneTabs.openSaved();
+    window.pwaPhoneTabs.select('routes');
+    expect(sheet('saved').hidden).toBe(true);
+    expect(openSheets()).toEqual([]);
+    const said = vi.fn();
+    document.addEventListener('snowdesk:phone-tabs-gate', said);
+    for (const matches of [true, false]) {
+      gate.matches = matches;
+      for (const fn of gate.listeners) fn({ matches });
+    }
+    expect(said).toHaveBeenCalledTimes(2);
+  });
+
   it('is in the gate only with the flag and the screen together', async () => {
     await load();
     expect(window.pwaPhoneTabsCore.inGate()).toBe(true);

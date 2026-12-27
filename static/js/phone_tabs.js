@@ -154,7 +154,7 @@
    * @returns {void}
    */
   function openSaved() {
-    if (!savedRows || savedRows.isOpen()) return;
+    if (!savedRows || savedRows.isOpen() || !phoneTabs.inGate()) return;
     window.MapSheet.handOff?.();
     const current = openTab();
     if (current) panels.get(current)?.close();
@@ -177,7 +177,8 @@
    */
   function select(tab, options) {
     const next = panels.get(tab);
-    if (!next) return;
+    // Only Saved has a place where the bar is not drawn.
+    if (!next || (tab !== 'saved' && !phoneTabs.inGate())) return;
     const current = openTab();
     if (current === tab) {
       next.close();
@@ -341,6 +342,9 @@
   }
 
   phoneTabs.onGateChange(function (/** @type {boolean} */ inGate) {
+    // The back pills to these panels come and go with the bar
+    // (map_panel_trail.js).
+    document.dispatchEvent(new CustomEvent('snowdesk:phone-tabs-gate'));
     if (inGate) return;
     sheets.forEach(function (_sheet, tab) {
       // A Saved list has a place on every screen; only its rows go.
