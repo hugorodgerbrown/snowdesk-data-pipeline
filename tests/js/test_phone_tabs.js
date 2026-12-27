@@ -602,7 +602,8 @@ describe('back to what the panel covered (SNOW-1759)', () => {
       };
     }
     for (const id of ['place-sheet', 'weather-sheet', 'favourite-sheet', 'layers']) {
-      document.body.insertAdjacentHTML('beforeend', `<div id="${id}" tabindex="-1" data-overlay hidden></div>`);
+      document.body.insertAdjacentHTML('beforeend', `<div id="${id}" tabindex="-1" data-overlay hidden
+        ${id === 'favourite-sheet' ? 'data-sheet-card data-detents="peek,half,full" data-detent-initial="half"' : ''}></div>`);
     }
     const listener = (event) => {
       returned.push(event.detail);
@@ -633,6 +634,23 @@ describe('back to what the panel covered (SNOW-1759)', () => {
   const cross = (el) => {
     if (!el.querySelector('[data-action="dismiss"]')) el.innerHTML = '<button data-action="dismiss">×</button>';
     el.querySelector('[data-action="dismiss"]').click();
+  };
+  /** Pull a sheet down by its header until it closes, a detent at a time. */
+  const dragClosed = (el) => {
+    if (!el.querySelector('[data-sheet-drag]')) el.innerHTML = '<div data-sheet-drag>Places</div>';
+    el.getBoundingClientRect = () => ({ top: 368, bottom: 768, height: 400, left: 0, right: 0, width: 0 });
+    const send = (type, clientY, timeStamp) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperties(event, {
+        clientY: { value: clientY }, pointerId: { value: 1 }, timeStamp: { value: timeStamp },
+      });
+      el.querySelector('[data-sheet-drag]').dispatchEvent(event);
+    };
+    for (let pull = 0; pull < 3 && !el.hidden; pull += 1) {
+      send('pointerdown', 400, 0);
+      send('pointermove', 790, 1000);
+      send('pointerup', 790, 1000);
+    }
   };
   const WAYS = {
     tab: (name) => tab(name).click(),
@@ -719,6 +737,46 @@ describe('back to what the panel covered (SNOW-1759)', () => {
     expect(returned).toEqual([]);
     expect(window.pwaWeatherDetail.reopen).not.toHaveBeenCalled();
     expect(window.pwaRegionSheet.reopen).toHaveBeenCalledOnce();
+  });
+
+  it('brings nothing back over a route opened from the map meanwhile', async () => {
+    await boot();
+    const map = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'map' }));
+    const railChanged = () => document.dispatchEvent(new CustomEvent('snowdesk:route-rail-changed', { detail: null }));
+    for (const object of Object.keys(OBJECTS)) {
+      OBJECTS[object]();
+      tab('terrain').click();
+      map.setAttribute('data-route-rail-open', '');
+      railChanged();
+      tab('terrain').click();
+      await tick();
+      expect(shownObjects()).toEqual([]);
+      map.removeAttribute('data-route-rail-open');
+      railChanged();
+    }
+    // A route that closes under the panel is not one opened over it.
+    region.open();
+    tab('terrain').click();
+    railChanged();
+    tab('terrain').click();
+    await tick();
+    expect(shownObjects()).toEqual(['region']);
+  });
+
+  it('comes back when Saved is dragged closed, from its rows and from a list', async () => {
+    await boot();
+    for (const inList of [false, true]) {
+      region.open();
+      tab('saved').click();
+      if (inList) list.open();
+      await tick();
+      const open = inList ? $('favourite-sheet') : sheet('saved');
+      dragClosed(open);
+      expect(open.hidden).toBe(true);
+      await tick();
+      expect(expanded()).toEqual([]);
+      expect(shownObjects()).toEqual(['region']);
+    }
   });
 
   it('opens nothing over what was opened since', async () => {

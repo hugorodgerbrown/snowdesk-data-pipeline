@@ -273,6 +273,11 @@
   document.addEventListener('snowdesk:region-selected', function () {
     if (covered && !covered.region) covered = null;
   });
+  // So does a route tapped on the map: it is what the reader chose last, and
+  // the covered sheet coming back would close it.
+  document.addEventListener('snowdesk:route-rail-changed', function () {
+    if (document.getElementById('map')?.hasAttribute('data-route-rail-open')) covered = null;
+  });
 
   /**
    * What a tap on a tab does.

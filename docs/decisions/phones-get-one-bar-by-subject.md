@@ -58,7 +58,8 @@ flag off.
   sheet says which it was: `map_sheet.js` sends `snowdesk:sheet-dismissed`
   for the closes a reader makes on the sheet itself. A tap on the map moves
   on from a covered place, and a back pill leaves its sheet for good. An open
-  route is not covered, because a panel does not close it.
+  route is not covered, because a panel does not close it, and one opened from
+  the map while a panel is up takes the covered object's place.
 - **Three marks on a tab, never colour alone.** Open is the black bar and
   `aria-expanded`. Blue (`data-layers-on`) says one of the subject's layers
   is drawn, and hidden words say the same to a screen reader. The red dot
