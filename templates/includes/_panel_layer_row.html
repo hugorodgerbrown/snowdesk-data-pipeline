@@ -18,8 +18,11 @@ Parameters (passed via {% include … with … only %}):
   switch  (string) — the layer, as phone_tabs_core.js's `sourceSelector`
             names it: a Layers row's `data-overlay-key`, or "danger" or
             "ski_touring" for a master switch. Renders a switch row.
+  toggle  (string) — a setting with no row in Layers, which the panel's own
+            script turns and paints ("terrain-sync", terrain_panel.js). It
+            is not a layer, so it never turns the tab blue. A switch row.
   lead    (string) — where the row leads, a key of phone_tabs.js's LEADS.
-            Renders a chevron row. One of `switch` and `lead` is given.
+            Renders a chevron row. One of `switch`, `toggle` and `lead` is given.
   detail  (string, optional) — one small line under the name.
   checked (bool, optional) — draw the switch on: the component library.
 {% endcomment %}
@@ -30,6 +33,10 @@ Parameters (passed via {% include … with … only %}):
         role="switch"
         aria-checked="{{ checked|yesno:'true,false' }}"
         data-panel-switch="{{ switch }}"
+    {% elif toggle %}
+        role="switch"
+        aria-checked="{{ checked|yesno:'true,false' }}"
+        data-panel-toggle="{{ toggle }}"
     {% else %}
         data-panel-lead="{{ lead }}"
     {% endif %}
@@ -40,9 +47,9 @@ Parameters (passed via {% include … with … only %}):
     <span class="min-w-0 flex-1">
         <span class="text-sm text-text-1">{{ label }}</span>
         {% if switch %}<span class="text-xs text-text-3" data-panel-switch-hint hidden></span>{% endif %}
-        {% if detail %}<span class="block text-xs text-text-3">{{ detail }}</span>{% endif %}
+        {% if detail %}<span class="block text-xs text-text-3" data-panel-detail>{{ detail }}</span>{% endif %}
     </span>
-    {% if switch %}
+    {% if switch or toggle %}
         {% include "includes/_switch_track.html" only %}
     {% else %}
         <span

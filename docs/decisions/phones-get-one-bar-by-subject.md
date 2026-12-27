@@ -25,8 +25,14 @@ flag off.
 - **A switch presses its Layers row.** `phone_tabs.js` clicks the row and
   copies its state back, so there is one place a layer is turned on, one
   stored preference, and one signed-out prompt. A row that needs its
-  options (steep terrain, the avalanche settings, the saved list) leads to
-  the sheet that already has them.
+  options (the avalanche settings, the saved list) leads to the sheet that
+  already has them.
+- **Terrain shows what its filter is set to** (SNOW-1749). Under the Steep
+  terrain switch, Slope, Aspect and Elevation each show their value and lead
+  to that part of the filter's sheet, without switching the layer on. **Sync
+  with bulletin** lets the bulletin set them
+  ([`sync-with-bulletin-is-the-filter-set-by-the-bulletin.md`](sync-with-bulletin-is-the-filter-set-by-the-bulletin.md)).
+  It is a setting of a layer, not a layer, so it never turns the tab blue.
 - **Three marks on a tab, never colour alone.** Open is the black bar and
   `aria-expanded`. Blue (`data-layers-on`) says one of the subject's layers
   is drawn, and hidden words say the same to a screen reader. The red dot

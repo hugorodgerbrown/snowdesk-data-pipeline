@@ -19,8 +19,9 @@ SNOW-1751) and Weather with the Alpine forecast and the reader's places
 (_weather_panel_body.html, SNOW-1750). Each is one fragment for the map's day,
 loaded into ``data-subject-body`` by static/js/subject_panel_body.js, which
 also swaps the panel's two views (``data-panel-view``): the first, and the
-whole list. Terrain and Routes hold their first rows; SNOW-1749 and SNOW-1753
-add theirs. docs/decisions/phones-get-one-bar-by-subject.md.
+whole list. Terrain (SNOW-1749) shows what the steep terrain filter is set to,
+in three rows, and lets the bulletin set it (static/js/terrain_panel.js).
+Routes holds its first rows; SNOW-1753 adds the rest. docs/decisions/phones-get-one-bar-by-subject.md.
 
 Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
 ``routes_upload_eligible``, as _map_embed.html's Layers menu reads them.
@@ -103,9 +104,22 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
     <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4">
         {% if terrain_filter_eligible %}
             {% trans "Steep terrain" as row_steep_terrain %}
-            {% trans "Slope, aspect and elevation" as row_steep_terrain_filter %}
             {% include "includes/_panel_layer_row.html" with switch="terrain" label=row_steep_terrain icon="slope" only %}
-            {% include "includes/_panel_layer_row.html" with lead="steep-terrain" label=row_steep_terrain_filter icon="compass" only %}
+            {% trans "Slope" as row_slope %}
+            {% include "includes/_panel_setting_row.html" with setting="slope" label=row_slope only %}
+            {% trans "Aspect" as row_aspect %}
+            {% include "includes/_panel_setting_row.html" with setting="aspect" label=row_aspect only %}
+            {% trans "Elevation" as row_elevation %}
+            {% include "includes/_panel_setting_row.html" with setting="elevation" label=row_elevation only %}
+            {% trans "Sync with bulletin" as row_sync %}
+            {% trans "The bulletin for the map’s day" as row_sync_detail %}
+            {% include "includes/_panel_layer_row.html" with toggle="terrain-sync" label=row_sync detail=row_sync_detail icon="calendar" only %}
+            <p class="mb-1 border-b border-border px-2 pb-3 text-meta text-text-3">
+                {% blocktrans trimmed %}
+                    Sets aspect and elevation from each region’s bulletin. Hatched ground has no bulletin, and clear
+                    ground is not safe ground. Problem terrain, in Avalanche, is its own layer.
+                {% endblocktrans %}
+            </p>
         {% endif %}
         {% if route_drawing_enabled %}
             {% trans "Wildlife rest zones" as row_rest_zones %}
@@ -135,4 +149,11 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
             {% include "includes/_panel_layer_row.html" with lead="saved-routes" label=row_saved_routes icon="favourite" only %}
         </div>
     </div>
+</template>
+{# The words terrain_panel.js assembles. #}
+<template id="terrain-panel-strings-template">
+    <span data-string="slope-synced">{% trans "30° and above" %}</span>
+    <span data-string="bulletin">{% blocktrans %}Bulletin for %(day)s{% endblocktrans %}</span>
+    <span data-string="bulletin-none">{% blocktrans %}No bulletin here for %(day)s{% endblocktrans %}</span>
+    <span data-string="bulletin-failed">{% trans "The bulletin could not be loaded" %}</span>
 </template>

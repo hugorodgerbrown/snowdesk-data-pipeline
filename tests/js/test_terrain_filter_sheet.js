@@ -26,6 +26,7 @@ function stubBridge() {
     enabled: false,
     filter: { aspects: [0, 1, 2, 3, 4, 5, 6, 7], minSlope: 30, maxSlope: null, minElevation: null, maxElevation: null },
     availability: 'ok',
+    synced: false,
   };
   const announce = () => document.dispatchEvent(new CustomEvent('snowdesk:terrain-filter-changed'));
   const bridge = {
@@ -39,6 +40,7 @@ function stubBridge() {
       announce();
     }),
     availability: () => state.availability,
+    isSynced: () => state.synced,
   };
   window.pwaTerrainFilter = bridge;
   return bridge;
@@ -79,8 +81,12 @@ function buildFixture() {
     <div id="map-terrain-filter-sheet" hidden tabindex="-1" data-overlay></div>
     <template id="map-terrain-filter-template">
       <h2>Terrain filter</h2>
-      <input type="radio" name="terrain-filter-mode" value="match" checked>
-      <input type="radio" name="terrain-filter-mode" value="slope">
+      <p data-terrain-filter-context></p>
+      <fieldset data-terrain-filter-colour>
+        <input type="radio" name="terrain-filter-mode" value="match" checked>
+        <input type="radio" name="terrain-filter-mode" value="slope">
+      </fieldset>
+      <div data-terrain-filter-controls><section data-terrain-filter-section="aspect"></section></div>
       <span data-terrain-filter-slope-line></span>
       <div data-terrain-filter-ramp data-mode="match">
         ${ramp.map((label, i) => `<button type="button" data-slope-class="${i}" aria-pressed="false">${label}</button>`).join('')}
@@ -372,5 +378,54 @@ describe('no problem-terrain switch (SNOW-1377)', () => {
     bridge.hide();
     bridge.show();
     expect(problemTerrain.setEnabled).not.toHaveBeenCalled();
+  });
+});
+
+describe('from the phone’s Terrain panel (SNOW-1749)', () => {
+  const context = () => q('[data-terrain-filter-context]').textContent;
+
+  beforeEach(() => {
+    window.MapSheet.handOff?.();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    bridge.state.enabled = false;
+    bridge.state.synced = false;
+    bridge.show.mockClear();
+  });
+
+  it('looking leaves the filter off, says so, and offers no Colour', () => {
+    window.pwaTerrainFilterSheet.open({ section: 'aspect' });
+    expect(bridge.show).not.toHaveBeenCalled();
+    expect(context()).toBe('Steep terrain is off. These show on the map when you switch it on.');
+    expect(q('[data-terrain-filter-colour]')).toBeNull();
+  });
+
+  it('from Layers it turns the filter on, with Colour, as before', () => {
+    window.pwaTerrainFilterSheet.open();
+    expect(bridge.show).toHaveBeenCalledTimes(1);
+    expect(context()).toBe('The map changes as you change these.');
+    expect(q('[data-terrain-filter-colour]')).not.toBeNull();
+  });
+
+  it('while the bulletin sets the filter, the settings are inert and every line says who set them', () => {
+    bridge.state.enabled = true;
+    bridge.state.synced = true;
+    window.pwaTerrainFilterSheet.open();
+    document.dispatchEvent(new CustomEvent('snowdesk:terrain-filter-changed'));
+    expect(q('[data-terrain-filter-controls]').hasAttribute('inert')).toBe(true);
+    expect(context()).toContain('The bulletin sets these.');
+    expect(document.querySelector('[data-terrain-filter-summary]').textContent).toBe('Set by the bulletin · 30°+');
+    expect(document.querySelector('[data-terrain-filter-legend-summary]').textContent)
+      .toBe('Set by the bulletin · 30°+');
+    bridge.state.synced = false;
+    document.dispatchEvent(new CustomEvent('snowdesk:terrain-filter-changed'));
+    expect(q('[data-terrain-filter-controls]').hasAttribute('inert')).toBe(false);
+  });
+
+  it('gives the panel each setting in the sheet’s own words', () => {
+    const { slope, aspect, elevation } = window.pwaTerrainFilterSheet.lines(
+      { aspects: [0, 7], minSlope: 35, maxSlope: null, minElevation: 2400, maxElevation: null },
+    );
+    expect([slope, aspect]).toEqual(['ab 35°', 'N, NW']);
+    expect(elevation).toMatch(/^Über 2.400 m$/);
   });
 });

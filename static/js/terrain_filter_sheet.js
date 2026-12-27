@@ -55,6 +55,10 @@
   if (!sheetEl || !template || !core || !window.MapSheet) return;
 
   const STRINGS = self.pwaStrings.read('map-terrain-filter-strings-template', {
+    context: 'The map changes as you change these.',
+    'context-off': 'Steep terrain is off. These show on the map when you switch it on.',
+    'context-synced': 'The bulletin sets these. To use your own, switch off Sync with bulletin in Terrain.',
+    'synced-summary': 'Set by the bulletin · 30°+',
     'availability-zoom-in': 'Zoom in further to see the filter.',
     'availability-out-of-coverage': 'No terrain data here — the filter covers the Alps only.',
     'aspects-all': 'All aspects',
@@ -260,6 +264,14 @@
       if (el) el.textContent = text;
     }
     drawMountain(filter, elevationLine(filter));
+    // SNOW-1749: whose settings these are, and whether the map shows them.
+    const synced = !!b.isSynced?.();
+    const controls = sheetEl.querySelector('[data-terrain-filter-controls]');
+    if (controls) controls.toggleAttribute('inert', synced);
+    const context = sheetEl.querySelector('[data-terrain-filter-context]');
+    if (context) {
+      context.textContent = STRINGS[synced ? 'context-synced' : b.isEnabled() ? 'context' : 'context-off'];
+    }
   };
 
   /**
@@ -345,16 +357,27 @@
   /**
    * Open the sheet with a fresh body, turning the filter on if it is off.
    *
+   * From the phone's Terrain panel (SNOW-1749), which names the setting it
+   * was asked for, looking changes nothing: a filter that is off stays off,
+   * and Colour is left to the layers menu.
+   *
+   * @param {{section?: 'slope'|'aspect'|'elevation'}} [options]
    * @returns {void}
    */
-  const open = () => {
+  const open = (options) => {
     const b = bridge();
     if (!b) return;
-    if (!b.isEnabled()) b.show();
+    const section = options && options.section;
+    if (!section && !b.isEnabled()) b.show();
     sheetEl.replaceChildren(template.content.cloneNode(true));
+    if (section) sheetEl.querySelector('[data-terrain-filter-colour]')?.remove();
     bindSheet();
     sheet.open();
     renderSheet();
+    if (section) {
+      sheetEl.querySelector(`[data-terrain-filter-section="${section}"]`)
+        ?.scrollIntoView?.({ block: 'nearest' });
+    }
   };
 
   /**
@@ -369,6 +392,7 @@
     const state = b.availability();
     if (state === 'zoom-in') return STRINGS['availability-zoom-in'];
     if (state === 'out-of-coverage') return STRINGS['availability-out-of-coverage'];
+    if (b.isSynced?.()) return STRINGS['synced-summary'];
     return core.summarise(filter, STRINGS, { short: true, formatNumber: formatNumber });
   };
 
@@ -391,9 +415,10 @@
     if (legend) legend.hidden = !enabled;
     const legendSummary = document.querySelector('[data-terrain-filter-legend-summary]');
     if (legendSummary) {
-      legendSummary.textContent = enabled
-        ? core.summarise(filter, STRINGS, { formatNumber: formatNumber })
-        : '';
+      const words = b && b.isSynced?.()
+        ? STRINGS['synced-summary']
+        : core.summarise(filter, STRINGS, { formatNumber: formatNumber });
+      legendSummary.textContent = enabled ? words : '';
     }
     syncModeKeys(document, filter.mode);
   };
@@ -406,6 +431,18 @@
   window.pwaTerrainFilterSheet = Object.freeze({
     open: open,
     isOpen: () => sheet.isOpen(),
+    /**
+     * What each setting reads, in the sheet's own words, for the phone's
+     * Terrain panel.
+     *
+     * @param {object} filter The filter.
+     * @returns {{slope: string, aspect: string, elevation: string}}
+     */
+    lines: (filter) => ({
+      slope: slopeLine(filter),
+      aspect: aspectLine(filter),
+      elevation: elevationLine(filter),
+    }),
   });
 
   renderChrome();

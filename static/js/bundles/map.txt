@@ -155,6 +155,10 @@ slabs_core.js
 # at parse time, so it comes straight after it.
 bulletin_terrain_core.js
 
+# SNOW-1749: "Sync with bulletin", the terrain filter set by the bulletin
+# (window.pwaTerrainSyncCore). Reads the two cores above at parse time.
+terrain_sync_core.js
+
 # SNOW-1449: the flat and 3-D views' pure rules (window.pwaMapViewCore) —
 # the ?view=3d parameter, when 3-D is available, its basemap and the boot
 # camera. Read by map.js at parse time (the boot basemap and camera depend
