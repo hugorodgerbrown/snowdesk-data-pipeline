@@ -144,6 +144,9 @@ ALLOWED_EVENTS: frozenset[str] = frozenset(
         # private data (a GPX track is a record of where somebody went).
         "map.route.created",
         "map.route.deleted",
+        # SNOW-1761: how many of a guest's routes a sign-in moved into the
+        # account (device_routes.js), and nothing about them.
+        "map.route.device_routes_moved",
         "map.route.overlay_toggled",
         # Sharing (SNOW-764) — the two ends of one exchange. `shared` fires
         # when a link is successfully MINTED, not when it is sent: what

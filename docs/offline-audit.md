@@ -385,7 +385,8 @@ belongs on neither side of the tally.
 **Three of those rows have a second source**, because the overlay is not
 the only offline copy. The saved-places row also passes on a
 `data:favourites` row or a guest's `data:device_saves` row (SNOW-1760), and the reports (SNOW-661) and routes (SNOW-950)
-rows also pass on a `data:panel_rows` row for their panel: a device
+rows also pass on a `data:panel_rows` row for their panel (routes on a guest's
+`data:device_routes` row too, SNOW-1761): a device
 holding the panel's last list response has something to read there
 whatever the map overlay holds. Leaving the routes row on the overlay
 alone was what let the report say Yes while the panel beside it said

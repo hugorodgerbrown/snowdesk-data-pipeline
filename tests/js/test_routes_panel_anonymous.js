@@ -1,31 +1,13 @@
 /*
- * tests/js/test_routes_panel_anonymous.js — the routes panel's signed-out
- * branch (SNOW-686).
+ * tests/js/test_routes_panel_anonymous.js — the routes panel for a guest who
+ * has followed no link: their own routes, kept on the device (SNOW-1761).
  *
- * Its own file because the eligibility constants are captured once, when
- * routes.js's IIFE runs, from #route-add-btn's data attributes — so the
- * eligible and anonymous branches cannot be exercised from one module
- * instance. Same per-module-instance-state split as
- * test_favourites_panel_anonymous.js and the test_report_gate_*.js pair.
+ * Its own file because routes.js captures who is reading once, as its IIFE
+ * runs, from #route-add-btn's data attributes. The guest who HAS followed a
+ * link is a third module instance: test_routes_panel_pending_share.js.
  *
- * SNOW-764 split those attributes in two. This file covers the visitor with
- * NOTHING pending — both false — which is every signed-out visitor who has
- * not followed a share link, and whose treatment is unchanged: the CTA
- * replaces the rows. The third combination (eligible, cannot upload: a
- * signed-out share recipient) is a third module instance, so it lives in
- * tests/js/test_routes_panel_pending_share.js.
- *
- * The roundel is rendered for signed-out visitors too, so the affordance is
- * discoverable rather than appearing on sign-in — the shape
- * #favourite-add-btn and #report-btn already had. What the tap must NOT do
- * is offer an upload that cannot work.
- *
- * This branch was written before it was reachable: the ``routes`` waffle
- * flag was seeded superusers-only, so every visitor who could see the
- * roundel was signed in. SNOW-724 retired the flag, and the branch this
- * file covers became the one an anonymous visitor actually gets — which is
- * the argument for having tested it all along. See
- * apps.map.views._routes_context for the gate that remains.
+ * window.pwaSavedRoutes is a stub here; test_device_routes.js covers the
+ * real one, over IndexedDB. Uploading a file still needs an account.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -45,9 +27,27 @@ document.body.innerHTML = `
   <template id="route-list-template">
     <div>
       <div data-routes-rows><p>Loading your routes…</p></div>
+      <ul data-routes-device hidden></ul>
+      <div data-routes-device-note hidden>
+        Saved on this device only. <a data-signin-url="/sign-in/" href="/sign-in/">Sign in</a>
+      </div>
       <button type="button" data-panel-add>Add a route</button>
     </div>
   </template>
+  <template id="route-device-row-template">
+    <li data-row-renameable>
+      <button type="button" data-row-label></button>
+      <input data-row-rename-input hidden>
+      <span data-row-meta></span>
+      <button type="button" data-overflow-trigger id="t" aria-controls="m"></button>
+      <ul id="m" role="menu">
+        <li><a role="menuitem" data-device-route-signin href="/sign-in/">Plan a trip</a></li>
+        <li><button role="menuitem" data-row-rename data-route-rename="">Rename</button></li>
+        <li><button role="menuitem" data-device-route-remove>Delete</button></li>
+      </ul>
+    </li>
+  </template>
+  <template id="route-device-empty-template"><p>No routes yet</p></template>
   <form id="route-upload-form" hidden>
     <input type="hidden" name="csrfmiddlewaretoken" value="tok">
     <input type="file" id="route-upload-input" name="file">
@@ -56,6 +56,22 @@ document.body.innerHTML = `
 
 globalThis.htmx = { ajax: vi.fn(() => Promise.resolve()), process: vi.fn() };
 
+await import('../../static/js/signin_cta.js');
+await import('../../static/js/inline_rename.js');
+await import('../../static/js/row_rename_commit.js');
+await import('../../static/js/device_routes_core.js');
+
+/** @type {any[]} What the device holds, newest first. */
+let kept = [];
+window.pwaSavedRoutes = {
+  onDevice: () => true,
+  list: async () => kept,
+  remove: vi.fn(async (id) => {
+    kept = kept.filter((row) => row.id !== id);
+    return true;
+  }),
+  request: vi.fn(async () => new Response(null, { status: 200 })),
+};
 await import('../../static/js/routes.js');
 // SNOW-1520: the roundel's tap is Saved's (window.pwaSavedPanel.openAt).
 await import('../../static/js/saved_panel.js');
@@ -64,7 +80,15 @@ const btn = document.getElementById('route-add-btn');
 const sheet = document.getElementById('route-sheet');
 const uploadInput = document.getElementById('route-upload-input');
 
+const row = (id, name) => ({
+  id, name, feature: { properties: { distance_m: 12300, ascent_m: 850, descent_m: 840, bounds: [7, 46, 7.1, 46.1] } },
+});
+const deviceRow = (id) => sheet.querySelector(`[data-route-device-key="${id}"]`);
+
 beforeEach(() => {
+  kept = [row('r-1', 'Rosablanche'), row('r-2', '')];
+  window.pwaSavedRoutes.remove.mockClear();
+  window.pwaSavedRoutes.request.mockClear();
   globalThis.htmx.ajax.mockClear();
   globalThis.fetch = vi.fn(() => Promise.resolve({ ok: true, status: 200 }));
   sheet.hidden = true;
@@ -78,15 +102,69 @@ describe('the signed-out branch', () => {
     expect(sheet.hidden).toBe(false);
   });
 
-  it('shows a sign-in CTA in place of the rows', () => {
+  it('lists the routes on the device, with their figures and the note', async () => {
     btn.click();
+    await vi.waitFor(() => expect(deviceRow('r-1')).not.toBeNull());
 
-    const rows = sheet.querySelector('[data-routes-rows]');
-    expect(rows.textContent).toContain('Sign in to save a route.');
-    const link = rows.querySelector('a');
+    const label = deviceRow('r-1').querySelector('[data-row-label]');
+    expect(label.textContent).toBe('Rosablanche');
+    expect(label.getAttribute('data-route-open')).toBe('r-1');
+    expect(label.getAttribute('data-row-focus')).toBe('7,46,7.1,46.1');
+    expect(deviceRow('r-1').querySelector('[data-row-meta]').textContent).toBe('12.3km · 850m ↑ · 840m ↓');
+    expect(deviceRow('r-2').querySelector('[data-row-label]').textContent).toBe('Untitled route');
+    expect(sheet.querySelector('[data-routes-rows]').textContent.trim()).toBe('');
+    const note = sheet.querySelector('[data-routes-device-note]');
+    expect(note.hidden).toBe(false);
     // SNOW-903: with a `next` back to the page it was tapped on.
-    expect(link.getAttribute('href')).toMatch(/^\/sign-in\/\?next=/);
-    expect(link.textContent).toBe('Sign in');
+    expect(note.querySelector('a').getAttribute('href')).toMatch(/^\/sign-in\/\?next=/);
+  });
+
+  it('gives each row its own menu, whose trips go to sign-in', async () => {
+    btn.click();
+    await vi.waitFor(() => expect(deviceRow('r-2')).not.toBeNull());
+
+    const triggers = [...sheet.querySelectorAll('[data-overflow-trigger]')];
+    expect(new Set(triggers.map((el) => el.id)).size).toBe(2);
+    triggers.forEach((el) => expect(document.getElementById(el.getAttribute('aria-controls'))).not.toBeNull());
+    expect(deviceRow('r-1').querySelector('[data-device-route-signin]').getAttribute('href')).toMatch(/\?next=/);
+  });
+
+  it('says there is nothing yet when the device holds none', async () => {
+    kept = [];
+    btn.click();
+    await vi.waitFor(() => expect(sheet.querySelector('[data-routes-rows]').textContent).toBe('No routes yet'));
+
+    expect(sheet.querySelector('[data-routes-device-note]').hidden).toBe(true);
+  });
+
+  it('deletes one once confirmed, and lists what is left', async () => {
+    btn.click();
+    await vi.waitFor(() => expect(deviceRow('r-1')).not.toBeNull());
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+
+    deviceRow('r-1').querySelector('[data-device-route-remove]').click();
+    expect(confirm.mock.calls[0][0]).toContain('Delete Rosablanche?');
+    expect(window.pwaSavedRoutes.remove).not.toHaveBeenCalled();
+
+    confirm.mockReturnValue(true);
+    deviceRow('r-1').querySelector('[data-device-route-remove]').click();
+    await vi.waitFor(() => expect(deviceRow('r-1')).toBeNull());
+    expect(deviceRow('r-2')).not.toBeNull();
+    confirm.mockRestore();
+  });
+
+  it('renames one on the device', async () => {
+    btn.click();
+    await vi.waitFor(() => expect(deviceRow('r-1')).not.toBeNull());
+
+    deviceRow('r-1').querySelector('[data-route-rename]').click();
+    const input = deviceRow('r-1').querySelector('[data-row-rename-input]');
+    input.value = 'Sunday';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+    await vi.waitFor(() => expect(window.pwaSavedRoutes.request).toHaveBeenCalledTimes(1));
+    expect(window.pwaSavedRoutes.request.mock.calls[0][0]).toBe('/routes/partials/r-1/rename/');
+    expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
   it('removes the add CTA — there is nothing behind it yet', () => {
@@ -96,9 +174,8 @@ describe('the signed-out branch', () => {
   });
 
   it('never requests the list', () => {
-    // routes:list answers 403 for an anonymous request. Asking anyway would
-    // spend a round trip to be told what the surface already knows, and the
-    // failure would repaint the CTA with the panel's error line.
+    // routes:list answers 403 for a guest who has followed no link, and the
+    // failure would paint the panel's error line over their own rows.
     btn.click();
 
     expect(globalThis.htmx.ajax).not.toHaveBeenCalled();

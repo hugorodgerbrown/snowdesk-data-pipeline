@@ -24,7 +24,7 @@ flag off.
   each carries the same condition as the Layers row it presses.
 - **A switch presses its Layers row.** `phone_tabs.js` clicks the row and
   copies its state back, so there is one place a layer is turned on, one
-  stored preference, and one signed-out prompt. A row that needs its
+  stored preference. A row that needs its
   options (the avalanche settings, the saved list) leads to the sheet that
   already has them.
 - **Terrain shows what its filter is set to** (SNOW-1749). Under the Steep

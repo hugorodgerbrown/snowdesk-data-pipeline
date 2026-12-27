@@ -34,8 +34,8 @@ A FORM PANEL, in the design system's three kinds: a task, opened from the
 routes panel, so no detents and no drag-to-close. Escape, the × and another
 panel opening all close it, and closing keeps the draft on this device.
 
-Drawing needs no account; saving does. An anonymous drawer's Save button is
-a sign-in link, and the draft waits in localStorage for them to come back.
+Neither drawing nor saving needs an account: a guest's route is kept on their
+device (SNOW-1761, static/js/device_routes.js).
 
 SAVING OFFLINE (SNOW-1262). Save works without a signal: the route is put in
 the mutation queue under a key the draft is tagged with, the routes panel
@@ -50,7 +50,7 @@ Context expected:
   route_draw_preview_url  — str: POST endpoint for routes:draw_preview.
   route_create_drawn_url  — str: POST endpoint for routes:create_drawn.
   route_draw_signin_url   — str: the sign-in page, returning to the panel.
-  routes_upload_eligible  — bool: may this request save a route.
+  routes_upload_eligible  — bool: the reader has an account.
 {% endcomment %}
 {% trans "Draw a route" as route_draw_title %}
 {% include "includes/_overlay_sheet.html" with id="route-draw-sheet" aria_label=route_draw_title scroll_body=True %}
@@ -170,22 +170,15 @@ Context expected:
                 placeholder="{% trans 'Name this route' %}"
                 class="h-11 min-w-0 flex-1 rounded-tag border border-border bg-card px-3 text-sm text-text-1 placeholder:text-text-3 focus:outline-none"
             >
-            {% if routes_upload_eligible %}
-                <button
-                    type="submit"
-                    data-route-draw-submit
-                    disabled
-                    class='{% button_classes variant="primary" size="compact" %} hover-affordance h-11 disabled:opacity-50'
-                >
-                    {% trans "Save" %}
-                </button>
-            {% else %}
-                <a
-                    href="{{ route_draw_signin_url }}"
-                    data-route-draw-signin
-                    class='{% button_classes variant="primary" size="compact" is_anchor=True %} hover-affordance inline-flex h-11 items-center'
-                >{% trans "Sign in to save" %}</a>
-            {% endif %}
+            {# SNOW-1761: a guest's line is kept on their device. #}
+            <button
+                type="submit"
+                data-route-draw-submit
+                disabled
+                class='{% button_classes variant="primary" size="compact" %} hover-affordance h-11 disabled:opacity-50'
+            >
+                {% trans "Save" %}
+            </button>
         </form>
         {# swisstopo's OGD terms ask for the source to be named wherever  #}
         {# its data is shown; the ski routes are on the map only while     #}

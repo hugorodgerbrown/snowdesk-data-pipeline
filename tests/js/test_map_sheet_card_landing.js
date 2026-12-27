@@ -161,7 +161,7 @@ describe('Saved › Places', () => {
         `<template id="device-saves-template" data-on-device="true" data-limit="25"
                    data-places="/favourites/partials/places/"
                    data-device-places="/favourites/partials/device-places/"></template>`,
-      ['device_saves_core.js', 'device_saves.js', 'favourites.js'],
+      ['device_store.js', 'device_saves_core.js', 'device_saves.js', 'favourites.js'],
     );
     /** @type {(response: Response) => void} */
     let land = () => {};

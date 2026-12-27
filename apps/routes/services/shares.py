@@ -31,7 +31,7 @@ did. Full argument:
 ``docs/decisions/route-share-pending-claim-in-session.md``.
 
 The cap on a claimed copy is ``settings.ROUTES_MAX_PER_USER``, enforced
-through ``routes.py``'s own ``_assert_under_cap`` / ``_locked_cap_recheck``
+through ``routes.py``'s own ``_assert_under_cap`` / ``lock_owner``
 rather than re-derived here — a second writer with its own copy of the
 arithmetic is a cap that eventually differs between the two paths.
 
@@ -56,7 +56,7 @@ from apps.core.http import client_ip
 from apps.regions.services.track_regions import resolve_track_regions
 from apps.routes.models import Route, RouteShare
 from apps.routes.services.lift_kinds import enqueue_lift_kinds
-from apps.routes.services.routes import _assert_under_cap, _locked_cap_recheck
+from apps.routes.services.routes import _assert_under_cap, _first_of, lock_owner
 from apps.routes.services.slope_segments import enqueue_route_slope_sampling
 from apps.routes.services.track_render import stamped_fields
 
@@ -64,6 +64,8 @@ if TYPE_CHECKING:
     from django.contrib.auth.models import User
     from django.contrib.sessions.backends.base import SessionBase
     from django.http import HttpRequest
+
+    from apps.routes.models import RouteQuerySet
 
 logger = logging.getLogger(__name__)
 
@@ -149,7 +151,11 @@ _COPIED_FIELDS = (
 )
 
 
-def write_route_copy(user: "User", fields: dict[str, object]) -> Route:
+def write_route_copy(
+    user: "User",
+    fields: dict[str, object],
+    unless: "RouteQuerySet | None" = None,
+) -> Route:
     """Write one Route onto ``user``'s account, cap-checked exactly once.
 
     The cap dance every route COPY has to perform, in one place: the
@@ -168,21 +174,29 @@ def write_route_copy(user: "User", fields: dict[str, object]) -> Route:
     Args:
         user: The account the new route belongs to.
         fields: The Route field values to write, excluding ``user``.
+        unless: Routes any one of which stands for this one (SNOW-1761): the
+            first is answered instead of a second copy. Read again under the
+            lock, so two requests at once cannot both miss it.
 
     Returns:
-        The newly created Route.
+        The newly created Route, or the first of ``unless``.
 
     Raises:
         apps.routes.services.routes.RouteLimitReached: When ``user`` is
             already at ``settings.ROUTES_MAX_PER_USER``.
 
     """
+    if existing := _first_of(unless):
+        return existing
     _assert_under_cap(user)
 
     fields = with_crossed_regions(fields)
 
     with transaction.atomic():
-        _locked_cap_recheck(user)
+        lock_owner(user)
+        if existing := _first_of(unless):
+            return existing
+        _assert_under_cap(user)
         # SNOW-1309: the copy's render is built from what it copies, never
         # taken from the source, so it cannot arrive stale.
         return Route.objects.create(user=user, **stamped_fields(fields))

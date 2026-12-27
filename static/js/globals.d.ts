@@ -523,11 +523,29 @@ interface Window {
   };
   /** static/js/map_basemap_picker.js — open the Layers menu at one layer's options (SNOW-1754). */
   pwaLayersMenu?: { openAt(page: string): void };
+  /** static/js/map_overlay_offline_cache.js — the overlays' last responses. */
+  pwaMapOverlayCache?: any;
   /** static/js/map_sheet.js — the sheet controller; attach/bindDetents/handOff/toast. */
   MapSheet: any;
   /** device_saves_core.js, device_saves.js and forget_account.js (SNOW-1760). */
   pwaDeviceSavesCore: any;
   pwaSavedPlaces: any;
+  /** device_store.js, device_routes_core.js and device_routes.js (SNOW-1761). */
+  pwaDeviceStore: {
+    ready(): boolean;
+    inTurn<T>(work: () => Promise<T>): Promise<T>;
+    orOffline(asking: Promise<Response>): Promise<Response | null>;
+    csrfToken(): string;
+    refused(line: string): void;
+    mover(options: {
+      store: string;
+      send(row: any, account: string): Promise<Response>;
+      outcome(response: Response): Promise<string> | string;
+      settled(result: { moved: number; full: boolean }): void;
+    }): () => Promise<void>;
+  };
+  pwaDeviceRoutesCore: any;
+  pwaSavedRoutes: any;
   pwaForgetAccount: ((principal: string) => Promise<void>) | undefined;
   pwaMutationQueue: any;
   /** static/js/route_rail.js — rail one below the map; open/close/cursor. */

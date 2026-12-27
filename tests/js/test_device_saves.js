@@ -63,6 +63,7 @@ async function load({ user = '', limit = 3 } = {}) {
   const spies = [bind(document), bind(window)];
   vi.resetModules();
   delete window.pwaSavedPlaces;
+  await import('../../static/js/device_store.js');
   await import('../../static/js/device_saves.js');
   spies.forEach((spy) => spy.mockRestore());
   return window.pwaSavedPlaces;
@@ -408,6 +409,7 @@ describe('signing in', () => {
 it('without the tag, every call goes to the server', async () => {
   document.body.innerHTML = '';
   vi.resetModules();
+  await import('../../static/js/device_store.js');
   await import('../../static/js/device_saves.js');
   await window.pwaSavedPlaces.request('/f/create/', { method: 'POST' });
   expect(fetchMock).toHaveBeenCalledTimes(1);

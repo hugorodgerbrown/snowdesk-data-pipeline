@@ -16,7 +16,8 @@
  *     paints the fade again;
  *   - SNOW-1651: a signed-in reader's own time, asked for apart from the
  *     shared feature, joins the tour's properties, and its failure
- *     leaves the tour opening without it.
+ *     leaves the tour opening without it;
+ *   - SNOW-1761: a guest's Save keeps the tour on their device.
  *
  * ski_tours.js is booted alone against stubs: the map, the ski-touring
  * switches (window.pwaSkiRoutes), the route panel (window.pwaRouteRail)
@@ -116,7 +117,7 @@ async function boot(options = {}) {
   document.body.innerHTML = `
     <div id="ski-tours-config" data-geojson-url="${GEOJSON_URL}" data-feature-url="${FEATURE_URL}"${yourTimeAttr}></div>
     <div id="ski-tours-hint" hidden><span data-ski-tours-hint-text></span></div>
-    <template id="ski-tour-claim-template"><div><div data-ski-tour-actions><a data-ski-tour-guide href="#">SAC guide</a></div><p data-credit></p></div></template>`;
+    <template id="ski-tour-claim-template"><div><div data-ski-tour-actions><button data-ski-tour-save>Save</button><a data-ski-tour-guide href="#">SAC guide</a></div><p data-credit></p></div></template>`;
   window.MapSheet = { toast: vi.fn() };
   const map = stubMap();
   window.snowdeskMapState = { map };
@@ -235,5 +236,51 @@ describe('the reader\'s own time (SNOW-1651)', () => {
     await waitFor(() => opened.length > 0);
 
     expect(fetch.mock.calls.some((call) => String(call[0]).includes('your-time'))).toBe(false);
+  });
+});
+
+describe('a guest\'s Save (SNOW-1761)', () => {
+  const changed = vi.fn();
+
+  /** Open the tour, press its Save, and hand the button back. */
+  async function save(answer) {
+    await boot();
+    window.pwaRouteRail.close = vi.fn();
+    window.pwaSavedRoutes = { onDevice: () => true, saveTour: vi.fn(answer) };
+    window.pwaRowFocus = { reveal: vi.fn() };
+    document.addEventListener('snowdesk:routes-changed', changed);
+    window.pwaSkiTours.tap({ x: 50, y: 50 });
+    await waitFor(() => opened.length > 0);
+    const button = opened[0].options.claim.querySelector('[data-ski-tour-save]');
+    fetch.mockClear();
+    button.click();
+    await waitFor(() => window.pwaSavedRoutes.saveTour.mock.calls.length > 0);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return button;
+  }
+
+  afterEach(() => {
+    document.removeEventListener('snowdesk:routes-changed', changed);
+    changed.mockClear();
+    delete window.pwaSavedRoutes;
+    delete window.pwaRowFocus;
+  });
+
+  it('keeps the tour on the device, and shows it', async () => {
+    await save(async () => ({ status: 'saved', row: { id: 'r' }, told: true }));
+
+    expect(window.pwaSavedRoutes.saveTour.mock.calls[0][0].properties.tour_uuid).toBe(TOUR_UUID);
+    expect(fetch.mock.calls.map(([, init]) => init.method)).toEqual([undefined]);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(window.pwaRowFocus.reveal).toHaveBeenCalledTimes(1);
+    expect(window.MapSheet.toast).not.toHaveBeenCalled();
+  });
+
+  it('says so when the device is full, and can be pressed again', async () => {
+    const button = await save(async () => ({ status: 'full', row: null, told: false }));
+
+    expect(window.MapSheet.toast).toHaveBeenCalledWith(expect.stringMatching(/limit/));
+    expect(button.disabled).toBe(false);
+    expect(changed).not.toHaveBeenCalled();
   });
 });

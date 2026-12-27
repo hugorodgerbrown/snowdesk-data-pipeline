@@ -10,13 +10,16 @@
 # and favourites) — loaded once here, ahead of both surface partials.
 htmx.min.js
 
-# SNOW-1760: a guest's saved places, on their device
-# (window.pwaSavedPlaces), and what leaves it when an account does
-# (window.pwaForgetAccount). Ahead of every surface that saves or lists a
-# place, and of base.html's mutation_queue.js. public/base.html loads the
-# three on every other page.
+# SNOW-1760, SNOW-1761: a guest's saved places and routes, on their device
+# (window.pwaSavedPlaces, window.pwaSavedRoutes, and the store they share),
+# and what leaves it when an account does (window.pwaForgetAccount). Ahead
+# of every surface that saves or lists one, and of base.html's
+# mutation_queue.js. public/base.html loads them on every other page.
+device_store.js
 device_saves_core.js
 device_saves.js
+device_routes_core.js
+device_routes.js
 forget_account.js
 
 # SNOW-475: place_picker.js is likewise shared by both sheet surfaces

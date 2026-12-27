@@ -1,6 +1,6 @@
 ---
 name: indexeddb-scaffolding
-description: IndexedDB wrapper (window.pwaDb, db.js) — schema, queue:mutations, meta:app, data:* stores, data:device_saves, log:* stores
+description: IndexedDB wrapper (window.pwaDb, db.js) — schema, queue:mutations, meta:app, data:* and guest device stores, log:* stores
 status: current
 last-reviewed: 2026-12-27
 ---
@@ -23,7 +23,7 @@ as the first PWA script (deferred). Exposes exactly one surface:
   schema version. Bumped **only** if the store namespace itself changes
   (e.g. a fundamental rework); store additions are handled by
   incrementing `DB_VERSION` inside the wrapper.
-- Current schema version: **10** (SNOW-1760 added `data:device_saves`; SNOW-1582 added `log:download_runs`
+- Current schema version: **11** (SNOW-1761 added `data:device_routes`; SNOW-1760 added `data:device_saves`; SNOW-1582 added `log:download_runs`
   with its `areaId` index; SNOW-1062 removed `data:route_bulletins`,
   which SNOW-973 had added at v7; SNOW-661 added `data:panel_rows`; SNOW-812 added `log:debug`;
   SNOW-492 added `data:map_overlays`; SNOW-482 added `log:sync`; v2
@@ -46,6 +46,7 @@ never removed.
 | `data:map_overlays`| `key`           | false         | SNOW-492 map overlay offline cache — one row per resource (`'favourites'` / `'community_reports'` / `'routes'` since SNOW-687), written/read by `static/js/map_overlay_offline_cache.js` (`window.pwaMapOverlayCache`) |
 | `data:panel_rows`  | `key`           | false         | SNOW-661 offline rows for a map UGC panel — one row per panel (`'observations'`, and `'routes'` since SNOW-950), written/read by `static/js/observations_offline.js` (`window.pwaObservationsOffline`) and `static/js/routes_offline.js` (`window.pwaRoutesOffline`) — on a panel swap and on `panel_rows_cache.js`'s idle warm |
 | `data:device_saves`| `id`            | false         | SNOW-1760 a guest's saved places — the only copy, not a cache. Written/read by `static/js/device_saves.js` (`window.pwaSavedPlaces`); a row's shape heads `device_saves_core.js`. Kept when the account changes: signing in moves the rows, and `claimed_by` says whose a half-moved row is |
+| `data:device_routes`| `id`           | false         | SNOW-1761 a guest's saved routes, each with the Feature the server drew for it. As `data:device_saves`: the only copy, kept when the account changes. Written/read by `static/js/device_routes.js` (`window.pwaSavedRoutes`); a row's shape heads `device_routes_core.js` |
 | `log:debug`        | `id`            | true          | SNOW-812 on-device debug trace — rolling diagnostic record of the page-side and service-worker decisions the map's silent fallbacks swallow, trimmed to the newest 500 rows. Written in batches by `static/js/debug_log.js` (`window.pwaDebugLog`), which is the store's only writer: `static/js/sw.js` relays its lines to the page rather than opening the DB itself. See [`debug-log.md`](debug-log.md) |
 | `log:download_runs`| `id`            | true          | SNOW-1582 download run log — one entry per Download, Retry or Sync, indexed on `areaId`, the newest five per area kept (trimmed in the write's transaction). Written by `static/js/download_run_log.js` (`window.pwaDownloadRunLog`), read on `/offline/` by `offline_audit.js`. Written whether or not the debug log records. See [`offline-map.md`](offline-map.md#the-download-run-log-snow-1582) |
 
@@ -60,8 +61,9 @@ SNOW-492) is the second and `data:panel_rows` (v6, SNOW-661) the third.
 `data:route_bulletins` (v7, SNOW-973) was the fourth until SNOW-1062
 removed it at v8 —
 see [`docs/offline-first.md`](offline-first.md) §12.6 for the
-cached-with-explicit-staleness contract they follow. `data:device_saves` (v10, SNOW-1760) is
-the exception to the namespace: a guest's own places, held nowhere else. When a further
+cached-with-explicit-staleness contract they follow. `data:device_saves` (v10, SNOW-1760) and
+`data:device_routes` (v11, SNOW-1761) are the exception to the namespace: a guest's own places and
+routes, held nowhere else. When a further
 consumer adds a store, bump `DB_VERSION` — `_runMigrations` creates any
 store in `STORES` the open DB is missing, so an addition needs no branch
 of its own. A removal bumps `DB_VERSION` and moves the store's name to
@@ -390,10 +392,11 @@ see [`client-side-tests.md`](client-side-tests.md)) covers:
 2. Round-trip — `put/get/delete/getAll/count/clear` on `queue:events`.
 3. `context()` returns the expected seven envelope-context keys with
    sane defaults, and is stable within a page load.
-4. v1→v10 through v9→v10 migrations — open an older-version DB, upgrade,
+4. v1→v11 through v10→v11 migrations — open an older-version DB, upgrade,
    and assert the new store(s) exist without disturbing existing rows,
    and that v7's `data:route_bulletins` is deleted; v9 adds
-   `log:download_runs` and its `areaId` index, and v10 `data:device_saves`.
+   `log:download_runs` and its `areaId` index, v10 `data:device_saves` and v11
+   `data:device_routes`.
 5. `appendSyncLog`/`getSyncLog` — newest-100 trim and newest-first read
    order.
 

@@ -1,6 +1,6 @@
 /*
  * tests/js/test_map_layers_menu.js — the layers menu's pages, its master
- * switches, its derived readout and its sign-in hand-off (SNOW-904,
+ * switches and its derived readout (SNOW-904,
  * SNOW-1266).
  *
  * SNOW-904 made the menu the sole control for every layer; SNOW-1266 made
@@ -14,10 +14,8 @@
  *     on their pages, which remember what they turned off;
  *   - a row with options names what is on in them, and the header, the
  *     shared panel header since SNOW-1523, carries no count;
- *   - a row whose overlay needs an account hands an anonymous visitor to
- *     the sign-in sheet rather than ticking a box over an empty layer —
- *     favourites and routes only, never field observations, which are
- *     public data;
+ *   - every row toggles for a guest: their places and routes are kept on
+ *     the device (SNOW-1760, SNOW-1761), and observations are public;
  *   - the opacity steps dispatch ``snowdesk:bulletins-step`` and leave the
  *     menu open;
  *   - with the map_modes flag, the first-level problem-terrain row dims
@@ -41,7 +39,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/i18n_strings.js';
-import '../../static/js/signin_cta.js';
 
 const BULLETINS_LAST_STEP_KEY = 'snowdesk.map.bulletins.last-on-step';
 const BOUNDARIES_LAST_ON_KEY = 'snowdesk.map.boundaries.last-on';
@@ -148,7 +145,7 @@ function buildFixture({
       <div id="map-controls-collapsible">
         <div class="map-controls-collapsible-inner map-control-group"></div>
       </div>
-      <div id="basemap-menu" data-signin-url="/account/sign-in/" hidden>
+      <div id="basemap-menu" hidden>
         <div class="basemap-menu-header">
           <div data-testid="layers-header-row">
             <span>Layers</span>
@@ -194,11 +191,7 @@ function buildFixture({
             ${basemap('swisstopo_winter', 'Swisstopo (CH)', false)}
           </ul></li>`)}
       </div>
-    </div>
-    <div id="map-layer-signin-sheet" hidden tabindex="-1" data-overlay></div>
-    <template id="map-layer-signin-template">
-      <div class="sheet-header"><span>Sign in</span></div>
-    </template>`;
+    </div>`;
 }
 
 /** Load the picker fresh against the current fixture. */
@@ -595,57 +588,20 @@ describe('the four rows driven by a bridge', () => {
   });
 });
 
-describe('the sign-in hand-off', () => {
-  it('toggles favourites signed out: a guest has places too (SNOW-1760)', async () => {
+describe('signed out', () => {
+  it.each([
+    ['favourites', 'pwaFavouritesOverlay'], // On the device (SNOW-1760).
+    ['routes', 'pwaRoutesOverlay'], // On the device (SNOW-1761).
+    ['community_reports', 'pwaCommunityReportsOverlay'], // Public data.
+  ])('the %s row toggles', async (key, bridge) => {
     buildFixture({ routesEligible: false });
     await loadPicker();
     openMenu();
 
-    rowFor('favourites').click();
+    rowFor(key).click();
 
-    expect(document.getElementById('map-layer-signin-sheet').hidden).toBe(true);
-    expect(window.pwaFavouritesOverlay.show).toHaveBeenCalledTimes(1);
-  });
-
-  it('opens the sheet for routes, with its own sentence', async () => {
-    buildFixture({ routesEligible: false });
-    await loadPicker();
-    openMenu();
-
-    rowFor('routes').click();
-
-    const sheet = document.getElementById('map-layer-signin-sheet');
-    expect(sheet.hidden).toBe(false);
-    expect(sheet.textContent).toContain('upload routes');
-    // SNOW-903: with a `next` back to the page it was tapped on.
-    expect(sheet.querySelector('a').getAttribute('href')).toMatch(/^\/account\/sign-in\/\?next=/);
-    // Nothing was toggled.
-    expect(rowFor('routes').getAttribute('aria-checked')).toBe('false');
-    expect(window.pwaRoutesOverlay.show).not.toHaveBeenCalled();
-  });
-
-  it('leaves field observations working signed out', async () => {
-    // #map's data-community-reports-eligible is a hardcoded "true" because
-    // community reports are public data. This row must toggle, not hand off.
-    buildFixture({ routesEligible: false });
-    await loadPicker();
-    openMenu();
-
-    rowFor('community_reports').click();
-
-    expect(document.getElementById('map-layer-signin-sheet').hidden).toBe(true);
-    expect(window.pwaCommunityReportsOverlay.show).toHaveBeenCalledTimes(1);
-    expect(rowFor('community_reports').getAttribute('aria-checked')).toBe('true');
-  });
-
-  it('toggles normally once the visitor has an account', async () => {
-    await loadPicker();
-    openMenu();
-
-    rowFor('favourites').click();
-
-    expect(document.getElementById('map-layer-signin-sheet').hidden).toBe(true);
-    expect(window.pwaFavouritesOverlay.show).toHaveBeenCalledTimes(1);
+    expect(window[bridge].show).toHaveBeenCalledTimes(1);
+    expect(rowFor(key).getAttribute('aria-checked')).toBe('true');
   });
 });
 

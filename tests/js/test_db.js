@@ -43,6 +43,8 @@ const V8_STORES = [...V6_STORES];
 const V9_STORES = [...V8_STORES, 'log:download_runs'];
 // SNOW-1760 (schema v10) — added data:device_saves, a guest's saved places.
 const V10_STORES = [...V9_STORES, 'data:device_saves'];
+// SNOW-1761 (schema v11) — added data:device_routes, a guest's saved routes.
+const V11_STORES = [...V10_STORES, 'data:device_routes'];
 
 /**
  * Delete the PWA database and wait for the deletion to actually complete.
@@ -73,10 +75,10 @@ beforeEach(async () => {
 // ---------------------------------------------------------------------------
 
 describe('fresh open', () => {
-  it('creates all eleven stores at version 10', async () => {
+  it('creates all twelve stores at version 11', async () => {
     const db = await window.pwaDb.open();
-    expect(db.version).toBe(10);
-    expect(Array.from(db.objectStoreNames).sort()).toEqual([...V10_STORES].sort());
+    expect(db.version).toBe(11);
+    expect(Array.from(db.objectStoreNames).sort()).toEqual([...V11_STORES].sort());
   });
 
   it('indexes log:download_runs by areaId (SNOW-1582)', async () => {
@@ -230,8 +232,8 @@ describe('schema upgrades', () => {
     expect(seeded).toBe(1);
 
     const result = await openViaDbJsAndRead();
-    expect(result.version).toBe(10);
-    expect(result.names).toEqual([...V10_STORES].sort());
+    expect(result.version).toBe(11);
+    expect(result.names).toEqual([...V11_STORES].sort());
     expect(result.row).toEqual({ id: 1, event: 'pre-existing' });
   });
 
@@ -240,8 +242,8 @@ describe('schema upgrades', () => {
     expect(seeded).toBe(1);
 
     const result = await openViaDbJsAndRead();
-    expect(result.version).toBe(10);
-    expect(result.names).toEqual([...V10_STORES].sort());
+    expect(result.version).toBe(11);
+    expect(result.names).toEqual([...V11_STORES].sort());
     expect(result.row).toEqual({ id: 1, event: 'pre-existing' });
   });
 
@@ -250,8 +252,8 @@ describe('schema upgrades', () => {
     expect(seeded).toBe(1);
 
     const result = await openViaDbJsAndRead();
-    expect(result.version).toBe(10);
-    expect(result.names).toEqual([...V10_STORES].sort());
+    expect(result.version).toBe(11);
+    expect(result.names).toEqual([...V11_STORES].sort());
     expect(result.row).toEqual({ id: 1, event: 'pre-existing' });
   });
 
@@ -265,8 +267,8 @@ describe('schema upgrades', () => {
     expect(seeded).toBe(1);
 
     const result = await openViaDbJsAndRead();
-    expect(result.version).toBe(10);
-    expect(result.names).toEqual([...V10_STORES].sort());
+    expect(result.version).toBe(11);
+    expect(result.names).toEqual([...V11_STORES].sort());
     expect(result.row).toEqual({ id: 1, event: 'pre-existing' });
   });
 
@@ -279,8 +281,8 @@ describe('schema upgrades', () => {
     expect(seeded).toBe(1);
 
     const result = await openViaDbJsAndRead();
-    expect(result.version).toBe(10);
-    expect(result.names).toEqual([...V10_STORES].sort());
+    expect(result.version).toBe(11);
+    expect(result.names).toEqual([...V11_STORES].sort());
     expect(result.row).toEqual({ id: 1, event: 'pre-existing' });
   });
 
@@ -291,8 +293,8 @@ describe('schema upgrades', () => {
     expect(seeded).toBe(1);
 
     const result = await openViaDbJsAndRead();
-    expect(result.version).toBe(10);
-    expect(result.names).toEqual([...V10_STORES].sort());
+    expect(result.version).toBe(11);
+    expect(result.names).toEqual([...V11_STORES].sort());
     expect(result.row).toEqual({ id: 1, event: 'pre-existing' });
   });
 
@@ -304,9 +306,9 @@ describe('schema upgrades', () => {
     expect(seeded).toBe(1);
 
     const result = await openViaDbJsAndRead();
-    expect(result.version).toBe(10);
+    expect(result.version).toBe(11);
     expect(result.names).not.toContain('data:route_bulletins');
-    expect(result.names).toEqual([...V10_STORES].sort());
+    expect(result.names).toEqual([...V11_STORES].sort());
     expect(result.row).toEqual({ id: 1, event: 'pre-existing' });
   });
 
@@ -317,8 +319,8 @@ describe('schema upgrades', () => {
     expect(seeded).toBe(1);
 
     const result = await openViaDbJsAndRead();
-    expect(result.version).toBe(10);
-    expect(result.names).toEqual([...V10_STORES].sort());
+    expect(result.version).toBe(11);
+    expect(result.names).toEqual([...V11_STORES].sort());
     expect(result.row).toEqual({ id: 1, event: 'pre-existing' });
     const db = await window.pwaDb.open();
     const store = db.transaction('log:download_runs', 'readonly').objectStore('log:download_runs');
@@ -330,8 +332,18 @@ describe('schema upgrades', () => {
     expect(seeded).toBe(1);
 
     const result = await openViaDbJsAndRead();
-    expect(result.version).toBe(10);
-    expect(result.names).toEqual([...V10_STORES].sort());
+    expect(result.version).toBe(11);
+    expect(result.names).toEqual([...V11_STORES].sort());
+    expect(result.row).toEqual({ id: 1, event: 'pre-existing' });
+  });
+
+  it('a pre-existing v10 DB keeps its rows and gains the guest\'s routes', async () => {
+    const seeded = await seedLegacyDb(10, V10_STORES);
+    expect(seeded).toBe(1);
+
+    const result = await openViaDbJsAndRead();
+    expect(result.version).toBe(11);
+    expect(result.names).toEqual([...V11_STORES].sort());
     expect(result.row).toEqual({ id: 1, event: 'pre-existing' });
   });
 });

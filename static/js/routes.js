@@ -24,7 +24,6 @@
  *                                               authentication, which is what
  *                                               data-routes-eligible meant on
  *                                               its own before SNOW-764.
- *   data-signin-url="<url>"                   — Sign-in page for the anon CTA.
  *   data-route-create-url="<url>"             — Multipart upload endpoint.
  *   data-route-list-url="<url>"               — The list endpoint.
  *   data-route-rename-url-template="<url>"    — __UUID__-templated rename.
@@ -49,11 +48,8 @@
  * popup's own Save claims by plain fetch and no HTMX event ever fires
  * for it.
  *
- * The anonymous branch is therefore no longer "sign-in CTA INSTEAD of the
- * list". A visitor who followed a share link has rows to see — that is the
- * whole point of the link — so they get the rows AND the sign-in prompt,
- * because saving one still needs an account. A visitor with nothing pending
- * is unchanged: the CTA replaces the rows.
+ * A guest who followed a share link sees it above the routes kept on their
+ * own device; its Save still needs an account, and its row says so.
  *
  * There is no delete URL template, unlike favourites.js: a route row's
  * Remove is a plain HTMX form rendered into the row server-side
@@ -69,15 +65,16 @@
  *   3. Choosing a file POSTs it straight to routes:create as multipart,
  *      then re-reads the list.
  *
- * Flow when not eligible (anonymous, nothing pending):
- *   Tap opens the panel with a sign-in / sign-up CTA pointing at the
- *   sign-in page (data-signin-url) in place of the list and the add CTA.
+ * Flow for a guest (SNOW-1761): the SAC tours and lines they saved are on
+ *   their device, and window.pwaSavedRoutes lists them. `paintDevice` clones
+ *   a row for each into [data-routes-device], with no request, so the list is
+ *   the same with or without a signal; the note under it says where they are
+ *   and links to sign-in. With nothing saved the usual empty clause shows.
+ *   Rename and Delete go through window.pwaSavedRoutes. The upload CTA is
+ *   removed: that still needs an account.
  *
- * Flow for an anonymous visitor holding a followed share link (SNOW-764):
- *   Tap opens the panel, the rows load as normal — they are the pending
- *   shares and nothing else — and the sign-in CTA sits UNDER them rather
- *   than in place of them. The add CTA is still removed: uploading needs
- *   an account.
+ * Flow for a guest holding a followed share link (SNOW-764): the same, with
+ *   the pending rows from routes:list above their own.
  *
  * SNOW-1562: A GPX WITH TIMES BECOMES A TRIP. route_create then answers the
  * trip's row (trips/partials/_tour_uploaded.html, `data-upload-tour`), and
@@ -196,8 +193,6 @@
   // fails the build on one). The literals below are the English fallback —
   // see static/js/i18n_strings.js.
   const STRINGS = self.pwaStrings.read('routes-strings-template', {
-    'signin-prompt': 'Sign in to save a route.',
-    'signin-cta': 'Sign in',
     'list-failed': "Your routes couldn't be loaded — check your connection.",
     'list-cached': 'Showing your saved routes — last updated %(time)s.',
     'rename-failed': "That name couldn't be saved. Try again.",
@@ -219,6 +214,15 @@
     'failed-session': 'Your session had expired when it synced. Edit it to save it again.',
     'failed-unavailable': "Saving a drawn route isn't available right now.",
     'failed-other': "This route couldn't be saved.",
+    'device-km': '%(value)skm',
+    'device-up': '%(value)sm ↑',
+    'device-down': '%(value)sm ↓',
+    'device-untitled': 'Untitled route',
+    'device-zoom': 'Zoom to %(name)s',
+    'device-actions': 'Actions for %(name)s',
+    'device-delete-confirm':
+      "Delete %(name)s? It is saved on this device only, so this can't be undone.",
+    'device-delete-failed': "That route couldn't be deleted. Try again.",
     'discard-confirm': 'Discard %(name)s? The line you drew will be lost.',
   });
 
@@ -241,7 +245,6 @@
     '00000000-0000-0000-0000-000000000000',
     '__UUID__',
   );
-  const SIGNIN_URL = btn.dataset.signinUrl;
   // Two questions since SNOW-764, and keeping them apart is what stops a
   // signed-out recipient being offered an upload control they cannot use.
   // IS_ELIGIBLE: there is a list to load. UPLOAD_ELIGIBLE: this visitor may
@@ -311,20 +314,6 @@
     return connectivity ? connectivity.isOnline() : navigator.onLine !== false;
   }
 
-  /** Build the anonymous sign-in CTA — a prompt plus a link to the sign-in
-   * page. Built with createElement rather than an innerHTML string: the
-   * same DOM-not-markup discipline favourites.js uses for anything
-   * URL-bearing.
-   * @returns {HTMLDivElement}
-   */
-  function buildSigninCta() {
-    return window.snowdeskSigninCta.build(
-      SIGNIN_URL,
-      STRINGS['signin-prompt'],
-      STRINGS['signin-cta']
-    );
-  }
-
   // ---------------------------------------------------------------------------
   // The panel — the sheet's only body: the user's own routes and a CTA to
   // add another.
@@ -338,11 +327,9 @@
 
   /** Clone #route-list-template into the sheet and populate it.
    *
-   * Eligible: the rows load over HTMX from routes:list. Anonymous: the rows
-   * and the add CTA are removed and a sign-in CTA takes their place — but
-   * the overlay switch stays, exactly as it does on the favourites panel:
-   * it is a view control for the map behind the sheet, not a row in a list
-   * the visitor hasn't got.
+   * With an account the rows load over HTMX from routes:list. A guest's are
+   * painted from their device (`paintDevice`), under the rows of a link they
+   * followed when there is one, and the add CTA is removed.
    *
    * @returns {void}
    */
@@ -364,50 +351,12 @@
         (addButton.closest('li[role="none"]') || addButton).remove();
       });
 
-      if (!SHARE_PENDING) {
-        const rows = sheet.querySelector('[data-routes-rows]');
-        if (rows) rows.replaceChildren(buildSigninCta());
-        return;
-      }
-
-      // SNOW-764: they followed a share link, so there ARE rows — the
-      // pending ones routes:list renders for this session. Load them, and
-      // put the sign-in prompt UNDER the list rather than over it: the
-      // route they were sent is the thing they came to see, and replacing
-      // it with "sign in to save a route" would hide the very thing the
-      // link was for. Saving still needs an account, which is what the
-      // prompt beneath says.
-      //
-      // The CTA is appended to the panel's own foot (where the add CTA
-      // was) rather than into [data-routes-rows], because that container
-      // is replaced wholesale by every list load and by the failed-load
-      // handler below — a CTA inside it would vanish on the first
-      // re-read.
-      loadRows(true);
-      appendSigninCta();
+      if (SHARE_PENDING) loadRows(true);
+      else sheet.querySelector('[data-routes-rows]')?.replaceChildren();
+      paintDevice().catch(function () {});
       return;
     }
     loadRows(true);
-  }
-
-  /** Put the sign-in prompt at the foot of the panel, under the rows.
-   *
-   * Only reached for an anonymous visitor holding a pending share. The
-   * panel's foot is where the add CTA lives for a signed-in user, so the
-   * prompt lands in the place the surface already reserves for "the thing
-   * you do next" — and, unlike the rows container, it survives a list
-   * re-read.
-   *
-   * @returns {void}
-   */
-  function appendSigninCta() {
-    const foot = sheet.querySelector('[data-panel-foot]');
-    const host = foot || sheet.querySelector('[data-routes-rows]');
-    if (!host) return;
-    // The foot is rendered hidden when the add menu sits in the header.
-    // So is a Saved tab's foot holding only the add button (SNOW-1481).
-    if (foot) foot.hidden = false;
-    host.appendChild(buildSigninCta());
   }
 
   /** (Re)load the panel's rows from routes:list over HTMX.
@@ -436,6 +385,15 @@
       return;
     }
     htmx.ajax('GET', LIST_URL, { target: rows, swap: 'innerHTML' });
+  }
+
+  /** Read the open list again, from wherever this reader's routes are.
+   *
+   * @returns {void}
+   */
+  function readAgain() {
+    if (IS_ELIGIBLE) loadRows();
+    paintDevice().catch(function () {});
   }
 
   /** Announce that the set of routes has changed, whoever changed it.
@@ -499,7 +457,7 @@
   // nothing.
   document.addEventListener('snowdesk:routes-changed', function () {
     if (!controller.isOpen()) return;
-    loadRows();
+    readAgain();
   });
 
   // SNOW-1731: the list holds every trip's line too, under Planned and
@@ -510,7 +468,7 @@
   ['snowdesk:trips-changed', 'trip-line-changed'].forEach(function (name) {
     document.addEventListener(name, function () {
       if (!controller.isOpen()) return;
-      loadRows();
+      readAgain();
     });
   });
 
@@ -559,6 +517,7 @@
     const target = /** @type {HTMLElement} */ (event.target);
     if (!target || !target.closest) return;
     if (handlePendingClick(event)) return;
+    if (handleDeviceRemove(event)) return;
     // SNOW-1741: Edit recording on a row or an upload card.
     if (window.pwaRecordingEdit && window.pwaRecordingEdit.handleToolClick(event, closeSheet)) return;
     if (handleFocusClick(event)) return;
@@ -791,7 +750,10 @@
         // SNOW-685 shipped it: teaching it a ``?variant=`` parameter would
         // buy one avoided refetch and put a second surface's concern into
         // a create/rename endpoint.
-        loadRows();
+        // SNOW-1761: the map draws a guest's route from the row just
+        // renamed, so it is told; the listener above reads the list again.
+        if (window.pwaSavedRoutes?.onDevice()) announceRoutesChanged();
+        else loadRows();
       },
       onFailed: function () {
         showToast(STRINGS['rename-failed']);
@@ -1629,6 +1591,114 @@
       done = window.pwaMutationQueue?.discard(key);
     }
     Promise.resolve(done).catch(function () {});
+    return true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // A guest's routes, on their device (SNOW-1761) — see the header.
+  // ---------------------------------------------------------------------------
+
+  /**
+   * One row for a route kept on this device, cloned from its template.
+   *
+   * @param {{id: string, name: string, feature: any}} route
+   * @returns {?Element}
+   */
+  function buildDeviceRow(route) {
+    const template = /** @type {HTMLTemplateElement|null} */ (
+      document.getElementById('route-device-row-template')
+    );
+    const li = template?.content.cloneNode(true).querySelector('li');
+    if (!li) return null;
+    const name = route.name || STRINGS['device-untitled'];
+    const props = route.feature.properties || {};
+    li.setAttribute('data-route-device-key', route.id);
+    const label = li.querySelector('[data-row-label]');
+    if (label) {
+      label.textContent = name;
+      label.setAttribute('data-route-open', route.id);
+      label.setAttribute('data-row-focus', (props.bounds || []).join(','));
+      label.setAttribute('aria-label', interpolate(STRINGS['device-zoom'], { name: name }));
+    }
+    const input = li.querySelector('[data-row-rename-input]');
+    if (input) input.setAttribute('value', name);
+    const meta = li.querySelector('[data-row-meta]');
+    if (meta) {
+      meta.textContent = window.pwaDeviceRoutesCore.figures(props, {
+        km: STRINGS['device-km'],
+        up: STRINGS['device-up'],
+        down: STRINGS['device-down'],
+      });
+    }
+    li.querySelector('[data-route-rename]')?.setAttribute('data-route-rename', route.id);
+    // Per-clone ids, as includes/_overflow_menu.html asks of a caller that
+    // clones it.
+    const trigger = li.querySelector('[data-overflow-trigger]');
+    const menu = li.querySelector('[role="menu"]');
+    if (trigger && menu) {
+      trigger.id = 'route-device-actions-' + route.id;
+      menu.id = 'route-device-actions-menu-' + route.id;
+      trigger.setAttribute('aria-controls', menu.id);
+      trigger.setAttribute('aria-label', interpolate(STRINGS['device-actions'], { name: name }));
+    }
+    li.querySelectorAll('[data-device-route-signin]').forEach(function (link) {
+      window.snowdeskSigninCta?.bindNext(link, link.getAttribute('href'));
+    });
+    return li;
+  }
+
+  /**
+   * Paint a guest's own routes, and the note that says where they are.
+   *
+   * @returns {Promise<void>}
+   */
+  async function paintDevice() {
+    const list = /** @type {HTMLElement|null} */ (sheet.querySelector('[data-routes-device]'));
+    const kept = window.pwaSavedRoutes;
+    if (!list || !kept || !kept.onDevice()) return;
+    const built = (await kept.list()).map(buildDeviceRow).filter(Boolean);
+    list.replaceChildren(.../** @type {Array<Element>} */ (built));
+    list.hidden = built.length === 0;
+    const note = /** @type {HTMLElement|null} */ (sheet.querySelector('[data-routes-device-note]'));
+    if (note) {
+      note.hidden = built.length === 0;
+      const link = note.querySelector('a[data-signin-url]');
+      if (link) window.snowdeskSigninCta?.bindNext(link, link.getAttribute('data-signin-url'));
+    }
+    // Nothing here and no followed link either: the usual empty clause.
+    if (SHARE_PENDING) return;
+    const empty = /** @type {HTMLTemplateElement|null} */ (
+      document.getElementById('route-device-empty-template')
+    );
+    const rows = sheet.querySelector('[data-routes-rows]');
+    if (!rows || !empty) return;
+    rows.replaceChildren(...(built.length ? [] : [empty.content.cloneNode(true)]));
+  }
+
+  /**
+   * Handle Delete on a route kept on this device.
+   *
+   * @param {MouseEvent} event
+   * @returns {boolean} Whether the click was one.
+   */
+  function handleDeviceRemove(event) {
+    const target = /** @type {HTMLElement} */ (event.target);
+    if (!target.closest('[data-device-route-remove]')) return false;
+    const row = target.closest('[data-route-device-key]');
+    const id = row ? row.getAttribute('data-route-device-key') : null;
+    if (!id) return true;
+    const label = row?.querySelector('[data-row-label]');
+    const name = (label?.textContent || '').trim();
+    if (!window.confirm(interpolate(STRINGS['device-delete-confirm'], { name: name }))) return true;
+    window.pwaSavedRoutes
+      .remove(id)
+      .then(function (/** @type {boolean} */ removed) {
+        if (removed) window.pwaTelemetry?.emit('map.route.deleted', {});
+        announceRoutesChanged();
+      })
+      .catch(function () {
+        showToast(STRINGS['device-delete-failed']);
+      });
     return true;
   }
 

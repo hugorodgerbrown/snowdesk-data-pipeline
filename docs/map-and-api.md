@@ -203,10 +203,8 @@ sheet a resort pin, a favourite pin, a place pin or the locate-me dot opens
 the legend card (`#map-legend-card`), the help
 tour's coachmark (`#map-help-overlay`), the date picker (`map-calendar`, SNOW-792), the
 first-launch intro (`#map-intro`, SNOW-1729; the tour offer,
-`#map-tour-offer`, before it), the weather sheet a
-weather symbol opens (`#weather-sheet`, `map_weather_detail.js`, SNOW-761)
-and the sign-in sheet a signed-out tap on a Favourites or Routes row opens
-(`#map-layer-signin-sheet`, SNOW-904). Each registers with `window.pwaMapOverlays`
+`#map-tour-offer`, before it) and the weather sheet a
+weather symbol opens (`#weather-sheet`, `map_weather_detail.js`, SNOW-761). Each registers with `window.pwaMapOverlays`
 (`static/js/map_overlay_exclusivity.js`) — a name plus `isOpen()` and
 `close()` — and calls `opening(name)` before it reveals itself; the
 registry closes the rest. `MapSheet.attach` registers on a caller's behalf,
@@ -527,18 +525,20 @@ linked decision doc's.
 
 **Routes panel (SNOW-686)**: the fourth UGC roundel (`#route-add-btn`,
 `.map-utility-pill--route`) and the panel it opens (`#route-sheet`,
-`public/partials/_routes_surface.html`), listing the signed-in user's
-imported GPX routes with a file picker to add one and the shared
+`public/partials/_routes_surface.html`), listing the reader's
+routes with a file picker to add one and the shared
 pencil/trash row controls. Built to the same shape as the favourites panel
 and described in `static/js/routes.js`'s header; the differences worth
 knowing here:
 
 - **Open to every visitor since SNOW-724**, which retired the `routes`
-  rollout flag the panel landed behind. The one gate left is
-  `routes_eligible` (`_routes_context()` — authentication), which
-  `routes.js` reads off `data-routes-eligible` to choose between the real
-  list and an anonymous sign-in CTA; the roundel and the sheet themselves
-  are always in the DOM.
+  rollout flag the panel landed behind. A guest's routes
+  are on their device, listed and drawn through `window.pwaSavedRoutes`
+  ([decision](decisions/a-guests-saves-live-on-the-device.md), SNOW-1761);
+  only uploading a file needs an account (`routes_upload_eligible`).
+  `routes_eligible` (`_routes_context()`) says whether the server has a list
+  to read: an account's, or a route a link or the GPX Explorer left in the
+  session.
 - **A "Show on the map" switch, bound to the layers menu's Routes row.**
   The panel passes `toggle_id="map-routes-overlay-toggle"` to
   `includes/_ugc_panel.html`, like the other three panels;

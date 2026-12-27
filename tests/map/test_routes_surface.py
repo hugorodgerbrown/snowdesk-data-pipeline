@@ -7,8 +7,8 @@ retired it. Two things stayed worth asserting after the gate went:
   1. The roundel in ``public/partials/_map_embed.html`` and the surface
      include in ``public/home.html`` arrive together — a half-removed gate
      would leave either a roundel that opens nothing or a sheet nothing
-     opens — and ``routes_eligible`` (authentication) still splits the
-     signed-in list from the anonymous sign-in CTA.
+     opens. A guest's list is on their device (SNOW-1761), so the page
+     ships its row template and the store's addresses instead of a list.
 
   2. ``routes.js`` stays OUTSIDE the map bundle's contiguous run.
      ``tests/map/test_map_script_order.py`` exercises the homepage as an
@@ -37,6 +37,7 @@ from pathlib import Path
 import pytest
 from django.test import Client
 from django.urls import reverse
+from waffle.testutils import override_flag
 
 from apps.routes.services.gpx import parse_gpx
 from apps.routes.services.pending_uploads import stash_pending_upload
@@ -291,9 +292,59 @@ class TestEveryLineOnTheMap:
             assert f'data-trip-open="{trip.uuid}"' in row
             assert f'data-trip-kind="{kind}"' in row
 
-    def test_a_visitor_with_no_lines_gets_no_key(self, client: Client) -> None:
-        """Nothing to draw, nothing to key."""
-        assert 'id="map-line-key"' not in _home(client)
+    def test_a_guest_gets_the_key_too(self, client: Client) -> None:
+        """SNOW-1761: a guest's own lines are drawn, from their device."""
+        assert 'id="map-line-key"' in _home(client)
+
+
+@pytest.mark.django_db
+class TestAGuestsRoutes:
+    """SNOW-1761: the page a guest's own routes are saved and listed from."""
+
+    def test_a_guest_is_given_the_device_list(self, client: Client) -> None:
+        """The rows' template, the note and the store's addresses."""
+        body = _home(client)
+
+        assert 'id="device-routes-template"' in body
+        assert 'data-on-device="true"' in body
+        assert 'id="route-device-row-template"' in body
+        assert "data-routes-device-note" in body
+        assert f'data-import="{reverse("routes:device_import")}"' in body
+
+    def test_an_account_is_given_the_move_and_no_device_list(
+        self, client: Client
+    ) -> None:
+        """The addresses are still there: signing in is when rows move."""
+        client.force_login(UserFactory.create())
+
+        body = _home(client)
+
+        assert 'id="device-routes-template"' in body
+        assert 'id="route-device-row-template"' not in body
+        assert "data-routes-device-note" not in body
+
+    @override_flag("route_drawing", active=True)
+    def test_saving_asks_nobody_to_sign_in(self, client: Client) -> None:
+        """A tour's Save and the draw panel's are the account's own buttons."""
+        body = _home(client)
+
+        assert "data-ski-tour-save" in body
+        assert "data-route-draw-submit" in body
+        assert 'id="map-layer-signin-sheet"' not in body
+
+    def test_a_row_offers_sign_in_for_what_needs_an_account(
+        self, client: Client
+    ) -> None:
+        """Plan a trip and Share line are links to sign-in; no GPX download."""
+        body = _home(client)
+        row = body[body.index('id="route-device-row-template"') :]
+        row = row[: row.index("</template>")]
+
+        assert row.count("data-device-route-signin") == 2
+        assert "Plan a trip" in row
+        assert "Share line" in row
+        assert "data-device-route-remove" in row
+        assert "Download GPX" not in row
 
 
 @pytest.mark.django_db
@@ -327,17 +378,15 @@ class TestPendingUploadEligibility:
     def test_the_deep_link_with_nothing_pending_shows_nothing(
         self, client: Client
     ) -> None:
-        """?route_upload=1 alone grants nothing: no eligibility, no layer."""
+        """?route_upload=1 alone grants nothing: the server has no list."""
         response = client.get(reverse("public:map") + "?route_upload=1")
 
         body = response.content.decode()
         assert response.status_code == 200
-        # The #map element alone: other surfaces carry a routes URL of
-        # their own, whatever the visitor's eligibility.
+        # The #map element alone: other surfaces say it too.
         map_tag = re.search(r'<div[^>]*\bid="map"[^>]*>', body, re.S)
         assert map_tag is not None
         assert 'data-routes-eligible="false"' in map_tag.group(0)
-        assert "data-routes-url=" not in map_tag.group(0)
         assert client.get("/routes/routes.geojson").status_code == 403
 
 

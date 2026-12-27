@@ -334,15 +334,15 @@ def _is_well_formed_key(key: str) -> bool:
 def _is_cacheable(response: HttpResponse) -> bool:
     """Return True if the response is safe to cache-and-replay.
 
-    Cacheable: any response with a 1xx/2xx/3xx/4xx status. 5xx is treated
-    as transient — the client should retry and get a fresh execution.
+    Cacheable: any response with a 1xx/2xx/3xx/4xx status but 429. 5xx is
+    treated as transient — the client should retry and get a fresh
+    execution. So is a 429 (SNOW-1761): the view did not run, and a stored
+    one would refuse the same key for as long as the record is kept.
     Streaming responses cannot be captured once and are never cached.
     """
     if getattr(response, "streaming", False):
         return False
-    if response.status_code >= 500:
-        return False
-    return True
+    return response.status_code < 500 and response.status_code != 429
 
 
 def _redact_key(key: str) -> str:

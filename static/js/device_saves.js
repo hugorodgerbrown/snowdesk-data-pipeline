@@ -29,11 +29,7 @@
  * list drawn before the server has been asked. It never leaves the device
  * and is not part of an operation, whose fields go into telemetry.
  *
- * SIGNING IN moves the rows into the account. On a page load by an account,
- * and when the connection returns, each row is stamped with that account
- * and posted by itself; it leaves the device once the server has it or has
- * refused it for good. A row stamped by one account is never sent for
- * another, and a guest does not see it: its owner's next sign-in finishes it.
+ * SIGNING IN moves the rows into the account, as device_store.js says.
  *
  * Loaded on every page: in the map_surfaces bundle on the map, by
  * public/base.html elsewhere, ahead of every module that calls it. It reads
@@ -51,13 +47,10 @@
 
   const STORE = 'data:device_saves';
   const TOLD_KEY = 'device_saves.told';
-  const LOCK = 'snowdesk-device-saves-move';
-  const WRITE_LOCK = 'snowdesk-device-saves-write';
-  // The claim of a reader with a login and no Account (staff).
-  const NO_ACCOUNT = 'no-account';
   const CHANGED = 'snowdesk:favourites-changed';
 
   const core = window.pwaDeviceSavesCore;
+  const device = window.pwaDeviceStore;
   const config = document.getElementById('device-saves-template')?.dataset || {};
   const guest = config.onDevice === 'true';
   const limit = Number(config.limit) || 0;
@@ -85,11 +78,6 @@
     { url: config.avalanchePanel || '', to: config.avalanchePanel || '', list: 'regions' },
   ];
 
-  /** @returns {boolean} Whether this device can keep a row at all. */
-  function storeReady() {
-    return typeof window.pwaDb === 'object' && !window.pwaDb.isResetRequired();
-  }
-
   /** @returns {Promise<any[]>} Every row, a guest's and a claimed one. */
   async function allRows() {
     return (await window.pwaDb.getAll(STORE)) || [];
@@ -97,25 +85,8 @@
 
   /** @returns {Promise<any[]>} The guest's rows, newest first. */
   async function list() {
-    if (!guest || !storeReady()) return [];
+    if (!guest || !device.ready()) return [];
     return core.guestRows(await allRows());
-  }
-
-  // One write at a time: the limit is counted before a row is put. Across
-  // tabs too, where the browser has locks.
-  /** @type {Promise<any>} */
-  let writing = Promise.resolve();
-
-  /**
-   * @template T
-   * @param {() => Promise<T>} work
-   * @returns {Promise<T>}
-   */
-  function inTurn(work) {
-    const locks = navigator.locks;
-    const done = writing.then(() => (locks ? locks.request(WRITE_LOCK, work) : work()));
-    writing = done.catch(function () {});
-    return done;
   }
 
   /**
@@ -138,16 +109,6 @@
     return new Response(html, { status: 200, headers: { 'Content-Type': 'text/html' } });
   }
 
-  /** @returns {string} */
-  function csrfToken() {
-    const cookie = self.pwaCsrf?.token() || '';
-    if (cookie) return cookie;
-    const input = /** @type {HTMLInputElement|null} */ (
-      document.querySelector('input[name="csrfmiddlewaretoken"]')
-    );
-    return input ? input.value : '';
-  }
-
   /**
    * Post rows to one of the addresses that take them.
    *
@@ -162,7 +123,7 @@
     const headers = {
       'Content-Type': 'application/x-www-form-urlencoded',
       'HX-Request': 'true',
-      'X-CSRFToken': csrfToken(),
+      'X-CSRFToken': device.csrfToken(),
     };
     if (options?.key) headers['Idempotency-Key'] = options.key;
     return fetch(url, {
@@ -175,23 +136,6 @@
       }).toString(),
       signal: options?.signal,
     });
-  }
-
-  /**
-   * The server's answer, or null when it could not be asked.
-   *
-   * @param {Promise<Response>} asking
-   * @returns {Promise<Response|null>}
-   */
-  async function orOffline(asking) {
-    try {
-      const response = await asking;
-      // The service worker's own word for "no network".
-      return response.status === 504 ? null : response;
-    } catch (err) {
-      if (/** @type {Error} */ (err)?.name === 'AbortError') throw err;
-      return null;
-    }
   }
 
   // -------------------------------------------------------------------
@@ -234,10 +178,10 @@
    */
   async function readFeed(rows, signal) {
     if (!rows.length) return jsonResponse(200, core.feedOf([]));
-    const response = await orOffline(postRows(config.deviceFeed || '', rows, { signal: signal }));
+    const response = await device.orOffline(postRows(config.deviceFeed || '', rows, { signal: signal }));
     if (!response || !response.ok) return jsonResponse(200, core.feedOf(rows));
     const feed = await response.json();
-    await inTurn(async function () {
+    await device.inTurn(async function () {
       const now = core.guestRows(await allRows());
       for (const row of core.learn(now, feed)) await window.pwaDb.put(STORE, row);
     });
@@ -277,7 +221,7 @@
       const rows = await list();
       // Nothing saved: the page every guest gets.
       if (!rows.length && which.to === which.url) return null;
-      const response = await orOffline(postRows(which.to + url.search, rows, { signal: signal }));
+      const response = await device.orOffline(postRows(which.to + url.search, rows, { signal: signal }));
       return response || htmlResponse(offlineList(rows, /** @type {any} */ (which.list)));
     }
     const pin = pinId(url.pathname);
@@ -307,18 +251,19 @@
    * The caller has said "Saved" by now, on the same line of the map; this
    * takes its place, and says it too.
    *
-   * @returns {Promise<void>}
+   * @returns {Promise<boolean>} Whether it was said now.
    */
   async function tellOnce() {
     try {
-      if (await window.pwaDb.get('meta:app', TOLD_KEY)) return;
+      if (await window.pwaDb.get('meta:app', TOLD_KEY)) return false;
       await window.pwaDb.put('meta:app', { key: TOLD_KEY, value: Date.now() });
     } catch (_err) {
-      return;
+      return false;
     }
     const installed = window.pwaDb.context().install_state === 'standalone';
     const line = STRINGS['first-save'] + (installed ? '' : ' ' + STRINGS['may-go']);
     say(line);
+    return true;
   }
 
   /** @param {string} line */
@@ -335,8 +280,8 @@
    * @returns {Promise<Response>}
    */
   async function doWrite(write, about) {
-    if (!storeReady()) return jsonResponse(503, null);
-    const outcome = await inTurn(async function () {
+    if (!device.ready()) return jsonResponse(503, null);
+    const outcome = await device.inTurn(async function () {
       const rows = core.guestRows(await allRows());
       const result = core.apply(rows, write, {
         about: about || {},
@@ -462,61 +407,24 @@
   // Moving into the account
   // -------------------------------------------------------------------
 
-  /** Post this account's rows, one at a time, and drop what is settled. */
-  async function moveRows() {
-    const account = window.pwaDb.context().user_id || '';
-    const mine = account || NO_ACCOUNT;
-    const rows = (await allRows())
-      .filter((row) => row.claimed_by === null || row.claimed_by === mine)
-      .sort((a, b) => a.saved_at - b.saved_at);
-    if (!rows.length) return;
-    // All claimed before the first is sent, so a sign-out half way leaves
-    // nothing of this reader's for the next.
-    for (const row of rows) await window.pwaDb.put(STORE, { ...row, claimed_by: mine });
-    let moved = 0;
-    let full = false;
-    for (const row of rows) {
-      // `account` is this page's reader. Another tab may have signed in as
-      // somebody else since, and the server refuses a row that is not theirs.
-      const response = await orOffline(
-        postRows(config.import || '', [row], { key: row.id, account: account })
-      );
-      if (!response) break;
-      const json = (response.headers.get('Content-Type') || '').includes('json');
-      const outcome = core.moveOutcome(response.status, json);
-      if (outcome === 'later') break;
-      await window.pwaDb.delete(STORE, row.id);
-      if (outcome === 'moved') moved += 1;
-      if (outcome === 'full') full = true;
-    }
-    if (moved) {
-      window.pwaTelemetry?.emit('map.favourite.device_saves_moved', { count: moved });
-      document.dispatchEvent(new CustomEvent(CHANGED));
-      document.body.dispatchEvent(new CustomEvent('region-pin-changed', { bubbles: true }));
-    }
-    // The banner every page has: a sign-in can land on one with no map.
-    if (full && window.MapSheet?.toast) window.MapSheet.toast(STRINGS.full);
-    else if (full) window.pwaMutationQueue?.announce(STRINGS.full);
-  }
-
-  /** @type {?Promise<void>} */
-  let moving = null;
-
-  /** @returns {Promise<void>} */
-  function move() {
-    if (guest || !config.import || !storeReady()) return Promise.resolve();
-    if (moving) return moving;
-    const locks = navigator.locks;
-    const run = locks
-      ? Promise.resolve(locks.request(LOCK, { ifAvailable: true }, (lock) => (lock ? moveRows() : undefined)))
-      : moveRows();
-    moving = run
-      .catch(function () {})
-      .then(function () {
-        moving = null;
-      });
-    return moving;
-  }
+  const move = guest || !config.import
+    ? () => Promise.resolve()
+    : device.mover({
+      store: STORE,
+      send: (row, account) => postRows(config.import || '', [row], { key: row.id, account: account }),
+      outcome: (response) => core.moveOutcome(
+        response.status,
+        (response.headers.get('Content-Type') || '').includes('json')
+      ),
+      settled: function (result) {
+        if (result.moved) {
+          window.pwaTelemetry?.emit('map.favourite.device_saves_moved', { count: result.moved });
+          document.dispatchEvent(new CustomEvent(CHANGED));
+          document.body.dispatchEvent(new CustomEvent('region-pin-changed', { bubbles: true }));
+        }
+        if (result.full) device.refused(STRINGS.full);
+      },
+    });
 
   window.pwaSavedPlaces = Object.freeze({
     onDevice: () => guest,
@@ -526,12 +434,7 @@
     list: list,
     removeUrl: (/** @type {string} */ id) => writeUrls.remove.replace('__UUID__', id),
     move: move,
+    // A guest's first route says the same words, once between them.
+    tellOnce: tellOnce,
   });
-
-  if (!guest) {
-    window.addEventListener('online', move);
-    // Once the page has loaded: on the map this file runs ahead of db.js.
-    if (document.readyState === 'complete') move();
-    else window.addEventListener('load', move);
-  }
 })();

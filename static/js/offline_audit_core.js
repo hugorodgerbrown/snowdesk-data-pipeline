@@ -1683,6 +1683,8 @@
       if (!r.dbAvailable) return { status: 'unknown' };
       var routes = overlayState(r, 'routes');
       if (routes.status === 'yes') return { status: 'yes' };
+      // SNOW-1761: a guest's routes are on the device to begin with.
+      if (Number((r.stores || {})['data:device_routes']) > 0) return { status: 'yes' };
       // SNOW-950: the routes panel is its own cached surface, and having
       // read one is having something to read offline whatever the map
       // overlay holds. The two must agree — this row answered from the

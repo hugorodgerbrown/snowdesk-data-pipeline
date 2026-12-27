@@ -67,8 +67,10 @@
    * @returns {Promise<void>} Settles once either callback has run.
    */
   function commit(uuid, name, options) {
-    // SNOW-1760: a guest's saved place is renamed on the device.
-    var send = window.pwaSavedPlaces ? window.pwaSavedPlaces.request : fetch;
+    // A guest's saved place (SNOW-1760) or route (SNOW-1761) is renamed on
+    // the device; pwaSavedRoutes hands a place's on.
+    var kept = window.pwaSavedRoutes || window.pwaSavedPlaces;
+    var send = kept ? kept.request : fetch;
     return send(options.urlTemplate.replace('__UUID__', uuid), {
       method: 'POST',
       headers: {

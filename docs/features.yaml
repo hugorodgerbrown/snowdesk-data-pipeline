@@ -84,8 +84,8 @@ groups:
     question: Which line, and what does it cross?
     features:
       - {name: Upload a GPX, status: live, what: "Any track becomes a route, its heights from the terrain model, named on the card that confirms it"}
-      - {name: Draw a route, status: live, flag: route_drawing, what: "Tap waypoints on the map, with ski routes shown while drawing"}
-      - {name: Start from an SAC tour, status: live, flag: route_drawing, what: "Save any tour as your own route"}
+      - {name: Draw a route, status: live, flag: route_drawing, what: "Tap waypoints on the map, with ski routes shown while drawing; saved on your device until you sign in"}
+      - {name: Start from an SAC tour, status: live, flag: route_drawing, what: "Save any tour as your own route; on your device until you sign in"}
       - {name: Slope under every metre, status: live, what: "Profile, climb and descent legs, the point card along the line"}
       - {name: Time and pace, status: live, what: "Munter estimate, and your own pace learnt from your recordings"}
       - {name: Edit and restore, status: live, what: "Trim or change a route and keep the original"}

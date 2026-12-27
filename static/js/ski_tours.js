@@ -608,8 +608,10 @@
    * Build the tour's block for the panel's claim slot.
    *
    * @param {Object<string, any>} props The tour Feature's properties.
-   * @param {{saved?: boolean}} [options] `saved`: the block for a copy the
-   *   reader already holds (SNOW-1303) — the guide and the credit, no Save.
+   * @param {{saved?: boolean, feature?: any}} [options] `saved`: the block
+   *   for a copy the reader already holds (SNOW-1303) — the guide and the
+   *   credit, no Save. `feature`: the tour's, which a guest's device keeps
+   *   when the sampled one cannot be read (SNOW-1761).
    * @returns {HTMLElement}
    */
   function buildClaim(props, options) {
@@ -636,7 +638,7 @@
     const save = /** @type {HTMLButtonElement|null} */ (node.querySelector('[data-ski-tour-save]'));
     if (save) {
       save.addEventListener('click', function () {
-        saveTour(String(props.tour_uuid), save);
+        saveTour(String(props.tour_uuid), save, options && options.feature);
       });
     }
     return node;
@@ -663,8 +665,13 @@
    *
    * @param {string} uuid
    * @param {HTMLButtonElement} button
+   * @param {any} [feature] The tour's Feature, as the panel has it.
    */
-  function saveTour(uuid, button) {
+  function saveTour(uuid, button, feature) {
+    if (window.pwaSavedRoutes?.onDevice()) {
+      keepTour(uuid, button, feature);
+      return;
+    }
     if (!SAVE_ELIGIBLE) {
       if (SIGNIN_URL) window.location.assign(SIGNIN_URL);
       return;
@@ -700,19 +707,53 @@
           button.disabled = false;
           return;
         }
-        window.pwaTelemetry?.emit('map.route.created', { tour: true });
-        window.pwaRouteRail?.close();
-        // What an upload does once it lands: the map re-reads the routes
-        // layer, then shows and frames the new route.
-        document.dispatchEvent(
-          new CustomEvent('snowdesk:routes-changed', { detail: { uploaded: true } }),
-        );
-        window.pwaRowFocus?.reveal({
-          overlay: window.pwaRoutesOverlay,
-          coordinates: Array.isArray(body.bounds) ? body.bounds : null,
-        });
+        showSaved({ uploaded: true }, body.bounds);
         window.MapSheet.toast(STRINGS.saved);
       });
+  }
+
+  /**
+   * What an upload does once it lands: the map re-reads the routes layer,
+   * then shows and frames the new route.
+   *
+   * @param {?{uploaded: boolean}} detail `uploaded` when the server is
+   *   still to sample it.
+   * @param {any} bounds
+   */
+  function showSaved(detail, bounds) {
+    window.pwaTelemetry?.emit('map.route.created', { tour: true });
+    window.pwaRouteRail?.close();
+    document.dispatchEvent(new CustomEvent('snowdesk:routes-changed', { detail: detail }));
+    window.pwaRowFocus?.reveal({
+      overlay: window.pwaRoutesOverlay,
+      coordinates: Array.isArray(bounds) ? bounds : null,
+    });
+  }
+
+  /**
+   * Keep a tour on a guest's device (SNOW-1761), with its terrain when it
+   * can be read and as the panel has it when it cannot.
+   *
+   * @param {string} uuid
+   * @param {HTMLButtonElement} button
+   * @param {any} feature
+   * @returns {Promise<void>}
+   */
+  async function keepTour(uuid, button, feature) {
+    button.disabled = true;
+    try {
+      const whole = (await fetchFeature(uuid, true)) || feature;
+      const saved = await window.pwaSavedRoutes.saveTour(whole);
+      if (saved.row) {
+        showSaved(null, whole.properties.bounds);
+        if (!saved.told) window.MapSheet.toast(STRINGS.saved);
+        return;
+      }
+      window.MapSheet.toast(saved.status === 'full' ? STRINGS['save-limit'] : STRINGS['save-failed']);
+    } catch (_err) {
+      window.MapSheet.toast(STRINGS['save-failed']);
+    }
+    button.disabled = false;
   }
 
   /**
@@ -786,7 +827,7 @@
         window.MapSheet.toast(STRINGS.failed);
         return;
       }
-      const claim = buildClaim(feature.properties || {});
+      const claim = buildClaim(feature.properties || {}, { feature: feature });
       // Like a saved route, a tapped tour is lit and the camera stays put
       // (Hugo, 2026-11-29): the reader tapped a line they can already
       // see. Zoom to route, in the panel's "…" menu, frames it on request.

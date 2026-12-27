@@ -94,6 +94,8 @@ from track.sac import (
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
 
+    from apps.routes.models import RouteQuerySet
+
 logger = logging.getLogger(__name__)
 
 # v2: SNOW-1282 chains a tour's parts, which moves some summits.
@@ -507,7 +509,9 @@ def tour_properties(tour: SkiTour) -> dict[str, Any]:
     }
 
 
-def save_ski_tour(user: User, tour: SkiTour) -> Route:
+def save_ski_tour(
+    user: User, tour: SkiTour, *, name: str = "", unless: RouteQuerySet | None = None
+) -> Route:
     """Copy one tour onto ``user``'s routes.
 
     Through ``write_route_copy``, so the per-account cap is checked exactly
@@ -519,9 +523,11 @@ def save_ski_tour(user: User, tour: SkiTour) -> Route:
     Args:
         user: The account saving it.
         tour: The tour.
+        name: The route's name; the tour's own when empty.
+        unless: As ``write_route_copy`` takes it (SNOW-1761).
 
     Returns:
-        The new Route.
+        The new Route, or the first of ``unless``.
 
     Raises:
         apps.routes.services.routes.RouteLimitReached: ``user`` is at the cap.
@@ -543,7 +549,9 @@ def save_ski_tour(user: User, tour: SkiTour) -> Route:
     # What the tour holds for its line: a record walked there and back is
     # not held (SNOW-1287), so the copy is sampled after the commit.
     fields["slope_samples"] = tour_slope_samples(tour, sample=False)
-    route = write_route_copy(user, fields)
+    if name:
+        fields["name"] = name
+    route = write_route_copy(user, fields, unless)
     logger.info(
         "Ski tour saved: user=%s uuid=%s tour=%s", user.pk, route.uuid, tour.source_uuid
     )

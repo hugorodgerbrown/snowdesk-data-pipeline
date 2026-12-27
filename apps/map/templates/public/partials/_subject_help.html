@@ -83,7 +83,11 @@ Parameters (passed via {% include … with … only %}):
                 {% include "includes/_panel_help_entry.html" with icon="compass" label=name text=text covers="ski_tours" only %}
             {% endif %}
             {% trans "Your routes" as name %}
-            {% trans "The lines you have saved, on the map. Saved routes lists them, to rename, share or plan a trip from. A saved line is not a safe line: check the day’s bulletin." as text %}
+            {% if routes_upload_eligible %}
+                {% trans "The lines you have saved, on the map. Saved routes lists them, to rename, share or plan a trip from. A saved line is not a safe line: check the day’s bulletin." as text %}
+            {% else %}
+                {% trans "The lines you have saved, on the map. They stay on this device until you sign in; sharing one or planning a trip needs an account. A saved line is not a safe line: check the day’s bulletin." as text %}
+            {% endif %}
             {% include "includes/_panel_help_entry.html" with icon="route" label=name text=text covers="routes saved-routes" only %}
             {% if routes_upload_eligible %}
                 {% trans "Your season" as name %}
@@ -109,7 +113,11 @@ Parameters (passed via {% include … with … only %}):
             {% endif %}
             {% include "includes/_panel_help_entry.html" with icon="pin" label=name text=text covers="saved-places" only %}
             {% trans "Saved routes" as name %}
-            {% trans "Lines with no date. Kept in your account, and only you see them unless you share one." as text %}
+            {% if user.is_authenticated %}
+                {% trans "Lines with no date. Kept in your account, and only you see them unless you share one." as text %}
+            {% else %}
+                {% trans "Lines with no date. Kept on this device until you sign in, and only you see them." as text %}
+            {% endif %}
             {% include "includes/_panel_help_entry.html" with icon="route" label=name text=text covers="saved-routes" only %}
             {% trans "Trips" as name %}
             {% trans "Days you have planned or skied. Kept in your account, and seen by the people you share one with." as text %}

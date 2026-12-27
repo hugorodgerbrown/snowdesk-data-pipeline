@@ -177,8 +177,8 @@ restores full map from localStorage in the head, before the first paint.
         {% include "public/partials/_favourites_surface.html" %}
         {# SNOW-686: saved-routes sheet + JS — shared with the map surface.     #}
         {# Ungated since SNOW-724 retired the ``routes`` rollout flag; the      #}
-        {# sheet renders for every visitor, and routes.js branches on           #}
-        {# ``routes_eligible`` (authentication) for its sign-in CTA.            #}
+        {# sheet renders for every visitor. A guest's routes are on their       #}
+        {# device (SNOW-1761).                                                  #}
         {% include "public/partials/_routes_surface.html" %}
         {# SNOW-1256: draw a route on the map — only while the route_drawing   #}
         {# flag is on for this request. After the routes surface, whose panel  #}
