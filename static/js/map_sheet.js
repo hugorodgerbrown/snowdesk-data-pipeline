@@ -45,6 +45,11 @@
  * that event and finishes the job. Hiding is deliberately not repeated
  * there — the element is already hidden by the time the event fires.
  *
+ * WHO CLOSED IT (SNOW-1759). A close the reader chose on the sheet itself —
+ * the ×, Escape or a drag down — ends with ``snowdesk:sheet-dismissed`` from
+ * the sheet. A close by its owner, by another surface opening or by a tap
+ * outside does not. phone_tabs.js brings back what a panel covered on it.
+ *
  * Detents (SNOW-1097)
  * --------------------
  * Below the ``sm`` breakpoint a sheet whose partial declares ``detents``
@@ -682,9 +687,10 @@
    * Give one sheet the phone detents its partial declares.
    *
    * @param {HTMLElement} el - The sheet container, carrying `data-detents`.
-   * @param {{ onClose?: function(): void }} [options]
+   * @param {{ onClose?: function(): void, onDragClosed?: function(): void }} [options]
    *   ``onClose`` — how the sheet closes when a drag pulls it below its
    *   lowest detent. The owner's own close, so its teardown runs as usual.
+   *   ``onDragClosed`` — runs after that close, for a drag only.
    * @returns {{ open: function({ from?: number }=): void, reset: function(): void, set: function(string): void, current: function(): (string|null) }|null}
    *   Null when the sheet declares no detents or the core is absent.
    */
@@ -1391,6 +1397,7 @@
       });
       if (next === 'close') {
         if (opts.onClose) opts.onClose();
+        if (opts.onDragClosed) opts.onDragClosed();
         return;
       }
       if (next) set(next);
@@ -1507,7 +1514,7 @@
     }
 
     // SNOW-1097: null unless the partial declared detents.
-    var detents = bindDetents(el, { onClose: close });
+    var detents = bindDetents(el, { onClose: close, onDragClosed: announceDismissed });
     // An object sheet: one with detents that is not the inset card
     // (SNOW-1486). Only those keep their content up while the next loads,
     // carry a desktop panel's height across a swap and take over from
@@ -1762,15 +1769,22 @@
     }
 
 
+    /** Say the reader closed this sheet themselves (SNOW-1759). */
+    function announceDismissed() {
+      el.dispatchEvent(new CustomEvent('snowdesk:sheet-dismissed', { bubbles: true }));
+    }
+
     document.addEventListener('overlay:dismissed', function (event) {
       if ((event.detail && event.detail.overlay) !== el) return;
       teardown();
+      announceDismissed();
     });
 
     document.addEventListener('keydown', function (event) {
       if (event.key !== 'Escape') return;
       if (!isOpen()) return;
       close();
+      announceDismissed();
     });
 
     // Click-outside closes — except while the user is working the map or

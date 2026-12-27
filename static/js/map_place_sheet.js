@@ -917,6 +917,13 @@
       ? place.lngLat
       : null),
     isOpen: () => controller.isOpen(),
+    /**
+     * What the open sheet was opened with, so it can be opened again once a
+     * panel that covered it closes (phone_tabs.js, SNOW-1759).
+     *
+     * @returns {?{kind: string, id: string, name?: string, lngLat?: number[]}}
+     */
+    current: () => (controller.isOpen() && place ? { ...place } : null),
     /** Rest the phone sheet at a detent (SNOW-1231's walkthrough). */
     detent: (name) => controller.detent(name),
   });

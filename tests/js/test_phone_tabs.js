@@ -16,6 +16,8 @@
  *     a screen reader hears both;
  *   - ?tab= opens its panel once, inside the gate; ?panel= still works;
  *   - an alert opens Avalanche on today, and its dot is on that tab;
+ *   - closing a panel brings back what it covered, however the reader closes
+ *     it, Android's Back button included, and only then (SNOW-1759);
  *   - the bar is inert under the intro, and leaving the gate closes a panel.
  */
 
@@ -162,7 +164,7 @@ afterEach(() => {
   for (const key of [
     'MapSheet', 'pwaMapOverlays', 'pwaPhoneTabs', 'pwaPhoneTabsCore', 'pwaSavedPanel',
     'pwaTodayPanel', 'pwaMapHelpMenu', 'pwaLayersMenu', 'pwaTerrainFilterSheet', 'pwaReportSheet', 'pwaRouteDraw',
-    'pwaRoutesSheet', 'matchMedia',
+    'pwaRoutesSheet', 'pwaRegionSheet', 'pwaPlaceSheet', 'pwaWeatherDetail', 'CloseWatcher', 'matchMedia',
   ]) delete window[key];
   document.documentElement.removeAttribute('data-phone-tabs');
   vi.unstubAllGlobals();
@@ -567,5 +569,223 @@ describe('around the bar', () => {
     expect(window.pwaPhoneTabsCore.inGate()).toBe(false);
     await load({ flag: false });
     expect(window.pwaPhoneTabsCore.inGate()).toBe(false);
+  });
+});
+
+describe('back to what the panel covered (SNOW-1759)', () => {
+  const RESORT = { kind: 'resort', id: 'verbier', name: 'Verbier', lngLat: [7.2, 46.1] };
+  const PIN = { kind: 'favourite', id: 'abc', name: 'Lac des Vaux', lngLat: [7.3, 46.2] };
+  let watchers;
+  let returned;
+  let objects;
+  let list;
+  let layers;
+
+  /**
+   * Boot with the three object sheets, one Saved list and Layers on the real
+   * controller, so each open closes the others as it does on the page.
+   *
+   * @param {{closeWatcher?: boolean, inGate?: boolean}} [options]
+   */
+  async function boot({ closeWatcher = true, inGate = true } = {}) {
+    watchers = [];
+    returned = [];
+    if (closeWatcher) {
+      window.CloseWatcher = class extends EventTarget {
+        constructor() {
+          super();
+          this.live = true;
+          watchers.push(this);
+        }
+
+        destroy() { this.live = false; }
+      };
+    }
+    for (const id of ['place-sheet', 'weather-sheet', 'favourite-sheet', 'layers']) {
+      document.body.insertAdjacentHTML('beforeend', `<div id="${id}" tabindex="-1" data-overlay hidden></div>`);
+    }
+    const listener = (event) => {
+      returned.push(event.detail);
+      objects.place.open();
+    };
+    document.addEventListener('snowdesk:place-return', listener);
+    await load({ inGate });
+    const attach = (id) => window.MapSheet.attach($(id), {});
+    objects = { region, place: attach('place-sheet'), weather: attach('weather-sheet') };
+    list = attach('favourite-sheet');
+    layers = attach('layers');
+    let shown = RESORT;
+    window.pwaPlaceSheet = {
+      show: (place) => { shown = place; objects.place.open(); },
+      current: () => (objects.place.isOpen() ? { ...shown } : null),
+    };
+    window.pwaWeatherDetail = { isOpen: objects.weather.isOpen, reopen: vi.fn(() => objects.weather.open()) };
+    window.pwaRegionSheet = { reopen: vi.fn(() => region.open()) };
+    window.pwaSavedPanel = { open: vi.fn(() => list.open()), close: list.close, isOpen: list.isOpen };
+  }
+
+  const OBJECTS = {
+    region: () => region.open(),
+    weather: () => objects.weather.open(),
+    place: () => window.pwaPlaceSheet.show(RESORT),
+  };
+  const shownObjects = () => Object.keys(OBJECTS).filter((name) => objects[name].isOpen());
+  const cross = (el) => {
+    if (!el.querySelector('[data-action="dismiss"]')) el.innerHTML = '<button data-action="dismiss">×</button>';
+    el.querySelector('[data-action="dismiss"]').click();
+  };
+  const WAYS = {
+    tab: (name) => tab(name).click(),
+    '×': (name) => cross(sheet(name)),
+    Escape: () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+    Back: () => watchers.at(-1).dispatchEvent(new Event('close')),
+  };
+
+  for (const object of Object.keys(OBJECTS)) {
+    it.each(Object.keys(WAYS))(`brings the ${object} back after %s`, async (way) => {
+      await boot();
+      OBJECTS[object]();
+      tab('weather').click();
+      expect(shownObjects()).toEqual([]);
+      WAYS[way]('weather');
+      await tick();
+      expect(openSheets()).toEqual([]);
+      expect(expanded()).toEqual([]);
+      expect(shownObjects()).toEqual([object]);
+    });
+  }
+
+  it('says which place it was', async () => {
+    await boot();
+    for (const place of [RESORT, PIN]) {
+      window.pwaPlaceSheet.show(place);
+      tab('routes').click();
+      tab('routes').click();
+      await tick();
+    }
+    expect(returned).toEqual([RESORT, PIN]);
+  });
+
+  it('keeps the first object through a swap of tabs', async () => {
+    await boot();
+    region.open();
+    tab('weather').click();
+    tab('terrain').click();
+    await tick();
+    tab('terrain').click();
+    await tick();
+    expect(shownObjects()).toEqual(['region']);
+  });
+
+  it.each(['×', 'Escape', 'Back', 'tab'])('comes back from a Saved list, and from the rows, on %s', async (way) => {
+    await boot();
+    for (const inList of [false, true]) {
+      region.open();
+      tab('saved').click();
+      if (inList) list.open();
+      await tick();
+      expect(expanded()).toEqual(['saved']);
+      if (way === '×') cross(inList ? $('favourite-sheet') : sheet('saved'));
+      else WAYS[way]('saved');
+      await tick();
+      expect(expanded()).toEqual([]);
+      expect(shownObjects()).toEqual(['region']);
+    }
+  });
+
+  it('brings nothing back when another surface takes over, then or later', async () => {
+    await boot();
+    region.open();
+    tab('saved').click();
+    layers.open();
+    await tick();
+    expect(shownObjects()).toEqual([]);
+    list.open();
+    await tick();
+    cross($('favourite-sheet'));
+    await tick();
+    expect(shownObjects()).toEqual([]);
+  });
+
+  it('brings back no place once the map has been tapped, and leaves a region to answer for itself', async () => {
+    await boot();
+    for (const object of ['place', 'weather', 'region']) {
+      OBJECTS[object]();
+      tab('terrain').click();
+      document.dispatchEvent(new CustomEvent('snowdesk:region-selected', { detail: { region_id: null } }));
+      tab('terrain').click();
+      await tick();
+    }
+    expect(returned).toEqual([]);
+    expect(window.pwaWeatherDetail.reopen).not.toHaveBeenCalled();
+    expect(window.pwaRegionSheet.reopen).toHaveBeenCalledOnce();
+  });
+
+  it('opens nothing over what was opened since', async () => {
+    await boot();
+    region.open();
+    tab('terrain').click();
+    tab('terrain').click();
+    tab('routes').click();
+    await tick();
+    expect(openSheets()).toEqual(['routes']);
+    expect(shownObjects()).toEqual([]);
+  });
+
+  it('does not bring back a sheet its own back pill left', async () => {
+    await boot();
+    region.open();
+    window.pwaPhoneTabs.select('avalanche', { back: true });
+    tab('avalanche').click();
+    await tick();
+    expect(shownObjects()).toEqual([]);
+  });
+
+  it('brings nothing back when the phone is turned on its side', async () => {
+    await boot();
+    region.open();
+    tab('terrain').click();
+    gate.matches = false;
+    for (const fn of gate.listeners) fn({ matches: false });
+    await tick();
+    expect(shownObjects()).toEqual([]);
+    expect(watchers.map((w) => w.live)).toEqual([false]);
+  });
+
+  it('listens for Back once per opening, and adds nothing to the history', async () => {
+    const push = vi.spyOn(window.history, 'pushState');
+    await boot();
+    expect(watchers).toEqual([]);
+    tab('weather').click();
+    tab('terrain').click();
+    await tick();
+    expect(watchers.map((w) => w.live)).toEqual([true]);
+    cross(sheet('terrain'));
+    await tick();
+    expect(watchers.map((w) => w.live)).toEqual([false]);
+    tab('weather').click();
+    expect(watchers.map((w) => w.live)).toEqual([false, true]);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('works without CloseWatcher', async () => {
+    await boot({ closeWatcher: false });
+    region.open();
+    tab('weather').click();
+    tab('weather').click();
+    await tick();
+    expect(shownObjects()).toEqual(['region']);
+  });
+
+  it('leaves Saved as it is outside the gate', async () => {
+    await boot({ inGate: false });
+    region.open();
+    window.pwaPhoneTabs.select('saved');
+    await tick();
+    expect(list.isOpen()).toBe(true);
+    expect(watchers).toEqual([]);
+    cross($('favourite-sheet'));
+    await tick();
+    expect(shownObjects()).toEqual([]);
   });
 });

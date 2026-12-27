@@ -215,9 +215,10 @@
   // new one lands, and a fast run of days keeps only the last response.
   // SNOW-1239: a timelapse frame during playback only records the day.
   document.addEventListener('snowdesk:date-changed', function (ev) {
-    if (shownShortId == null || !sheet.isOpen()) return;
     var detail = ev.detail || {};
+    // Recorded with the sheet closed too, for reopen() (SNOW-1759).
     shownDate = detail.date || null;
+    if (shownShortId == null || !sheet.isOpen()) return;
     if (!playback.shouldReload(detail.source, playback.isPlaying())) {
       pendingRefresh = true;
       guard.invalidate();
@@ -266,6 +267,17 @@
     open: open,
     /** @returns {?Array<number>} The open sheet's [lng, lat], or null. */
     point: function () { return sheet.isOpen() ? shownLngLat : null; },
+    /**
+     * Open the last location again, on the map's day: what a phone panel
+     * that covered it brings back as it closes (phone_tabs.js, SNOW-1759).
+     *
+     * @returns {boolean} Whether it opened.
+     */
+    reopen: function () {
+      if (shownShortId == null || sheet.isOpen()) return false;
+      open(shownShortId, shownDate || undefined, shownLngLat || undefined);
+      return true;
+    },
     close: sheet.close,
     isOpen: sheet.isOpen,
   });

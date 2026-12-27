@@ -163,7 +163,7 @@
       }
     } else if (kind === 'weather-panel' || kind === 'avalanche-panel' || kind === 'routes-panel') {
       var tab = /** @type {'weather' | 'avalanche' | 'routes'} */ (kind.replace('-panel', ''));
-      if (window.pwaPhoneTabs && window.pwaPhoneTabs.openTab() !== tab) window.pwaPhoneTabs.select(tab);
+      if (window.pwaPhoneTabs && window.pwaPhoneTabs.openTab() !== tab) window.pwaPhoneTabs.select(tab, { back: true });
     } else if (kind === 'weather') {
       if (window.pwaWeatherDetail) window.pwaWeatherDetail.open(id, dateKey || undefined);
       else if (href) window.location.assign(href);

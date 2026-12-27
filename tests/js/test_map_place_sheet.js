@@ -1120,3 +1120,14 @@ describe('suggestions for a place (SNOW-1610)', () => {
     delete window.snowdeskSigninCta;
   });
 });
+
+describe('what the open sheet was opened with (SNOW-1759)', () => {
+  it('is a copy while the sheet is open, and nothing once it is not', () => {
+    const place = { kind: 'resort', id: 'verbier', name: 'Verbier', lngLat: [7.2, 46.1] };
+    window.pwaPlaceSheet.open(place);
+    expect(window.pwaPlaceSheet.current()).toEqual(place);
+    expect(window.pwaPlaceSheet.current()).not.toBe(place);
+    window.pwaPlaceSheet.close();
+    expect(window.pwaPlaceSheet.current()).toBeNull();
+  });
+});

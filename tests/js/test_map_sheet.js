@@ -569,3 +569,35 @@ describe('the card top (Today and Saved share it)', () => {
     expect(document.documentElement.style.getPropertyValue('--map-sheet-top')).toBe('');
   });
 });
+
+describe('who closed it (SNOW-1759)', () => {
+  /** Attach, count the sheet's own word, and open it. */
+  function watched() {
+    const { sheet, controller } = attachSheet();
+    const said = vi.fn();
+    sheet.addEventListener('snowdesk:sheet-dismissed', said);
+    controller.open();
+    return { sheet, controller, said };
+  }
+
+  it('says so after Escape, and after the ×, with the sheet already torn down', () => {
+    const { sheet, controller, said } = watched();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(said).toHaveBeenCalledTimes(1);
+    controller.open();
+    sheet.innerHTML = '<p>body</p>';
+    said.mockImplementation(() => expect(sheet.innerHTML).toBe(''));
+    sheet.setAttribute('hidden', '');
+    document.dispatchEvent(new CustomEvent('overlay:dismissed', { detail: { overlay: sheet } }));
+    expect(said).toHaveBeenCalledTimes(2);
+  });
+
+  it('says nothing when its owner or a tap outside closes it', () => {
+    const { sheet, controller, said } = watched();
+    controller.close();
+    controller.open();
+    document.getElementById('outside').click();
+    expect(sheet.hasAttribute('hidden')).toBe(true);
+    expect(said).not.toHaveBeenCalled();
+  });
+});

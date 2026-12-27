@@ -37,6 +37,11 @@
  *     left for map.js, which runs after this.
  *   - AN ALERT opens Avalanche on today (`openToday`), and the alert dot is
  *     on that tab. Outside the gate the Today card is what opens (SNOW-1751).
+ *   - CLOSING PUTS THE READER BACK (SNOW-1759). A panel opened over a region,
+ *     place or weather point covers it; closed by its tab, ×, Escape, a drag
+ *     or the phone's Back button, it brings that back. A panel closed by
+ *     anything else brings back nothing. Back reaches the panel through a
+ *     CloseWatcher, so nothing is added to the history.
  *   - UNDER THE INTRO the bar is inert.
  */
 (function phoneTabsInit() {
@@ -167,12 +172,115 @@
     return phoneTabs.TABS.find((/** @type {PhoneTab} */ tab) => panels.get(tab)?.isOpen()) || null;
   }
 
+  // ---------------------------------------------------------------------
+  // Back to what a panel covered (SNOW-1759).
+  // ---------------------------------------------------------------------
+
+  /** @typedef {{ region: boolean, reopen: () => void }} Covered */
+
+  /** @type {Covered|null} The object the open panel covered. */
+  let covered = null;
+  /** @type {{ destroy(): void }|null} Hears the phone's Back button while a panel is open. */
+  let watcher = null;
+
+  /**
+   * The region, place or weather point whose sheet is open. An open route is
+   * not one: a panel does not close it.
+   *
+   * @returns {Covered|null}
+   */
+  function openObject() {
+    const place = window.pwaPlaceSheet?.current();
+    if (place) {
+      return {
+        region: false,
+        reopen: () => {
+          document.dispatchEvent(new CustomEvent('snowdesk:place-return', { detail: place }));
+        },
+      };
+    }
+    if (window.pwaWeatherDetail?.isOpen()) {
+      return { region: false, reopen: () => window.pwaWeatherDetail?.reopen() };
+    }
+    const region = document.getElementById('region-sheet');
+    if (region && !region.hidden) {
+      return { region: true, reopen: () => window.pwaRegionSheet?.reopen() };
+    }
+    return null;
+  }
+
+  /**
+   * The reader closed the panel: open what it covered again. Once this tap
+   * or key has finished, or the sheet coming back would take the same Escape
+   * for its own; and not over anything opened since.
+   *
+   * @returns {void}
+   */
+  function bringBack() {
+    const back = covered;
+    covered = null;
+    if (!back) return;
+    window.setTimeout(function () {
+      if (!openTab() && !openObject()) back.reopen();
+    }, 0);
+  }
+
+  /**
+   * Close the open panel because the reader asked to.
+   *
+   * @returns {void}
+   */
+  function closeByReader() {
+    const tab = openTab();
+    if (tab) panels.get(tab)?.close();
+    bringBack();
+    paint();
+  }
+
+  /**
+   * Listen for Back while a panel is open, and only then. A browser with no
+   * CloseWatcher keeps the Back button it has.
+   *
+   * @param {boolean} open
+   * @returns {void}
+   */
+  function watchBack(open) {
+    if (!open) {
+      watcher?.destroy();
+      watcher = null;
+      return;
+    }
+    const CloseWatcher = /** @type {any} */ (window).CloseWatcher;
+    if (watcher || typeof CloseWatcher !== 'function') return;
+    const made = new CloseWatcher();
+    made.addEventListener('close', function () {
+      if (watcher !== made) return;
+      watcher = null;
+      closeByReader();
+    });
+    watcher = made;
+  }
+
+  document.addEventListener('snowdesk:sheet-dismissed', function () {
+    if (openTab()) return;
+    bringBack();
+    paint();
+  });
+
+  // A tap on the map leaves the panel up, and moves on from a place or
+  // weather point under it. A region answers for itself: reopen() opens the
+  // one still selected, or nothing.
+  document.addEventListener('snowdesk:region-selected', function () {
+    if (covered && !covered.region) covered = null;
+  });
+
   /**
    * What a tap on a tab does.
    *
    * @param {PhoneTab} tab
-   * @param {{ today?: boolean }} [options] `today` opens it on today and
-   *   takes the map there.
+   * @param {{ today?: boolean, back?: boolean }} [options] `today` opens it
+   *   on today and takes the map there. `back` is a sheet's back pill: the
+   *   reader is leaving that sheet, so it is not one to bring back.
    * @returns {void}
    */
   function select(tab, options) {
@@ -181,14 +289,15 @@
     if (!next || (tab !== 'saved' && !phoneTabs.inGate())) return;
     const current = openTab();
     if (current === tab) {
-      next.close();
-      paint();
+      closeByReader();
       return;
     }
     if (current) {
       // In place: the card going hands its height to the card coming.
       window.MapSheet.handOff?.();
       panels.get(current)?.close();
+    } else {
+      covered = options?.back || !phoneTabs.inGate() ? null : openObject();
     }
     next.open({ rise: !current, today: options?.today });
     paint();
@@ -283,6 +392,8 @@
   /** Draw the bar, and the open panel's switches, as things now stand. */
   function paint() {
     const open = openTab();
+    if (!open) covered = null;
+    watchBack(!!open && phoneTabs.inGate());
     phoneTabs.TABS.forEach(function (/** @type {PhoneTab} */ tab) {
       const button = bar.querySelector('[data-app-tab="' + tab + '"]');
       if (!button) return;
@@ -351,6 +462,8 @@
       const panel = tab === 'saved' ? savedRows : panels.get(tab);
       if (panel?.isOpen()) panel.close();
     });
+    covered = null;
+    paint();
   });
 
   // ---------------------------------------------------------------------

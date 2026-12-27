@@ -502,7 +502,7 @@ interface Window {
   pwaPhoneTabsCore: any;
   /** SNOW-1754: the bar itself, on the map (static/js/phone_tabs.js). */
   pwaPhoneTabs?: {
-    select(tab: 'avalanche' | 'weather' | 'terrain' | 'routes' | 'saved'): void;
+    select(tab: 'avalanche' | 'weather' | 'terrain' | 'routes' | 'saved', options?: { today?: boolean; back?: boolean }): void;
     openTab(): 'avalanche' | 'weather' | 'terrain' | 'routes' | 'saved' | null;
     openToday(): void;
     openSaved(): void;
@@ -512,6 +512,7 @@ interface Window {
     open(place: { kind: string; id?: string; name?: string; lngLat?: number[] | null }): boolean;
     close(): void;
     point(): number[] | null;
+    current(): { kind: string; id: string; name?: string; lngLat?: number[] } | null;
     isOpen(): boolean;
     detent(name: string): void;
   };
