@@ -203,6 +203,16 @@ from that function, not from a style URL, when a basemap changes.
 | `tracxn.com`, `*.tracxn.com` | bare open, `www.` blocked |
 | `the-ski-guru.com`, `*.the-ski-guru.com` | bare open, `www.` blocked |
 | `uptodown.com`, `*.uptodown.com` | bare open, `www.` blocked |
+| `beyondmaps.app`, `*.beyondmaps.app` | blocked 2026-12-27, not yet applied |
+| `skitourenguru.ch`, `*.skitourenguru.ch` | blocked 2026-12-27, not yet applied |
+| `buycycle.com`, `*.buycycle.com` | blocked 2026-12-27, not yet applied |
+| `mountainsafetycollective.org`, `*.mountainsafetycollective.org` | blocked 2026-12-27, not yet applied |
+| `explorersweb.com`, `*.explorersweb.com` | blocked 2026-12-27, not yet applied |
+| `pitchbook.com`, `*.pitchbook.com` | blocked 2026-12-27, not yet applied |
+| `alpstrack.com`, `*.alpstrack.com` | blocked 2026-12-27, not yet applied |
+| `outmap.pro`, `*.outmap.pro` | blocked 2026-12-27, not yet applied |
+| `skiallday.app`, `*.skiallday.app` | blocked 2026-12-27, not yet applied |
+| `beyondmaps.nl`, `*.beyondmaps.nl` | blocked 2026-12-27, not yet applied |
 | `apps.apple.com` (exact host) | open |
 | `play.google.com` (exact host) | open |
 
@@ -214,7 +224,10 @@ listings for version history instead.
 
 ### Paste-ready
 
-The 87 entries above, one per line, in the same group order — all
+The 110 entries above, one per line. The last 20, from the 2026-12-27
+competitor scan, are **not yet applied**. The five before them (the BRA
+archive hosts and `suunto.com`) were in the tables but missing from this
+block until 2026-12-27; their status is in the tables. The other 85 are
 applied: the place-data pairs (SNOW-1609) by 2026-12-01, the
 `playwright.dev` pair on 2026-09-30, the other 81 on 2026-09-29 (the
 MaxMind R2 host in a second pass the same day, after review caught the
@@ -306,6 +319,31 @@ uptodown.com
 *.uptodown.com
 apps.apple.com
 play.google.com
+meteofrance.s3.sbg.io.cloud.ovh.net
+data.gouv.fr
+*.data.gouv.fr
+suunto.com
+*.suunto.com
+beyondmaps.app
+*.beyondmaps.app
+skitourenguru.ch
+*.skitourenguru.ch
+buycycle.com
+*.buycycle.com
+mountainsafetycollective.org
+*.mountainsafetycollective.org
+explorersweb.com
+*.explorersweb.com
+pitchbook.com
+*.pitchbook.com
+alpstrack.com
+*.alpstrack.com
+outmap.pro
+*.outmap.pro
+skiallday.app
+*.skiallday.app
+beyondmaps.nl
+*.beyondmaps.nl
 ```
 
 ### The live policy, and what to change
