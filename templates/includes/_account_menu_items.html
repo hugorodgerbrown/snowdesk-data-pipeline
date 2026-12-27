@@ -25,8 +25,9 @@ branch.
 
 In the installed phone app Trips is `app-hidden` (SNOW-1479): the trips are
 a tab of Saved there, so the menu would be a second way to the same list.
-Today is `app-tabbar-hidden`: the app's first tab bar has a Today tab again
-(Hugo, 15 Nov 2026), and from the avatar menu alone it was too hidden.
+Today is `app-hidden` too: the app's first tab bar has a Today tab again
+(Hugo, 15 Nov 2026), and the bar by subject lists the same bulletins on its
+Avalanche tab (SNOW-1751).
 
 Downloads (Hugo, 11 Nov 2026) opens the map's Downloads, above Settings.
 He looked here first for it, and the layers menu's Downloaded areas row was
@@ -60,7 +61,7 @@ explorer : bool, optional
 <a
     role="menuitem"
     href="{% site_url 'public:today' absolute=explorer %}"
-    class="app-tabbar-hidden block px-3 py-1.5 text-sm text-text-2 hover:bg-tag hover:text-text-1"
+    class="app-hidden block px-3 py-1.5 text-sm text-text-2 hover:bg-tag hover:text-text-1"
 >
     {% trans "Today" %}
 </a>

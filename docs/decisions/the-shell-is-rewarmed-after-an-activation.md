@@ -130,7 +130,8 @@ dropped on every deploy. The audit's `pageDependencies` has no ceiling, so
 it reported "The app opens: No" on an iPad whose map still opened, minus
 help, the zoom control and the "today" control.
 
-The ceiling is now 400. `tests/public/test_offline_audit_panel.py` renders
+The ceiling became 400, and 600 on 27 December 2026 when the phone panels'
+scripts took the page past 200 (SNOW-1751). `tests/public/test_offline_audit_panel.py` renders
 `/map/` signed in and signed out and fails once the page names more than
 half of it, so the next rise is a deliberate edit rather than a silent loss.
 

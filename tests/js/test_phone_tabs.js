@@ -15,6 +15,7 @@
  *     are independent, a secondary switch counts, Saved is never blue, and
  *     a screen reader hears both;
  *   - ?tab= opens its panel once, inside the gate; ?panel= still works;
+ *   - an alert opens Avalanche on today, and its dot is on that tab;
  *   - the bar is inert under the intro, and leaving the gate closes a panel.
  */
 
@@ -46,15 +47,17 @@ const panelMarkup = (tab) => `
     <div data-sheet-drag><button data-action="dismiss">×</button></div>
     ${PANELS[tab].map((key) => `<button role="switch" aria-checked="false" data-panel-switch="${key}">
       <span data-panel-switch-hint hidden></span></button>`).join('')}
-    ${tab === 'avalanche' ? '<button data-panel-lead="avalanche-settings"></button>' : ''}
+    ${tab === 'avalanche' ? '<button data-panel-lead="new-observation"></button><button data-panel-lead="avalanche-settings"></button>' : ''}
     ${tab === 'terrain' ? '<button data-panel-lead="steep-terrain"></button>' : ''}
     ${tab === 'routes' ? '<button data-panel-lead="saved-routes"></button>' : ''}
   </template>`;
 
 const MARKUP = `
   <div id="map-intro" hidden></div>
+  <button id="map-today-panel-toggle"><span data-today-dot hidden></span></button>
   <div data-app-tabbar data-phone-tabbar data-phone-tabbar-on-map>
     ${TABS.map((tab) => `<button data-app-tab="${tab}" aria-expanded="false">${tab}
+      ${tab === 'avalanche' ? '<span data-app-tab-dot hidden></span>' : ''}
       ${tab === 'saved' ? '' : '<span data-app-tab-layers-on hidden>layers on</span>'}</button>`).join('')}
   </div>
   <div id="basemap-menu" hidden><ul>${Object.values(PANELS).flat().map(layersRow).join('')}</ul></div>
@@ -130,13 +133,14 @@ beforeEach(() => {
   window.pwaMapHelpMenu = { open: vi.fn() };
   window.pwaLayersMenu = { openAt: vi.fn() };
   window.pwaTerrainFilterSheet = { open: vi.fn() };
+  window.pwaReportSheet = { openForm: vi.fn() };
 });
 
 afterEach(() => {
   for (const [type, fn, opts] of added) document.removeEventListener(type, fn, opts);
   for (const key of [
     'MapSheet', 'pwaMapOverlays', 'pwaPhoneTabs', 'pwaPhoneTabsCore', 'pwaSavedPanel',
-    'pwaTodayPanel', 'pwaMapHelpMenu', 'pwaLayersMenu', 'pwaTerrainFilterSheet', 'matchMedia',
+    'pwaTodayPanel', 'pwaMapHelpMenu', 'pwaLayersMenu', 'pwaTerrainFilterSheet', 'pwaReportSheet', 'matchMedia',
   ]) delete window[key];
   document.documentElement.removeAttribute('data-phone-tabs');
   vi.restoreAllMocks();
@@ -298,6 +302,7 @@ describe('the two marks', () => {
 
 describe('the rows that lead on', () => {
   it.each([
+    ['avalanche', 'new-observation', () => window.pwaReportSheet.openForm, []],
     ['avalanche', 'avalanche-settings', () => window.pwaLayersMenu.openAt, ['bulletins']],
     ['terrain', 'steep-terrain', () => window.pwaTerrainFilterSheet.open, []],
     ['routes', 'saved-routes', () => window.pwaSavedPanel.openAt, ['routes']],
@@ -308,6 +313,52 @@ describe('the rows that lead on', () => {
     expect(opener()).not.toHaveBeenCalled();
     await tick();
     expect(opener()).toHaveBeenCalledWith(...args);
+  });
+});
+
+describe('an alert (SNOW-1751)', () => {
+  let opened;
+  beforeEach(() => {
+    opened = [];
+    document.addEventListener('snowdesk:subject-open', ({ detail }) => {
+      opened.push([detail.tab, detail.today]);
+    });
+  });
+
+  it('opens Avalanche on today', async () => {
+    await load();
+    tab('terrain').click();
+    window.pwaPhoneTabs.openToday();
+    expect(openSheets()).toEqual(['avalanche']);
+    expect(opened).toEqual([['terrain', false], ['avalanche', true]]);
+  });
+
+  it('leaves the panel up when it is open already, and goes to today', async () => {
+    await load();
+    tab('avalanche').click();
+    window.pwaPhoneTabs.openToday();
+    expect(openSheets()).toEqual(['avalanche']);
+    expect(opened).toEqual([['avalanche', false], ['avalanche', true]]);
+  });
+
+  it('is what ?panel=today opens here, not the Today card', async () => {
+    await load({ url: '/map/?panel=today' });
+    expect(opened).toEqual([['avalanche', true]]);
+    expect(window.pwaTodayPanel.open).not.toHaveBeenCalled();
+    expect(window.location.search).toBe('');
+  });
+
+  it("puts the sun's dot on the tab, and takes it off", async () => {
+    await load();
+    const sun = document.querySelector('[data-today-dot]');
+    const dot = tab('avalanche').querySelector('[data-app-tab-dot]');
+    expect(dot.hidden).toBe(true);
+    sun.hidden = false;
+    await tick();
+    expect(dot.hidden).toBe(false);
+    sun.hidden = true;
+    await tick();
+    expect(dot.hidden).toBe(true);
   });
 });
 

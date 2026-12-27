@@ -105,7 +105,7 @@ from apps.map import (
     weather_panel,
 )
 
-from . import alert_views, briefing_views, debug_views, views
+from . import alert_views, avalanche_panel, briefing_views, debug_views, views
 from .feeds import CountryBulletinFeed
 
 app_name = "public"
@@ -161,6 +161,12 @@ urlpatterns = [
         "partials/today/",
         alert_views.today_sheet_partial,
         name="today_sheet_partial",
+    ),
+    # SNOW-1751: Your regions, in the phone's Avalanche panel.
+    path(
+        "partials/avalanche-panel/",
+        avalanche_panel.avalanche_panel_partial,
+        name="avalanche_panel_partial",
     ),
     # SNOW-1750: the phone's Weather panel, for the map's day.
     path(

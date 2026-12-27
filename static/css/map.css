@@ -7303,8 +7303,9 @@ body.map-framing #map-legend {
      and the "?" and (i) roundels: the Help tab opens the "?" menu, which
      gains a Map key item for the (i) card.
    - The bar by subject (SNOW-1754, <html data-phone-tabs>) replaces the
-     Saved rail alone, and has no tab for Today, Help or the key, so those
-     three roundels stay.
+     Saved rail and, since its Avalanche tab lists the reader's regions
+     (SNOW-1751), the sun. It has no tab for Help or the key, so those two
+     roundels stay.
    - The Today card, the five Saved sheets, the "?" menu and the map key
      its Map key item opens are the phone card on every phone (SNOW-1486,
      "One sheet design on a phone", SNOW-1507, "The Today card", above,
@@ -7320,7 +7321,7 @@ body.map-framing #map-legend {
     }
 
     #map-saved-rail,
-    :root:not([data-phone-tabs]) #map-today-panel-toggle,
+    #map-today-panel-toggle,
     :root:not([data-phone-tabs]) #map-help-toggle,
     :root:not([data-phone-tabs]) #map-legend-toggle {
         display: none;

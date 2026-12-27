@@ -35,6 +35,8 @@
  *     `?panel=today|saved|help`, the older bar's links, which alerts still
  *     carry, work as they did, at any width. Other `?panel=` values are
  *     left for map.js, which runs after this.
+ *   - AN ALERT opens Avalanche on today (`openToday`), and the alert dot is
+ *     on that tab. Outside the gate the Today card is what opens (SNOW-1751).
  *   - UNDER THE INTRO the bar is inert.
  */
 (function phoneTabsInit() {
@@ -48,7 +50,7 @@
   const phoneTabs = core;
 
   /** @typedef {'avalanche'|'weather'|'terrain'|'routes'|'saved'} PhoneTab */
-  /** @typedef {{ open(options?: { rise?: boolean }): void, close(): void, isOpen(): boolean }} Panel */
+  /** @typedef {{ open(options?: { rise?: boolean, today?: boolean }): void, close(): void, isOpen(): boolean }} Panel */
 
   // The length of map.css's rise (app-tab-panel-rise).
   const RISE_MS = 200;
@@ -102,10 +104,7 @@
           }, RISE_MS);
         }
         controller.open();
-        // SNOW-1750: whoever fills the panel (weather_panel.js) does it now.
-        document.dispatchEvent(
-          new CustomEvent('snowdesk:subject-open', { detail: { tab: tab, sheet: sheet } })
-        );
+        announce(tab, sheet, !!options?.today);
       },
       close: controller.close,
       isOpen: controller.isOpen,
@@ -114,6 +113,21 @@
       onSheetClick(event);
     });
   });
+
+  /**
+   * Say a panel has opened: subject_panel_body.js fills it now.
+   *
+   * @param {PhoneTab} tab
+   * @param {HTMLElement} sheet
+   * @param {boolean} today Whether to fill it for today, whatever day the
+   *   map is on, and take the map there.
+   * @returns {void}
+   */
+  function announce(tab, sheet, today) {
+    document.dispatchEvent(
+      new CustomEvent('snowdesk:subject-open', { detail: { tab: tab, sheet: sheet, today: today } })
+    );
+  }
 
   // Read when used, so saved_panel.js may load on either side of this.
   panels.set('saved', {
@@ -137,9 +151,11 @@
    * What a tap on a tab does.
    *
    * @param {PhoneTab} tab
+   * @param {{ today?: boolean }} [options] `today` opens it on today and
+   *   takes the map there.
    * @returns {void}
    */
-  function select(tab) {
+  function select(tab, options) {
     const next = panels.get(tab);
     if (!next) return;
     const current = openTab();
@@ -153,8 +169,20 @@
       window.MapSheet.handOff?.();
       panels.get(current)?.close();
     }
-    next.open({ rise: !current });
+    next.open({ rise: !current, today: options?.today });
     paint();
+  }
+
+  /**
+   * Open the Avalanche panel on today: what an alert opens here in place of
+   * the Today card (SNOW-1751). Open already, it only goes to today.
+   *
+   * @returns {void}
+   */
+  function openToday() {
+    const sheet = sheets.get('avalanche');
+    if (openTab() === 'avalanche' && sheet) announce('avalanche', sheet, true);
+    else select('avalanche', { today: true });
   }
 
   // ---------------------------------------------------------------------
@@ -170,6 +198,7 @@
    */
   const LEADS = {
     'avalanche-settings': () => window.pwaLayersMenu?.openAt('bulletins'),
+    'new-observation': () => window.pwaReportSheet?.openForm(),
     'steep-terrain': () => window.pwaTerrainFilterSheet?.open(),
     'saved-routes': () => {
       window.MapSheet.handOff?.();
@@ -282,6 +311,20 @@
     });
   });
 
+  // The alert dot, mirrored from the sun roundel's (today_panel.js), which
+  // the bar hides.
+  const sourceDot = document.querySelector('#map-today-panel-toggle [data-today-dot]');
+  const tabDot = bar.querySelector('[data-app-tab-dot]');
+  if (sourceDot && tabDot) {
+    const mirror = function () {
+      tabDot.toggleAttribute('hidden', sourceDot.hasAttribute('hidden'));
+    };
+    mirror();
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(mirror).observe(sourceDot, { attributes: true, attributeFilter: ['hidden'] });
+    }
+  }
+
   phoneTabs.onGateChange(function (/** @type {boolean} */ inGate) {
     if (inGate) return;
     sheets.forEach(function (_sheet, tab) {
@@ -331,6 +374,7 @@
       return;
     }
     if (panel === 'saved') select('saved');
+    else if (panel === 'today' && phoneTabs.inGate()) openToday();
     else if (panel === 'today') window.pwaTodayPanel?.open();
     else if (panel === 'help') openHelp();
   }
@@ -351,5 +395,9 @@
     bootPanel();
   }
 
-  window.pwaPhoneTabs = Object.freeze({ select: select, openTab: openTab });
+  window.pwaPhoneTabs = Object.freeze({
+    select: select,
+    openTab: openTab,
+    openToday: openToday,
+  });
 }());

@@ -1,0 +1,16 @@
+{% load i18n %}
+{% comment %}
+public/partials/_section_status.html — who released a country's bulletin and
+when, or that it is still to come: beside the country's name on Today and in
+the phone's Avalanche panel (SNOW-1621, SNOW-1751).
+
+Context:
+  section — an apps.public.today_body.TodaySection.
+{% endcomment %}
+<span class="text-meta text-text-3" data-testid="today-section-status">
+    {% if section.waiting %}
+        {% trans "not yet available" %}
+    {% else %}
+        {% blocktrans with provider=section.provider time=section.released %}{{ provider }} · released {{ time }}{% endblocktrans %}
+    {% endif %}
+</span>

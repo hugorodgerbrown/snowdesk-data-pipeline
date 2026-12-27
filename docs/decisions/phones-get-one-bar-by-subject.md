@@ -36,9 +36,29 @@ flag off.
   split into Avalanche and Weather, so the gate hides both and the map
   opens dated whatever `?mode=` or the device says (`readMode`'s `forced`).
   Leaving the gate brings the switch back.
-- **No Today and no Help tab.** The sun, the "?" and the (i) return to the
-  map in the app, and Today is in the avatar menu again until Avalanche
-  lists the reader's regions (SNOW-1751).
+- **No Today and no Help tab.** The "?" and the (i) return to the map in
+  the app. The sun and the avatar menu's Today do not: Avalanche lists the
+  same bulletins (SNOW-1751).
+- **Avalanche is the layers, then your regions** (SNOW-1751). Under the
+  switches, **New observation** and the settings, **Your regions** has one
+  row for each region the reader follows, has a resort in, or crosses on a
+  trip that day, where Today has a card for each place: three resorts in one
+  region share one bulletin. The first three show, A to Z, then "Show all N
+  regions", which names the one with the highest danger and turns the panel
+  over to the whole list by country. A region with no level says why in
+  words. The panel is one fragment (`avalanche_panel.py`,
+  `public:avalanche_panel_partial`), for the map's day.
+- **An alert opens Avalanche on today.** `pwaTodayPanel.open()` hands over to
+  `pwaPhoneTabs.openToday()` inside the gate, which covers a tapped alert,
+  `?panel=today` and the back pill; with no map open, `today_to_map.js` sends
+  `/today/` on to the map. The panel asks with no day, the server names its
+  today, and the date row goes there; the panel opens scrolled to the
+  regions, which start under the switches. Once tomorrow's bulletin is out a row
+  leads to it. Opening the panel clears the dot. Everywhere else Today is as
+  it was.
+- **One script fills a panel** (`subject_panel_body.js`): the map's day, the
+  kept answers, the two views. A panel marks where its content goes with
+  `data-subject-body`; `weather_panel.js` adds only what Weather alone does.
 - **Weather is the Alps, then your places** (SNOW-1750). The panel opens on
   the weather page's snowfall table for the map's day. Once the reader
   follows a place, "Across the Alps" shuts to one row with its wind line,
@@ -80,7 +100,8 @@ settings in one place, under a word people already use.
 
 - **A Conditions tab.** Weather and avalanche danger are read separately
   and come from different people.
-- **Keeping Today as a tab.** Avalanche and Weather cover it between them.
+- **Keeping Today as a tab.** Avalanche and Weather cover it between them,
+  and two lists of the same bulletins would drift.
 - **Help in the bar.** It is not a subject; it stays on the map's "?".
 - **Every screen at once.** On a desktop the roundels and docked panels
   have the room a phone lacks.

@@ -122,6 +122,7 @@ from apps.design_system._component_fixtures import (
     RECORDING_EDIT_PANEL_VARIANTS,
     RECORDING_EDIT_ROW_VARIANTS,
     REGION_ALERTS_SWITCH_VARIANTS,
+    REGION_DANGER_ROW_VARIANTS,
     REGION_TOOLTIP_VARIANTS,
     RESORT_BREADCRUMB_VARIANTS,
     RESORT_CONDITIONS_VARIANTS,
@@ -2357,10 +2358,11 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="phone-tab",
         label="Phone tab",
         description=(
-            "One tab of the Phone tab bar (SNOW-1754) and its two "
-            "independent marks: the short black bar while its panel is open "
-            "(aria-expanded), and blue strokes while a switch in the panel "
-            "is on (data-layers-on, with the hidden words 'layers on')."
+            "One tab of the Phone tab bar (SNOW-1754) and its independent "
+            "marks: the short black bar while its panel is open "
+            "(aria-expanded), blue strokes while a switch in the panel is on "
+            "(data-layers-on, with the hidden words 'layers on'), and on "
+            "Avalanche a red dot for an unread alert (SNOW-1751)."
         ),
         kind="components",
         partial="includes/_phone_tab.html",
@@ -2395,6 +2397,21 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="includes/_place_weather_row.html",
         variants=PLACE_WEATHER_ROW_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="region-danger-row",
+        label="Region danger row",
+        description=(
+            "One followed region with one day's danger, in the phone's "
+            "Avalanche panel (SNOW-1751): its danger tile, its name, and the "
+            "resorts and trips that put it in the list. The whole row opens "
+            "the region's bulletin. With no level it says why in words, and "
+            "the tile is a dash."
+        ),
+        kind="components",
+        partial="includes/_region_danger_row.html",
+        variants=REGION_DANGER_ROW_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

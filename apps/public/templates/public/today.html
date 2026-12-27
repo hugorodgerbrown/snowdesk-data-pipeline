@@ -20,11 +20,15 @@ public/partials/_today_body.html, which the map's Today card renders too
 (SNOW-1507, docs/decisions/today-is-one-body-in-two-shells.md); this page
 keeps its frame: the another-day strip, the switch and the title.
 
-Context: ``heading``, ``another_day``, ``as_of``, ``today_url``, ``body``
+In the phone's bar by subject (the phone_tabs flag, SNOW-1751) the map's
+Avalanche panel takes this page's place: static/js/today_to_map.js goes there,
+to ``map_url``.
+
+Context: ``heading``, ``another_day``, ``as_of``, ``today_url``, ``map_url``, ``body``
 (apps.public.today_body.TodayBody), ``sections``, ``switch``, ``target_date``
 (apps/public/alert_views.py::today).
 {% endcomment %}
-{% load i18n static %}
+{% load app_tabbar i18n static %}
 
 {# sharing=False: a signed-in person's own places; an unfurl card would #}
 {# show nothing (a visitor sees only the sign-in prompt) and say nothing useful. #}
@@ -53,7 +57,7 @@ Context: ``heading``, ``another_day``, ``as_of``, ``today_url``, ``body``
             {# The cards, or the sign-in prompt: the body the map's Today card #}
             {# renders too (SNOW-1507). data-today-mark-seen: opening the page  #}
             {# marks this device's alerts seen (static/js/today_seen.js).      #}
-            <div {% if body.signed_in %}data-today-mark-seen{% endif %}>
+            <div {% if body.signed_in %}data-today-mark-seen{% endif %} data-today-map-url="{{ map_url }}">
                 {% include "public/partials/_today_body.html" with body=body %}
             </div>
         </div>
@@ -64,5 +68,10 @@ Context: ``heading``, ``another_day``, ``as_of``, ``today_url``, ``body``
     {# alert dot on the sun roundel and the app's Today tab.              #}
     {% if user.is_authenticated %}
         <script defer src="{% static 'js/today_seen.js' %}"></script>
+    {% endif %}
+    {% phone_tabs_on as phone_tabs %}
+    {% if phone_tabs %}
+        <script defer src="{% static 'js/phone_tabs_core.js' %}"></script>
+        <script defer src="{% static 'js/today_to_map.js' %}"></script>
     {% endif %}
 {% endblock extra_js %}

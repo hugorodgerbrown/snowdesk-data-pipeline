@@ -315,10 +315,10 @@ class TestNavAccountMenuEntries:
     def test_today_comes_first_and_is_hidden_in_the_app(
         self, rf: RequestFactory, regular_user: User
     ) -> None:
-        """Today heads the menu (SNOW-1497), `app-tabbar-hidden` in the app.
+        """Today heads the menu (SNOW-1497), `app-hidden` in the app.
 
         It is the page every alert opens; the phone app reaches it from its
-        Today tab (Hugo, 15 Nov 2026).
+        Today tab (Hugo, 15 Nov 2026), or its Avalanche tab (SNOW-1751).
         """
         html = _render_nav_for(rf, regular_user)
         today = re.search(
@@ -326,7 +326,7 @@ class TestNavAccountMenuEntries:
             html,
             re.S,
         )
-        assert today and "app-tabbar-hidden" in today.group(0)
+        assert today and "app-hidden" in today.group(0)
         assert html.index(f'href="{reverse("public:today")}"') < html.index(
             f'href="{reverse("trips:list")}"'
         )

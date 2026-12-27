@@ -4918,6 +4918,7 @@ PHONE_TAB_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "Panel open, layers on",
         "context": {**_PHONE_TAB, "expanded": True, "layers_on": True},
     },
+    {"caption": "An unread alert", "context": {**_PHONE_TAB, "dot": True}},
 )
 
 # SNOW-1750: a followed place in the Weather panel, one per kind it opens.
@@ -4960,6 +4961,41 @@ PLACE_WEATHER_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "No forecast for the day",
         "context": {"row": {**_PLACE_WEATHER_ROW, "day": None}},
+    },
+)
+
+# SNOW-1751: a followed region in the Avalanche panel.
+_REGION_DANGER_ROW = {
+    "label": "Martigny-Verbier",
+    "names": "La Tzoumaz, Verbier",
+    "region_id": "CH-4115",
+    "url": "/map/",
+    "rating": {
+        "max_rating": "considerable",
+        "max_subdivision": "+",
+        "get_max_rating_display": "Considerable",
+    },
+    "message": "",
+}
+
+REGION_DANGER_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Rated, followed for two resorts",
+        "context": {"row": _REGION_DANGER_ROW},
+    },
+    {
+        "caption": "Followed itself",
+        "context": {"row": {**_REGION_DANGER_ROW, "names": ""}},
+    },
+    {
+        "caption": "No bulletin yet",
+        "context": {
+            "row": {
+                **_REGION_DANGER_ROW,
+                "rating": None,
+                "message": "Monday's bulletin isn't out yet.",
+            }
+        },
     },
 )
 

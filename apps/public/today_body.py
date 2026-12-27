@@ -244,11 +244,13 @@ def build_today_body(user: Any, as_of: datetime.date, choice: DayChoice) -> Toda
         as_of=as_of,
         shown=shown,
         has_next=has_next,
-        sections=_sections(rows, zone),
+        sections=country_sections(rows, zone),
     )
 
 
-def _sections(rows: list[dict[str, Any]], zone: datetime.tzinfo) -> list[TodaySection]:
+def country_sections(
+    rows: list[dict[str, Any]], zone: datetime.tzinfo
+) -> list[TodaySection]:
     """
     Group cards into one section per country (SNOW-1621).
 

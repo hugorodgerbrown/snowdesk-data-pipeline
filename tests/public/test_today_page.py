@@ -14,6 +14,8 @@ Covers:
     card for a saved trip that day linking to the trip (SNOW-947).
   - The sections (SNOW-1621): a heading per country, released or "not yet
     available", on the page and over the map; cards fold by the total count.
+  - The way on to the map's Avalanche panel, in the phone's bar by subject
+    (SNOW-1751).
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ from unittest.mock import patch
 import pytest
 from django.test import Client
 from django.utils import timezone
+from waffle.testutils import override_flag
 
 from apps.bulletins.models import RegionDayRating
 from tests.factories import (
@@ -533,3 +536,37 @@ class TestSections:
         content = client.get("/today/?day=today").content.decode()
         assert content.count('data-testid="today-section"') == 1
         assert '<details class="group" data-testid="today-card"' not in content
+
+
+class TestInThePhonesBar:
+    """The page names the map's Avalanche panel, for today_to_map.js (SNOW-1751)."""
+
+    @pytest.mark.parametrize(
+        ("url", "map_query"),
+        [
+            ("/today/", "panel=today"),
+            ("/today/?day=today", "panel=today"),
+            ("/today/?day=next", "tab=avalanche&amp;d={tomorrow}"),
+            ("/today/{yesterday}/", "tab=avalanche&amp;d={yesterday}"),
+        ],
+    )
+    def test_where_it_goes(
+        self, client: Client, region: Any, url: str, map_query: str
+    ) -> None:
+        """The panel finds today itself; any other day is named."""
+        days = {
+            "tomorrow": _tomorrow().isoformat(),
+            "yesterday": (_today() - datetime.timedelta(days=1)).isoformat(),
+        }
+        _publish(region, _tomorrow(), "high")
+        client.force_login(_follow(region).user)
+        with override_flag("phone_tabs", active=True):
+            content = client.get(url.format(**days)).content.decode()
+        wanted = f'data-today-map-url="/map/?{map_query.format(**days)}"'
+        assert wanted in content
+        core = content.index("js/phone_tabs_core")
+        assert core < content.index("js/today_to_map")
+
+    def test_the_script_ships_with_the_flag(self, client: Client, db: Any) -> None:
+        """Without it nothing sends the page on."""
+        assert "today_to_map" not in client.get("/today/").content.decode()

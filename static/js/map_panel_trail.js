@@ -29,8 +29,8 @@
  *   weather — `window.pwaWeatherDetail.open(shortId, dateKey)`;
  *   place   — `snowdesk:place-open` (map.js opens a listed place's sheet
  *             at its point, SNOW-1608): a Saved › Places row;
- *   weather-panel — `window.pwaPhoneTabs.select('weather')`, the phone's
- *             Weather panel (SNOW-1750), on the map's day.
+ *   weather-panel, avalanche-panel — `window.pwaPhoneTabs.select(tab)`, the
+ *             phone's subject panel (SNOW-1750, SNOW-1751), on the map's day.
  *   today   — `window.pwaTodayPanel.open({ followMap: true })`, the Today
  *             card (SNOW-1366; SNOW-1507): never a row's target, only the
  *             back pill's, for a region reached from it. It reopens on the
@@ -69,8 +69,9 @@
   // opens offers the way back to it (the `today` kind in openKey).
   // SNOW-1479: so is the favourites sheet, whose Places list's root carries
   // `data-panel-key="places:now"` (the `places` kind in openKey).
-  // SNOW-1750: so is the phone's Weather panel (`weather-panel:<day>`).
-  var LINK_SHEET_IDS = SHEET_IDS.concat(['today-sheet', 'favourite-sheet', 'subject-weather-sheet']);
+  // So are the phone's Weather and Avalanche panels (`weather-panel:<day>`,
+  // SNOW-1750; `avalanche-panel:<day>`, SNOW-1751).
+  var LINK_SHEET_IDS = SHEET_IDS.concat(['today-sheet', 'favourite-sheet', 'subject-weather-sheet', 'subject-avalanche-sheet']);
   var found = document.getElementById('panel-trail-back-template');
   if (!(found instanceof HTMLTemplateElement)) return;
   var template = found;
@@ -143,10 +144,10 @@
       if (window.pwaTodayPanel) window.pwaTodayPanel.open({ followMap: true });
     } else if (kind === 'places') {
       if (window.pwaFavouritesSheet) window.pwaFavouritesSheet.open();
-    } else if (kind === 'weather-panel') {
-      if (window.pwaPhoneTabs && window.pwaPhoneTabs.openTab() !== 'weather') {
-        window.pwaPhoneTabs.select('weather');
-      }
+    } else if (kind === 'weather-panel' || kind === 'avalanche-panel') {
+      /** @type {'weather' | 'avalanche'} */
+      var tab = kind === 'weather-panel' ? 'weather' : 'avalanche';
+      if (window.pwaPhoneTabs && window.pwaPhoneTabs.openTab() !== tab) window.pwaPhoneTabs.select(tab);
     } else if (kind === 'weather') {
       if (window.pwaWeatherDetail) window.pwaWeatherDetail.open(id, dateKey || undefined);
       else if (href) window.location.assign(href);

@@ -1708,6 +1708,29 @@ describe('the card variant (SNOW-1486)', () => {
     expect(card.sheet.style.height).toBe('40px');
   });
 
+  it('puts a scroll region back where the reader had it after the read (SNOW-1751)', () => {
+    const card = cardSheet();
+    const list = document.createElement('div');
+    list.setAttribute('data-panel-scroll', '');
+    // As a browser does: at the card's room there is nothing to scroll.
+    let top = 249;
+    Object.defineProperty(list, 'scrollTop', {
+      get: () => (card.sheet.style.height === 'var(--map-sheet-room)' ? (top = 0) : top),
+      set: (to) => { top = to; },
+    });
+    list.getBoundingClientRect = () => {
+      void list.scrollTop;
+      return /** @type {DOMRect} */ ({ top: 600, bottom: 700, height: 100, left: 0, right: 0, width: 0 });
+    };
+    card.sheet.appendChild(list);
+    // A card on the screen has a height; a hidden one is not put back.
+    card.sheet.getBoundingClientRect = () => /** @type {DOMRect} */ (
+      { top: 400, bottom: 780, height: 380, left: 0, right: 0, width: 0 }
+    );
+    card.controller.open();
+    expect(top).toBe(249);
+  });
+
   it('a card with no detents takes over at the height handed to it, without its fade', async () => {
     const a = cardSheet('card-a');
     a.controller.open();

@@ -197,7 +197,9 @@ apps/            Parent package for the twenty-two Django apps (SNOW-557 — mov
                  pinned resort is drawn as a blue resort dot, not a star.
                  Region pins and resorts are also the places the Today
                  page and the map's Today card show (SNOW-1507,
-                 ``apps/public/today_body.py``)
+                 ``apps/public/today_body.py``), and that the phone's
+                 Avalanche panel lists by region (SNOW-1751,
+                 ``apps/public/avalanche_panel.py``)
   observations/  Community field reports — the ``FieldObservation`` model and
                  the /partials/report/ submission endpoints
   routes/        Uploaded GPX routes (SNOW-685/686/690) — the ``Route`` model

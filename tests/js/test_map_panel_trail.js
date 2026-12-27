@@ -23,6 +23,7 @@ document.body.innerHTML = `
   <div id="weather-sheet" hidden></div>
   <div id="today-sheet"></div>
   <div id="subject-weather-sheet"></div>
+  <div id="subject-avalanche-sheet"></div>
   <template id="panel-trail-back-template">
     <button type="button" data-panel-back data-testid="panel-back">
       <span data-panel-back-name></span>
@@ -253,11 +254,14 @@ describe('the back pill', () => {
   });
 
   it.each([
-    ['opens', null, 1],
-    ['leaves open', 'weather', 0],
-  ])("leads back to the phone's Weather panel, which it %s (SNOW-1750)", async (_verb, tab, selects) => {
-    const panel = /** @type {HTMLElement} */ (document.getElementById('subject-weather-sheet'));
-    panel.innerHTML = `<div data-panel-key="weather-panel:2026-12-27" data-panel-label="Weather">
+    ['Weather', 'opens', null, 1],
+    ['Weather', 'leaves open', 'weather', 0],
+    ['Avalanche', 'opens', null, 1],
+    ['Avalanche', 'leaves open', 'avalanche', 0],
+  ])("leads back to the phone's %s panel, which it %s (SNOW-1750, SNOW-1751)", async (label, _verb, tab, selects) => {
+    const name = label.toLowerCase();
+    const panel = /** @type {HTMLElement} */ (document.getElementById(`subject-${name}-sheet`));
+    panel.innerHTML = `<div data-panel-key="${name}-panel:2026-12-27" data-panel-label="${label}">
       <a href="/resorts/verbier/" data-panel-open="resort" data-panel-id="verbier"
          data-resort-slug="verbier">Verbier</a></div>`;
     window.pwaPhoneTabs = { openTab: () => tab, select: vi.fn() };
@@ -268,9 +272,9 @@ describe('the back pill', () => {
     show(place, 'resort:verbier', 'Verbier');
     await settle();
     const pill = place.querySelector('[data-panel-back]');
-    expect(pill.getAttribute('aria-label')).toBe('Back to Weather');
+    expect(pill.getAttribute('aria-label')).toBe(`Back to ${label}`);
     click(pill);
-    expect(window.pwaPhoneTabs.select.mock.calls).toEqual(Array(selects).fill(['weather']));
+    expect(window.pwaPhoneTabs.select.mock.calls).toEqual(Array(selects).fill([name]));
     delete window.pwaPhoneTabs;
   });
 

@@ -3478,15 +3478,10 @@ a.season-day:focus-visible {
 
   /* The reverse of `.app-only` (SNOW-1479): what the app does without. A
      Saved tab's title, context line, section label, × and foot add button,
-     which its tabs and + roundel replace, and the avatar menu's Trips,
-     which is a Saved tab there. */
+     which its tabs and + roundel replace, and two rows of the avatar menu:
+     Trips, which is a Saved tab there, and Today, which has the first bar's
+     Today tab, or the second's Avalanche (SNOW-1751). */
   .app-hidden {
-    display: none !important;
-  }
-
-  /* What only the first bar replaces: the avatar menu's Today, which has a
-     tab there and none on the bar by subject (SNOW-1754). */
-  :root:not([data-phone-tabs]) .app-tabbar-hidden {
     display: none !important;
   }
 }

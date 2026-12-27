@@ -968,6 +968,11 @@ class TestTheBarBySubject:
         assert bar.count('aria-expanded="false"') == 5
         # The hidden words behind the blue strokes: every tab but Saved.
         assert bar.count("data-app-tab-layers-on") == 4
+        # The alert dot, off until phone_tabs.js finds one (SNOW-1751).
+        (dot,) = re.findall(r"<span[^>]*data-app-tab-dot[^>]*>", bar)
+        assert "hidden" in dot
+        start = bar.index('data-app-tab="avalanche"')
+        assert start < bar.index(dot) < bar.index('data-app-tab="weather"')
         assert "aria-current" not in bar
 
     @override_flag("phone_tabs", active=True)
@@ -1019,28 +1024,24 @@ class TestTheGateBySubject:
             f"body.home-intro-page > {footer}",
         }
 
-    def test_the_sun_the_question_mark_and_the_key_come_back(self) -> None:
+    def test_the_question_mark_and_the_key_come_back(self) -> None:
         hidden = self._hidden(self.map_css)
         for roundel in (
-            "#map-today-panel-toggle",
             "#map-help-toggle",
             "#map-legend-toggle",
         ):
             assert f":root:not([data-phone-tabs]) {roundel}" in hidden
             assert roundel not in hidden
-        # Saved has its tab on either bar.
+        # Saved has its tab on either bar, and Today's bulletins have the
+        # first bar's Today or the second's Avalanche (SNOW-1751).
         assert "#map-saved-rail" in hidden
+        assert "#map-today-panel-toggle" in hidden
 
     def test_conditions_goes_only_with_the_flag(self) -> None:
         hidden = self._hidden(self.map_css)
         for control in ("#map-conditions-switch", "[data-map-conditions-group]"):
             assert f":root[data-phone-tabs] {control}" in hidden
             assert control not in hidden
-
-    def test_the_avatar_menus_today_hides_only_under_the_first_bar(self) -> None:
-        assert ":root:not([data-phone-tabs]) .app-tabbar-hidden" in self._hidden(
-            self.main
-        )
 
     def test_the_script_and_the_stylesheets_share_one_gate(self) -> None:
         core = Path(settings.BASE_DIR, "static/js/phone_tabs_core.js").read_text()

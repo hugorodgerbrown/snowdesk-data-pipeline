@@ -51,13 +51,7 @@ Context:
         <section class="mt-6 first:mt-0" data-testid="today-section" data-country="{{ section.country }}">
             <h2 class="flex items-baseline justify-between gap-3 border-b border-border pb-1.5 mb-3">
                 <span class="text-base font-semibold text-text-1">{{ section.name }}</span>
-                <span class="text-meta text-text-3" data-testid="today-section-status">
-                    {% if section.waiting %}
-                        {% trans "not yet available" %}
-                    {% else %}
-                        {% blocktrans with provider=section.provider time=section.released %}{{ provider }} · released {{ time }}{% endblocktrans %}
-                    {% endif %}
-                </span>
+                {% include "public/partials/_section_status.html" with section=section only %}
             </h2>
             {% for row in section.rows %}
                 {% include "includes/_today_card.html" with row=row in_map=in_map card_count=body.card_count only %}
