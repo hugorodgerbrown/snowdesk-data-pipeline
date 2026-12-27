@@ -54,8 +54,9 @@ settings in one place, under a word people already use.
 
 **Consequences.**
 
-- The flag is read on every page that draws the bar, one lookup each. It is
-  a rollout flag, removed with the first bar once the new one has held.
+- The flag is read on every page that draws the bar: three uncached lookups
+  while it is for superusers, one once it is for everyone. It is a rollout
+  flag, removed with the first bar once the new one has held.
 - `map.tab.tapped` counts both bars; `bar` is `app` or `subject`, so the
   two can be compared.
 - The gate is written twice, in `phone_tabs_core.js` and in the
