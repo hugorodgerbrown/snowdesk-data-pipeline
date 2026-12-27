@@ -8,7 +8,8 @@ carrying one of them passes ``parse_payload`` end-to-end. Also covers the
 SNOW-419 ``map.community_reports.*`` allowlist addition, and the SNOW-462
 ``pwa.mutation.discarded`` addition (mutation-queue account-change /
 principal-mismatch discards), and the SNOW-1582 ``pwa.download.failed``
-event with its property checks, and the SNOW-1729 ``map.intro.*`` events.
+event with its property checks, the SNOW-1729 ``map.intro.*`` events, and the
+SNOW-1758 ``map.tab.tapped`` event.
 """
 
 from __future__ import annotations
@@ -332,6 +333,25 @@ class TestDownloadFailedEvent:
         """Anything outside the vocabularies, or malformed, is refused."""
         with pytest.raises(TelemetrySchemaError):
             parse_payload(_download_failed(**overrides))
+
+
+class TestTabEvent:
+    """SNOW-1758: a tap on the installed app's tab bar."""
+
+    def test_parse_payload_accepts_it_with_its_properties(self) -> None:
+        """The event, carrying what app_tab_taps.js sends, parses cleanly."""
+        envelope = {
+            "event": "map.tab.tapped",
+            "timestamp": "2026-12-27T10:00:00+00:00",
+            "client_version": "2026.12.27.abc",
+            "properties": {
+                "tab": "saved",
+                "opens": True,
+                "on_map": False,
+                "bar": "app",
+            },
+        }
+        assert parse_payload(envelope) == [envelope]
 
 
 class TestIntroEvents:

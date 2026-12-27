@@ -179,6 +179,11 @@ ALLOWED_EVENTS: frozenset[str] = frozenset(
         # `map.route.created` above gains `after_example: true` on an
         # upload made after a walkthrough on the same device.
         "map.help_menu.chosen",
+        # SNOW-1758: a tap on the installed app's tab bar
+        # (static/js/app_tab_taps.js): `tab` (map / today / saved / help),
+        # `opens` (false when the tap only closes a panel), `on_map`, and
+        # `bar` ("app"). No day, place or object.
+        "map.tab.tapped",
         "map.example.opened",
         "map.example.step_completed",
         "map.example.exited",
