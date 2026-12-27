@@ -767,6 +767,18 @@ class TestOneSheetDesign:
         assert title
         assert "truncate" in title.group(0)
 
+    def test_the_title_is_a_focusable_heading_when_asked(self) -> None:
+        """SNOW-1757: a panel's other side moves the reader to its title."""
+        context = {"title": "How it works", "close_action": "dismiss"}
+        plain = render_to_string("includes/_sheet_header.html", context)
+        assert 'role="heading"' not in plain
+        html = render_to_string(
+            "includes/_sheet_header.html", {**context, "heading": True}
+        )
+        title = re.search(r"<span[^>]*>\s*How it works", html)
+        assert title
+        assert 'role="heading" aria-level="2" tabindex="-1"' in title.group(0)
+
     def test_the_title_has_no_id_without_heading_id(self) -> None:
         """No heading_id: the title renders no id at all."""
         html = render_to_string(

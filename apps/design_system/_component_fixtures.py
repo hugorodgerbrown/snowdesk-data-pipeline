@@ -5039,6 +5039,39 @@ PANEL_LAYER_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
+# ── A panel's help side (SNOW-1757) ─────────────────────────────────────────
+PANEL_HELP_BUTTON_VARIANTS: tuple[dict[str, Any], ...] = (
+    {"caption": "On the front", "context": {}},
+    {"caption": "On the back, lit", "context": {"turned": True}},
+)
+PANEL_HELP_ENTRY_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "One row",
+        "context": {
+            "icon": "danger",
+            "label": "Danger",
+            "text": (
+                "Colours each region by its danger level for the day on the map, "
+                "from 1 Low to 5 Very High."
+            ),
+            "covers": "danger",
+        },
+    },
+    {
+        "caption": "A row and the one that adds to it",
+        "context": {
+            "icon": "observation",
+            "label": "Observations",
+            "text": (
+                "What people saw out there: cracks, powder, a busy trail. Anyone "
+                "can read them. To add yours, sign in and tap New observation."
+            ),
+            "covers": "community_reports new-observation",
+        },
+    },
+)
+
+
 # ── Panel setting row (SNOW-1749) ───────────────────────────────────────────
 PANEL_SETTING_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
     {

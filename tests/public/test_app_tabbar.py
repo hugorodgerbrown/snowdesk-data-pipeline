@@ -1060,3 +1060,18 @@ class TestTheGateBySubject:
     def test_the_script_and_the_stylesheets_share_one_gate(self) -> None:
         core = Path(settings.BASE_DIR, "static/js/phone_tabs_core.js").read_text()
         assert f"const GATE = '{GATE.removeprefix('@media ')}';" in core
+
+
+def test_a_panel_turns_only_for_a_reader_who_allows_motion() -> None:
+    """SNOW-1757: every rule of the turn is inside the no-preference query."""
+    css = Path(settings.BASE_DIR, "static/css/map.css").read_text()
+    block = re.search(
+        r"@media \(prefers-reduced-motion: no-preference\) \{\n(.*?panel-turn.*?)\n\}\n",
+        css,
+        re.S,
+    )
+    assert block
+    assert "[data-panel-turning='away']" in block.group(1)
+    outside = css.replace(block.group(0), "")
+    assert "data-panel-turning" not in outside
+    assert "panel-turn-" not in outside

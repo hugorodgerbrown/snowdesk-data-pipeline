@@ -133,6 +133,7 @@ groups:
       - {name: Weather panel, status: live, flag: phone_tabs, who: installed app on a phone, what: "The Alpine snowfall forecast, then each place you follow with its sky, high and new snow, for the day on the map"}
       - {name: Routes panel, status: live, flag: phone_tabs, who: installed app on a phone, what: "SAC routes, your routes and your season on the map, with your saved routes, drawing and GPX upload in one place"}
       - {name: Saved by name, status: live, flag: phone_tabs, who: installed app on a phone, what: "Places, saved routes, trips, observations and downloads as five named rows, each with a way back"}
+      - {name: Panel help, status: live, flag: phone_tabs, who: installed app on a phone, what: "A ? on each panel turns it over to how it works, with a signal or without"}
       - {name: Offline areas, status: live, what: "Download an area, or the area around you, for use with no signal"}
       - {name: What this device holds, status: live, what: "/offline/ shows each downloaded area and what is cached"}
       - {name: Dark mode, status: live, what: "Follows the device, or set per browser"}

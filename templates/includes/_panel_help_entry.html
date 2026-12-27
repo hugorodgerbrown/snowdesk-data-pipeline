@@ -1,0 +1,23 @@
+{% comment %}
+templates/includes/_panel_help_entry.html — one thing a phone subject panel
+does, on the panel's back (SNOW-1757): the icon and name its row has on the
+front, then a sentence or two on what it does and does not say.
+
+Parameters (passed via {% include … with … only %}):
+  icon   (string) — the row's `includes/_icon_<icon>.html` glyph name.
+  label  (string) — the row's translated name.
+  text   (string) — the translated help.
+  covers (string) — the rows it explains, by the key each carries on the
+           front (`data-panel-switch`, `-toggle`, `-setting`, `-lead` or
+           `-open`), space separated, its own first. A list the server fills
+           has no row, so it names itself ("your-regions").
+           tests/map/test_map_page.py holds the two sides together by it.
+{% endcomment %}
+<div class="flex gap-3 border-b border-border px-2 py-3" data-help-covers="{{ covers }}">
+    <span class="mt-0.5 flex-none text-text-2" aria-hidden="true">
+        {% include "includes/_icon_"|add:icon|add:".html" with size=18 only %}
+    </span>
+    <p class="min-w-0 flex-1 text-sm text-text-2">
+        <strong class="font-semibold text-text-1">{{ label }}.</strong> {{ text }}
+    </p>
+</div>

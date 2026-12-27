@@ -1,0 +1,28 @@
+{% load i18n components %}
+{% comment %}
+templates/includes/_panel_help_button.html — the "?" that turns a phone
+subject panel over to its help, and back (SNOW-1757).
+
+The panel header's action, beside the ×: pass it to
+includes/_sheet_header.html as ``actions_template``. It stands on both sides
+of the panel in the same place, so a second tap undoes the first. On the back
+it is lit, in the tone the bar uses for "on".
+
+static/js/panel_help.js answers a ``[data-panel-turn]`` click.
+
+Parameters (read from the header's own context):
+  turned (bool, optional) — this is the back's: lit, and ``aria-expanded``.
+{% endcomment %}
+<button
+    type="button"
+    data-panel-turn
+    aria-expanded="{{ turned|yesno:'true,false' }}"
+    aria-label="{% trans 'How this panel works' %}"
+    class="{% icon_button_classes %}"
+>
+    <span
+        class="flex h-9 w-9 items-center justify-center rounded-full {% if turned %}bg-status-info-bg text-status-info-text{% endif %}"
+    >
+        {% include "includes/_icon_help.html" with size=20 only %}
+    </span>
+</button>

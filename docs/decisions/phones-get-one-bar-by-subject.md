@@ -60,6 +60,14 @@ flag off.
   on from a covered place, and a back pill leaves its sheet for good. An open
   route is not covered, because a panel does not close it, and one opened from
   the map while a panel is up takes the covered object's place.
+- **A panel explains itself** (SNOW-1757). A "?" beside its × turns it over to
+  how it works, and the back is part of the map page, so it reads offline. One
+  entry for each switch and each list, with its row's icon and under its row's
+  gate (`_subject_help.html`); a test fails when a row has no words. The back
+  is as tall as its words, and the front comes back as it was. Back turns a
+  panel to its front before it closes it. A warning that matters to a decision
+  is never only on the back, which is why "No colour does not mean safe" now
+  stands under Problem terrain.
 - **Three marks on a tab, never colour alone.** Open is the black bar and
   `aria-expanded`. Blue (`data-layers-on`) says one of the subject's layers
   is drawn, and hidden words say the same to a screen reader. The red dot
@@ -139,6 +147,9 @@ settings in one place, under a word people already use.
   listeners would re-read the address on the way (the region, the day and
   the stale-day check), and any day, resort or weather point written to the
   address while the panel was up would be lost.
+- **A link to the Help page in place of the back.** It takes the reader off the
+  map, and it needs a signal the first time. The back links to the longer topic
+  instead.
 - **Keeping Today as a tab.** Avalanche and Weather cover it between them,
   and two lists of the same bulletins would drift.
 - **Help in the bar.** It is not a subject; it stays on the map's "?".
