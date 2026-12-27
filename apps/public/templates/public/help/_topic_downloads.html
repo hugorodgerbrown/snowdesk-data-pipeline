@@ -56,6 +56,8 @@ paragraph is true, and it is gone rather than kept in an else branch.
             of the map opens "Downloads": everything you have stored, the space it takes, and the way to add more.
         {% endblocktrans %}
     </p>
+    {% trans "Open the Saved tab and tap Downloads, then + to frame an area. A region’s own sheet has a download button too." as on_a_phone %}
+    {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-downloads-phone" %}
     <p class="mb-3 last:mb-0" data-testid="help-downloads-kinds">
         {% blocktrans trimmed %}
             There are three ways to store an area. To take a whole region, select it on the map and use the download

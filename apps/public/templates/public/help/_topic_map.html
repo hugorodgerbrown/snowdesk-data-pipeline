@@ -21,8 +21,8 @@ panel names all three, and it still does.
     <p class="mb-3 last:mb-0">
         {% blocktrans trimmed %}
             The map colours every region by its avalanche danger level for the date being shown, from pale green (Low)
-            through to red (Very High). Tap a region to select it: its name and that day's rating appear in the header
-            above the map, along with a link to the full bulletin.
+            through to red (Very High). Tap a region to open its panel, with that day's rating and a link to the full
+            bulletin.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-map-search">
@@ -31,7 +31,10 @@ panel names all three, and it still does.
             on where you are, if you let your browser share your position.
         {% endblocktrans %}
     </p>
+    {% trans "The five tabs along the bottom each open a panel over the one map: Avalanche, Weather, Terrain, Routes and Saved. A tab is blue while one of its layers is on the map, and the “?” in a panel turns it over to say how it works. The date, search, layers, the crosshair, the zoom and the 3D switch stay on the map, and the “?” there says what each one does." as on_a_phone %}
+    {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-map-phone" %}
     <p class="mb-3 last:mb-0" data-testid="help-map-controls">
+        {% include "public/help/_on_a_phone.html" with other=True %}
         {% blocktrans trimmed %}
             The buttons down the right-hand side are the map's own: the crosshair, the layers button, which chooses what
             the map draws and how strongly the danger colours show, and, where it is offered, a switch to a 3D view. The
@@ -51,7 +54,7 @@ panel names all three, and it still does.
             The number at the top of the bottom-left buttons is the map's zoom level. Tap it for zoom-out and zoom-in
             buttons, if you would rather not pinch or scroll, and a scale showing where you are between the widest view
             and the closest. Some layers only appear once you are zoomed in far enough: the terrain filter and the slope
-            layer from level 12, and a route's slope colours from level 14. While one is switched on, the scale marks
+            layer from level 11, and a route's slope colours from level 14. While one is switched on, the scale marks
             the level it starts at.
         {% endblocktrans %}
     </p>

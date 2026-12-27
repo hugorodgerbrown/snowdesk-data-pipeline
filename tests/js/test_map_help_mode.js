@@ -174,6 +174,14 @@ describe('the "?" roundel', () => {
     document.removeEventListener('snowdesk:map-help-requested', tour);
   });
 
+  it('is not started with the phone\'s bar by subject (SNOW-1756)', async () => {
+    await setUp();
+    window.pwaPhoneTabsCore = { inGate: () => true };
+    document.dispatchEvent(new CustomEvent('snowdesk:map-help-mode-requested'));
+    expect(helpModeOn()).toBe(false);
+    delete window.pwaPhoneTabsCore;
+  });
+
   it('sets aria-pressed only, never aria-expanded, which would invert it (SNOW-1516)', async () => {
     await setUp();
     $('map-help-toggle').click();

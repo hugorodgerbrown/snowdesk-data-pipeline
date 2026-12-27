@@ -5473,3 +5473,82 @@ def test_the_problem_terrain_warning_is_on_the_front() -> None:
     """A warning that matters to a decision is never only on the back."""
     front, _back = _panel_sides(_subject_map(), "avalanche")
     assert "No colour does not mean safe" in front
+
+
+# ── How to use the map with that bar (SNOW-1756) ────────────────────────────
+
+
+def _guide_card(content: str, card: str) -> str:
+    """Return one of the phone guide's three contents, as markup."""
+    start = content.index(f'<template id="phone-guide-{card}-template">')
+    return content[start : content.index("</template>", start)]
+
+
+@pytest.mark.django_db
+def test_the_five_panels_card_has_a_line_for_each_tab() -> None:
+    """In the bar's order, each with its tab's icon and the row to press."""
+    content = _subject_map()
+    card = _guide_card(content, "panels")
+    assert "One map, five panels" in card
+    tabs = re.findall(r'data-phone-guide-tab="(\w+)"', card)
+    assert tabs == [*SUBJECTS, "saved"]
+    for tab in tabs:
+        assert f'id="subject-{tab}-sheet"' in content, tab
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("map_3d", [True, False])
+def test_the_controls_card_covers_what_no_panel_does(map_3d: bool) -> None:
+    """One entry per control, 2D and 3D only for a reader who has the switch."""
+    with override_flag("map_3d", active=map_3d):
+        content = _subject_map(signed_in=False)
+    assert ('id="map-view-toggle"' in content) is map_3d
+    card = _guide_card(content, "controls")
+    covers = re.findall(r'data-help-covers="([\w-]+)"', card)
+    expected = ["date", "search", "layers", "locate", "zoom"]
+    assert covers == expected + (["view"] if map_3d else [])
+    assert f'href="{reverse("public:help")}#help-topic-map"' in card
+
+
+@pytest.mark.django_db
+def test_the_note_for_the_first_bars_readers_says_where_things_went() -> None:
+    """Today, the forecast and Help, the three things that moved."""
+    card = _guide_card(_subject_map(), "moved")
+    assert re.findall(r'data-help-covers="([\w-]+)"', card) == [
+        "avalanche",
+        "weather",
+        "help",
+    ]
+
+
+@pytest.mark.django_db
+def test_the_guide_is_a_card_and_ships_behind_the_flag() -> None:
+    """A MapSheet card with nothing in it until it is opened."""
+    content = _subject_map()
+    opener = re.search(r'<div\s+id="phone-guide-sheet"[^>]*>', content, re.S)
+    assert opener
+    assert re.search(r"\bhidden\b", opener.group(0))
+    assert "data-sheet-card" in opener.group(0)
+    without = Client().get(reverse("public:map")).content.decode()
+    assert "phone-guide-" not in without
+
+
+@pytest.mark.django_db
+def test_the_help_menu_offers_the_cards_in_the_tours_place() -> None:
+    """In the gate the "?" has the cards and the key; outside it, the tours."""
+    with override_flag("map_3d", active=True):
+        content = _subject_map()
+        without = Client().get(reverse("public:map")).content.decode()
+    menu = content[content.index('id="map-help-menu"') :]
+    items = re.findall(
+        r'<li([^>]*)>\s*<(?:button|a)[^>]*data-help-menu="([\w-]+)"', menu, re.S
+    )
+    gates = {key: re.findall(r'data-phone-gate="(\w+)"', li) for li, key in items}
+    assert gates["panels"] == gates["controls"] == ["in"]
+    assert gates["help-mode"] == gates["test-3d"] == ["out"]
+    assert gates["welcome"] == gates["key"] == gates["pages"] == []
+    order = [key for _li, key in items]
+    assert order.index("welcome") < order.index("panels") < order.index("controls")
+    assert order.index("controls") < order.index("key") < order.index("pages")
+    assert 'data-help-menu="panels"' not in without
+    assert 'data-phone-gate="in"' not in without

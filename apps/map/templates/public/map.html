@@ -228,6 +228,8 @@ restores full map from localStorage in the head, before the first paint.
         {# phone_tabs flag. The bar itself is base.html's.                     #}
         {% if phone_tabs_enabled %}
             {% include "public/partials/_subject_surfaces.html" %}
+            {# SNOW-1756: how to use the map with that bar. #}
+            {% include "public/partials/_phone_guide.html" %}
         {% endif %}
         {# SNOW-1412: the scripts of every sheet and panel above, listed in    #}
         {# static/js/bundles/map_surfaces.txt. Here, inside the content block, #}

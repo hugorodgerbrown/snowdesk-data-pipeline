@@ -1356,6 +1356,55 @@ class TestTerrainFilterHelpTopic:
         assert ('data-testid="help-routes-tab"' in content) is phone_tabs
         assert ('data-testid="help-saved-tab"' in content) is phone_tabs
 
+    @pytest.mark.parametrize("phone_tabs", [True, False])
+    def test_a_control_the_bar_moved_has_a_direction_for_the_phone(
+        self, client: Client, phone_tabs: bool
+    ) -> None:
+        """SNOW-1756: every topic says it one way, and none without the flag."""
+        with (
+            override_flag("map_modes", active=True),
+            override_flag("phone_tabs", active=phone_tabs),
+        ):
+            content = client.get(reverse("public:help")).content.decode()
+        found = re.findall(
+            r'data-help-on-a-phone\s+data-testid="([\w-]+)"[^>]*>(.*?)</p>',
+            content,
+            re.DOTALL,
+        )
+        if not phone_tabs:
+            assert "data-help-on-a-phone" not in content
+            assert "On a computer, a tablet or in a browser." not in content
+            return
+        assert {testid for testid, _text in found} == {
+            "help-map-phone",
+            "help-layers-phone",
+            "help-map-modes-phone",
+            "help-weather-layer-phone",
+            "help-terrain-filter-phone",
+            "help-bulletin-terrain-phone",
+            "help-slope-phone",
+            "help-saved-tab",
+            "help-favourites-today-phone",
+            "help-routes-tab",
+            "help-observations-phone",
+            "help-downloads-phone",
+            "help-map-key-phone",
+        }
+        for testid, text in found:
+            words = re.sub(r"<[^>]+>", "", text).split("In the app on a phone.")
+            assert len(words) == 2, testid
+            assert len(words[1].split()) > 5, testid
+
+    def test_the_map_and_layers_topics_say_what_the_map_does(
+        self, client: Client
+    ) -> None:
+        """SNOW-1756: terrain draws from zoom 11, and Layers has no count."""
+        content = re.sub(
+            r"\s+", " ", client.get(reverse("public:help")).content.decode()
+        )
+        assert re.search(r"layer from level 11, and a route", content)
+        assert "count at the top of the menu" not in content
+
     def test_topic_says_it_covers_the_alps(self, client: Client) -> None:
         """SNOW-1459: the filter reaches the Alps, from surveys of varying detail."""
         content = client.get(reverse("public:help")).content.decode()

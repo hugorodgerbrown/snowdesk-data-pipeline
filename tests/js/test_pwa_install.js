@@ -221,6 +221,12 @@ describe('mid-task and offline', () => {
       card.id = 'map-intro';
       document.body.appendChild(card);
     },
+    'a card about the phone\'s bar': () => {
+      const card = document.createElement('div');
+      card.id = 'phone-guide-sheet';
+      card.setAttribute('data-detents', 'full');
+      document.body.appendChild(card);
+    },
   };
 
   it.each(Object.keys(MID_TASK))('%s blocks every moment but menu and download', async (label) => {
@@ -527,6 +533,22 @@ describe('the first-launch card', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(card().classList.contains('hidden')).toBe(true);
     document.getElementById('map-intro').setAttribute('hidden', '');
+    await vi.waitFor(() => expect(card().classList.contains('hidden')).toBe(false));
+  });
+
+  it('waits for the card that follows the intro on a phone (SNOW-1756)', async () => {
+    window.pwaDb = fakeDb();
+    globalThis.Notification = { permission: 'default' };
+    await boot({
+      standalone: true,
+      extraHtml: `${CARD}<div id="map-intro"></div><div id="phone-guide-sheet" hidden></div>`,
+    });
+    // The card opens as the intro goes, before anything else can.
+    document.getElementById('map-intro').hidden = true;
+    document.getElementById('phone-guide-sheet').hidden = false;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(card().classList.contains('hidden')).toBe(true);
+    document.getElementById('phone-guide-sheet').hidden = true;
     await vi.waitFor(() => expect(card().classList.contains('hidden')).toBe(false));
   });
 

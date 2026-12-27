@@ -97,6 +97,19 @@ describe('the slopes notice', () => {
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   });
 
+  it('waits while a card about the phone\'s bar is up (SNOW-1756)', async () => {
+    const sheet = document.createElement('div');
+    window.pwaMapOverlays.register('phone-guide-sheet', { isOpen: () => !sheet.hidden, close: () => {} });
+    boot(() => Promise.resolve({ ok: true, text: () => Promise.resolve('') }));
+    fire('moveend');
+    await flush();
+    expect(notice().hidden).toBe(true);
+    sheet.hidden = true;
+    fire('moveend');
+    await flush();
+    expect(notice().hidden).toBe(false);
+  });
+
   it('keeps the whole-scale key when the fetch fails or answers empty', async () => {
     boot(() => Promise.reject(new Error('offline')));
     fire('moveend');

@@ -23,7 +23,10 @@ off is `terrain`.
             what people have seen.
         {% endblocktrans %}
     </p>
+    {% trans "There is no Conditions switch. The map always shows the day in the date row, and that day’s layers are in the Avalanche and Weather tabs, each with a switch of its own." as on_a_phone %}
+    {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-map-modes-phone" %}
     <p class="mb-3 last:mb-0" data-testid="help-map-modes-switch">
+        {% include "public/help/_on_a_phone.html" with other=True %}
         {% blocktrans trimmed %}
             The switch sits beside the date, and the same switch heads the Conditions group at the top of the layers
             menu. Its ticks choose which of the day's layers it draws.

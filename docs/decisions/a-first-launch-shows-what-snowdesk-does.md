@@ -2,7 +2,7 @@
 name: a-first-launch-shows-what-snowdesk-does
 description: First-launch intro (#map-intro, map_intro.js), once on an installed phone; ?intro; Where to start; the phone homepage (#home-intro)
 status: current
-last-reviewed: 2026-12-23
+last-reviewed: 2026-12-27
 ---
 
 # A first launch shows what Snowdesk does
@@ -60,6 +60,10 @@ eight picture cards that swipe sideways, and Get started.
    on and opens the first popular resort's region (out of season, on the
    resort walkthrough's day); 7-day forecasts starts the Find a resort
    walkthrough; Routes links to the example route while one is set.
+   On a phone with the bar by subject (SNOW-1756), bulletins opens the
+   region with no help mode and Routes opens the Routes panel. The intro
+   then hands over to "One map, five panels", once
+   ([`phones-get-one-bar-by-subject.md`](phones-get-one-bar-by-subject.md)).
 6. **It is a map overlay.** It registers with `window.pwaMapOverlays`; the
    installed app's "Turn on alerts?" and the slopes notice wait while it is
    up, and the tab bar is `inert` under it. It loads before
@@ -107,13 +111,14 @@ page. No nav, no footer, no daily read, 3D card or feature panels.
 
 - `map.welcome.chosen` is gone. `map.intro.shown` (`trigger`: auto, replay,
   link), `map.intro.card` (`index`, `key`; once per card per showing) and
-  `map.intro.chosen` (`choice`: start, region, resort, example, close;
+  `map.intro.chosen` (`choice`: start, region, resort, example, routes, close;
   `index`) replace it; shown and chosen are the onboarding funnel's fivebar
   goals.
 - The `.map-tour-offer*` card classes stay, unrenamed, for the "?" menu and
   the slopes notice; only the rules for `#map-tour-offer` itself went.
 - The desktop installed app gets no automatic intro; "?" and the link still
   show it there.
-- Help mode, the Map tour and the guides are unchanged and stay under "?".
+- Help mode, the Map tour and the guides are unchanged and stay under "?",
+  except on a phone with the bar by subject.
 - A phone visitor to `/` meets the intro before the map; the long homepage
   (daily read, 3D card, feature panels) is desktop and tablet only.

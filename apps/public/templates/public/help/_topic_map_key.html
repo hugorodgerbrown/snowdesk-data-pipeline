@@ -26,6 +26,8 @@ the day's figures. The Conditions wording follows ``map_modes_visible``.
             map can show, and who the data is from.
         {% endblocktrans %}
     </p>
+    {% trans "The (i) is above the bar, at the bottom left of the map. The “?” menu opens the key too." as on_a_phone %}
+    {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-map-key-phone" %}
     <h3 class="mb-1 font-medium text-text-1">{% trans "Danger level" %}</h3>
     <p class="mb-1" data-testid="help-map-key-danger">
         {% blocktrans trimmed %}

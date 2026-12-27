@@ -54,6 +54,7 @@ function buildFixture({ popular = true } = {}) {
           </li>
           <li data-intro-card="routes">
             <a href="#example" data-intro-show-me="example">Show me</a>
+            <button type="button" data-intro-show-me="routes">Show me</button>
           </li>
         </ul>
         <button type="button" data-intro-dot class="map-intro-dot map-intro-dot--on" aria-current="true"></button>
@@ -331,6 +332,35 @@ describe('Show me', () => {
     expect(event.defaultPrevented).toBe(false);
     expect(emitted('map.intro.chosen')).toEqual([{ choice: 'example', index: 1 }]);
     expect(isShown()).toBe(false);
+  });
+
+  // SNOW-1756.
+  it('with the bar by subject, bulletins opens the region and no help mode', async () => {
+    window.pwaPhoneTabsCore = { inGate: () => true };
+    await loadModules();
+    document.querySelector('[data-intro-show-me="region"]').click();
+    expect(sent).toEqual([{ type: 'snowdesk:region-open', detail: { region_id: 'CH-4115' } }]);
+    delete window.pwaPhoneTabsCore;
+  });
+
+  it('with the bar by subject, routes opens the Routes panel', async () => {
+    window.pwaPhoneTabs = { select: vi.fn() };
+    await loadModules();
+    document.querySelector('[data-intro-show-me="routes"]').click();
+    expect(isShown()).toBe(false);
+    expect(window.pwaPhoneTabs.select).toHaveBeenCalledWith('routes');
+    expect(emitted('map.intro.chosen')).toEqual([{ choice: 'routes', index: 1 }]);
+    delete window.pwaPhoneTabs;
+  });
+
+  it('says how it was answered, once it has closed', async () => {
+    const heard = [];
+    const hear = (event) => heard.push([event.detail.choice, isShown()]);
+    document.addEventListener('snowdesk:map-intro-closed', hear);
+    await loadModules();
+    document.getElementById('map-intro-start').click();
+    expect(heard).toEqual([['start', false]]);
+    document.removeEventListener('snowdesk:map-intro-closed', hear);
   });
 });
 

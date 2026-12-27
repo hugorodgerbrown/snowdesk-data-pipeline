@@ -470,7 +470,10 @@
     else if (target.closest('[data-example-done]')) hideFinish();
     else if (target.closest('[data-example-upload]')) {
       hideFinish();
-      document.getElementById('route-add-btn')?.click();
+      // SNOW-1756: with the phone's bar by subject, the Routes panel has it.
+      // After this click, or the panel would read it as one outside itself.
+      if (self.pwaPhoneTabsCore?.inGate()) window.setTimeout(() => window.pwaPhoneTabs?.select('routes'), 0);
+      else document.getElementById('route-add-btn')?.click();
     } else if (target.closest('[data-example-resort]')) {
       hideFinish();
       // SNOW-1231: the resort walkthrough, as the welcome card starts it.

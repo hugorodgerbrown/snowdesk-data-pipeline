@@ -999,9 +999,10 @@ class TestTheBarBySubject:
         assert "aria-current" not in bar
 
     @override_flag("phone_tabs", active=True)
-    def test_the_help_menu_leaves_the_key_to_its_roundel(self, client: Client) -> None:
+    def test_the_help_menu_keeps_the_key(self, client: Client) -> None:
+        """SNOW-1756: the key has its roundel back, and its row here too."""
         content = client.get(reverse("public:map")).content.decode()
-        assert 'data-testid="map-help-menu-key"' not in content
+        assert 'data-testid="map-help-menu-key"' in content
         # The map's footer stays hidden, so the legal line stays here.
         assert 'data-testid="map-help-menu-legal"' in content
 
@@ -1056,6 +1057,17 @@ class TestTheGateBySubject:
         for control in ("#map-conditions-switch", "[data-map-conditions-group]"):
             assert f":root[data-phone-tabs] {control}" in hidden
             assert control not in hidden
+
+    def test_a_row_for_one_side_of_the_gate_is_hidden_on_the_other(self) -> None:
+        """SNOW-1756: ``data-phone-gate`` "in" and "out"."""
+        assert ':root[data-phone-tabs] [data-phone-gate="out"]' in self._hidden(
+            self.map_css
+        )
+        css = Path(settings.BASE_DIR, "static/css/map.css").read_text()
+        negated = "@media not all and " + GATE.removeprefix("@media ")
+        rule = re.search(re.escape(negated) + r" \{(.*?)\n\}", css, re.S)
+        assert rule
+        assert re.search(r'\[data-phone-gate="in"\] \{\s*display: none;', rule.group(1))
 
     def test_the_script_and_the_stylesheets_share_one_gate(self) -> None:
         core = Path(settings.BASE_DIR, "static/js/phone_tabs_core.js").read_text()

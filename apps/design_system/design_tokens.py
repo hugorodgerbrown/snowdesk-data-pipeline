@@ -768,6 +768,7 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         17,
         why="the design's row-action glyph size",
     ),
+    _icon("search", "Search — the map's search pill", 18),
     _icon(
         "share", "Share, and Share trip", 17, why="the design's row-action glyph size"
     ),

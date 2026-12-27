@@ -68,7 +68,7 @@ the Routes panel mock. The sharing paragraphs say a link sent before keeps
 working until Stop sharing, and never that a recording is private while
 such a link is live.
 {% endcomment %}
-{% load app_tabbar i18n site_urls static %}
+{% load i18n site_urls static %}
 <div class="text-sm leading-prose text-text-2">
     <div class="grid gap-4 sm:grid-cols-2 mb-5" data-testid="help-routes-pictures">
         <figure class="m-0">
@@ -205,17 +205,8 @@ such a link is live.
         {% include "public/help/illustrations/_panel.html" %}
     </div>
     {# SNOW-1753: the phone app's Routes tab, behind phone_tabs. #}
-    {% phone_tabs_on as phone_tabs %}
-    {% if phone_tabs %}
-        <p class="mb-3 last:mb-0" data-testid="help-routes-tab">
-            {% blocktrans trimmed %}
-                In the app on a phone, the <strong>Routes</strong> tab holds all of this. Its switches put the SAC ski
-                touring routes, your own routes and your season on the map. Under them, Saved routes opens your list,
-                Draw a route starts a line, and Upload GPX adds a file. After an upload the map shows the new line, and
-                the card says which switch it is under.
-            {% endblocktrans %}
-        </p>
-    {% endif %}
+    {% trans "The Routes tab holds all of this. Its switches put the SAC ski touring routes, your own routes and your season on the map. Under them, Saved routes opens your list, Draw a route starts a line, and Upload GPX adds a file. After an upload the map shows the new line, and the card says which switch it is under." as on_a_phone %}
+    {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-routes-tab" %}
     <p class="mb-3 last:mb-0" data-testid="help-routes-panel">
         {% blocktrans trimmed %}
             The Routes panel lists every line you have under Planned, Recorded and Other: your trips, then your routes.

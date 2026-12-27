@@ -1,0 +1,54 @@
+/*
+ * tests/js/test_phone_guide_core.js — which card about the phone's bar opens
+ * by itself (SNOW-1756): static/js/phone_guide_core.js, a pure module.
+ */
+
+import { beforeAll, describe, expect, it } from 'vitest';
+
+let core;
+beforeAll(async () => {
+  await import('../../static/js/phone_guide_core.js');
+  core = self.pwaPhoneGuideCore;
+});
+
+const at = (over = {}) => ({
+  inGate: true, state: null, introSeen: false, introOpen: false, linked: false, busy: false, ...over,
+});
+
+describe('isNew', () => {
+  it('is a reader whose first intro is up, on a phone with the bar', () => {
+    expect(core.isNew(at({ introOpen: true }))).toBe(true);
+  });
+
+  it.each([
+    ['the bar is not drawn', { inGate: false }],
+    ['the intro is not up', { introOpen: false }],
+    ['the intro was seen before and asked for again', { introSeen: true }],
+    ['a card is already owed', { state: 'due' }],
+    ['a card was shown', { state: 'shown' }],
+  ])('is not one where %s', (_label, over) => {
+    expect(core.isNew(at({ introOpen: true, ...over }))).toBe(false);
+  });
+});
+
+describe('cardFor', () => {
+  it.each([
+    ['the five panels to a new reader', { state: 'due', introSeen: true }, 'panels'],
+    ['the five panels where the intro was not recorded', { state: 'due' }, 'panels'],
+    ['where things went to one who knew the first bar', { introSeen: true }, 'moved'],
+    ['nothing before the intro has been seen', {}, null],
+    ['nothing once a card was shown', { state: 'shown', introSeen: true }, null],
+  ])('opens %s', (_label, over, card) => {
+    expect(core.cardFor(at(over))).toBe(card);
+  });
+
+  it.each([
+    ['outside the gate', { inGate: false }],
+    ['over the intro', { introOpen: true }],
+    ['over a link that opened something', { linked: true }],
+    ['over anything on the map', { busy: true }],
+  ])('opens nothing %s', (_label, over) => {
+    expect(core.cardFor(at({ state: 'due', introSeen: true, ...over }))).toBeNull();
+    expect(core.cardFor(at({ introSeen: true, ...over }))).toBeNull();
+  });
+});
