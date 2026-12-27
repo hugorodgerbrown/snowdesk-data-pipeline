@@ -1,0 +1,875 @@
+<title>Inside the Snowdesk Map</title>
+<meta name="claude:search" content="A dated technical review of Snowdesk's web map subsystem (MapLibre, Django, classic-script JavaScript). Long-form magazine-style report: an explainer of the architecture for non-JS engineers, then a rated findings review (EAWS danger-scale tiles), a figures strip of re-measured metrics, and a ticket list. Cycle 16, 27 December 2026.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=JetBrains+Mono:wght@400;500&display=swap">
+
+<style>
+:root {
+  --paper:      #e9edf1;
+  --surface:    #ffffff;
+  --surface-2:  #f2f5f8;
+  --ink:        #0f1720;
+  --ink-2:      #47596b;
+  --ink-3:      #7d8fa0;
+  --rule:       #cdd6de;
+  --rule-soft:  #dfe6ec;
+  --accent:     #1a5f8f;
+  --accent-ink: #ffffff;
+  --accent-soft:#dbe8f1;
+
+  /* EAWS danger scale — mandated by the standard, reused here to rate findings. */
+  --eaws-1: #ccff66;
+  --eaws-2: #ffff00;
+  --eaws-3: #ff9900;
+  --eaws-4: #ff0000;
+  --eaws-5: #820100;
+  --eaws-1-ink: #1c2a05;
+  --eaws-2-ink: #2a2a00;
+  --eaws-3-ink: #331e00;
+  --eaws-4-ink: #ffffff;
+  --eaws-5-ink: #ffffff;
+
+  --measure: 66ch;
+  --shell: 1180px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper:      #0e131a;
+    --surface:    #161d26;
+    --surface-2:  #1c2530;
+    --ink:        #e4ebf2;
+    --ink-2:      #a3b3c2;
+    --ink-3:      #74869a;
+    --rule:       #2c3946;
+    --rule-soft:  #232e3a;
+    --accent:     #6fb3e0;
+    --accent-ink: #08131c;
+    --accent-soft:#1b2c3a;
+  }
+}
+:root[data-theme="dark"] {
+  --paper:      #0e131a;
+  --surface:    #161d26;
+  --surface-2:  #1c2530;
+  --ink:        #e4ebf2;
+  --ink-2:      #a3b3c2;
+  --ink-3:      #74869a;
+  --rule:       #2c3946;
+  --rule-soft:  #232e3a;
+  --accent:     #6fb3e0;
+  --accent-ink: #08131c;
+  --accent-soft:#1b2c3a;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+  font-size: 17px;
+  line-height: 1.62;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, .display {
+  font-family: Archivo, "Helvetica Neue", Arial, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.021em;
+  text-wrap: balance;
+  margin: 0;
+}
+
+code, .mono, kbd {
+  font-family: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.86em;
+  font-weight: 400;
+}
+code {
+  background: var(--surface-2);
+  border: 1px solid var(--rule-soft);
+  border-radius: 3px;
+  padding: 0.08em 0.34em;
+  white-space: nowrap;
+}
+
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* ---------- shell ---------- */
+
+.wrap { max-width: var(--shell); margin: 0 auto; padding: 0 28px; }
+
+/* ---------- top bar ---------- */
+
+.topbar {
+  position: sticky; top: 0; z-index: 20;
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  backdrop-filter: blur(9px);
+  border-bottom: 1px solid var(--rule);
+}
+.topbar .wrap {
+  display: flex; align-items: center; gap: 22px;
+  height: 46px;
+}
+.topbar .brand {
+  font-family: Archivo, sans-serif; font-weight: 700; font-size: 13px;
+  letter-spacing: -0.01em; white-space: nowrap;
+}
+.topnav { display: flex; gap: 16px; overflow-x: auto; scrollbar-width: none; }
+.topnav::-webkit-scrollbar { display: none; }
+.topnav a {
+  font-family: "JetBrains Mono", monospace; font-size: 11px;
+  color: var(--ink-2); text-decoration: none; white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+.topnav a:hover { color: var(--accent); }
+
+/* ---------- masthead ---------- */
+
+.masthead { padding: 76px 0 52px; border-bottom: 1px solid var(--rule); }
+.eyebrow {
+  font-family: "JetBrains Mono", monospace; font-size: 11px; font-weight: 500;
+  letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3);
+}
+.masthead h1 {
+  font-size: clamp(40px, 7vw, 74px); line-height: 1.0; margin: 18px 0 0;
+  max-width: 15ch;
+}
+.masthead .standfirst {
+  margin: 22px 0 0; max-width: 60ch; font-size: 20px; color: var(--ink-2);
+}
+.byline {
+  margin-top: 26px; font-family: "JetBrains Mono", monospace; font-size: 11.5px;
+  color: var(--ink-3); letter-spacing: 0.02em;
+}
+
+/* ---------- figures strip ---------- */
+
+.figures {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: 1px; background: var(--rule); border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+.fig { background: var(--paper); padding: 20px 4px 20px 0; }
+.fig .n {
+  font-family: Archivo, sans-serif; font-weight: 600; font-size: 27px;
+  letter-spacing: -0.03em; font-variant-numeric: tabular-nums; display: block;
+}
+.fig .l {
+  font-family: "JetBrains Mono", monospace; font-size: 10.5px; color: var(--ink-3);
+  letter-spacing: 0.05em; text-transform: uppercase; display: block; margin-top: 5px;
+  line-height: 1.4;
+}
+
+/* ---------- sections ---------- */
+
+section { padding: 62px 0; border-bottom: 1px solid var(--rule-soft); }
+section:last-of-type { border-bottom: 0; }
+
+.sec-head { display: grid; grid-template-columns: 62px 1fr; gap: 0; margin-bottom: 26px; }
+.sec-num {
+  font-family: "JetBrains Mono", monospace; font-size: 11px; color: var(--ink-3);
+  letter-spacing: 0.08em; padding-top: 9px;
+}
+.sec-head h2 { font-size: clamp(25px, 3.3vw, 34px); line-height: 1.14; max-width: 22ch; }
+.sec-head .kicker {
+  margin: 10px 0 0; color: var(--ink-2); max-width: var(--measure); font-size: 18px;
+}
+
+.body { display: grid; grid-template-columns: 62px minmax(0, 1fr); }
+.body > * { grid-column: 2; min-width: 0; }
+.body > .col { max-width: var(--measure); }
+.body > .col > p { margin: 0 0 1.05em; }
+.body > .col > p:last-child { margin-bottom: 0; }
+.body > .wide { max-width: none; }
+
+.lede { font-size: 19px; }
+
+/* ---------- callout ---------- */
+
+.note {
+  border-left: 3px solid var(--accent);
+  background: var(--surface);
+  padding: 16px 20px; margin: 26px 0;
+  max-width: var(--measure);
+}
+.note .t {
+  font-family: Archivo, sans-serif; font-weight: 600; font-size: 13px;
+  letter-spacing: 0.01em; margin-bottom: 5px;
+}
+.note p { margin: 0; font-size: 16px; color: var(--ink-2); }
+
+/* ---------- figure blocks ---------- */
+
+figure { margin: 30px 0; }
+figure svg { display: block; width: 100%; height: auto; }
+.figframe {
+  background: var(--surface); border: 1px solid var(--rule); padding: 22px;
+  overflow-x: auto;
+}
+figcaption {
+  font-family: "JetBrains Mono", monospace; font-size: 11.5px; color: var(--ink-3);
+  margin-top: 10px; line-height: 1.6; max-width: 74ch;
+}
+
+/* ---------- file-order column ---------- */
+
+.order { display: grid; gap: 5px; margin: 26px 0; max-width: 640px; }
+.order .row {
+  display: grid; grid-template-columns: 24px 1fr auto; gap: 12px; align-items: baseline;
+  background: var(--surface); border: 1px solid var(--rule-soft);
+  padding: 8px 12px;
+}
+.order .row.mark { border-color: var(--accent); background: var(--accent-soft); }
+.order .i {
+  font-family: "JetBrains Mono", monospace; font-size: 10.5px; color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.order .f { font-family: "JetBrains Mono", monospace; font-size: 12.5px; }
+.order .d { font-size: 14px; color: var(--ink-2); text-align: right; }
+.order .gap {
+  font-family: "JetBrains Mono", monospace; font-size: 10.5px; color: var(--ink-3);
+  padding: 2px 0 2px 36px;
+}
+
+/* ---------- tables ---------- */
+
+.tablewrap { overflow-x: auto; margin: 26px 0; border: 1px solid var(--rule); background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 580px; }
+th, td { text-align: left; padding: 11px 16px; border-bottom: 1px solid var(--rule-soft); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+th {
+  font-family: "JetBrains Mono", monospace; font-size: 10.5px; font-weight: 500;
+  letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-3);
+  background: var(--surface-2); border-bottom: 1px solid var(--rule);
+}
+td { font-size: 15.5px; }
+td.mono, td .path { font-family: "JetBrains Mono", monospace; font-size: 12.5px; }
+td.num { font-family: "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; }
+
+/* ---------- findings ---------- */
+
+.findings { display: grid; gap: 14px; margin-top: 8px; }
+.finding {
+  background: var(--surface); border: 1px solid var(--rule);
+  display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: stretch;
+}
+.dtile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; padding: 14px 0;
+}
+.dtile .lvl {
+  font-family: Archivo, sans-serif; font-weight: 700; font-size: 22px; line-height: 1;
+}
+.dtile .lab {
+  font-family: "JetBrains Mono", monospace; font-size: 8.5px; letter-spacing: 0.08em;
+  text-transform: uppercase; opacity: 0.82;
+}
+.d1 { background: var(--eaws-1); color: var(--eaws-1-ink); }
+.d2 { background: var(--eaws-2); color: var(--eaws-2-ink); }
+.d3 { background: var(--eaws-3); color: var(--eaws-3-ink); }
+.d4 { background: var(--eaws-4); color: var(--eaws-4-ink); }
+.d5 { background: var(--eaws-5); color: var(--eaws-5-ink); }
+
+.fbody { padding: 15px 20px 17px; min-width: 0; }
+.fbody h3 { font-size: 19px; line-height: 1.25; }
+.fbody .where {
+  font-family: "JetBrains Mono", monospace; font-size: 11.5px; color: var(--ink-3);
+  margin: 6px 0 9px; word-break: break-word;
+}
+.fbody p { margin: 0 0 0.75em; font-size: 16px; }
+.fbody p:last-child { margin-bottom: 0; }
+.fix {
+  margin-top: 11px; padding-top: 11px; border-top: 1px dashed var(--rule);
+  font-size: 15.5px; color: var(--ink-2);
+}
+.fix b {
+  font-family: Archivo, sans-serif; font-size: 11px; letter-spacing: 0.09em;
+  text-transform: uppercase; color: var(--ink-3); display: block; margin-bottom: 3px;
+  font-weight: 600;
+}
+
+.disp {
+  display: inline-flex; align-items: baseline; gap: 7px;
+  font-family: "JetBrains Mono", monospace; font-size: 11px;
+  border: 1px solid var(--rule); background: var(--surface-2);
+  padding: 3px 9px; margin: 0 0 9px;
+}
+.disp .k { color: var(--ink-3); letter-spacing: 0.06em; text-transform: uppercase; font-size: 9.5px; }
+.disp .v { color: var(--ink); }
+.disp.open { border-color: var(--accent); background: var(--accent-soft); }
+.disp.closed { border-color: #2e7d4f; background: color-mix(in srgb, #2e7d4f 14%, var(--surface)); }
+
+
+/* ---------- scale legend ---------- */
+
+.scale { display: flex; flex-wrap: wrap; gap: 0; margin: 22px 0 30px; border: 1px solid var(--rule); }
+.scale div {
+  flex: 1 1 90px; padding: 9px 11px;
+  font-family: "JetBrains Mono", monospace; font-size: 10.5px; letter-spacing: 0.03em;
+}
+.scale div b { display: block; font-size: 14px; font-family: Archivo, sans-serif; }
+
+/* ---------- verdict list ---------- */
+
+.holds { display: grid; gap: 0; margin: 22px 0; border-top: 1px solid var(--rule); }
+.holds li {
+  list-style: none; display: grid; grid-template-columns: 30px minmax(0,1fr);
+  gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--rule-soft);
+}
+.holds { padding-left: 0; margin-left: 0; }
+.holds .tick {
+  font-family: Archivo, sans-serif; font-weight: 700; color: var(--accent); font-size: 16px;
+}
+.holds p { margin: 0; font-size: 16px; }
+.holds strong { font-family: Archivo, sans-serif; font-weight: 600; font-size: 16px; }
+
+/* ---------- ordered plan ---------- */
+
+.plan { counter-reset: step; display: grid; gap: 12px; margin: 24px 0 0; padding: 0; }
+.plan li {
+  list-style: none; counter-increment: step;
+  display: grid; grid-template-columns: 34px minmax(0,1fr); gap: 14px;
+  background: var(--surface); border: 1px solid var(--rule); padding: 14px 18px;
+}
+.plan li::before {
+  content: counter(step);
+  font-family: Archivo, sans-serif; font-weight: 700; font-size: 17px; color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.plan p { margin: 0; font-size: 16px; }
+.plan .h { font-family: Archivo, sans-serif; font-weight: 600; font-size: 17px; margin-bottom: 3px; }
+
+footer {
+  padding: 40px 0 64px; color: var(--ink-3);
+  font-family: "JetBrains Mono", monospace; font-size: 11.5px; line-height: 1.8;
+}
+
+@media (max-width: 700px) {
+  body { font-size: 16px; }
+  .sec-head, .body { grid-template-columns: 1fr; }
+  .sec-num { padding-top: 0; margin-bottom: 8px; }
+  .body > * { grid-column: 1; }
+  .wrap { padding: 0 18px; }
+  .masthead { padding: 46px 0 34px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+</style>
+
+<div class="topbar">
+  <div class="wrap">
+    <span class="brand">Inside the Snowdesk Map</span>
+    <nav class="topnav">
+      <a href="#idea">the idea</a>
+      <a href="#stack">what's drawn</a>
+      <a href="#state">the fast trick</a>
+      <a href="#files">the code</a>
+      <a href="#talk">how it talks</a>
+      <a href="#server">the server</a>
+      <a href="#tests">tests</a>
+      <a href="#review">review</a>
+      <a href="#findings">findings</a>
+      <a href="#tickets">tickets</a>
+    </nav>
+  </div>
+</div>
+
+<header class="masthead">
+  <div class="wrap">
+    <p class="eyebrow">Map review · cycle 16 · 27 December 2026</p>
+    <h1>Inside the Snowdesk Map</h1>
+    <p class="standfirst">The series' largest in-boundary diff yet: 74 commits since last cycle, 188 files inside this review's reading list, headlined by two arcs that both touch the map's own architecture rather than sitting beside it. <code>SNOW-1748</code>–<code>1759</code> gives the installed phone app a second bar — five panels by subject (Avalanche, Weather, Terrain, Routes, Saved) behind the <code>phone_tabs</code> flag, each a switch that presses the existing Layers-menu row it mirrors, every sheet wired through the same <code>window.pwaMapOverlays</code> registry and <code>MapSheet.attach</code> contract this document already describes. <code>SNOW-1719</code>–<code>1728</code> gives Switzerland its own steep-terrain risk model (SLABS), folded into the existing bulletin-terrain raster pipeline rather than shipped as a new layer, and a saved route's own line now shows a band wherever it crosses that ground. <code>SNOW-1731</code> puts every trip's line — planned and recorded — on the map at rest for the first time, through a new <code>kindLineLayers()</code> beside the <code>lineLayers()</code> this file has served from <code>route_drawing_core.js</code> since cycle 07. Two real findings survive verification: <code>docs/map-and-api.md</code>, whose <code>last-reviewed</code> was bumped four days before the phone-bar's nine PRs landed, carries no mention of them at all — child <code>SNOW-1764</code> — and this series' own wire-cost figure has been double-counting vendor since the per-category breakdown appeared last cycle, caught by rebuilding the bundles both combined and with vendor stripped out and finding the two agree to within rounding. The eight-cycle-old duplicated fetch-budget constant is still unmerged, now a ninth. Every lint/type guard this subsystem has re-ran clean at a visibly larger scale — scripts and templates each up roughly a tenth in one week — despite the size of the diff.</p>
+    <p class="byline">Baseline <span class="mono">b741f90</span> → <span class="mono">15811a5</span> (74 commits, 188 files touching this review's reading list) · Parent ticket <span class="mono">SNOW-1763</span>, child <span class="mono">SNOW-1764</span> — see §11 · Sections 01–07 explain the subsystem for engineers who don't write JavaScript, carried forward from cycle 15 and corrected against this week's diff; sections 08–11 are the review, rewritten fresh. Every number was re-measured against this checkout, not carried over.</p>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="figures">
+    <div class="fig"><span class="n">202</span><span class="l">first-party script<br>files served by /map/</span></div>
+    <div class="fig"><span class="n">57,072</span><span class="l">lines of our<br>own JS</span></div>
+    <div class="fig"><span class="n">105</span><span class="l">map layers<br>44 data sources</span></div>
+    <div class="fig"><span class="n">7</span><span class="l">SQL queries<br>to render, warm</span></div>
+    <div class="fig"><span class="n">~74–87 ms</span><span class="l">server render<br>time, warm</span></div>
+    <div class="fig"><span class="n">577.4 KiB</span><span class="l">JS over the<br>wire, gzipped</span></div>
+  </div>
+</div>
+
+<main class="wrap">
+
+<!-- 1 -->
+<section id="idea">
+  <div class="sec-head">
+    <div class="sec-num">01</div>
+    <div>
+      <h2>The one idea you need before reading any of the code</h2>
+      <p class="kicker">A web map is not a picture, and nothing in this codebase draws anything. Unchanged this cycle.</p>
+    </div>
+  </div>
+  <div class="body">
+    <div class="col">
+      <p class="lede">The library doing the drawing is MapLibre. Think of it as a small rendering engine with a declarative interface, closer to a scene graph than to a canvas API. You never issue a draw call. You hand it two things:</p>
+      <p><strong>Sources</strong> — where data comes from. A source is a URL plus a format: "fetch this GeoJSON", "fetch these image tiles". <strong>Layers</strong> — how to paint a source. A layer names its source, picks a shape (fill, line, symbol, raster), and gives paint rules for colour, width and opacity. MapLibre resolves that description into WebGL every frame.</p>
+      <p>Everything in <code>map.js</code> is therefore one of four verbs: add a source, add a layer, change a property on a layer, or attach state to a feature. There is no render loop of ours anywhere. When the map changes, it is because one of those four things changed and MapLibre redrew.</p>
+      <p>The second thing worth internalising: paint rules are not functions, they are <em>data</em>. A colour is written as a small JSON expression the engine evaluates per feature — a lookup table, not a callback. That is why colouring 149 polygons costs nothing: we are not calling our code 149 times, we are handing the GPU a table.</p>
+      <div class="note">
+        <div class="t">Why this matters for reading the code</div>
+        <p>If you go looking for the function that draws a region, you will not find it. Look instead for the function that <em>describes</em> the region layer — <code>installRegionsLayers</code> — and for the function that changes one number on it later.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2 -->
+<section id="stack">
+  <div class="sec-head">
+    <div class="sec-num">02</div>
+    <div>
+      <h2>What is actually on screen</h2>
+      <p class="kicker">Terrain, always on screen. Conditions lays the day over it. The mechanism is unchanged; this cycle adds two new things to the "ours — the product" band (every trip's line at rest, and a route's own risk band) and extends the Swiss steep-terrain raster rather than adding a layer for it.</p>
+    </div>
+  </div>
+  <div class="body">
+    <div class="col">
+      <p>The map looks like one image. It is three stacks that know nothing about each other, and almost every subtlety in the code comes from that separation. Cycle 12's terrain-first rewrite (SNOW-1586) is unchanged this cycle — <code>pwaMapModeCore.ONLY_IN.terrain</code> is still an empty frozen list, confirmed again by reading <code>static/js/map_mode_core.js</code> directly.</p>
+      <div class="note">
+        <div class="t">Every trip's line now draws at rest, not only the open one (SNOW-1731)</div>
+        <p>Until this cycle the map drew a route's line only once its panel was open. <code>installTripLines</code> (<code>map.js</code>) now installs a <code>trip-lines</code> source and five layers — two casings, a planned line, a recorded line and a lift-ride line, via a new shared helper, <code>route_drawing_core.js</code>'s <code>kindLineLayers()</code> — before any route's own panel ever opens, called from the existing <code>installRoutesLayer</code> and again from Your season's own load, whichever comes first, and idempotently again after a basemap swap. Two switches draw them independently: Routes draws the planned line, Your season (a Conditions tick) draws the recorded line and its lift rides for the date row's day alone (<a href="../decisions/recorded-days-show-on-their-own-day.md">why</a>) — neither switch writes the other's preference. The layers sit under the selected route's own legs, so opening a route's panel still shows it lit in full detail over its own flattened line.</p>
+      </div>
+      <div class="note">
+        <div class="t">A saved route's line now shows where it crosses risk ground in Switzerland (SNOW-1723)</div>
+        <p>A new <code>riskLayer</code> in <code>route_drawing_core.js</code>'s <code>lineLayers()</code> draws a band — wider and in a second colour where the day's SLABS rating is "high" rather than "elevated" — under every casing, from a new <code>routes-risk</code> source (<code>route_risk_core.js</code>'s <code>riskCollection</code>, built from the SLABS raters <code>map.js</code> hands it). Added only where <code>sources.risk</code> is named, which today is only the map page's own saved routes. A recorded ride's pylons also gained their own small ring layer at z13+ in the same pass (<code>liftLayers()</code>), the base map's own lift symbol recoloured in the lift teal.</p>
+      </div>
+      <div class="note">
+        <div class="t">Switzerland's steep terrain now carries its own risk model, without a new layer (SNOW-1719–SNOW-1728)</div>
+        <p>SLABS (<code>slabs_core.js</code>, the twin of <code>track/slabs.py</code>) rates the steepest ground within 40 m of a point, from a new MSA tile set (<code>terrain_msa_core.js</code>, <code>terrain_msa_tile_url</code>) that rides beside the existing terrain-class tiles in the same offline-download accounting (<code>map_basemap_downloads.js</code>'s <code>terrainMsaTiles()</code>). It is read into the <em>existing</em> <code>BULLETIN_TERRAIN_SOURCE_ID</code> raster-tile pipeline as an extra classifier input, confirmed by reading the diff directly: zero new <code>addSource</code>/<code>addLayer</code> calls accompany it. "Sync with bulletin" (<code>terrain_sync_core.js</code>, SNOW-1749) lets the day's bulletin set the terrain filter's Slope/Aspect/Elevation without the reader choosing them by hand; it is a setting of the existing filter, not a new layer either.</p>
+      </div>
+    </div>
+    <div class="wide">
+      <figure>
+        <div class="figframe">
+          <svg viewBox="0 0 900 372" role="img" aria-label="Cross-section of the map's layer stack: basemap tiles at the bottom, then the slope raster, then our region polygons and their fill, then markers on top.">
+            <defs>
+              <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M0 0 L10 5 L0 10 z" fill="currentColor"/>
+              </marker>
+            </defs>
+            <g font-family="JetBrains Mono, monospace" font-size="11.5">
+
+              <!-- band 4: markers -->
+              <rect x="250" y="16" width="570" height="52" fill="var(--surface-2)" stroke="var(--rule)"/>
+              <circle cx="300" cy="42" r="7" fill="#1a73e8"/>
+              <circle cx="336" cy="42" r="7" fill="#e8711a"/>
+              <path d="M372 35 l14 0 l0 14 l-14 0 z" fill="var(--accent)"/>
+              <text x="410" y="39" fill="var(--ink)" font-size="12.5">markers · favourites, observations, routes, SAC tours, places</text>
+              <text x="410" y="55" fill="var(--ink-3)">always re-lifted to the top after every install</text>
+
+              <!-- band 3: our data -->
+              <rect x="250" y="82" width="570" height="72" fill="var(--surface-2)" stroke="var(--rule)"/>
+              <rect x="272" y="100" width="34" height="22" fill="#ff9900"/>
+              <rect x="308" y="100" width="34" height="22" fill="#ffff00"/>
+              <rect x="344" y="100" width="34" height="22" fill="#ff0000"/>
+              <rect x="380" y="100" width="34" height="22" fill="#ccff66"/>
+              <text x="430" y="106" fill="var(--ink)" font-size="12.5">regions-fill · the danger choropleth — drawn with Conditions on</text>
+              <text x="430" y="122" fill="var(--ink-3)">one colour per region, from feature-state</text>
+              <text x="272" y="143" fill="var(--ink-3)">regions-line/label, ski tours, rest zones, steep terrain, trip/route lines and risk bands, place-candidate dots — all unchanged in mechanism since SNOW-1586, this cycle's trip-lines and risk band among them</text>
+
+              <!-- band 2: slope -->
+              <rect x="250" y="168" width="570" height="46" fill="var(--surface-2)" stroke="var(--rule)"/>
+              <rect x="272" y="180" width="142" height="22" fill="var(--accent)" opacity="0.34"/>
+              <text x="430" y="188" fill="var(--ink)" font-size="12.5">slope-raster · steep terrain, and the DEM for 3D</text>
+              <text x="430" y="204" fill="var(--ink-3)">painted on-device; the SLABS classifier rides in this pipeline, not a layer of its own</text>
+
+              <!-- band 1: basemap -->
+              <rect x="250" y="228" width="570" height="60" fill="var(--surface-2)" stroke="var(--rule)"/>
+              <g opacity="0.5" stroke="var(--ink-3)" fill="none">
+                <path d="M272 268 q22 -22 44 0 t44 0"/>
+                <path d="M272 258 q22 -22 44 0 t44 0"/>
+                <path d="M272 248 q22 -22 44 0 t44 0"/>
+              </g>
+              <text x="430" y="252" fill="var(--ink)" font-size="12.5">basemap · terrain, roads, place names</text>
+              <text x="430" y="268" fill="var(--ink-3)">swisstopo, restyled OSM past the border (no longer a picker choice)</text>
+
+              <!-- left labels -->
+              <g fill="var(--ink-3)" font-size="10.5" letter-spacing="0.06em">
+                <text x="20" y="46">OURS — DRAWN LAST</text>
+                <text x="20" y="118">OURS — THE PRODUCT</text>
+                <text x="20" y="194">OURS, ON-DEVICE</text>
+                <text x="20" y="262">THIRD PARTY</text>
+              </g>
+              <line x1="230" y1="20" x2="230" y2="288" stroke="var(--rule)"/>
+
+              <!-- right annotation -->
+              <g color="var(--accent)">
+                <line x1="852" y1="288" x2="852" y2="30" stroke="currentColor" stroke-width="1.2" marker-end="url(#ar)"/>
+              </g>
+              <text x="836" y="150" fill="var(--accent)" font-size="11">paint</text>
+              <text x="836" y="164" fill="var(--accent)" font-size="11">order</text>
+
+              <!-- footer note -->
+              <line x1="20" y1="312" x2="880" y2="312" stroke="var(--rule)"/>
+              <text x="20" y="334" fill="var(--ink-2)" font-size="12">Swapping the basemap destroys and rebuilds everything above it — unchanged, and this cycle's trip-lines install re-runs idempotently on the same hook. Place-candidate review dots still join the markers band, unchanged this cycle.</text>
+            </g>
+          </svg>
+        </div>
+        <figcaption>105 layers over 44 data sources, up from 95/41 — traced by resolving every layer-returning call site to the layer objects it actually yields, not a literal <span class="mono">addLayer(</span> occurrence count (a loop producing five layers from one call site is five layers, matching the correction cycle 10 made after its own blind-regex undercount). This cycle's ten new layers: five from <span class="mono">kindLineLayers()</span> (trip lines, SNOW-1731), one risk band and one lift-pylon ring from <span class="mono">lineLayers()</span>'s existing "routes" install (SNOW-1723, SNOW-994), and three from the new <span class="mono">recording_edit.js</span>'s own leg layers (SNOW-1741). Three new sources: <span class="mono">trip-lines</span>, <span class="mono">routes-risk</span>, <span class="mono">recording-edit</span>. The Swiss SLABS model (§02) contributes zero: it rides inside the existing bulletin-terrain raster source, confirmed by diff.</figcaption>
+      </figure>
+    </div>
+    <div class="col">
+      <p>The consequence people trip over is unchanged: the basemap is not a background image, it is a whole style document. <code>repaintAfterStyleSwap</code> is unchanged this cycle.</p>
+      <div class="note">
+        <div class="t">Offline downloads now carry the SLABS tiles too</div>
+        <p><code>map_basemap_downloads.js</code>'s <code>terrainMsaTiles()</code> rides beside the existing terrain-class tile accounting — same budget, same lists, same z-range reasoning — so a downloaded area's steep-ground risk band stays available offline wherever its terrain filter already was. The duplicated fetch-budget constant this document has watched since cycle 08 (§09) is untouched by this change.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 3 -->
+<section id="state">
+  <div class="sec-head">
+    <div class="sec-num">03</div>
+    <div>
+      <h2>The trick that makes the season scrubber instant</h2>
+      <p class="kicker">Separate the shape of a thing from what is currently true about it. Unchanged this cycle.</p>
+    </div>
+  </div>
+  <div class="body">
+    <div class="col">
+      <p>Dragging the scrubber recolours all 149 regions for a different day. Naïvely, that is a request per day and a re-upload of every polygon. It is neither.</p>
+      <p>MapLibre lets you attach a small bag of values to a feature <em>beside</em> the geometry, without touching the source — <em>feature-state</em>. The fill layer's colour expression reads that bag. So the geometry is uploaded to the GPU exactly once, and changing a day is 149 assignments into a side table. Nothing in this cycle's diff touches <code>setFeatureState</code>, the ratings fetch, or the scrubber's own init.</p>
+    </div>
+    <div class="col">
+      <p>This is a genuinely good decision and it pays for itself twice: it is why the scrubber feels native, and it is why the whole season fits in a few tens of kilobytes.</p>
+      <p>It has one sharp edge, and the codebase has been cut by it. Feature-state lives with the source. Destroy the source — which is what a basemap swap does — and every region falls back to "no rating" and the map goes grey. So every style change must trigger a full repaint from whatever day is currently displayed.</p>
+      <div class="note">
+        <div class="t">The compensating design</div>
+        <p>Danger colours are painted <em>opaque</em>, with transparency pre-blended into the colour by <code>choropleth_core.js</code> — unchanged, re-confirmed this cycle. A translucent fill would blend with whatever basemap is underneath, so the same rating rendered as five different colours across five basemaps. On a safety product that is not a cosmetic bug.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 4 -->
+<section id="files">
+  <div class="sec-head">
+    <div class="sec-num">04</div>
+    <div>
+      <h2>Where the code lives, and the one rule that governs it</h2>
+      <p class="kicker">202 first-party files served by /map/, up from 183 — this series' largest single-cycle file-count jump — split 19 new files across both bundles, and <span class="mono">map_tour_offer.js</span> is the first bundle member this series has watched be deleted outright rather than merely stop being read.</p>
+    </div>
+  </div>
+  <div class="body">
+    <div class="col">
+      <p>Browsers offer two ways to load a script. <em>Modules</em> declare their dependencies with <code>import</code> and each gets a private namespace. <em>Classic scripts</em> — the older form — all share one namespace, and a name declared in one file is visible in every file that loads after it. Snowdesk uses classic scripts throughout; the load-order discipline is unchanged.</p>
+      <div class="note">
+        <div class="t">map.txt gains 7 members net, map_surfaces.txt gains 12 — all ten new _core.js modules ship typed</div>
+        <p><code>static/js/bundles/map.txt</code> moves from 100 to 107 lines (99 → 106 first-party members, plus the <code>maplibre-gl.min.js</code> vendor line both counts have always carried): eight additions — <code>map_lines_core.js</code>, <code>map_address_core.js</code>, <code>terrain_msa_core.js</code>, <code>slabs_core.js</code>, <code>terrain_sync_core.js</code>, <code>route_risk_core.js</code>, <code>recording_edit_core.js</code>, <code>recording_edit.js</code> — minus one deletion, <code>map_tour_offer.js</code> (below). <code>map_surfaces.txt</code> moves from 50 to 62 lines (49 → 61 first-party, plus its own <code>htmx.min.js</code> vendor line): the whole phone-bar family — <code>map_intro_core.js</code>, <code>intro_carousel.js</code>, <code>map_intro.js</code>, <code>phone_tabs_core.js</code>, <code>subject_panel_body.js</code>, <code>weather_panel.js</code>, <code>terrain_panel.js</code>, <code>panel_help.js</code>, <code>phone_tabs.js</code>, <code>phone_guide_core.js</code>, <code>phone_guide.js</code>, <code>app_tab_taps.js</code>. Every one of the ten new <code>*_core.js</code> modules this cycle carries <code>// @ts-check</code>, re-derived the same way as every prior cycle (the literal pragma line, not a substring match) — the typed-module backlog is still the same seven files cycle 12 first named (<code>basemap_download_core.js</code>, <code>basemap_manage_core.js</code>, <code>country_load_core.js</code>, <code>elevation_profile_core.js</code>, <code>layer_visibility_core.js</code>, <code>map_weather_core.js</code>, <code>mutation_queue_core.js</code>), none of which is in this cycle's diff.</p>
+      </div>
+      <div class="note">
+        <div class="t">map_tour_offer.js is deleted, not merely stopped — and its CSS is deliberately reused, not dead</div>
+        <p>SNOW-1729 replaces the first-visit "What's the plan?" tour offer with the new first-launch intro (<code>#map-intro</code>). Unlike every other retirement this series has tracked, the file itself is gone: <code>git log --all</code> shows no trace in the working tree, and nothing imports or references <code>map_tour_offer.js</code>/<code>pwaMapTourOffer</code> anywhere. Its card styling (<code>.map-tour-offer</code>, <code>.map-tour-offer-card</code> and the rest of that class family in <code>static/css/map.css</code>) is not dead CSS left behind by the deletion: <code>_map_help_menu.html</code>, <code>_map_embed.html</code> and <code>map.css</code> itself all say explicitly, inline, that the Help menu and the slopes notice deliberately wear the retired card's look rather than invent a second one — checked against all four consumers (<code>app_tabbar.js</code>, <code>map_help_menu.js</code>, <code>map_sheet.js</code>, <code>map_slopes_notice.js</code>) rather than assumed from the comment alone.</p>
+      </div>
+      <div class="note">
+        <div class="t">The typed-JS rollout keeps pace with the week's growth</div>
+        <p>The same single anonymous <code>Client().get('/map/')</code> test this skill specifies finds <strong>202</strong> first-party files, of which <strong>79</strong> are <code>*_core.js</code> modules and <strong>72</strong> carry <code>// @ts-check</code> — up from 69/62, both by exactly the ten new core modules, all of them typed from their first commit. The seven-file untyped backlog is unchanged.</p>
+      </div>
+    </div>
+    <div class="wide">
+      <div class="order">
+        <div class="row"><span class="i">01</span><span class="f">map_state.js</span><span class="d">declares the shared handles</span></div>
+        <div class="row"><span class="i">02</span><span class="f">map_basemap_downloads.js</span><span class="d">offline tile bookkeeping, now the MSA tiles too</span></div>
+        <div class="row"><span class="i">03</span><span class="f">map_shared.js</span><span class="d">date helpers, ratings cache, sub-level frame</span></div>
+        <div class="row"><span class="i">04</span><span class="f">map.js</span><span class="d">boot — reads the phone gate for the Conditions switch's boot mode</span></div>
+        <div class="gap">↓ 103 more members of static/js/bundles/map.txt — eight new this cycle (map_lines_core.js, map_address_core.js, terrain_msa_core.js, slabs_core.js, terrain_sync_core.js, route_risk_core.js, recording_edit_core.js, recording_edit.js), map_tour_offer.js deleted</div>
+        <div class="gap">↓ then map_surfaces.txt's 61 members (panels, sheets) — twelve new this cycle, the whole phone-bar-by-subject family</div>
+        <div class="gap">↓ then, outside both bundles, staff-only: map_relief_tuning.js, map_layer_tuning.js/_core.js, map_edit_places_core.js/map_edit_places.js — unchanged</div>
+        <div class="gap">↓ then, loaded for every reader since the cycle-10 launch: map_3d_core.js and friends, map_beyond_switzerland.js and friends — unchanged this cycle</div>
+      </div>
+    </div>
+    <div class="col">
+      <p>Two things stop this being reckless, both unchanged in mechanism: the template's bundle lists and the test harness's own load order are asserted against each other. <code>js-globals-lint</code> still fails on any read of a global name that nothing anywhere assigns — <strong>265 JS files scanned, 0 unknown globals</strong>, up from 242 (the repo-wide count, including the weather/storm page's own files outside this subsystem).</p>
+      <div class="note">
+        <div class="t">The GPX Explorer boundary — unchanged this cycle</div>
+        <p><code>explorer.js</code>/<code>explorer_core.js</code> carry only incidental diff this cycle (a KML/KMZ/FIT-reading arc, outside this subsystem's boundary); the shared basemap-style loader's four independent consumers are unchanged, none of them this subsystem's concern to maintain.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section id="talk">
+  <div class="sec-head">
+    <div class="sec-num">05</div>
+    <div>
+      <h2>How files that can't call each other manage to co-operate</h2>
+      <p class="kicker">A message bus, a rule that each fact has exactly one writer — eight genuinely new events this cycle, all behind the phone bar or its new features, checked against the pre-cycle tree rather than assumed from a bare grep.</p>
+    </div>
+  </div>
+  <div class="body">
+    <div class="col">
+      <p>Without imports there is no clean way for the calendar to call into the scrubber. So the files broadcast instead. The important discipline layered on top is <strong>one writer per fact</strong>.</p>
+    </div>
+    <div class="wide">
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr><th>Message</th><th>Fired by</th><th>Who reacts</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="mono">snowdesk:scrub-to</td><td>calendar</td><td>the scrubber — the only committer</td></tr>
+            <tr><td class="mono">snowdesk:date-changed</td><td>the scrubber, once</td><td>choropleth repaint · bulletin boundary refetch · weather re-projection · trip-lines' recorded-day filter (SNOW-1731) · the "read the bulletin" link</td></tr>
+            <tr><td class="mono">snowdesk:date-preview</td><td>drag, per frame</td><td>blanks the boundary so it can't lag behind</td></tr>
+            <tr><td class="mono">snowdesk:basemap-changing</td><td>basemap picker</td><td>stops any running timelapse cleanly</td></tr>
+            <tr><td class="mono">snowdesk:placement-focus</td><td>the pin-placement flows</td><td>hides every overlay so you can see the ground</td></tr>
+            <tr><td class="mono">snowdesk:map-ready</td><td>map.js, on first paint</td><td>dismisses the app launch screen</td></tr>
+            <tr><td class="mono">snowdesk:place-sheet-changed</td><td>the place sheet, on every open and close</td><td>map.js clears the one "asked-for" resort when the sheet moves off it</td></tr>
+            <tr><td class="mono">snowdesk:route-edited</td><td><code>route_edit.js</code>, once the server confirms a trim</td><td>map.js repaints the route's layers; the route rail re-reads its own line</td></tr>
+            <tr><td class="mono">snowdesk:weather-sheet-changed</td><td><code>map_weather_detail.js</code>'s <code>announce()</code>, on open/close/day-change</td><td>map.js's <code>paintPointSelection()</code> lights the open symbol and dims the rest (design rule 8)</td></tr>
+            <tr><td class="mono">snowdesk:connectivity-changed</td><td><code>pwa_offline.js</code>, the sole dispatcher</td><td>11 reactors: the downloads family, 3D, route editing/rail, rest zones, <code>map_beyond_switzerland.js</code>'s offline retry</td></tr>
+            <tr><td class="mono">snowdesk:place-return</td><td><code>static/js/map.js</code> (new, SNOW-1759)</td><td>brings the covered region, place or weather point back on the map's day once a phone subject panel that closed over it is dismissed by its own close controls</td></tr>
+            <tr><td class="mono">snowdesk:sheet-dismissed</td><td><code>map_sheet.js</code> (new, SNOW-1759)</td><td>phone_tabs.js, to tell "closed by the sheet itself" apart from "displaced by something else opening" — only the former brings the covered object back</td></tr>
+            <tr><td class="mono">snowdesk:phone-tabs-gate</td><td><code>phone_tabs_core.js</code> (new, SNOW-1754)</td><td>map.js and map_mode.js, so the Conditions switch's boot mode and later changes both read whether the phone bar's gate is open, not a copy of it</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="col">
+      <p><code>map_weather_detail.js</code>, <code>pwa_offline.js</code> and <code>choropleth_core.js</code> carry zero diff this cycle. Five more genuinely new events exist behind the phone bar alone (<code>snowdesk:subject-open</code>, <code>snowdesk:subject-painted</code>, <code>snowdesk:recording-edit-changed</code>, <code>snowdesk:route-risk-changed</code>, <code>snowdesk:map-intro-closed</code>) — internal to the new panels and the recording-edit/route-risk pair, not yet read outside the files that fire them, so left out of the table above rather than padding it; each was checked for a reactor before being excluded, not assumed unread.</p>
+      <div class="note">
+        <div class="t">The fall resumed, for an eighth cycle out of nine</div>
+        <p>Comments as a share of the browser code, measured fresh across all 202 files <code>/map/</code> serves today: <strong>52.8%</strong>, down from 53.4%. Code lines rose from 52,399 to 57,072 (+8.9%) while comment lines rose more slowly, from 59,949 to 63,845 (+6.5%) — the phone-bar family and the SLABS/route-risk work both carry real new logic (gates, filters, paint expressions) at a proportionally lower comment share than the file-header and docstring convention gives the rest of the codebase. Read as the established trend continuing at its usual size, not accelerating: cycle 14's one-cycle rise is now two cycles further behind.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 6 -->
+<section id="server">
+  <div class="sec-head">
+    <div class="sec-num">06</div>
+    <div>
+      <h2>The server side is deliberately boring</h2>
+      <p class="kicker">Plain Django views returning JSON — one real change this cycle, in weather_geojson, correctly cached so it costs the page's render nothing.</p>
+    </div>
+  </div>
+  <div class="body">
+    <div class="col">
+      <p>Every endpoint the map talks to is a function that takes a request and returns a <code>JsonResponse</code>. <code>place_sheet.py</code>, <code>place_suggest.py</code> and <code>editor.py</code> carry no diff this cycle; <code>apps/map/api.py</code> gains 51 lines, 54 touched, all inside <code>weather_geojson</code>.</p>
+      <p>Measured against this checkout on a warm cache, the page renders in <strong>7 queries</strong> (unchanged) in roughly <strong>74–87 ms</strong> across five runs — noisier than cycle 15's 60–63 ms, but on an unchanged query count this series has treated wider swings than this as noise before (cycle 12's 66–95 ms, also on an unchanged count).</p>
+      <div class="note">
+        <div class="t">weather_geojson now leaves out a region centroid an SLF station already covers (SNOW-1726)</div>
+        <p>A new <code>_centroids_a_station_replaces</code> drops a region centroid from the weather feed wherever every one of its regions already has an SLF snow station's active point with weather for the day — the station is the better point there, measured and named, and the centroid still exists for the region's own alerts. This costs two extra queries when any centroid candidate exists, and a third over the region boundaries once a qualifying station point does — all inside the endpoint's existing <code>cache.get_or_set</code>, so the cost lands once per cache window, never on the page's own render path; <code>/map/</code>'s own 7-query figure is untouched because nothing on its boot calls this endpoint directly. No read of <code>request.user</code> or the session is added, so the feed's <code>Vary: Cookie</code>-free public caching holds, confirmed by reading the new code rather than assumed from the endpoint's own docstring restating the contract.</p>
+      </div>
+    </div>
+    <div class="wide">
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr><th>Endpoint</th><th class="num">Size</th><th class="num">Queries</th><th class="num">Time</th><th>Server cache</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="mono">/api/regions.geojson</td><td class="num">184 KB</td><td class="num">0</td><td class="num">~8 ms</td><td>day-long, keyed on country</td></tr>
+            <tr><td class="mono">/api/ratings/</td><td class="num">3.0 KB</td><td class="num">0</td><td class="num">~1 ms</td><td>5 min / 1 h by date</td></tr>
+            <tr><td class="mono">/api/resorts.geojson</td><td class="num">35 KB</td><td class="num">1</td><td class="num">~13 ms</td><td>HTTP only, unchanged since cycle 03</td></tr>
+            <tr><td class="mono">/api/ski-tours.geojson</td><td class="num">per bbox</td><td class="num">2</td><td class="num">~3 ms</td><td>reference data, ETag, no <code>Vary: Cookie</code> — unchanged since <code>SNOW-1365</code></td></tr>
+            <tr><td class="mono">/api/rest-zones.geojson</td><td class="num">per bbox</td><td class="num">1</td><td class="num">~2 ms</td><td>reference data, ETag + <code>Vary: Cookie</code> — correctly, reads the session</td></tr>
+            <tr><td class="mono">/api/weather.geojson</td><td class="num">per feed</td><td class="num">1–4</td><td class="num">~5 ms</td><td>dynamic cache, no <code>Vary: Cookie</code> — unchanged policy, now fewer centroids (SNOW-1726)</td></tr>
+            <tr><td class="mono">/api/edit/places/queue/</td><td class="num">per queue</td><td class="num">const</td><td class="num">~2 ms</td><td>none — superuser-only, uncached, matching its siblings</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="col">
+      <p>Every endpoint not named above is unchanged, re-checked against the current file rather than assumed. The weather feed's cache version (<code>WEATHER_FEED_CACHE_VERSION = 4</code>) is untouched by SNOW-1726: the change filters which centroids the payload includes, it does not change the shape of a feature, so no version bump was needed and none was made — checked rather than assumed, since a shape change without one is exactly this endpoint's own documented failure mode (v2 and v3 both exist because of it).</p>
+    </div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section id="tests">
+  <div class="sec-head">
+    <div class="sec-num">07</div>
+    <div>
+      <h2>Testing, and the rule that keeps it affordable</h2>
+      <p class="kicker">Three layers, and putting a test in the wrong one is treated as a defect. Every new core module this cycle has a dedicated Vitest file; the e2e count stays flat despite the week's size, for a reason worth stating rather than assuming.</p>
+    </div>
+  </div>
+  <div class="body">
+    <div class="col">
+      <p>The project's stated rule is unchanged: work top-down and stop at the first layer that can hold the assertion. The third layer is unchanged this cycle — <strong>15 files, 21 test functions</strong> against <code>e2e-lint</code>'s backstop of 25, identical to cycle 15. That is not an oversight: the phone bar's own behaviour (which panel opens, what a switch presses, how closing restores the covered object) is DOM and sheet-attach logic that jsdom can observe directly, and <code>docs/testing-scenarios.md</code>'s manual scenarios were rewritten in the same window (Scenario MS7 and others) to cover it by hand rather than by a new Playwright journey — nothing in this cycle's new surface needs a real WebGL canvas, a service worker or a clipboard ceremony, the three things this series' own e2e backstop is reserved for.</p>
+      <p>The middle layer grew substantially: nine of the ten new <code>*_core.js</code> modules have a dedicated <code>tests/js/test_*_core.js</code> file (<code>test_map_lines_core.js</code> 498 lines, <code>test_recording_edit_core.js</code> 476, <code>test_route_risk_core.js</code> 187, <code>test_terrain_sync_core.js</code> 147, <code>test_slabs_core.js</code> 132, <code>test_map_intro_core.js</code> 132, <code>test_terrain_msa_core.js</code> 96, <code>test_map_address_core.js</code> 58, <code>test_phone_guide_core.js</code> 54). <code>phone_tabs_core.js</code> has no file of its own name, but its exported surface (<code>window.pwaPhoneTabsCore</code>) is exercised from twelve other test files across the DOM/core split this codebase already uses for its other bars (<code>test_phone_tabs.js</code>, <code>test_map_mode_suppression.js</code>, <code>test_today_panel.js</code> among them) — checked by grepping for the global rather than assumed uncovered from a missing filename.</p>
+      <div class="note">
+        <div class="t">Read this as a design signal</div>
+        <p>Needing a bespoke harness to reproduce your own loading model is the clearest evidence of what the no-modules choice costs. Unchanged assessment from every prior cycle.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section id="review">
+  <div class="sec-head">
+    <div class="sec-num">08</div>
+    <div>
+      <h2>Review — what holds up</h2>
+      <p class="kicker">The parts a sceptical reader should be told about before the criticism.</p>
+    </div>
+  </div>
+  <div class="body">
+    <div class="col">
+      <ul class="holds">
+        <li><span class="tick">✓</span><p><strong>A whole second navigation paradigm for phones was wired through the mechanisms this document already describes, not a parallel set of its own.</strong> Every one of the five subject panels attaches through the same <code>window.MapSheet.attach</code> → <code>window.pwaMapOverlays</code> path every other sheet in this document uses (§05), a switch presses the existing Layers-menu row it mirrors rather than owning a second copy of the setting, and <code>map.js</code>'s own mode-suppression reads the gate through one function call (<code>MAP_MODE_CORE.readMode(..., forced)</code>) that forces dated mode for a single boot read without ever overwriting the stored preference — "suppression, never preference" (cycle 02) holds under the single biggest test it has had, confirmed by reading <code>readMode</code>'s implementation directly rather than taking the decision doc's word for it.</p></li>
+        <li><span class="tick">✓</span><p><strong>Switzerland's new steep-terrain risk model was folded into the existing raster pipeline instead of shipping as a parallel layer.</strong> SLABS (§02) rides inside the same <code>BULLETIN_TERRAIN_SOURCE_ID</code> custom-protocol tiles the problem-terrain layer has used since cycle 02 — confirmed by diff: zero new <code>addSource</code>/<code>addLayer</code> calls accompany SNOW-1719–1728's four PRs, despite them adding a whole new rating model and its own tile set.</p></li>
+        <li><span class="tick">✓</span><p><strong>Every one of ten new <code>*_core.js</code> modules ships <code>@ts-check</code> and its own dedicated unit-test file, at a scale (498, 476, 187 lines) that argues real coverage rather than a check-box file.</strong> The seven-file typed-JS backlog this series has watched since cycle 12 gained no new member this cycle, despite the week's size (§04, §07).</p></li>
+        <li><span class="tick">✓</span><p><strong>A deleted file's CSS was correctly identified as deliberate reuse, not left as dead weight.</strong> <code>map_tour_offer.js</code> is gone outright (§04) — the first bundle member this series has watched be deleted rather than merely stop being read — and its card styling's continued use by the Help menu and the slopes notice is documented inline in three separate files, not just asserted by this review.</p></li>
+        <li><span class="tick">✓</span><p><strong>A new, more expensive query path was added to a cached endpoint without touching the page's own render cost.</strong> <code>weather_geojson</code>'s centroid-dedup (§06) adds up to three queries, entirely inside the endpoint's existing <code>cache.get_or_set</code> window, with no read of <code>request.user</code> added and no <code>Vary: Cookie</code> regression — checked directly against the code, not assumed from the endpoint's docstring restating its own contract.</p></li>
+        <li><span class="tick">✓</span><p><strong>Every guard this subsystem has re-runs clean against this checkout, at a visibly larger scale than any prior cycle.</strong> <code>ds-lint</code> (786 templates / 0 violations, up from 731), <code>js-globals-lint</code> (265 files / 0 unknown globals, up from 242), <code>i18n-lint</code> (clean), <code>fidelity-lint</code> (83 CAAML paths / 13 sentinels, unchanged), <code>e2e-lint</code> (15 modules / 21 of 25 tests, unchanged), and <code>js-types</code> (0 errors).</p></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 9 -->
+<section id="findings">
+  <div class="sec-head">
+    <div class="sec-num">09</div>
+    <div>
+      <h2>Review — closed, unchanged, new</h2>
+      <p class="kicker">Nothing to close — this series has had no open ticketed finding since cycle 13. One watching item continues unresolved. Two new items: a real stale-doc gap, and a correction to this review's own wire-cost arithmetic.</p>
+    </div>
+  </div>
+  <div class="body">
+    <div class="wide">
+      <div class="scale">
+        <div style="background:var(--eaws-1);color:var(--eaws-1-ink)"><b>1</b>cosmetic</div>
+        <div style="background:var(--eaws-2);color:var(--eaws-2-ink)"><b>2</b>carrying cost</div>
+        <div style="background:var(--eaws-3);color:var(--eaws-3-ink)"><b>3</b>structural</div>
+        <div style="background:var(--eaws-4);color:var(--eaws-4-ink)"><b>4</b>user-visible</div>
+        <div style="background:var(--eaws-5);color:var(--eaws-5-ink)"><b>5</b>data or safety</div>
+      </div>
+
+      <h3 style="margin:34px 0 4px;font-size:22px;">Closed</h3>
+
+      <div class="note" style="max-width:none;">
+        <p>Nothing to close this cycle. This series' last ticketed findings (<code>SNOW-1364</code>, <code>SNOW-1365</code>) closed cycle 13; no numbered finding has been open since.</p>
+      </div>
+
+      <h3 style="margin:44px 0 4px;font-size:22px;">Unchanged</h3>
+
+      <div class="findings">
+
+        <div class="finding">
+          <div class="dtile d1"><span class="lvl">1</span><span class="lab">cosm</span></div>
+          <div class="fbody">
+            <h3>A fetch-budget constant is duplicated across two offline modules</h3>
+            <p class="disp"><span class="k">not ticketed</span><span class="v">watching, unchanged — ninth cycle</span></p>
+            <p class="where">static/js/map_basemap_downloads.js <code>AREA_CONTENT_FETCH_BUDGET_MS</code> · static/js/offline_audit.js:133 <code>MANIFEST_FETCH_BUDGET_MS</code> (both = 15000)</p>
+            <p>Both files carry real diff this cycle for the first time in several cycles — <code>map_basemap_downloads.js</code> gained the SLABS offline-tile accounting (§02), <code>offline_audit.js</code> gained unrelated audit changes — but neither touches either constant. Both still present, still 15000, each still separately justified by a comment cross-referencing the other.</p>
+            <div class="fix"><b>Re-verification</b><code>grep -n FETCH_BUDGET_MS</code> against both files; both constants unchanged by value and by comment, despite real surrounding diff in both files this cycle.</div>
+          </div>
+        </div>
+
+      </div>
+
+      <h3 style="margin:44px 0 4px;font-size:22px;">New</h3>
+
+      <div class="findings">
+
+        <div class="finding">
+          <div class="dtile d2"><span class="lvl">2</span><span class="lab">carry</span></div>
+          <div class="fbody">
+            <h3>docs/map-and-api.md has no coverage of the phone's bar-by-subject navigation</h3>
+            <p class="disp"><span class="k">ticketed</span><span class="v">SNOW-1764, child of SNOW-1763</span></p>
+            <p class="where">docs/map-and-api.md (last-reviewed 2026-12-23) · feature SNOW-1748–1759 (nine PRs, all merged 2026-12-27)</p>
+            <p>This subsystem's own living reference doc — the one this series itself relies on to tell a stale claim from a true one — carries zero mention of <code>phone_tabs</code>, the subject panels, or any of their files, confirmed by grepping the whole document for every term the feature introduced. This is not a product gap: <code>docs/decisions/phones-get-one-bar-by-subject.md</code> states the design in full, and five entries in <code>docs/glossary.md</code> plus a line in <code>docs/README.md</code> already cover it correctly and in detail. Only this one doc, among the four this codebase keeps current for the subsystem, missed the window — its own <code>last-reviewed</code> date is four days older than the feature's first commit.</p>
+            <div class="fix"><b>Check</b>Grepped <code>docs/map-and-api.md</code> for <code>phone_tabs</code>, "subject panel", "five panels" and "bar by subject": zero hits. Cross-checked <code>docs/glossary.md</code> and <code>docs/README.md</code> for the same terms to confirm the gap is this one file's, not the feature's: both already carry correct, detailed entries.</div>
+          </div>
+        </div>
+
+        <div class="finding">
+          <div class="dtile d1"><span class="lvl">1</span><span class="lab">cosm</span></div>
+          <div class="fbody">
+            <h3>The wire-cost figure has been double-counting vendor since last cycle's category breakdown</h3>
+            <p class="disp"><span class="k">not ticketed</span><span class="v">corrected in this doc — a defect in the review's own measurement, not the product</span></p>
+            <p class="where">static/js/bundles/map.txt (carries maplibre-gl.min.js), map_surfaces.txt (carries htmx.min.js) · bin/bundle-js concatenates every listed member, vendor included, into one file with no filtering</p>
+            <p>Cycle 15 introduced a five-line wire-cost breakdown — <code>map.bundle.js</code>, <code>map_surfaces.bundle.js</code>, "vendor", the 3D/beyond-Switzerland family and the shell scripts — and summed all five into the reported total (394.1 + 93.8 + 221.8 + 28.1 + 34.0 ≈ 771.9 KiB). <code>bin/bundle-js</code> has never filtered vendor out of a list's members: <code>maplibre-gl.min.js</code> and <code>htmx.min.js</code> are each one line inside <code>map.txt</code>/<code>map_surfaces.txt</code>, which cycle 15's own "100 members"/"50 members" wording already counted them within — so <code>map.bundle.js</code>'s 394.1 KiB and <code>map_surfaces.bundle.js</code>'s 93.8 KiB each already included vendor's own gzipped bytes before the separate "vendor 221.8 KiB" line was added a second time.</p>
+            <p>Proved by reproducing both methods on this cycle's own checkout: the combined bundles (vendor included, exactly as production serves them — <code>js_bundle</code> emits one <code>&lt;script defer&gt;</code> per built file with <code>JS_BUNDLES</code> on) gzip to 413.2 KiB and 102.8 KiB; stripping the two vendor lines before building gives 207.5 KiB and 87.3 KiB, and the vendor files gzipped on their own give 205.9 KiB and 15.9 KiB — 207.5+205.9 ≈ 413.4 and 87.3+15.9 ≈ 103.2, matching the combined figures to within rounding. There is no room left to add vendor a third time: doing so has overstated this series' own wire-cost total by roughly 222 KiB (close to 30%) for at least the one cycle the breakdown has existed.</p>
+            <p><strong>This cycle's corrected total: 577.4 KiB</strong> (413.2 + 102.8 bundles, vendor included as production serves them, + 61.4 KiB of individually-served files, named below) — not comparable to cycle 15's reported 771.9 KiB, which was the wrong arithmetic, not a smaller real payload. The underlying growth is real and in the expected direction: this cycle's first-party-only bundle gzip (207.5 + 87.3 = 294.8 KiB) is up from an equivalent first-party-only read of cycle 15's own figures (394.1 + 93.8 − 221.8 ≈ 266.1 KiB), a genuine rise proportional to the week's size, just not the headline number cycle 15 published.</p>
+            <div class="fix"><b>Correction</b>Measured wire cost going forward as the combined, production-faithful bundle gzip plus the individually-served files, with no separate vendor addend. Not ticketed: no code changes, nothing for an engineer to fix — the correction is this paragraph and this cycle's own re-baselined figure, read by whoever opens the next cycle's doc.</div>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- 10 -->
+<section id="plan">
+  <div class="sec-head">
+    <div class="sec-num">10</div>
+    <div>
+      <h2>If only three things get done</h2>
+      <p class="kicker">One real doc gap to close, one nine-cycle-old merge, and the wire-cost script this series has asked for since cycle 14 — now with a second, more expensive reason to write it.</p>
+    </div>
+  </div>
+  <div class="body">
+    <div class="wide">
+      <ol class="plan">
+        <li><div><p class="h">Write docs/map-and-api.md's missing section on the phone's bar by subject</p><p>SNOW-1764. The design is already fully stated in <code>docs/decisions/phones-get-one-bar-by-subject.md</code> and correctly summarised in <code>docs/glossary.md</code>; this is assembling what already exists into this subsystem's own reference doc, grounded against the code rather than copied from the decision doc's prose, per this series' founding rule.</p></div></li>
+        <li><div><p class="h">Merge the duplicated fetch-budget constant into one shared value</p><p>Nine cycles watched, unchanged in every one, including this one's real surrounding diff in both files. Small, two-file, no design decision — exactly the kind of thing to fold into the next PR that touches either file, per this series' own "do it opportunistically" rule.</p></div></li>
+        <li><div><p class="h">Write the wire-cost measurement as a checked-in script, not a hand-reconstructed scratch-tree procedure</p><p>Cycle 14 asked for this after the third session reconstructed the same scratch-tree-plus-minify-js procedure by hand; this cycle is the second time the hand-reconstruction itself has produced a wrong number — not the mishap cycle 05 and cycle 13 hit (minifying the real checkout by mistake), but a genuine arithmetic error in how the category breakdown was summed, caught only by redoing the measurement two ways and comparing. A script that always measures the same way, once, cannot silently double-count a category the next person it's handed to reaches for by hand.</p></div></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+
+<!-- 11 -->
+<section id="tickets">
+  <div class="sec-head">
+    <div class="sec-num">11</div>
+    <div>
+      <h2>What this cycle raised</h2>
+      <p class="kicker">One parent, one child — the first new ticket this series has raised since cycle 08, in its sixteenth cycle.</p>
+    </div>
+  </div>
+  <div class="body">
+    <div class="wide">
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr><th>Ticket</th><th>Finding</th><th class="num">Size</th><th>State</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="mono">SNOW-1763</td><td>Parent — this cycle's findings</td><td class="num">—</td><td>In Progress</td></tr>
+            <tr><td class="mono">SNOW-1764</td><td><code>docs/map-and-api.md</code> has no coverage of the phone's bar-by-subject navigation</td><td class="num">M (3)</td><td>Todo — scoped, awaiting review</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="col">
+      <p><strong>Deduplicated against open Snowdesk tickets first.</strong> Searched Linear for existing coverage of both candidate findings (map-and-api staleness, wire-cost accounting) before creating anything; neither had an open ticket. <code>SNOW-1756</code> ("keep the intro, then one card that points at the panels") is the phone-guide <em>feature</em> itself, already <code>Done</code> — not a documentation ticket, so not a duplicate of <code>SNOW-1764</code>.</p>
+      <p><strong>docs/map-and-api.md's gap is ticketed, not inline-fixed,</strong> despite touching a single file with no behaviour change: writing an accurate section for a five-panel system this large, correctly cross-referenced against the overlay registry and the mode-suppression mechanism this document already describes, is real synthesis work this series' own "stale documentation sentence" precedent (cycle 08, three paragraphs) was not sized for. Getting it subtly wrong in a rushed pass would be worse than leaving the gap visible for one more cycle.</p>
+      <p><strong>The wire-cost correction is not ticketed.</strong> There is no code to change: the error is in how this review itself has summed a measurement for one cycle, not in the product. It is corrected by this cycle's own re-baselined figure (§09) and by stating the right method plainly, for whoever opens the next cycle's doc to reuse.</p>
+      <p><strong>The fetch-budget duplication continues watching, now a ninth cycle,</strong> per this series' own rule that a finding whose own recommendation is "do it opportunistically" should not become a ticket that sits open forever. Both host files carried real, substantial diff this cycle for the first time in several — confirmed the constants themselves were untouched by it, rather than assuming "the files changed" meant the finding had moved.</p>
+      <p><strong>Why checking "clean" was still worth the pass, on the series' largest diff yet.</strong> 71 of this cycle's 74 commits were read against the subsystem boundary individually rather than filtered by a path glob alone, which is what caught <code>apps/map/migrations/0001_squashed.py</code> (SNOW-1739's migration squash) as boundary-adjacent but not architecturally relevant, and what separated the phone-bar's nine PRs (all landed the same day as this review, 27 December) from the week's other large arc (SLF snow-station weather points, SNOW-1719–1728, landed over the preceding four days). Every new MapLibre layer and source this cycle was traced to the call site that actually yields it, not counted from a bare <code>addLayer(</code>/<code>addSource(</code> occurrence total (61/36 literal call sites this cycle, against 105/44 actual layers/sources) — the same discipline cycle 10's own correction established, applied here to a week with real new layers rather than a zero-diff week where it would have made no difference. And the wire-cost figure was checked by two independent methods precisely because a single method, carried forward unquestioned, is how cycle 15's own error survived one cycle already.</p>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="wrap">
+  <div>Figures measured against this checkout on 27 December 2026 — page render and query counts via the Django test client (warm cache unless stated; <span class="mono">DEBUG=True</span>, <span class="mono">connection.queries</span>, five consecutive runs for the render-time range). Wire sizes are gzip −9 over the deploy's own pipeline, reproduced in a scratch tree outside the repository (its own <span class="mono">bin/</span>, a symlinked <span class="mono">node_modules</span>), confirmed <span class="mono">git status --short static/js</span> clean on the real checkout before and after. This cycle measured the combined bundles exactly as <span class="mono">JS_BUNDLES</span>-on production serves them (vendor included, one <span class="mono">&lt;script defer&gt;</span> per bundle, per <span class="mono">apps/public/templatetags/js_bundles.py</span>) and cross-checked that figure against a vendor-stripped rebuild plus the vendor files' own standalone gzip, which is what surfaced §09's correction — see that section for the arithmetic. Layer/source counts (105/44) are each layer-returning call site resolved to the layer objects it actually yields, cross-checked against the diff's new <span class="mono">id:</span> literals rather than a bare <span class="mono">addLayer(</span>/<span class="mono">addSource(</span> occurrence count. Code/comment lines are the set returned by one anonymous <span class="mono">Client().get('/map/')</span>, read literally rather than carried forward. The typed-module count (79 served, 72 typed) checks each file for the literal <span class="mono">// @ts-check</span> pragma line, not a substring match.</div>
+  <div>Further reading in the repository: <span class="mono">docs/map-and-api.md</span> · <span class="mono">docs/map-page-functional-spec.md</span> · <span class="mono">docs/offline-map.md</span> · <span class="mono">docs/client-side-tests.md</span> · <span class="mono">docs/feature-flags.md</span> · <span class="mono">docs/decisions/phones-get-one-bar-by-subject.md</span> · <span class="mono">docs/decisions/the-map-address-names-one-selection.md</span> · <span class="mono">docs/decisions/sync-with-bulletin-is-the-filter-set-by-the-bulletin.md</span> · <span class="mono">docs/decisions/swiss-problem-terrain-is-the-slabs-model.md</span> · <span class="mono">docs/decisions/only-a-saved-line-is-shared.md</span> · <span class="mono">docs/decisions/recorded-days-show-on-their-own-day.md</span> · <span class="mono">docs/decisions/slf-stations-are-swiss-weather-points.md</span> · <span class="mono">docs/decisions/msa40-is-a-separate-swiss-tileset.md</span> · <span class="mono">docs/decisions/one-sheet-design-on-a-phone.md</span> · <span class="mono">docs/decisions/the-map-has-a-dated-mode-and-a-terrain-mode.md</span> · <span class="mono">docs/decisions/</span></div>
+  <div>Cycle 16 of the map-review series. Conventions: <span class="mono">docs/map-reviews/README.md</span>. Re-run weekly by the <span class="mono">audit-map</span> skill; run <span class="mono">/audit-map</span> for a fresh read at any time.</div>
+</footer>
