@@ -57,7 +57,7 @@ def place_states(favourites: Iterable[Favourite]) -> dict[int, Resort | None]:
 
     """
     listed = {
-        favourite.pk: favourite.location_id
+        favourite.pk: favourite.location.pk
         for favourite in favourites
         if favourite.resort_id is None
         and favourite.location is not None
