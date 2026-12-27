@@ -43,6 +43,14 @@ flag off.
   season, which draws one day only, so the date row moves to the trip's day
   and stays there. Saved › Routes opened from the panel has a "‹ Routes" pill
   back to it (`map_panel_trail.js`).
+- **Saved is five rows, then a list** (SNOW-1752). Places, Saved routes,
+  Trips, Observations and Downloads, by name, each opening the sheet every
+  other screen has. The five icon tabs those sheets carry are hidden inside
+  the gate, and a "‹ Saved" pill stands in their place, or the name of the
+  panel whose row opened the list. So moving between two lists takes one more
+  tap than the icons did, which buys names people can read. The tab always
+  opens on the rows, never on the list last used. Nothing in it is a layer,
+  so it never turns blue.
 - **Three marks on a tab, never colour alone.** Open is the black bar and
   `aria-expanded`. Blue (`data-layers-on`) says one of the subject's layers
   is drawn, and hidden words say the same to a screen reader. The red dot

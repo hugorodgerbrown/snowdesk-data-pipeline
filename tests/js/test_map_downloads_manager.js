@@ -137,7 +137,7 @@ function buildFixture() {
         <p data-downloads-over hidden>You're over your budget.</p>
         <div>
           <div data-downloads-groups></div>
-          <p data-downloads-empty hidden>No areas downloaded yet.</p>
+          <p data-downloads-empty hidden>No areas downloaded yet. Download one with + to use its map with no signal.</p>
         </div>
         <div data-panel-foot></div>
       </div>

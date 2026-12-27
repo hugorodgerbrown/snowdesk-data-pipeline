@@ -61,9 +61,12 @@
   'use strict';
 
   var SHEET_IDS = ['region-sheet', 'place-sheet', 'weather-sheet'];
-  // SNOW-1753: Saved › Routes gets a pill too, back to the phone's Routes
-  // panel, whose Saved routes row opened it.
-  var PILL_SHEET_IDS = SHEET_IDS.concat(['route-sheet']);
+  // SNOW-1752: so do Saved's five lists, in the phone's bar by subject: back
+  // to the panel whose row opened the list, or to Saved's own rows.
+  var SAVED_SHEET_IDS = [
+    'favourite-sheet', 'route-sheet', 'trips-sheet', 'report-sheet', 'map-downloads-sheet',
+  ];
+  var PILL_SHEET_IDS = SHEET_IDS.concat(SAVED_SHEET_IDS);
   // SNOW-1366: the Today card's header links (SNOW-1507) open a
   // region the same way, so a link in it is followed too. It is not one of
   // the place sheets above (it gets no back pill of its own and is not
@@ -75,13 +78,15 @@
   // So are the phone's Weather and Avalanche panels (`weather-panel:<day>`,
   // SNOW-1750; `avalanche-panel:<day>`, SNOW-1751) and its Routes panel
   // (`routes-panel:now`, SNOW-1753).
-  var LINK_SHEET_IDS = SHEET_IDS.concat(['today-sheet', 'favourite-sheet', 'subject-weather-sheet', 'subject-avalanche-sheet', 'subject-routes-sheet']);
+  var LINK_SHEET_IDS = SHEET_IDS.concat(['today-sheet', 'favourite-sheet', 'subject-weather-sheet', 'subject-avalanche-sheet', 'subject-routes-sheet',
+    'subject-saved-sheet']);
   var found = document.getElementById('panel-trail-back-template');
   if (!(found instanceof HTMLTemplateElement)) return;
   var template = found;
 
   var FALLBACKS = {
     back: 'Back to {name}',
+    saved: 'Saved',
   };
   var strings = window.pwaStrings
     ? window.pwaStrings.read('panel-trail-strings-template', FALLBACKS)
@@ -148,8 +153,14 @@
       if (window.pwaTodayPanel) window.pwaTodayPanel.open({ followMap: true });
     } else if (kind === 'places') {
       if (window.pwaFavouritesSheet) window.pwaFavouritesSheet.open();
-    } else if (kind === 'saved-routes') {
-      if (window.pwaSavedPanel) window.pwaSavedPanel.openAt('routes');
+    } else if (kind === 'saved-panel') {
+      if (window.pwaPhoneTabs) window.pwaPhoneTabs.openSaved();
+    } else if (kind.indexOf('saved-') === 0) {
+      if (window.pwaSavedPanel) {
+        window.pwaSavedPanel.openAt(
+          /** @type {'places'|'routes'|'trips'|'observations'|'downloads'} */ (kind.replace('saved-', ''))
+        );
+      }
     } else if (kind === 'weather-panel' || kind === 'avalanche-panel' || kind === 'routes-panel') {
       var tab = /** @type {'weather' | 'avalanche' | 'routes'} */ (kind.replace('-panel', ''));
       if (window.pwaPhoneTabs && window.pwaPhoneTabs.openTab() !== tab) window.pwaPhoneTabs.select(tab);
@@ -170,6 +181,7 @@
     var pill = /** @type {HTMLElement} */ (fragment.querySelector('[data-panel-back]'));
     var name = pill.querySelector('[data-panel-back-name]');
     if (name) name.textContent = from.label;
+    pill.dataset.panelBack = from.key;
     pill.setAttribute('aria-label', strings.back.replace('{name}', from.label));
     return pill;
   }
@@ -189,18 +201,32 @@
       toTopOnNewPlace(sheet, body);
       var match = trail !== null && body !== null && !sheet.hasAttribute('hidden') &&
         body.getAttribute('data-panel-key') === trail.to;
-      if (match && trail && body) {
-        showing = true;
-        if (pill) return;
-        var host = body.querySelector('[data-sheet-peek]') || body;
-        host.insertBefore(buildPill(trail.from), host.firstChild);
-        return;
-      }
+      var from = match && trail ? trail.from : savedRows(sheet, body);
+      if (match) showing = true;
+      if (pill && from && pill.getAttribute('data-panel-back') === from.key) return;
       if (pill) pill.remove();
+      if (!from || !body) return;
+      var host = body.querySelector('[data-panel-back-slot]') ||
+        body.querySelector('[data-sheet-peek]') || body;
+      host.insertBefore(buildPill(from), host.firstChild);
     });
     if (!trail) return;
     if (showing) trail.shown = true;
     else if (trail.shown) trail = null;
+  }
+
+  /**
+   * Where a Saved list goes back to when no panel's row opened it: Saved's
+   * five rows, which only the phone's bar by subject has (SNOW-1752).
+   *
+   * @param {HTMLElement} sheet
+   * @param {Element|null} body
+   * @returns {{key: string, label: string}|null}
+   */
+  function savedRows(sheet, body) {
+    if (!body || sheet.hasAttribute('hidden') || SAVED_SHEET_IDS.indexOf(sheet.id) === -1) return null;
+    if (!window.pwaPhoneTabsCore?.inGate()) return null;
+    return { key: 'saved-panel:now', label: strings.saved };
   }
 
   /**
@@ -273,12 +299,11 @@
     var back = target.closest('[data-panel-back]');
     if (back) {
       ev.preventDefault();
-      if (!trail) return;
       window.MapSheet?.handOff?.();
-      var from = trail.from;
+      var to = back.getAttribute('data-panel-back') || '';
       trail = null;
       back.remove();
-      openKey(from.key, '');
+      openKey(to, '');
       return;
     }
 

@@ -7335,6 +7335,16 @@ body.map-framing #map-legend {
         display: none;
     }
 
+    /* Saved opens on five named rows there, so a list has a way back to
+       them in place of the icon tabs, with its + across from it (SNOW-1752). */
+    :root[data-phone-tabs] [data-saved-tab-row] > :has(> [data-saved-tabs]) {
+        display: none;
+    }
+
+    :root[data-phone-tabs] [data-saved-tab-row] > :last-child {
+        margin-left: auto;
+    }
+
     /* No chevron was drawn here, so the column stands on the baseline. */
     .map-controls-br {
         bottom: var(--map-bottom-row-offset);

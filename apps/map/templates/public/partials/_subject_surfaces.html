@@ -1,8 +1,8 @@
 {% load i18n %}
 {% comment %}
-public/partials/_subject_surfaces.html — the phone's four subject panels:
-Avalanche, Weather, Terrain and Routes (SNOW-1754). Saved, the fifth tab,
-is the Saved sheets as they were.
+public/partials/_subject_surfaces.html — the phone's five subject panels:
+Avalanche, Weather, Terrain, Routes and Saved (SNOW-1754). Saved is five
+rows (SNOW-1752), each opening one of the Saved sheets every screen has.
 
 Rendered by map.html while the phone_tabs flag is on. The bar's tabs open
 them (static/js/phone_tabs.js), and the bar is drawn only in the installed
@@ -31,6 +31,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
 {% trans "Weather" as weather_title %}
 {% trans "Terrain" as terrain_title %}
 {% trans "Routes" as routes_title %}
+{% trans "Saved" as saved_panel_title %}
 {% include "includes/_overlay_sheet.html" with id="subject-avalanche-sheet" aria_label=avalanche_title scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
 <template id="subject-avalanche-sheet-template">
     <div data-sheet-drag>
@@ -161,6 +162,28 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
                 {% include "includes/_panel_layer_row.html" with lead="upload-route" label=row_upload_gpx icon="plus" only %}
             {% endif %}
         </div>
+    </div>
+</template>
+{% include "includes/_overlay_sheet.html" with id="subject-saved-sheet" aria_label=saved_panel_title scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
+<template id="subject-saved-sheet-template">
+    <div data-sheet-drag>
+        {% include "includes/_sheet_header.html" with title=saved_panel_title icon_template="includes/_icon_favourite.html" close_action="dismiss" title_class="text-lg font-semibold" only %}
+    </div>
+    <div
+        class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4"
+        data-panel-key="saved-panel:now"
+        data-panel-label="{{ saved_panel_title }}"
+    >
+        {% trans "Places" as row_places %}
+        {% include "includes/_panel_layer_row.html" with open="saved-places" label=row_places icon="pin" only %}
+        {% trans "Saved routes" as row_saved_routes %}
+        {% include "includes/_panel_layer_row.html" with open="saved-routes" label=row_saved_routes icon="route" only %}
+        {% trans "Trips" as row_trips %}
+        {% include "includes/_panel_layer_row.html" with open="saved-trips" label=row_trips icon="trip" only %}
+        {% trans "Observations" as row_observations %}
+        {% include "includes/_panel_layer_row.html" with open="saved-observations" label=row_observations icon="observation" only %}
+        {% trans "Downloads" as row_downloads %}
+        {% include "includes/_panel_layer_row.html" with open="saved-downloads" label=row_downloads icon="downloads" only %}
     </div>
 </template>
 {# The words terrain_panel.js assembles. #}

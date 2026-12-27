@@ -1326,6 +1326,7 @@ class TestObservationList:
         response = client.get(LIST_URL, **HTMX_HEADERS)
         assert response.status_code == 200
         assert b"observation-list-empty" in response.content
+        assert b"Add the first with +." in response.content
 
     def test_lists_the_users_own_reports(self, client: Client) -> None:
         """Each of the user's own reports renders as its own row."""

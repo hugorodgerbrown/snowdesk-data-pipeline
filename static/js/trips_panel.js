@@ -141,7 +141,7 @@
     'picker-untitled': 'Untitled route',
     'meta-km': '%(km)skm',
     'meta-ascent': '%(km)skm · %(ascent)sm ↑',
-    'signin-prompt': 'Sign in to see your trips.',
+    'signin-prompt': 'A trip is a day you share with other people, so it needs an account.',
     'signin-cta': 'Sign in',
     'open-failed': "That trip couldn't be opened — check your connection.",
     'notes-load-failed': "Trip notes couldn't be opened — check your connection.",

@@ -32,6 +32,7 @@ from waffle.testutils import override_flag
 
 from apps.bulletins.models import RegionDayRating
 from apps.map.views import LATEST_RUN_CACHE_KEY, cached_latest_run
+from apps.public.templatetags.components import saved_choices
 from apps.regions.models import MicroRegion
 from tests.factories import (
     AccountFactory,
@@ -5312,6 +5313,19 @@ def test_the_routes_panel_and_its_list_know_each_other() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("signed_in", [True, False])
+def test_saved_opens_on_five_named_rows(signed_in: bool) -> None:
+    """In the tabs' order, for every reader, each naming a list (SNOW-1752)."""
+    content = _subject_map(signed_in=signed_in)
+    rows = _panel_rows(content, "saved")
+    assert rows == [f"saved-{choice['value']}" for choice in saved_choices()]
+    for row in rows:
+        assert f'data-panel-key="{row}:list"' in content, row
+    assert 'data-panel-key="saved-panel:now"' in content
+    assert content.count("data-panel-back-slot") == len(rows)
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize("terrain", [True, False])
 def test_the_terrain_panel_sets_its_filter_in_place(terrain: bool) -> None:
     """Steep terrain, what narrows it, who sets it, then the rest zones."""
@@ -5346,7 +5360,7 @@ def test_every_panel_switch_has_the_layers_row_it_presses(everything: bool) -> N
 def test_the_subject_sheets_are_cards_on_saveds_contract() -> None:
     """Peek, half and full, opening at half, on the left from 640px."""
     content = _subject_map()
-    for subject in SUBJECTS:
+    for subject in (*SUBJECTS, "saved"):
         opener = re.search(rf'<div\s+id="subject-{subject}-sheet"[^>]*>', content, re.S)
         assert opener, subject
         for attribute in (

@@ -88,7 +88,7 @@
   phoneTabs.TABS.forEach(function (/** @type {PhoneTab} */ tab) {
     const sheet = document.getElementById('subject-' + tab + '-sheet');
     const template = document.getElementById('subject-' + tab + '-sheet-template');
-    if (tab === 'saved' || !sheet || !(template instanceof HTMLTemplateElement)) return;
+    if (!sheet || !(template instanceof HTMLTemplateElement)) return;
     const controller = window.MapSheet.attach(sheet, {});
     sheets.set(tab, sheet);
     keys.set(tab, switchesIn(template.content).map((el) => el.dataset.panelSwitch || ''));
@@ -129,18 +129,38 @@
     );
   }
 
-  // Read when used, so saved_panel.js may load on either side of this.
+  // Saved is its five rows, then whichever list a row opened (SNOW-1752):
+  // the tab is open over either. Where the bar is not drawn there are no
+  // rows, and Saved opens on a list. pwaSavedPanel is read when used, so
+  // saved_panel.js may load on either side of this.
+  const savedRows = panels.get('saved');
   panels.set('saved', {
     open: function (options) {
-      window.pwaSavedPanel?.open(options);
+      if (savedRows && phoneTabs.inGate()) savedRows.open(options);
+      else window.pwaSavedPanel?.open(options);
     },
     close: function () {
+      savedRows?.close();
       window.pwaSavedPanel?.close();
     },
     isOpen: function () {
-      return !!window.pwaSavedPanel?.isOpen();
+      return !!savedRows?.isOpen() || !!window.pwaSavedPanel?.isOpen();
     },
   });
+
+  /**
+   * Go back from a Saved list to the five rows, in place.
+   *
+   * @returns {void}
+   */
+  function openSaved() {
+    if (!savedRows || savedRows.isOpen()) return;
+    window.MapSheet.handOff?.();
+    const current = openTab();
+    if (current) panels.get(current)?.close();
+    savedRows.open({ rise: false });
+    paint();
+  }
 
   /** @returns {PhoneTab|null} The tab whose panel is open. */
   function openTab() {
@@ -323,7 +343,8 @@
   phoneTabs.onGateChange(function (/** @type {boolean} */ inGate) {
     if (inGate) return;
     sheets.forEach(function (_sheet, tab) {
-      const panel = panels.get(tab);
+      // A Saved list has a place on every screen; only its rows go.
+      const panel = tab === 'saved' ? savedRows : panels.get(tab);
       if (panel?.isOpen()) panel.close();
     });
   });
@@ -394,5 +415,6 @@
     select: select,
     openTab: openTab,
     openToday: openToday,
+    openSaved: openSaved,
   });
 }());
