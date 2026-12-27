@@ -19,9 +19,17 @@
  *   - the bar is inert under the intro, and leaving the gate closes a panel.
  */
 
+import { readFileSync } from 'node:fs';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const TABS = ['avalanche', 'weather', 'terrain', 'routes', 'saved'];
+
+/** The bar's own modules, in the order map_surfaces.txt loads them. */
+const BAR_SCRIPTS = readFileSync('static/js/bundles/map_surfaces.txt', 'utf8')
+  .split('\n')
+  .filter((line) => /^(phone_tabs|subject_panel_body)/.test(line))
+  .map((line) => line.trim().replace('.js', ''));
 
 /** Each subject panel's switches, as _subject_surfaces.html renders them. */
 const PANELS = {
@@ -47,6 +55,7 @@ const panelMarkup = (tab) => `
     <div data-sheet-drag><button data-action="dismiss">×</button></div>
     ${PANELS[tab].map((key) => `<button role="switch" aria-checked="false" data-panel-switch="${key}">
       <span data-panel-switch-hint hidden></span></button>`).join('')}
+    ${tab === 'avalanche' ? '<div data-subject-body data-subject-url="/avalanche/"></div>' : ''}
     ${tab === 'avalanche' ? '<button data-panel-lead="new-observation"></button><button data-panel-lead="avalanche-settings"></button>' : ''}
     ${tab === 'terrain' ? '<button data-panel-lead="steep-terrain"></button>' : ''}
     ${tab === 'routes' ? '<button data-panel-lead="saved-routes"></button>' : ''}
@@ -100,8 +109,9 @@ async function load({ url = '/map/', inGate = true, flag = true } = {}) {
   await import('../../static/js/map_sheet.js');
   vi.spyOn(window.MapSheet, 'handOff');
   region = window.MapSheet.attach($('region-sheet'), {});
-  await import('../../static/js/phone_tabs_core.js');
-  await import('../../static/js/phone_tabs.js');
+  // In the page's own order: an address opens its panel as phone_tabs.js
+  // runs, and what fills the panel has to be listening by then.
+  for (const name of BAR_SCRIPTS) await import(`../../static/js/${name}.js`);
   await tick();
 }
 
@@ -130,6 +140,9 @@ beforeEach(() => {
     isOpen: () => saved,
   };
   window.pwaTodayPanel = { open: vi.fn() };
+  vi.stubGlobal('fetch', vi.fn(async () => (
+    { ok: true, headers: new Headers(), text: async () => '<p>Your regions</p>' }
+  )));
   window.pwaMapHelpMenu = { open: vi.fn() };
   window.pwaLayersMenu = { openAt: vi.fn() };
   window.pwaTerrainFilterSheet = { open: vi.fn() };
@@ -143,6 +156,7 @@ afterEach(() => {
     'pwaTodayPanel', 'pwaMapHelpMenu', 'pwaLayersMenu', 'pwaTerrainFilterSheet', 'pwaReportSheet', 'matchMedia',
   ]) delete window[key];
   document.documentElement.removeAttribute('data-phone-tabs');
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -367,6 +381,13 @@ describe('the address', () => {
     await load({ url: '/map/?tab=weather&d=2026-02-10' });
     expect(openSheets()).toEqual(['weather']);
     expect(window.location.search).toBe('?d=2026-02-10');
+  });
+
+  it.each(['tab=avalanche', 'panel=today'])('fills the panel ?%s opens', async (query) => {
+    await load({ url: `/map/?${query}` });
+    await tick();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(sheet('avalanche').textContent).toContain('Your regions');
   });
 
   it('opens ?tab=saved', async () => {

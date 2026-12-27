@@ -328,12 +328,13 @@ app_tabbar.js
 # panels as app_tabbar.js, so it stands beside it. Each does nothing on a
 # page that carries the other's bar.
 phone_tabs_core.js
-phone_tabs.js
 # SNOW-1750, SNOW-1751: the Weather and Avalanche panels' bodies, for the
-# map's day. It answers phone_tabs.js's snowdesk:subject-open, and
-# weather_panel.js adds what only Weather does.
+# map's day, and what only Weather does. Before phone_tabs.js, which opens
+# the panel its address names as it runs: they must be listening for its
+# snowdesk:subject-open by then.
 subject_panel_body.js
 weather_panel.js
+phone_tabs.js
 # SNOW-1758: counts taps on the bar. public/base.html loads it on every
 # other page that carries the bar.
 app_tab_taps.js
