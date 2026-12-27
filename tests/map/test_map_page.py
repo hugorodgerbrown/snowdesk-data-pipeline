@@ -5371,3 +5371,105 @@ def test_the_subject_sheets_are_cards_on_saveds_contract() -> None:
             'data-sheet-side="left"',
         ):
             assert attribute in opener.group(0), (subject, attribute)
+
+
+# ── The panels' help side (SNOW-1757) ───────────────────────────────────────
+
+# The lists the server fills, which have no row of their own on the front.
+HELP_LISTS = {
+    "avalanche": ["your-regions"],
+    "weather": ["across-the-alps", "your-places"],
+}
+# Rows explained in the entry of the row they add to, set up or list.
+HELP_WITH = {
+    "avalanche-settings": "danger",
+    "new-observation": "community_reports",
+    "slope": "terrain",
+    "aspect": "terrain",
+    "elevation": "terrain",
+    "saved-routes": "routes",
+}
+
+
+def _panel_sides(content: str, subject: str) -> tuple[str, str]:
+    """Return a panel's front and back, as markup."""
+    start = content.index(f'<template id="subject-{subject}-sheet-template">')
+    panel = content[start : content.index("</template>", start)]
+    split = re.search(r'<div[^>]*data-panel-side="back"', panel)
+    assert split, subject
+    return panel[: split.start()], panel[split.start() :]
+
+
+def _first_icon(markup: str) -> str:
+    """Return the drawing of the first glyph in some markup."""
+    drawn = re.search(r"<svg[^>]*>(.*?)</svg>", markup, re.S)
+    assert drawn
+    return re.sub(r"\s+", " ", drawn.group(1)).strip()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("everything", [True, False])
+@pytest.mark.parametrize("subject", [*SUBJECTS, "saved"])
+def test_the_help_explains_every_row_in_order(subject: str, everything: bool) -> None:
+    """One entry per switch and list, with its icon, and none for a missing row."""
+    content = _subject_map(signed_in=everything, terrain=everything, drawing=everything)
+    front, back = _panel_sides(content, subject)
+    rows = re.findall(
+        r'data-panel-(?:switch|toggle|setting|lead|open)="([\w-]+)"', front
+    )
+    # A row in HELP_WITH is explained elsewhere only where that row stands.
+    own = [row for row in rows if subject == "saved" or row not in HELP_WITH]
+    covers = [c.split() for c in re.findall(r'data-help-covers="([^"]+)"', back)]
+    assert [each[0] for each in covers] == own + HELP_LISTS.get(subject, [])
+    covered = [key for each in covers for key in each]
+    assert len(covered) == len(set(covered))
+    assert set(rows) <= set(covered)
+    assert set(covered) - set(rows) == set(HELP_LISTS.get(subject, []))
+
+    for key in own:
+        row = front[front.index(f'="{key}"') :]
+        entry = back[re.search(rf'data-help-covers="{key}[ "]', back).start() :]  # type: ignore[union-attr]
+        assert _first_icon(row) == _first_icon(entry), key
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("subject", [*SUBJECTS, "saved"])
+def test_a_panel_turns_over_to_its_help(subject: str) -> None:
+    """A "?" in each header, a hidden back, and a title that names and holds it."""
+    front, back = _panel_sides(_subject_map(), subject)
+    headers = front.count('data-action="dismiss"')
+    assert re.findall(r'data-panel-turn\s+aria-expanded="(\w+)"', front) == (
+        ["false"] * headers
+    )
+    assert re.findall(r'data-panel-turn\s+aria-expanded="(\w+)"', back) == ["true"]
+    assert front.count('data-panel-side="front"') == 2
+    sides = re.findall(r'<div[^>]*data-panel-side="back"[^>]*>', back)
+    assert len(sides) == 2
+    assert all(re.search(r"\bhidden\b", side) for side in sides)
+    title_id = f"subject-{subject}-help-title"
+    title = re.search(rf'<span\s+id="{title_id}"[^>]*>', back)
+    assert title
+    assert 'role="heading"' in title.group(0)
+    assert 'tabindex="-1"' in title.group(0)
+    assert 'role="group"' in sides[1]
+    assert f'aria-labelledby="{title_id}"' in sides[1]
+
+
+@pytest.mark.django_db
+def test_the_help_leads_to_topics_that_exist() -> None:
+    """Each "Read more in Help" lands on a panel of the Help page."""
+    content = _subject_map()
+    help_page = Client().get(reverse("public:help")).content.decode()
+    for subject in (*SUBJECTS, "saved"):
+        _front, back = _panel_sides(content, subject)
+        link = re.search(r'href="([^"#]+)#(help-topic-[\w-]+)"', back)
+        assert link, subject
+        assert link.group(1) == reverse("public:help")
+        assert f'id="{link.group(2)}"' in help_page, subject
+
+
+@pytest.mark.django_db
+def test_the_problem_terrain_warning_is_on_the_front() -> None:
+    """A warning that matters to a decision is never only on the back."""
+    front, _back = _panel_sides(_subject_map(), "avalanche")
+    assert "No colour does not mean safe" in front

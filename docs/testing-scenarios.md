@@ -1284,6 +1284,11 @@ for you.
 | 7 | Tap a region, then **Terrain**, then **Terrain** again | The region's sheet comes back and the map does not move. The same for a resort, a pin and a weather point, and after ×, a drag down and a swap of tabs |
 | 8 | Tap a resort, then **Weather**, then the map outside every region, then × | The resort does not come back |
 | 9 | On an Android phone, open a panel and press Back, then Back again | The panel closes; the second press does what it did before |
+| 10 | In each panel, tap the **?** beside the × | The panel turns over to "How … works", as tall as its words, with the ? lit. The map does not move |
+| 11 | Scroll a panel, tap **?** twice | The panel comes back at the same height, in the same place, with the same switches |
+| 12 | On the back, press Back (Android), then again | It turns to its front, then closes |
+| 13 | In airplane mode, open a panel and tap **?** | The help is there. **Read more in Help** opens the page if it was opened before |
+| 14 | Turn on Reduce Motion and tap **?** | The sides swap with no turn |
 
 ### Scenario P14d: The Weather panel (SNOW-1750, behind `phone_tabs`)
 

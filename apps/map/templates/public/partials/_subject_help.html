@@ -1,0 +1,131 @@
+{% load i18n %}
+{% comment %}
+public/partials/_subject_help.html — the back of a phone subject panel: how
+it works (SNOW-1757).
+
+Included by _subject_surfaces.html at the end of each panel's <template>, so
+it is in the map page and reads offline. The "?" turns the panel over
+(static/js/panel_help.js): the front's header and scroller are marked
+``data-panel-side="front"``, these two "back", and one side is ``hidden``.
+They are the sheet's own children, as the front's are, because map_sheet.js
+measures a sheet by its children.
+
+ONE ENTRY FOR EACH SWITCH AND EACH LIST, in the front's order, with the row's
+icon and under the row's own gate. A row that only adds to, sets up or lists
+another is explained in that one's entry (``covers``).
+
+A WARNING THAT MATTERS TO A DECISION IS NEVER ONLY HERE: it is on the front
+or the map as well.
+
+Parameters (passed via {% include … with … only %}):
+  subject       (string) — "avalanche", "weather", "terrain", "routes" or
+                 "saved".
+  title         (string) — the back's translated title.
+  icon_template (string) — the panel's own glyph.
+  topic         (string) — the Help page topic "Read more in Help" opens.
+  terrain_filter_eligible, route_drawing_enabled, routes_upload_eligible —
+                 the rows' gates, as the front reads them.
+{% endcomment %}
+{% with heading_id="subject-"|add:subject|add:"-help-title" %}
+    <div data-sheet-drag data-panel-side="back" hidden>
+        {% include "includes/_sheet_header.html" with title=title icon_template=icon_template heading=True heading_id=heading_id actions_template="includes/_panel_help_button.html" turned=True close_action="dismiss" title_class="text-base font-semibold" only %}
+    </div>
+    <div
+        class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4"
+        role="group"
+        aria-labelledby="{{ heading_id }}"
+        data-panel-side="back"
+        hidden
+    >
+        {% if subject == "avalanche" %}
+            {% trans "Danger" as name %}
+            {% trans "Colours each region by its danger level for the day on the map, from 1 Low to 5 Very High. Avalanche settings changes how it is drawn." as text %}
+            {% include "includes/_panel_help_entry.html" with icon="danger" label=name text=text covers="danger avalanche-settings" only %}
+            {% if terrain_filter_eligible %}
+                {% trans "Problem terrain" as name %}
+                {% trans "Zoom in on the Swiss mountains to see the slopes where the avalanche risk is raised that day. No colour does not mean safe. It cannot see the snow in front of you." as text %}
+                {% include "includes/_panel_help_entry.html" with icon="slope" label=name text=text covers="problem_terrain" only %}
+            {% endif %}
+            {% trans "Observations" as name %}
+            {% trans "What people saw out there: cracks, powder, a busy trail. Anyone can read them. To add yours, sign in and tap New observation." as text %}
+            {% include "includes/_panel_help_entry.html" with icon="observation" label=name text=text covers="community_reports new-observation" only %}
+            {% trans "Your regions" as name %}
+            {% trans "The danger in each region you follow, that has a resort you follow, or that your trip crosses that day. Tap one for its bulletin. A red dot on the tab means a new alert." as text %}
+            {% include "includes/_panel_help_entry.html" with icon="favourite" label=name text=text covers="your-regions" only %}
+        {% elif subject == "weather" %}
+            {% trans "Weather points" as name %}
+            {% trans "Puts a forecast on the map at resorts and summits: the sky, the day’s high and the height it is for. It covers today and the week ahead." as text %}
+            {% include "includes/_panel_help_entry.html" with icon="cloud" label=name text=text covers="weather" only %}
+            {% trans "Across the Alps" as name %}
+            {% trans "How much snow each part of the Alps should get, day by day. A dot means none and a dash means no data." as text %}
+            {% include "includes/_panel_help_entry.html" with icon="snowflake" label=name text=text covers="across-the-alps" only %}
+            {% trans "Your places" as name %}
+            {% trans "The sky, high and new snow at each place you follow. A pin has no forecast of its own, so it uses the nearest forecast point, which can be at another height. Tap it to see which." as text %}
+            {% include "includes/_panel_help_entry.html" with icon="favourite" label=name text=text covers="your-places" only %}
+        {% elif subject == "terrain" %}
+            {% if terrain_filter_eligible %}
+                {% trans "Steep terrain" as name %}
+                {% trans "Marks the slopes that match the slope, aspect and elevation you choose. It describes the ground, not the danger: a slope it leaves clear can still be hit from above." as text %}
+                {% include "includes/_panel_help_entry.html" with icon="slope" label=name text=text covers="terrain slope aspect elevation" only %}
+                {% trans "Sync with bulletin" as name %}
+                {% trans "Sets aspect and elevation from each region’s bulletin for the day on the map. It only marks the slopes the bulletin names. Problem terrain, in Avalanche, colours slopes by risk." as text %}
+                {% include "includes/_panel_help_entry.html" with icon="calendar" label=name text=text covers="terrain-sync" only %}
+            {% endif %}
+            {% if route_drawing_enabled %}
+                {% trans "Wildlife rest zones" as name %}
+                {% trans "Ground set aside for wildlife in winter. Red is closed by law; amber is a closure you are asked to keep. Tap one for its dates." as text %}
+                {% include "includes/_panel_help_entry.html" with icon="rest_zone" label=name text=text covers="rest_zones" only %}
+            {% endif %}
+        {% elif subject == "routes" %}
+            {% if route_drawing_enabled %}
+                {% trans "SAC routes" as name %}
+                {% trans "Ski tours from the Swiss Alpine Club. Zoom in to see them, and tap one to read about it or save it." as text %}
+                {% include "includes/_panel_help_entry.html" with icon="compass" label=name text=text covers="ski_tours" only %}
+            {% endif %}
+            {% trans "Your routes" as name %}
+            {% trans "The lines you have saved, on the map. Saved routes lists them, to rename, share or plan a trip from. A saved line is not a safe line: check the day’s bulletin." as text %}
+            {% include "includes/_panel_help_entry.html" with icon="route" label=name text=text covers="routes saved-routes" only %}
+            {% if routes_upload_eligible %}
+                {% trans "Your season" as name %}
+                {% trans "The track you recorded on the day the map shows. Change the day to see another." as text %}
+                {% include "includes/_panel_help_entry.html" with icon="calendar" label=name text=text covers="your_season" only %}
+            {% endif %}
+            {% if route_drawing_enabled %}
+                {% trans "Draw a route" as name %}
+                {% trans "Tap points on the map to make a line, then save it." as text %}
+                {% include "includes/_panel_help_entry.html" with icon="pencil" label=name text=text covers="draw-route" only %}
+            {% endif %}
+            {% if routes_upload_eligible %}
+                {% trans "Upload GPX" as name %}
+                {% trans "A file with no times becomes a route. A file with times is a day you skied, so it becomes a trip under Your season." as text %}
+                {% include "includes/_panel_help_entry.html" with icon="plus" label=name text=text covers="upload-route" only %}
+            {% endif %}
+        {% elif subject == "saved" %}
+            {% trans "Places" as name %}
+            {% trans "The regions and resorts you follow, and the pins you drop. Kept in your account, and only you see them." as text %}
+            {% include "includes/_panel_help_entry.html" with icon="pin" label=name text=text covers="saved-places" only %}
+            {% trans "Saved routes" as name %}
+            {% trans "Lines with no date. Kept in your account, and only you see them unless you share one." as text %}
+            {% include "includes/_panel_help_entry.html" with icon="route" label=name text=text covers="saved-routes" only %}
+            {% trans "Trips" as name %}
+            {% trans "Days you have planned or skied. Kept in your account, and seen by the people you share one with." as text %}
+            {% include "includes/_panel_help_entry.html" with icon="trip" label=name text=text covers="saved-trips" only %}
+            {% trans "Observations" as name %}
+            {% trans "What you reported. Everyone can see these on the map, without your name." as text %}
+            {% include "includes/_panel_help_entry.html" with icon="observation" label=name text=text covers="saved-observations" only %}
+            {% trans "Downloads" as name %}
+            {% trans "Areas to use with no signal. The list is in your account, but the maps are only on this phone. Another device has to download them again." as text %}
+            {% include "includes/_panel_help_entry.html" with icon="downloads" label=name text=text covers="saved-downloads" only %}
+        {% endif %}
+        <a
+            href="{% url 'public:help' %}#help-topic-{{ topic }}"
+            class="flex min-h-12 items-center justify-between gap-3 px-2 text-sm font-semibold text-accent hover:text-accent-hover"
+            data-panel-help-more
+        >
+            {% trans "Read more in Help" %}
+            <span
+                class="flex-none text-text-3"
+            >{% include "includes/_icon_chevron.html" with svg_class="-rotate-90" only %}</span>
+        </a>
+    </div>
+{% endwith %}

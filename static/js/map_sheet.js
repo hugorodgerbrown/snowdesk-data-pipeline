@@ -1468,9 +1468,23 @@
       applySurroundings();
     });
 
+    /**
+     * Rest at a detent for content the owner has just swapped in: measured
+     * afresh, so a height kept after a fold (holdGrowth) or held for a body
+     * on its way does not outlive the content it was for.
+     *
+     * @param {string} name
+     */
+    function rest(name) {
+      holdGrowth = false;
+      releaseCard();
+      set(name);
+    }
+
     return {
       open: open,
       reset: reset,
+      rest: rest,
       set: set,
       current: function () {
         return current;
@@ -1842,13 +1856,14 @@
     /**
      * Rest a phone sheet at a named detent, as a drag there would (the
      * resort walkthrough raises the place sheet to show the row it asks
-     * for, SNOW-1231). Nothing on a desktop, or for a sheet without it.
+     * for, SNOW-1231; a phone panel turned over to its help rests at FULL,
+     * SNOW-1757). Nothing on a desktop, or for a sheet without it.
      *
      * @param {string} name
      * @returns {void}
      */
     function detent(name) {
-      if (detents && isOpen() && isPhone()) detents.set(name);
+      if (detents && isOpen() && isPhone()) detents.rest(name);
     }
 
     return {

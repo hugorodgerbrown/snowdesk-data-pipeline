@@ -506,7 +506,10 @@ interface Window {
     openTab(): 'avalanche' | 'weather' | 'terrain' | 'routes' | 'saved' | null;
     openToday(): void;
     openSaved(): void;
+    rest(detent: string): void;
   };
+  /** SNOW-1757: a subject panel's help side (static/js/panel_help.js). */
+  pwaPanelHelp?: { turnToFront(options?: { atOnce?: boolean }): boolean };
   /** static/js/map_place_sheet.js — the map's place sheet (SNOW-1100). */
   pwaPlaceSheet?: {
     open(place: { kind: string; id?: string; name?: string; lngLat?: number[] | null }): boolean;

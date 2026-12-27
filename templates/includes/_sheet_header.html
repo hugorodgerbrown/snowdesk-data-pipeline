@@ -27,9 +27,11 @@ Parameters (passed via ``{% include … with … %}``):
                            underneath whatever this carries, so callers
                            only need to state size/weight.
   actions_template (string, optional) — template path rendered beside the
-                           ×, on its left, in one group with it. The routes
-                           panel's + roundel and its add menu are the one
-                           user (public/partials/_route_add_menu.html).
+                           ×, on its left, in one group with it: the
+                           routes panel's + roundel and its add menu
+                           (public/partials/_route_add_menu.html), and a
+                           phone subject panel's "?"
+                           (includes/_panel_help_button.html, SNOW-1757).
   lead_template (string, optional) — the Saved tabs
                            (includes/_saved_tabs.html, SNOW-1479). Given,
                            the header is a Saved sheet's, one layout on
@@ -87,6 +89,11 @@ Parameters (passed via ``{% include … with … %}``):
                            the owning panel can name itself with
                            ``aria-labelledby`` (SNOW-1523: the "?" menu,
                            ``map-help-menu-title``). No ``id`` without it.
+  heading      (bool, optional) — the title is a heading that can take
+                           focus, for a panel's other side (SNOW-1757):
+                           the script moves the reader there as it turns.
+                           It wraps rather than being cut short.
+                           Pass ``heading_id`` with it.
   back_label   (string, optional) — draws a back arrow in the glyph's box,
                            for a panel's second view (SNOW-1750: Weather's
                            full list of places). It is the button's
@@ -191,7 +198,7 @@ one keyed to the glyph's text.
         </div>
     </div>
 {% else %}
-    <div class="flex items-center justify-between gap-4 px-2 pt-1 pb-3">
+    <div class="flex items-center justify-between {% if heading %}gap-1{% else %}gap-4{% endif %} px-2 pt-1 pb-3">
         {# The icon and the title read as one unit — `min-w-0` so a long title  #}
         {# truncates rather than shoving the × off the row, and the 26×26 box   #}
         {# is `flex-none` so the glyph keeps its size while the title gives.    #}
@@ -227,7 +234,8 @@ one keyed to the glyph's text.
             {% else %}
                 <span
                     {% if heading_id %}id="{{ heading_id }}"{% endif %}
-                    class="truncate {% if title_class %}{{ title_class }}{% else %}text-sm font-semibold{% endif %} text-text-1"
+                    {% if heading %}role="heading" aria-level="2" tabindex="-1"{% endif %}
+                    class="{% if heading %}outline-none{% else %}truncate{% endif %} {% if title_class %}{{ title_class }}{% else %}text-sm font-semibold{% endif %} text-text-1"
                 >
                     {{ title }}
                 </span>

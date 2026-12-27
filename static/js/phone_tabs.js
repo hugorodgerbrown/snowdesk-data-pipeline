@@ -42,6 +42,9 @@
  *     or the phone's Back button, it brings that back. A panel closed by
  *     anything else brings back nothing. Back reaches the panel through a
  *     CloseWatcher, so nothing is added to the history.
+ *   - A PANEL HAS A BACK, its help (SNOW-1757, panel_help.js). Back turns it
+ *     to its front before it closes it; another tab turns it first too, so
+ *     the panel coming takes the front's height; and so does an alert.
  *   - UNDER THE INTRO the bar is inert.
  */
 (function phoneTabsInit() {
@@ -55,7 +58,7 @@
   const phoneTabs = core;
 
   /** @typedef {'avalanche'|'weather'|'terrain'|'routes'|'saved'} PhoneTab */
-  /** @typedef {{ open(options?: { rise?: boolean, today?: boolean }): void, close(): void, isOpen(): boolean }} Panel */
+  /** @typedef {{ open(options?: { rise?: boolean, today?: boolean }): void, close(): void, isOpen(): boolean, rest?(detent: string): void }} Panel */
 
   // The length of map.css's rise (app-tab-panel-rise).
   const RISE_MS = 200;
@@ -113,6 +116,7 @@
       },
       close: controller.close,
       isOpen: controller.isOpen,
+      rest: controller.detent,
     });
     sheet.addEventListener('click', function (event) {
       onSheetClick(event);
@@ -150,6 +154,9 @@
     },
     isOpen: function () {
       return !!savedRows?.isOpen() || !!window.pwaSavedPanel?.isOpen();
+    },
+    rest: function (detent) {
+      savedRows?.rest?.(detent);
     },
   });
 
@@ -256,7 +263,9 @@
     made.addEventListener('close', function () {
       if (watcher !== made) return;
       watcher = null;
-      closeByReader();
+      // On its help, Back goes to the panel first; paint() listens again.
+      if (window.pwaPanelHelp?.turnToFront()) paint();
+      else closeByReader();
     });
     watcher = made;
   }
@@ -298,7 +307,9 @@
       return;
     }
     if (current) {
-      // In place: the card going hands its height to the card coming.
+      // In place: the card going hands its height to the card coming, and
+      // that is its front's.
+      window.pwaPanelHelp?.turnToFront({ atOnce: true });
       window.MapSheet.handOff?.();
       panels.get(current)?.close();
     } else {
@@ -316,8 +327,10 @@
    */
   function openToday() {
     const sheet = sheets.get('avalanche');
-    if (openTab() === 'avalanche' && sheet) announce('avalanche', sheet, true);
-    else select('avalanche', { today: true });
+    if (openTab() === 'avalanche' && sheet) {
+      window.pwaPanelHelp?.turnToFront({ atOnce: true });
+      announce('avalanche', sheet, true);
+    } else select('avalanche', { today: true });
   }
 
   // ---------------------------------------------------------------------
@@ -533,10 +546,22 @@
     bootPanel();
   }
 
+  /**
+   * Rest the open panel at a detent, as a drag there would.
+   *
+   * @param {string} detent
+   * @returns {void}
+   */
+  function rest(detent) {
+    const tab = openTab();
+    if (tab) panels.get(tab)?.rest?.(detent);
+  }
+
   window.pwaPhoneTabs = Object.freeze({
     select: select,
     openTab: openTab,
     openToday: openToday,
     openSaved: openSaved,
+    rest: rest,
   });
 }());

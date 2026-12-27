@@ -7286,6 +7286,29 @@ body.map-framing #map-legend {
     animation: app-tab-panel-rise 200ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
+/* A phone subject panel turning over to its help and back (SNOW-1757,
+   static/js/panel_help.js): edge-on, the sides swap, and round again. No
+   perspective, so the sheet keeps its height and map_sheet.js measures it
+   as it stands. Only for a reader who has not asked for less motion: the
+   script swaps the sides at once for one who has. */
+@media (prefers-reduced-motion: no-preference) {
+    [data-panel-turning='away'] {
+        animation: panel-turn-away 110ms ease-in forwards;
+    }
+
+    [data-panel-turning='back'] {
+        animation: panel-turn-back 110ms ease-out;
+    }
+
+    @keyframes panel-turn-away {
+        to { transform: rotateY(90deg); }
+    }
+
+    @keyframes panel-turn-back {
+        from { transform: rotateY(-90deg); }
+    }
+}
+
 /* —— The installed phone app's tab bar, on the map (SNOW-1476) ————————
    src/css/main.css draws the bar and pads the body by --app-tabbar-h in the
    installed app on a phone; this is the map's half of that one block.

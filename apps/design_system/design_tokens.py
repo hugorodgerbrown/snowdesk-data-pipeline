@@ -105,6 +105,8 @@ from apps.design_system._component_fixtures import (
     OVERLAY_SHEET_VARIANTS,
     PAGE_TITLE_VARIANTS,
     PANEL_ADD_BUTTON_VARIANTS,
+    PANEL_HELP_BUTTON_VARIANTS,
+    PANEL_HELP_ENTRY_VARIANTS,
     PANEL_LAYER_ROW_VARIANTS,
     PANEL_SETTING_ROW_VARIANTS,
     PHONE_TAB_VARIANTS,
@@ -2404,6 +2406,32 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="includes/_panel_setting_row.html",
         variants=PANEL_SETTING_ROW_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="panel-help-button",
+        label="Panel help button",
+        description=(
+            'The "?" beside the × of a phone subject panel (SNOW-1757). It '
+            "turns the panel over to how it works, and back. On the back it is "
+            "lit, in the tone the bar uses for on."
+        ),
+        kind="components",
+        partial="includes/_panel_help_button.html",
+        variants=PANEL_HELP_BUTTON_VARIANTS,
+    ),
+    FoundationCategory(
+        slug="panel-help-entry",
+        label="Panel help entry",
+        description=(
+            "One thing a phone subject panel does, on the panel's back "
+            "(SNOW-1757): the row's own icon and name, then a sentence or two. "
+            "One for each switch and each list, in the front's order. A "
+            "warning that matters to a decision is never only here."
+        ),
+        kind="components",
+        partial="includes/_panel_help_entry.html",
+        variants=PANEL_HELP_ENTRY_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(
