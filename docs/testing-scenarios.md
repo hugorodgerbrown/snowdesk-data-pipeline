@@ -1410,6 +1410,31 @@ that has none.
 | 6 | Sign out and open **Trips** and **Observations** | Each says why it needs an account and offers **Sign in** |
 | 7 | Open the site in the phone's browser and open Saved | The five icon tabs are there, and no pill |
 
+### Scenario P14i: How to use the map (SNOW-1756, behind `phone_tabs`)
+
+> Manual for the app, as P14 is. The cards and the "?" menu are asserted in
+> [tests/map/test_map_page.py](../tests/map/test_map_page.py), when a card
+> opens in
+> [tests/js/test_phone_guide_core.js](../tests/js/test_phone_guide_core.js) and
+> [tests/js/test_phone_guide.js](../tests/js/test_phone_guide.js).
+
+**Goal**: Verify a new reader is told what the five tabs are for, once, and can
+read it again.
+
+**Preconditions**: As P14c. For steps 1 to 4, the app newly installed.
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | Open the app | The eight picture cards, as before |
+| 2 | Tap **Get started** | **One map, five panels**: a line for each tab, with the bar in view. "Turn on alerts?" waits for it to close |
+| 3 | Tap the **Weather** line | The card goes and the Weather panel opens |
+| 4 | Close the app and open it again | No card |
+| 5 | Tap **?** on the map | Where to start, One map, five panels, Controls on the map, Map key and Help pages. No Map tour and no Test 3D |
+| 6 | Tap **Controls on the map**, then press Back (Android) | The date, search, Layers, where you are and zoom; Back closes it |
+| 7 | **?** → **Where to start**, then **Show me** on Routes | The Routes panel opens |
+| 8 | On a device that had the first bar and has seen the pictures, open the app | **The bar has changed**, once |
+| 9 | In airplane mode, open both cards from **?** | They are there |
+
 ### Scenario P14b: Saved from the star, in a browser (SNOW-1481)
 
 > Manual: the docking is layout, asserted from the stylesheet and the

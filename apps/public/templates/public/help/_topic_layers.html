@@ -30,11 +30,13 @@ are Your season's, on their own day. Where that row is follows
             device.
         {% endblocktrans %}
     </p>
+    {% trans "Most layers have a switch in the tab they belong to: danger, problem terrain and observations in Avalanche, forecasts in Weather, steep terrain and wildlife rest zones in Terrain, and SAC routes, your routes and your season in Routes. The layers menu still lists every layer. Some, such as boundaries and SAC summits, are only there, and so is the map underneath." as on_a_phone %}
+    {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-layers-phone" %}
     <p class="mb-3 last:mb-0" data-testid="help-layers-sections">
         {% blocktrans trimmed %}
             The switch on the right of a row says whether that layer is drawn. A row with an arrow also has options: tap
             its name to see them, and the back arrow to return. The line under a row's name says what its options are
-            set to, and the count at the top of the menu says how many layers are on altogether.
+            set to.
         {% endblocktrans %}
     </p>
     <h3 class="text-summary font-semibold text-text-1 mt-4 mb-2">{% trans "Reference data" %}</h3>

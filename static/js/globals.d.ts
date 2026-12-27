@@ -510,6 +510,8 @@ interface Window {
   };
   /** SNOW-1757: a subject panel's help side (static/js/panel_help.js). */
   pwaPanelHelp?: { turnToFront(options?: { atOnce?: boolean }): boolean };
+  /** static/js/phone_guide.js — how to use the map with the phone's bar by subject (SNOW-1756). */
+  pwaPhoneGuide?: { open(card: 'panels' | 'controls' | 'moved', trigger?: 'auto' | 'menu'): boolean; isOpen(): boolean };
   /** static/js/map_place_sheet.js — the map's place sheet (SNOW-1100). */
   pwaPlaceSheet?: {
     open(place: { kind: string; id?: string; name?: string; lngLat?: number[] | null }): boolean;
@@ -567,6 +569,8 @@ interface Window {
   pwaSlopesNoticeCore: any;
   /** static/js/map_intro_core.js — when the first-launch intro opens by itself: ARRIVAL, DEEP_LINK_PARAMS, isForced, isDeepLink, shouldAutoOpen (SNOW-1729). */
   pwaMapIntroCore: any;
+  /** static/js/phone_guide_core.js — which card about the phone's bar opens by itself: KEY, DUE, SHOWN, isNew(input), cardFor(input) (SNOW-1756). */
+  pwaPhoneGuideCore: any;
   /** static/js/intro_carousel.js — the intro's cards and dots, shared by the map's intro and the phone homepage: SETTLE_MS, snappedIndex, attach(root, options) (SNOW-1730). */
   pwaIntroCarousel: any;
   /** static/js/map_mode_core.js — the Conditions (Dated) / Terrain mode's pure rules: ONLY_IN, readMode, withMode, withDate, modeOf, isSuppressed, suppressedIn, effective, problemTerrainShown (SNOW-1394, SNOW-1421). */

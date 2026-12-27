@@ -13,6 +13,11 @@ run it again:
                                 had replaced "Show me the panels" (18 Nov
                                 2026). First since 30 Nov 2026, when Hugo
                                 reordered and reworded the menu
+  One map, five panels          the phone's bar by subject only (SNOW-1756):
+  Controls on the map           two of phone_guide.js's cards, in the place of
+                                Map tour and Test 3D, which are not offered
+                                there. ``data-phone-gate`` says which side of
+                                the bar's gate a row is for (map.css)
   Map tour                      help mode, as the "?" used to start it
                                 ('snowdesk:map-help-mode-requested',
                                 map_help_mode.js); "What is everything on
@@ -98,7 +103,35 @@ first item to show, and the "?" keeps going straight to help mode.
                     </span>
                 </button>
             </li>
-            <li>
+            {# SNOW-1756: the phone's bar by subject. Each panel explains itself, so #}
+            {# here the "?" says how to use the map, and offers no tour of it.       #}
+            {% if phone_tabs_enabled %}
+                <li data-phone-gate="in">
+                    <button type="button" class="map-tour-offer-option" data-help-menu="panels">
+                        <span
+                            class="map-tour-offer-option-icon"
+                            aria-hidden="true"
+                        >{% include "includes/_icon_map.html" with size=20 %}</span>
+                        <span class="map-tour-offer-option-text">
+                            <span class="map-tour-offer-option-title">{% trans "One map, five panels" %}</span>
+                            <span class="map-tour-offer-option-sub">{% trans "What each tab at the bottom is for." %}</span>
+                        </span>
+                    </button>
+                </li>
+                <li data-phone-gate="in">
+                    <button type="button" class="map-tour-offer-option" data-help-menu="controls">
+                        <span
+                            class="map-tour-offer-option-icon"
+                            aria-hidden="true"
+                        >{% include "includes/_icon_locate.html" with size=20 %}</span>
+                        <span class="map-tour-offer-option-text">
+                            <span class="map-tour-offer-option-title">{% trans "Controls on the map" %}</span>
+                            <span class="map-tour-offer-option-sub">{% trans "The date, search, layers and zoom." %}</span>
+                        </span>
+                    </button>
+                </li>
+            {% endif %}
+            <li data-phone-gate="out">
                 <button type="button" class="map-tour-offer-option" data-help-menu="help-mode">
                     <span
                         class="map-tour-offer-option-icon"
@@ -110,30 +143,27 @@ first item to show, and the "?" keeps going straight to help mode.
                     </span>
                 </button>
             </li>
-            {# SNOW-1754: the bar by subject keeps the (i), so needs no row for it. #}
-            {% if not phone_tabs_enabled %}
-                <li class="app-only">
-                    <button
-                        type="button"
-                        class="map-tour-offer-option"
-                        data-help-menu="key"
-                        data-testid="map-help-menu-key"
-                    >
+            <li class="app-only">
+                <button
+                    type="button"
+                    class="map-tour-offer-option"
+                    data-help-menu="key"
+                    data-testid="map-help-menu-key"
+                >
+                    <span
+                        class="map-tour-offer-option-icon"
+                        aria-hidden="true"
+                    >{% include "includes/_icon_info.html" with size=20 %}</span>
+                    <span class="map-tour-offer-option-text">
+                        <span class="map-tour-offer-option-title">{% trans "Map key" %}</span>
                         <span
-                            class="map-tour-offer-option-icon"
-                            aria-hidden="true"
-                        >{% include "includes/_icon_info.html" with size=20 %}</span>
-                        <span class="map-tour-offer-option-text">
-                            <span class="map-tour-offer-option-title">{% trans "Map key" %}</span>
-                            <span
-                                class="map-tour-offer-option-sub"
-                            >{% trans "What the colours and marks mean." %}</span>
-                        </span>
-                    </button>
-                </li>
-            {% endif %}
+                            class="map-tour-offer-option-sub"
+                        >{% trans "What the colours and marks mean." %}</span>
+                    </span>
+                </button>
+            </li>
             {% if map_3d_view %}
-                <li>
+                <li data-phone-gate="out">
                     <button type="button" class="map-tour-offer-option" data-help-menu="test-3d">
                         {# SNOW-1521: a "3D" text mark, the 3D switch's own face #}
                         {# (#map-view-toggle), rather than a borrowed glyph.     #}

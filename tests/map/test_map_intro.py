@@ -214,6 +214,23 @@ class TestShowMe:
             re.DOTALL,
         )
 
+    @pytest.mark.parametrize("has_example", [True, False])
+    def test_routes_opens_the_routes_panel_with_the_bar_by_subject(
+        self, has_example: bool
+    ) -> None:
+        """SNOW-1756: each side of the bar's gate has its own Show me."""
+        if has_example:
+            RouteShareFactory.create(example=True)
+        with override_flag("phone_tabs", active=True):
+            card = _card(_intro(_map_html()), "routes")
+        shown = re.findall(
+            r'data-intro-show-me="(\w+)"\s+data-phone-gate="(\w+)"', card
+        )
+        assert ("routes", "in") in shown
+        assert (("example", "out") in shown) is has_example
+        without = _card(_intro(_map_html()), "routes")
+        assert 'data-intro-show-me="routes"' not in without
+
     @pytest.mark.parametrize(
         "key", ["weather-map", "terrain", "alerts", "offline", "ai"]
     )
@@ -222,6 +239,15 @@ class TestShowMe:
         with override_flag("weather_page", active=True):
             card = _card(_intro(_map_html()), key)
         assert "data-intro-show-me" not in card
+
+
+def test_the_cards_run_in_the_order_of_the_bar_by_subject() -> None:
+    """SNOW-1756: bulletins, weather, terrain, routes, as the tabs are."""
+    keys = [key for key, _, _ in INTRO_CARDS]
+    order = [
+        keys.index(key) for key in ("bulletins", "weather-map", "terrain", "routes")
+    ]
+    assert order == sorted(order)
 
 
 @pytest.mark.django_db

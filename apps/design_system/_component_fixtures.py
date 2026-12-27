@@ -5036,6 +5036,15 @@ PANEL_LAYER_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
             "checked": True,
         },
     },
+    {
+        "caption": "A line that opens a tab",
+        "context": {
+            "tab": "terrain",
+            "label": "Terrain",
+            "detail": "Steep slopes, and the ones the bulletin names.",
+            "icon": "slope",
+        },
+    },
 )
 
 

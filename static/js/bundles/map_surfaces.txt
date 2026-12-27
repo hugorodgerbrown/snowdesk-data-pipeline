@@ -339,6 +339,11 @@ terrain_panel.js
 # SNOW-1757: turns a panel over to its help. phone_tabs.js calls it.
 panel_help.js
 phone_tabs.js
+# SNOW-1756: the cards that say how to use the map with that bar. After
+# phone_tabs.js, whose panels they open, and map_intro.js, whose intro they
+# follow. The pure half first.
+phone_guide_core.js
+phone_guide.js
 # SNOW-1758: counts taps on the bar. public/base.html loads it on every
 # other page that carries the bar.
 app_tab_taps.js

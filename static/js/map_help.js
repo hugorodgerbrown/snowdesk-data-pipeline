@@ -728,7 +728,11 @@
   // SNOW-1117: help mode's tour button (map_help_mode.js) asks for the tour
   // via this event rather than reaching into this module's internals — the
   // tour-opening logic stays in one place.
-  document.addEventListener('snowdesk:map-help-requested', () => open(true));
+  // Its steps are the controls and tabs of the other screens: not with the
+  // phone's bar by subject (SNOW-1756).
+  document.addEventListener('snowdesk:map-help-requested', () => {
+    if (!self.pwaPhoneTabsCore?.inGate()) open(true);
+  });
 
   window.addEventListener('resize', reposition);
   window.addEventListener('scroll', reposition, true);

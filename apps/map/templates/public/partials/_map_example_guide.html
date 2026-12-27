@@ -166,9 +166,10 @@ intro, on the map page only (show_intro).
     <h2 id="map-example-finish-title" class="map-example-finish-title">{% trans "Now try it with your own track" %}</h2>
     <p class="map-example-finish-body">
         {% blocktrans trimmed %}
-            Upload a GPX and Snowdesk reads the slope under it and lays it against the day’s bulletin. The example is in
-            the “?” menu if you want it again.
+            Upload a GPX and Snowdesk reads the slope under it and lays it against the day’s bulletin.
         {% endblocktrans %}
+        {# Not true with the phone's bar by subject (SNOW-1756). #}
+        <span data-phone-gate="out">{% trans "The example is in the “?” menu if you want it again." %}</span>
     </p>
     {% if routes_upload_eligible %}
         <button type="button" class="map-example-finish-btn map-example-finish-btn--primary" data-example-upload>

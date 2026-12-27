@@ -7334,6 +7334,13 @@ body.map-framing #map-legend {
      "One sheet design on a phone", SNOW-1507, "The Today card", above,
      and SNOW-1517), which the bottom inset lifts above the bar.
    Nothing here applies outside the installed app on a phone. */
+@media not all and (display-mode: standalone) and (max-width: 639.98px) {
+    /* A row or button for the bar by subject alone (SNOW-1756). */
+    :root [data-phone-gate="in"] {
+        display: none;
+    }
+}
+
 @media (display-mode: standalone) and (max-width: 639.98px) {
     :root {
         --map-edge-inset-bottom: calc(var(--app-tabbar-h) + var(--map-edge-gap));
@@ -7355,6 +7362,11 @@ body.map-framing #map-legend {
        a tablet is served too; map_mode.js keeps Conditions on meanwhile. */
     :root[data-phone-tabs] #map-conditions-switch,
     :root[data-phone-tabs] [data-map-conditions-group] {
+        display: none;
+    }
+
+    /* What the bar by subject has another way to say or do (SNOW-1756). */
+    :root[data-phone-tabs] [data-phone-gate="out"] {
         display: none;
     }
 

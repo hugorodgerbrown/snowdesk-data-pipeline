@@ -50,6 +50,7 @@ function buildFixture() {
       </div>
       <div id="map-example-finish" hidden>
         <button type="button" data-example-resort>Find a resort</button>
+        <button type="button" data-example-upload>Upload a route</button>
         <button type="button" data-example-done>Done</button>
       </div>
       <div id="map-example-toast" class="hidden"><p data-toast-body></p></div>
@@ -433,6 +434,25 @@ describe('leaving', () => {
 
     $('map-example-finish').querySelector('[data-example-done]').click();
     expect($('map-example-finish').hidden).toBe(true);
+  });
+
+  it('the finish card\'s "Upload" presses the list\'s +, or opens the phone\'s Routes panel', async () => {
+    const add = document.createElement('button');
+    add.id = 'route-add-btn';
+    add.addEventListener('click', () => { add.dataset.pressed = ''; });
+    document.body.appendChild(add);
+    await load();
+    const upload = $('map-example-finish').querySelector('[data-example-upload]');
+    window.pwaPhoneTabs = { select: vi.fn() };
+    window.pwaPhoneTabsCore = { inGate: () => true };
+    upload.click();
+    vi.advanceTimersByTime(1);
+    expect(window.pwaPhoneTabs.select).toHaveBeenCalledWith('routes');
+    expect(add.dataset.pressed).toBeUndefined();
+    delete window.pwaPhoneTabsCore;
+    delete window.pwaPhoneTabs;
+    upload.click();
+    expect(add.dataset.pressed).toBe('');
   });
 
   it('the finish card\'s "Find a resort" starts the resort walkthrough', async () => {

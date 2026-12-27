@@ -48,7 +48,8 @@
  *               (a shown ``[data-overlay]`` sheet with no detents — the map
  *               hold bar, the route draw sheet — or a shown sheet holding a
  *               ``form[data-sheet-fit]``), or the first-launch intro
- *               (#map-intro, SNOW-1729) being open
+ *               (#map-intro, SNOW-1729) or a phone_guide.js card
+ *               (SNOW-1756) being open
  *
  * State
  * -----
@@ -233,6 +234,7 @@
       // Not a task we can see.
     }
     if (isShown(document.getElementById('map-intro'))) return true;
+    if (isShown(document.getElementById('phone-guide-sheet'))) return true;
     // A form panel: an overlay sheet with no detents (a task, not an object
     // sheet), or any sheet holding a form that fits its content. Floating
     // banners and toasts hide by class (data-overlay-hide) and are not
@@ -501,10 +503,14 @@
       turnOnAlerts(card);
     });
     const show = () => card.classList.remove('hidden');
-    const welcome = document.getElementById('map-intro');
     // Never over the first-launch intro (map_intro.js, which has opened it
-    // by now if it opens by itself): wait for it to close.
-    const ready = () => !welcome || !isShown(welcome);
+    // by now if it opens by itself), nor over the card that follows it on a
+    // phone (phone_guide.js, SNOW-1756): wait for them to close.
+    const firsts = [
+      document.getElementById('map-intro'),
+      document.getElementById('phone-guide-sheet'),
+    ];
+    const ready = () => !firsts.some(isShown);
     if (ready()) {
       show();
       return;
@@ -514,7 +520,9 @@
       observer.disconnect();
       show();
     });
-    observer.observe(welcome, { attributes: true, attributeFilter: ['hidden', 'class'] });
+    firsts.forEach((el) => {
+      if (el) observer.observe(el, { attributes: true, attributeFilter: ['hidden', 'class'] });
+    });
   }
 
   /**

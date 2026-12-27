@@ -9,7 +9,8 @@ SNOW-419 ``map.community_reports.*`` allowlist addition, and the SNOW-462
 ``pwa.mutation.discarded`` addition (mutation-queue account-change /
 principal-mismatch discards), and the SNOW-1582 ``pwa.download.failed``
 event with its property checks, the SNOW-1729 ``map.intro.*`` events, and the
-SNOW-1758 ``map.tab.tapped`` event.
+SNOW-1758 ``map.tab.tapped`` event, and the SNOW-1756 ``map.phone_guide.*``
+events.
 """
 
 from __future__ import annotations
@@ -391,3 +392,26 @@ class TestIntroEvents:
                     "client_version": "2026.12.23.abc",
                 }
             )
+
+
+class TestPhoneGuideEventsAllowlisted:
+    """SNOW-1756: the cards that say how to use the phone's bar."""
+
+    @pytest.mark.parametrize(
+        ("event", "properties"),
+        [
+            ("map.phone_guide.shown", {"card": "panels", "trigger": "auto"}),
+            ("map.phone_guide.chosen", {"choice": "weather"}),
+        ],
+    )
+    def test_parse_payload_accepts_it_with_its_properties(
+        self, event: str, properties: dict[str, str]
+    ) -> None:
+        """Each event, carrying what phone_guide.js sends, parses cleanly."""
+        envelope = {
+            "event": event,
+            "timestamp": "2026-12-27T10:00:00+00:00",
+            "client_version": "2026.12.27.abc",
+            "properties": properties,
+        }
+        assert parse_payload(envelope) == [envelope]

@@ -318,6 +318,15 @@ describe('snowdesk:map-help-requested', () => {
     const [step] = currentStepAndTotal();
     expect(step).toBe(1);
   });
+
+  it('does nothing with the phone\'s bar by subject (SNOW-1756)', async () => {
+    buildFixture({ noAutostart: true });
+    await loadModules();
+    window.pwaPhoneTabsCore = { inGate: () => true };
+    document.dispatchEvent(new CustomEvent('snowdesk:map-help-requested'));
+    expect(overlayHidden()).toBe(true);
+    delete window.pwaPhoneTabsCore;
+  });
 });
 
 describe('the ring follows its target\'s shape (18 Nov 2026)', () => {

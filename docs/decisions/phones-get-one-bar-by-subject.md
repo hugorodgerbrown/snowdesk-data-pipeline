@@ -68,6 +68,20 @@ flag off.
   panel to its front before it closes it. A warning that matters to a decision
   is never only on the back, which is why "No colour does not mean safe" now
   stands under Problem terrain.
+- **Onboarding points at the panels** (SNOW-1756). The eight-card intro stays:
+  it says what Snowdesk is. After it, once, comes **One map, five panels**, a
+  line for each tab that opens it. A reader who had seen the intro under the
+  first bar gets **The bar has changed** instead, once: where Today, the
+  forecast and Help went. The "?" menu brings the first back, with **Controls
+  on the map** below it (the date, search, Layers, where you are, zoom, 2D and
+  3D). All three are contents of one sheet (`_phone_guide.html`).
+  `phone_guide_core.js` keeps one key per device and decides; a link, a guide
+  or an open sheet puts a card off to the next load.
+- **No tour in the gate.** Map tour, help mode and Test 3D are not offered
+  there, since they describe controls the bar replaced or name a panel that
+  explains itself. `data-phone-gate="in"` and `"out"` mark a row or a button
+  for one side of the gate. The Help page gives the phone's way first in each
+  topic whose control moved (`help/_on_a_phone.html`).
 - **Three marks on a tab, never colour alone.** Open is the black bar and
   `aria-expanded`. Blue (`data-layers-on`) says one of the subject's layers
   is drawn, and hidden words say the same to a screen reader. The red dot
@@ -153,5 +167,9 @@ settings in one place, under a word people already use.
 - **Keeping Today as a tab.** Avalanche and Weather cover it between them,
   and two lists of the same bulletins would drift.
 - **Help in the bar.** It is not a subject; it stays on the map's "?".
+- **A tour of the five panels.** Five steps to read before the map can be
+  used, about panels that each carry their own help.
+- **Dropping the intro on phones.** It is the homepage, a picture of what
+  Snowdesk does, and says nothing about how to use it (Hugo, 27 Dec 2026).
 - **Every screen at once.** On a desktop the roundels and docked panels
   have the room a phone lacks.

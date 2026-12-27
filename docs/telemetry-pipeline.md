@@ -258,6 +258,11 @@ change the frozenset + document the property shape here.
   bar was the map's; `bar` is `app`, or `subject` for that second bar. No day, place or object. A fivebar goal, and sent only while the
   reader shares usage data, so it compares tabs with each other and does
   not count users.
+- **How to use the map with that bar** (SNOW-1756): `map.phone_guide.shown`,
+  from `static/js/phone_guide.js`, with the `card` (`panels`, `controls` or
+  `moved`) and the `trigger` (`auto` when it opened by itself, `menu` from
+  the "?"), and `map.phone_guide.chosen` with the `choice`, the tab whose
+  line was tapped. In the pipeline only.
 - **Uncaught client errors** (SNOW-894 — `js.error`, deliberately its own
   namespace): every uncaught exception and unhandled rejection, from
   `static/js/error_reporting.js`. See the emitter table below for the

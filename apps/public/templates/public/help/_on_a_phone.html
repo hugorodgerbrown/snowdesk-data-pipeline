@@ -1,0 +1,26 @@
+{% load app_tabbar i18n %}
+{% comment %}
+public/help/_on_a_phone.html — where a Help topic's control is in the app on a
+phone, whose bar by subject moved it (SNOW-1756). Every topic says it in this
+one way, before the directions for the other screens.
+
+Renders nothing unless the page carries that bar (the phone_tabs flag), so a
+reader without it meets no word of it. The public MCP docs render a topic with
+no request, and so without it too.
+
+Parameters:
+  text   (string) — the translated direction.
+  testid (string) — ``data-testid``.
+  other  (bool) — instead, the lead-in to the other screens' directions, for
+         the start of their own paragraph. Takes neither of the above.
+{% endcomment %}
+{% phone_tabs_on as phone_tabs %}
+{% if phone_tabs %}
+    {% if other %}
+        <strong>{% trans "On a computer, a tablet or in a browser." %}</strong>
+    {% else %}
+        <p class="mb-3 rounded-sm bg-bg px-3 py-2 last:mb-0" data-help-on-a-phone data-testid="{{ testid }}">
+            <strong>{% trans "In the app on a phone." %}</strong> {{ text }}
+        </p>
+    {% endif %}
+{% endif %}

@@ -27,7 +27,11 @@
  *   resort   starts the "Find a resort" walkthrough
  *            ('snowdesk:resort-guide-requested', map_resort_guide.js);
  *   example  a link to routes:example, the example route and its
- *            walkthrough; rendered only while an example is set.
+ *            walkthrough; rendered only while an example is set;
+ *   routes   the Routes panel, in the example's place on a phone with the
+ *            bar by subject. There `region` opens the region alone, since
+ *            each panel explains itself and help mode is not offered
+ *            (SNOW-1756).
  *
  * The hand-offs wait for the page: the intro opens at parse time, before
  * the guides below it (and map.js, whose region listener is bound only
@@ -52,7 +56,7 @@
  * per showing, for the card the list comes to rest on ('scrollend', or a
  * short pause in scrolling where the browser has no scrollend), never one
  * passed in a fling; 'map.intro.chosen' {choice: start | region | resort |
- * example | close, index}. telemetry.js loads after this module, so what
+ * example | routes | close, index}. telemetry.js loads after this module, so what
  * is sent at parse time waits for DOMContentLoaded.
  *
  * A map overlay: it registers with window.pwaMapOverlays
@@ -265,13 +269,15 @@
   };
 
   /**
-   * Close it, saying what was chosen and on which card.
+   * Close it, saying what was chosen and on which card. The page hears it
+   * too: phone_guide.js follows it with a card of its own.
    *
-   * @param {string} choice start | region | resort | example | close
+   * @param {string} choice start | region | resort | example | routes | close
    */
   const answer = (choice) => {
     emit('map.intro.chosen', { choice: choice, index: carousel.current() + 1 });
     hide();
+    document.dispatchEvent(new CustomEvent('snowdesk:map-intro-closed', { detail: { choice: choice } }));
   };
 
   // ---------------------------------------------------------------------
@@ -362,7 +368,16 @@
     if (choice === 'region') {
       answer('region');
       const row = sample();
-      if (row) demo('snowdesk:region-open', { region_id: row.region_id });
+      if (!row) return;
+      const detail = { region_id: row.region_id };
+      if (self.pwaPhoneTabsCore?.inGate()) {
+        whenPageReady(() => whenMapReady(() => {
+          document.dispatchEvent(new CustomEvent('snowdesk:region-open', { detail: detail }));
+        }));
+      } else demo('snowdesk:region-open', detail);
+    } else if (choice === 'routes') {
+      answer('routes');
+      whenPageReady(() => window.pwaPhoneTabs?.select('routes'));
     } else if (choice === 'resort') {
       answer('resort');
       whenPageReady(() => document.dispatchEvent(new CustomEvent('snowdesk:resort-guide-requested')));

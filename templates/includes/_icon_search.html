@@ -1,0 +1,23 @@
+{% comment %}
+templates/includes/_icon_search.html — the search glyph: a magnifier. The
+map's search pill, and its line in "Controls on the map" (SNOW-1756).
+
+Parameters (passed via {% include … with … %}):
+  size      (int, optional) — rendered px, both axes. Default 18.
+  svg_class (string, optional) — classes on the <svg>.
+{% endcomment %}
+<svg
+    {% if svg_class %}class="{{ svg_class }}"{% endif %}
+    width="{{ size|default:18 }}"
+    height="{{ size|default:18 }}"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+>
+    <circle cx="11" cy="11" r="7" />
+    <path d="m20 20-3-3" />
+</svg>

@@ -672,8 +672,11 @@
     else leave();
   }, true);
 
-  // SNOW-1230: the "?" menu's "Map tour".
-  document.addEventListener('snowdesk:map-help-mode-requested', enter);
+  // SNOW-1230: the "?" menu's "Map tour". Not with the phone's bar by subject,
+  // whose panels explain themselves (SNOW-1756).
+  document.addEventListener('snowdesk:map-help-mode-requested', () => {
+    if (!self.pwaPhoneTabsCore?.inGate()) enter();
+  });
 
   // The tour opening (from anywhere) ends help mode: the two would talk
   // over each other about the same controls.

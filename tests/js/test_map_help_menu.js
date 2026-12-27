@@ -23,6 +23,8 @@ function buildFixture() {
         <button type="button" data-action="help-menu-close">×</button>
       </div>
       <button type="button" data-help-menu="welcome">Where to start</button>
+      <button type="button" data-help-menu="panels">One map, five panels</button>
+      <button type="button" data-help-menu="controls">Controls on the map</button>
       <button type="button" data-help-menu="help-mode">Map tour</button>
       <button type="button" data-help-menu="test-3d">Test 3D on this device</button>
       <button type="button" data-help-menu="relief-tuning">Tune the relief</button>
@@ -143,6 +145,20 @@ describe('the items', () => {
     expect(menu().hidden).toBe(true);
     expect(window.pwaTelemetry.emit).toHaveBeenCalledWith('map.help_menu.chosen', { choice: 'welcome' });
     document.removeEventListener('snowdesk:map-welcome-requested', welcome);
+  });
+
+  it.each(['panels', 'controls'])('"%s" opens its card once the press has finished (SNOW-1756)', async (card) => {
+    window.pwaPhoneGuide = { open: vi.fn() };
+    request();
+
+    menu().querySelector(`[data-help-menu="${card}"]`).click();
+
+    expect(menu().hidden).toBe(true);
+    expect(window.pwaPhoneGuide.open).not.toHaveBeenCalled();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(window.pwaPhoneGuide.open).toHaveBeenCalledWith(card, 'menu');
+    expect(window.pwaTelemetry.emit).toHaveBeenCalledWith('map.help_menu.chosen', { choice: card });
+    delete window.pwaPhoneGuide;
   });
 
   it('"Map tour" asks for help mode', () => {
