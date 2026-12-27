@@ -3369,6 +3369,29 @@ a.season-day:focus-visible {
   background: var(--color-text-1);
 }
 
+/* The bar by subject (SNOW-1754, includes/_phone_tabbar.html). Its two
+   marks are independent: the short black bar and full-strength name while
+   the tab's panel is open, blue strokes while a switch in the panel is on. */
+.app-tab[aria-expanded="true"] {
+  color: var(--color-text-1);
+}
+
+.app-tab[aria-expanded="true"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 32px;
+  height: 3px;
+  margin-left: -16px;
+  border-radius: 0 0 3px 3px;
+  background: var(--color-text-1);
+}
+
+.app-tab[data-layers-on] > svg {
+  color: var(--color-accent);
+}
+
 .app-tab:focus-visible {
   outline: 2px solid var(--color-ring-selected);
   outline-offset: -4px;
@@ -3433,7 +3456,13 @@ a.season-day:focus-visible {
     padding-bottom: var(--app-tabbar-h);
   }
 
-  body > footer[data-testid="site-footer"] {
+  /* The first bar replaces the footer everywhere. The bar by subject has no
+     Help tab, so off the map the footer keeps its Help and legal links
+     (SNOW-1754); on the map, and under the phone homepage's intro, there is
+     no room under the page for one. */
+  :root:not([data-phone-tabs]) body > footer[data-testid="site-footer"],
+  body.map-fullscreen > footer[data-testid="site-footer"],
+  body.home-intro-page > footer[data-testid="site-footer"] {
     display: none;
   }
 
@@ -3452,6 +3481,12 @@ a.season-day:focus-visible {
      which its tabs and + roundel replace, and the avatar menu's Trips,
      which is a Saved tab there. */
   .app-hidden {
+    display: none !important;
+  }
+
+  /* What only the first bar replaces: the avatar menu's Today, which has a
+     tab there and none on the bar by subject (SNOW-1754). */
+  :root:not([data-phone-tabs]) .app-tabbar-hidden {
     display: none !important;
   }
 }

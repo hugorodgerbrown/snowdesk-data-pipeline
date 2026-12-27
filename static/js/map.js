@@ -167,7 +167,9 @@
   if (MAP_MODES_ENABLED) {
     let storedMode = null;
     try { storedMode = localStorage.getItem(MAP_MODE_CORE.STORAGE_KEY); } catch (_) { /* private mode */ }
-    bootMode = MAP_MODE_CORE.readMode(location.search, storedMode);
+    // SNOW-1754: the phone's bar has no Conditions switch, so nothing may
+    // be held there. Asked here, so the first frame has the day's layers.
+    bootMode = MAP_MODE_CORE.readMode(location.search, storedMode, !!self.pwaPhoneTabsCore?.inGate());
     for (const key of MAP_MODE_CORE.suppressedIn(bootMode)) modeSuppressedKeys.add(key);
   }
   // SNOW-1449: the view, flat or 3-D (map_view_core.js), beside the mode.

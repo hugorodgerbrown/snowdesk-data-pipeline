@@ -48,6 +48,11 @@
  *     Conditions on and moves the map to today, not the day the reader
  *     left. The calendar's Today calls it.
  *
+ * WHERE THE PHONE'S BAR BY SUBJECT IS DRAWN (SNOW-1754, phone_tabs_core.js)
+ * map.css hides both switches, because Avalanche and Weather carry the
+ * day's layers. Conditions is then always on, at boot and when a phone is
+ * turned upright, so nothing stays held with no switch to bring it back.
+ *
  * The Today panel's sun is a panel, not a map surface, and stays in both.
  *
  * Loaded after map.js, map_season_ribbon.js, map_day_nav.js,
@@ -97,7 +102,11 @@
     }
   };
 
-  let mode = core.readMode(location.search, readStored());
+  // SNOW-1754: where the phone's bar by subject is drawn there is no
+  // Conditions switch, so Conditions is always on. The write-through below
+  // then stores that and takes ?mode= off the URL.
+  const phoneTabs = self.pwaPhoneTabsCore;
+  let mode = core.readMode(location.search, readStored(), !!phoneTabs?.inGate());
 
   /** Both Conditions switches: the date row's and the layers menu's. */
   const switches = /** @type {HTMLElement[]} */ ([
@@ -256,6 +265,12 @@
   }
   render();
   renderDay();
+
+  // The bar can appear after boot: a phone turned upright. Release what
+  // Conditions off was holding, since its switch has just gone.
+  phoneTabs?.onGateChange((inGate) => {
+    if (inGate) setMode(core.MODES.DATED);
+  });
 
   window.pwaMapMode = Object.freeze({
     get: () => mode,

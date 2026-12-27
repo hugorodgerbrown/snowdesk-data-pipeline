@@ -87,6 +87,40 @@ describe('taps off the map', () => {
   });
 });
 
+describe('the bar by subject (SNOW-1754)', () => {
+  /** The bar as _phone_tabbar.html renders it, reduced. */
+  function subjectBar({ onMap, open = null }) {
+    const tag = onMap ? 'button' : 'a';
+    const tabs = ['avalanche', 'weather', 'terrain', 'routes', 'saved']
+      .map((name) => `<${tag} data-app-tab="${name}" aria-expanded="${name === open}">${name}</${tag}>`)
+      .join('');
+    document.body.innerHTML = `
+      <div data-app-tabbar data-phone-tabbar${onMap ? ' data-phone-tabbar-on-map' : ''}>${tabs}</div>`;
+  }
+
+  it.each(['avalanche', 'weather', 'terrain', 'routes', 'saved'])('counts %s as opening', (name) => {
+    subjectBar({ onMap: true });
+    tab(name).click();
+    expect(emit.mock.calls).toEqual([
+      ['map.tab.tapped', { tab: name, opens: true, on_map: true, bar: 'subject' }],
+    ]);
+  });
+
+  it('counts the open tab as closing', () => {
+    subjectBar({ onMap: true, open: 'terrain' });
+    tab('terrain').click();
+    expect(emit.mock.calls[0][1].opens).toBe(false);
+  });
+
+  it('counts a link on another page', () => {
+    subjectBar({ onMap: false });
+    tab('routes').click();
+    expect(emit).toHaveBeenCalledWith('map.tab.tapped', {
+      tab: 'routes', opens: true, on_map: false, bar: 'subject',
+    });
+  });
+});
+
 describe('what is not counted', () => {
   it('ignores a click outside the bar', () => {
     bar({ onMap: true });

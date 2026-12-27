@@ -7,6 +7,9 @@ The answers the map and an apps/public page must give identically:
   switch (SNOW-1586; the Dated / Terrain toggle until then). The /help/
   page reads it too, so the topic describing the switch shows exactly
   where the switch does.
+- ``phone_tabs_enabled`` — whether a request's pages carry the phone's bar
+  by subject (SNOW-1754). base.html reads it too, through the
+  ``{% phone_tabs_on %}`` tag, since the bar is on every page.
 - ``map_3d_view_enabled`` — whether a request gets the map's 3D view: the
   ``map_3d`` flag alone (SNOW-1451) for any reader, or a route
   share's 3D grant for anyone (SNOW-1469). The home page and ``/offline/``
@@ -69,6 +72,25 @@ def map_modes_enabled(request: HttpRequest) -> bool:
 
     """
     return bool(waffle.flag_is_active(request, "map_modes"))
+
+
+def phone_tabs_enabled(request: HttpRequest) -> bool:
+    """Whether this request's pages carry the phone's bar by subject (SNOW-1754).
+
+    Behind the ``phone_tabs`` waffle flag. The answer is the page's, not the
+    screen's: the bar is then drawn only in the installed app on a phone, by
+    the stylesheets and ``static/js/phone_tabs_core.js``. Waffle keeps a
+    flag it has read, so the bar, ``<html>`` and the map ask it freely.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        True when the pages render the five subject tabs in place of the
+        installed app's first bar.
+
+    """
+    return bool(waffle.flag_is_active(request, "phone_tabs"))
 
 
 # Where ``map_3d_view_enabled`` keeps its answer on the request: /map/ asks

@@ -29,6 +29,10 @@ Covers:
     card, heights and fit rule sit in the phone query every phone shares,
     not in the gate (SNOW-1486). No browser here runs standalone, so the
     stylesheets are read as text.
+  - Behind the ``phone_tabs`` flag (SNOW-1754), the bar by subject in its
+    place: five tabs in order, buttons on the map and links to
+    /map/?tab=… elsewhere, ``<html data-phone-tabs>``, and what the gate
+    then hides and gives back. Its panels are in tests/map/test_map_page.py.
 """
 
 from __future__ import annotations
@@ -567,6 +571,8 @@ class TestOnTheMap:
         # SNOW-1520: the rail's flyout sits between, after the Saved it asks.
         assert scripts.index("saved_flyout.js") == saved + 1
         assert saved == scripts.index("app_tabbar.js") - 2
+        # SNOW-1754: the core before the bar that reads it.
+        assert scripts.index("phone_tabs_core.js") < scripts.index("phone_tabs.js")
 
 
 class TestTheStateTag:
@@ -913,3 +919,129 @@ class TestTheGate:
         script = Path(settings.BASE_DIR, "static/js/app_tabbar.js").read_text()
         assert "swap" not in script
         assert "SWAP_MS" not in script
+
+
+PHONE_TABS = ("avalanche", "weather", "terrain", "routes", "saved")
+
+
+@pytest.mark.django_db
+class TestTheBarBySubject:
+    """The five subject tabs, behind ``phone_tabs`` (SNOW-1754)."""
+
+    def _bar(self, content: str) -> str:
+        """Return the subject bar's markup from a page."""
+        match = re.search(
+            r'<div\s+role="navigation".*?data-testid="phone-tabbar".*?</div>',
+            content,
+            re.S,
+        )
+        assert match, "no subject bar on the page"
+        return match.group(0)
+
+    def test_the_flag_off_keeps_the_first_bar(self, client: Client) -> None:
+        for name in ("map", "help"):
+            content = client.get(reverse(f"public:{name}")).content.decode()
+            assert 'data-testid="app-tabbar"' in content, name
+            assert 'data-testid="phone-tabbar"' not in content, name
+            opener = re.search(r"<html\b[^>]*>", content)
+            assert opener and "data-phone-tabs" not in opener.group(0), name
+
+    @override_flag("phone_tabs", active=True)
+    def test_every_page_carries_it_in_the_first_bars_place(
+        self, client: Client
+    ) -> None:
+        user = UserFactory.create()
+        client.force_login(user)
+        for kind, url in _representative_urls(user).items():
+            content = client.get(url).content.decode()
+            assert content.count('data-testid="phone-tabbar"') == 1, kind
+            assert 'data-testid="app-tabbar"' not in content, kind
+            opener = re.search(r"<html\b[^>]*>", content)
+            assert opener and "data-phone-tabs" in opener.group(0), kind
+
+    @override_flag("phone_tabs", active=True)
+    def test_on_the_map_the_tabs_are_buttons(self, client: Client) -> None:
+        bar = self._bar(client.get(reverse("public:map")).content.decode())
+        order = re.findall(r'<(a|button)\b[^>]*data-app-tab="(\w+)"', bar)
+        assert order == [("button", tab) for tab in PHONE_TABS]
+        assert "data-phone-tabbar-on-map" in bar
+        assert bar.count('aria-expanded="false"') == 5
+        # The hidden words behind the blue strokes: every tab but Saved.
+        assert bar.count("data-app-tab-layers-on") == 4
+        assert "aria-current" not in bar
+
+    @override_flag("phone_tabs", active=True)
+    def test_elsewhere_they_are_links_to_the_map(self, client: Client) -> None:
+        bar = self._bar(client.get(reverse("public:help")).content.decode())
+        links = re.findall(r'<a\b[^>]*href="([^"]+)"[^>]*data-app-tab="(\w+)"', bar)
+        assert links == [(f"/map/?tab={tab}", tab) for tab in PHONE_TABS]
+        assert "data-phone-tabbar-on-map" not in bar
+        assert "aria-expanded" not in bar
+        assert "aria-current" not in bar
+
+    @override_flag("phone_tabs", active=True)
+    def test_the_help_menu_leaves_the_key_to_its_roundel(self, client: Client) -> None:
+        content = client.get(reverse("public:map")).content.decode()
+        assert 'data-testid="map-help-menu-key"' not in content
+        # The map's footer stays hidden, so the legal line stays here.
+        assert 'data-testid="map-help-menu-legal"' in content
+
+    def test_the_tag_without_a_request_says_no(self) -> None:
+        out = Template("{% load app_tabbar %}{% phone_tabs_on as on %}{{ on }}").render(
+            Context({})
+        )
+        assert out == "False"
+
+
+class TestTheGateBySubject:
+    """What the gate hides and gives back under ``data-phone-tabs``."""
+
+    main = _gated_blocks(Path(settings.BASE_DIR, "src/css/main.css").read_text())
+    map_css = _gated_blocks(Path(settings.BASE_DIR, "static/css/map.css").read_text())
+
+    def _hidden(self, css: str) -> set[str]:
+        """Return every selector the gate sets to ``display: none``."""
+        css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+        return {
+            selector.strip()
+            for selectors in re.findall(r"([^{}]+)\{\s*display:\s*none[^}]*\}", css)
+            for selector in selectors.split(",")
+        }
+
+    def test_the_footer_comes_back_off_the_map_only(self) -> None:
+        footer = 'footer[data-testid="site-footer"]'
+        rules = {s for s in self._hidden(self.main) if footer in s}
+        assert rules == {
+            # The first bar hides it on every page.
+            f":root:not([data-phone-tabs]) body > {footer}",
+            # The map and the phone homepage have no room for one.
+            f"body.map-fullscreen > {footer}",
+            f"body.home-intro-page > {footer}",
+        }
+
+    def test_the_sun_the_question_mark_and_the_key_come_back(self) -> None:
+        hidden = self._hidden(self.map_css)
+        for roundel in (
+            "#map-today-panel-toggle",
+            "#map-help-toggle",
+            "#map-legend-toggle",
+        ):
+            assert f":root:not([data-phone-tabs]) {roundel}" in hidden
+            assert roundel not in hidden
+        # Saved has its tab on either bar.
+        assert "#map-saved-rail" in hidden
+
+    def test_conditions_goes_only_with_the_flag(self) -> None:
+        hidden = self._hidden(self.map_css)
+        for control in ("#map-conditions-switch", "[data-map-conditions-group]"):
+            assert f":root[data-phone-tabs] {control}" in hidden
+            assert control not in hidden
+
+    def test_the_avatar_menus_today_hides_only_under_the_first_bar(self) -> None:
+        assert ":root:not([data-phone-tabs]) .app-tabbar-hidden" in self._hidden(
+            self.main
+        )
+
+    def test_the_script_and_the_stylesheets_share_one_gate(self) -> None:
+        core = Path(settings.BASE_DIR, "static/js/phone_tabs_core.js").read_text()
+        assert f"const GATE = '{GATE.removeprefix('@media ')}';" in core

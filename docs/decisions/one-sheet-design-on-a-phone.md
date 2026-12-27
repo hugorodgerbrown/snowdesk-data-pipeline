@@ -23,6 +23,9 @@ sheets (resort, pin, region, weather, rest zone, the route rail):
   `positionMenu()` in `static/js/map_basemap_picker.js` writes nothing on
   a phone, as `static/js/map_overlay_bounds.js` writes nothing for a
   sheet.
+- **The subject panels too** (SNOW-1754, `phone_tabs`): Avalanche,
+  Weather, Terrain and Routes are cards that open at half
+  ([`phones-get-one-bar-by-subject.md`](phones-get-one-bar-by-subject.md)).
 - **One header.** A grab handle, then the title and × on one row.
   Saved's is the star and **Saved** (SNOW-1518; **Saved items** before),
   with its tabs on the row below and the + right beside them

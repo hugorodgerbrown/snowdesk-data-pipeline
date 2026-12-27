@@ -134,7 +134,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   for (const name of [
     'pwaBulletinsLayer', 'pwaWeatherLayer', 'pwaCommunityReportsOverlay', 'pwaBulletinTerrain',
-    'pwaTerrainFilter', 'pwaSkiTours', 'pwaRestZones', 'pwaMapMode',
+    'pwaTerrainFilter', 'pwaSkiTours', 'pwaRestZones', 'pwaMapMode', 'pwaPhoneTabsCore',
   ]) {
     delete window[name];
   }
@@ -457,5 +457,57 @@ describe('toConditionsToday (SNOW-1422)', () => {
 
     expect(modeEvents).toEqual([]);
     expect(scrubs).toEqual([{ date: '2026-02-12', source: 'today' }]);
+  });
+});
+
+describe("where the phone's bar by subject is drawn (SNOW-1754)", () => {
+  /** Stub phone_tabs_core.js's two questions; returns a way to turn the phone. */
+  const stubGate = (inGate) => {
+    const heard = [];
+    window.pwaPhoneTabsCore = { inGate: () => inGate, onGateChange: (fn) => heard.push(fn) };
+    return (now) => heard.forEach((fn) => fn(now));
+  };
+
+  it('boots with Conditions on over a stored terrain, and forgets it', async () => {
+    localStorage.setItem(STORAGE_KEY, 'terrain');
+    stubGate(true);
+    await load();
+    expect(window.pwaMapMode.get()).toBe('dated');
+    expect(localStorage.getItem(STORAGE_KEY)).toBe('dated');
+    expect(location.search).toBe('?d=2026-02-10&panel=routes');
+    // map.js read the same answer at boot, so there is nothing to release.
+    expect(calls).toEqual([]);
+  });
+
+  it('boots with Conditions on over a linked ?mode=terrain, and cleans the link', async () => {
+    history.replaceState(null, '', '/map/?d=2026-02-10&mode=terrain&panel=routes');
+    stubGate(true);
+    await load();
+    expect(window.pwaMapMode.get()).toBe('dated');
+    expect(localStorage.getItem(STORAGE_KEY)).toBe('dated');
+    expect(location.search).toBe('?d=2026-02-10&panel=routes');
+  });
+
+  it('releases every held layer when the bar appears after a terrain boot', async () => {
+    history.replaceState(null, '', '/map/?d=2026-02-10&mode=terrain');
+    const turn = stubGate(false);
+    await load();
+    expect(window.pwaMapMode.get()).toBe('terrain');
+    calls = [];
+    turn(true);
+    expect(window.pwaMapMode.get()).toBe('dated');
+    expect(calls.map(([name]) => name).sort()).toEqual([...ALL_HOOKS].sort());
+    expect(calls.every(([, , active]) => active === false)).toBe(true);
+    expect(localStorage.getItem(STORAGE_KEY)).toBe('dated');
+    expect(location.search).toBe('?d=2026-02-10');
+  });
+
+  it('changes nothing as the bar goes, or outside the gate', async () => {
+    localStorage.setItem(STORAGE_KEY, 'terrain');
+    const turn = stubGate(false);
+    await load();
+    turn(false);
+    expect(window.pwaMapMode.get()).toBe('terrain');
+    expect(location.search).toContain('mode=terrain');
   });
 });

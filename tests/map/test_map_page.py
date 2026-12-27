@@ -789,7 +789,8 @@ def test_help_mode_names_only_controls_the_page_draws() -> None:
 
 
 @pytest.mark.django_db
-def test_help_mode_links_each_card_to_a_help_topic() -> None:
+@pytest.mark.parametrize("phone_tabs", [False, True])
+def test_help_mode_links_each_card_to_a_help_topic(phone_tabs: bool) -> None:
     """
     SNOW-1119: each card's "More in Help" lands on a topic that exists.
 
@@ -800,7 +801,10 @@ def test_help_mode_links_each_card_to_a_help_topic() -> None:
     """
     client = Client()
     client.force_login(UserFactory.create())
-    with override_flag("map_modes", active=True):
+    with (
+        override_flag("map_modes", active=True),
+        override_flag("phone_tabs", active=phone_tabs),
+    ):
         content = client.get(reverse("public:map")).content.decode()
         help_page = client.get(reverse("public:help")).content.decode()
 
@@ -5160,3 +5164,104 @@ def test_a_visitor_gets_no_your_season_row(flag: bool) -> None:
     content = _map_as(signed_in=False, flag=flag)
 
     assert 'data-overlay-key="your_season"' not in content
+
+
+# ── The phone's four subject panels (SNOW-1754) ─────────────────────────────
+
+SUBJECTS = ("avalanche", "weather", "terrain", "routes")
+# phone_tabs_core.js's MASTERS: the switches with no data-overlay-key.
+PANEL_MASTERS = {"danger": "bulletins", "ski_touring": "ski_touring"}
+
+
+def _subject_map(
+    *, signed_in: bool = True, terrain: bool = True, drawing: bool = True
+) -> str:
+    """Return /map/ with the ``phone_tabs`` flag on and each row's gate set."""
+    client = Client()
+    if signed_in:
+        client.force_login(UserFactory.create())
+    url = "https://tiles.example/{z}/{x}/{y}.png" if terrain else ""
+    with (
+        override_flag("phone_tabs", active=True),
+        override_flag("map_modes", active=True),
+        override_flag("route_drawing", active=drawing),
+        override_settings(TERRAIN_CLASS_TILE_URL=url, TERRAIN_MSA_TILE_URL=url),
+    ):
+        return client.get(reverse("public:map")).content.decode()
+
+
+def _panel_rows(content: str, subject: str) -> list[str]:
+    """Return a panel's switches and lead rows, in order."""
+    opener = f'<template id="subject-{subject}-sheet-template">'
+    start = content.index(opener)
+    body = content[start : content.index("</template>", start)]
+    return re.findall(r'data-panel-(?:switch|lead)="([\w-]+)"', body)
+
+
+@pytest.mark.django_db
+def test_no_subject_panel_without_the_flag() -> None:
+    """The panels ship behind ``phone_tabs``."""
+    content = Client().get(reverse("public:map")).content.decode()
+    assert "subject-avalanche-sheet" not in content
+    assert "data-panel-switch" not in content
+
+
+@pytest.mark.django_db
+def test_each_subject_panel_carries_its_rows() -> None:
+    """A signed-in reader with every gate open."""
+    content = _subject_map()
+    assert {s: _panel_rows(content, s) for s in SUBJECTS} == {
+        "avalanche": [
+            "danger",
+            "problem_terrain",
+            "community_reports",
+            "avalanche-settings",
+        ],
+        "weather": ["weather"],
+        "terrain": ["terrain", "steep-terrain", "rest_zones"],
+        "routes": ["ski_touring", "routes", "your_season", "saved-routes"],
+    }
+
+
+@pytest.mark.django_db
+def test_a_gated_row_goes_with_its_gate() -> None:
+    """No terrain tiles, no route drawing, signed out."""
+    content = _subject_map(signed_in=False, terrain=False, drawing=False)
+    assert {s: _panel_rows(content, s) for s in SUBJECTS} == {
+        "avalanche": ["danger", "community_reports", "avalanche-settings"],
+        "weather": ["weather"],
+        "terrain": [],
+        "routes": ["routes", "saved-routes"],
+    }
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("everything", [True, False])
+def test_every_panel_switch_has_the_layers_row_it_presses(everything: bool) -> None:
+    """A switch with no row behind it would be dead under the thumb."""
+    content = _subject_map(signed_in=everything, terrain=everything, drawing=everything)
+    keys = re.findall(r'data-panel-switch="([\w-]+)"', content)
+    assert keys
+    for key in keys:
+        master = PANEL_MASTERS.get(key)
+        source = (
+            f'data-layer-master="{master}"' if master else f'data-overlay-key="{key}"'
+        )
+        assert source in content, key
+
+
+@pytest.mark.django_db
+def test_the_subject_sheets_are_cards_on_saveds_contract() -> None:
+    """Peek, half and full, opening at half, on the left from 640px."""
+    content = _subject_map()
+    for subject in SUBJECTS:
+        opener = re.search(rf'<div\s+id="subject-{subject}-sheet"[^>]*>', content, re.S)
+        assert opener, subject
+        for attribute in (
+            "hidden",
+            "data-sheet-card",
+            'data-detents="peek,half,full"',
+            'data-detent-initial="half"',
+            'data-sheet-side="left"',
+        ):
+            assert attribute in opener.group(0), (subject, attribute)

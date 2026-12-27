@@ -1,0 +1,370 @@
+/*
+ * tests/js/test_phone_tabs.js — the phone's bar by subject on the map
+ * (SNOW-1754): static/js/phone_tabs.js and its core, against the real sheet
+ * controller (map_sheet.js), the real one-overlay-at-a-time registry
+ * (map_overlay_exclusivity.js) and the real × handler (overlays.js).
+ *
+ * Pinned here:
+ *   - a tab opens its panel, closes it on a second tap, and gives way to
+ *     another tab, one panel at a time, handing the card's height on; only
+ *     a first open rises;
+ *   - a panel and an object sheet replace each other;
+ *   - opening and closing a panel switch no layer; a switch in a panel
+ *     presses its Layers row and shows that row's state;
+ *   - the black bar (aria-expanded) and the blue strokes (data-layers-on)
+ *     are independent, a secondary switch counts, Saved is never blue, and
+ *     a screen reader hears both;
+ *   - ?tab= opens its panel once, inside the gate; ?panel= still works;
+ *   - the bar is inert under the intro, and leaving the gate closes a panel.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const TABS = ['avalanche', 'weather', 'terrain', 'routes', 'saved'];
+
+/** Each subject panel's switches, as _subject_surfaces.html renders them. */
+const PANELS = {
+  avalanche: ['danger', 'problem_terrain', 'community_reports'],
+  weather: ['weather'],
+  terrain: ['terrain', 'rest_zones'],
+  routes: ['ski_touring', 'routes', 'your_season'],
+};
+
+const MASTERS = { danger: 'bulletins', ski_touring: 'ski_touring' };
+
+const layersRow = (key) => {
+  const attr = MASTERS[key] ? `data-layer-master="${MASTERS[key]}"` : `data-overlay-key="${key}"`;
+  return `<li data-zoom-gate="${key}">
+    <span data-zoom-hint hidden></span>
+    <button ${attr} role="menuitemcheckbox" aria-checked="false"></button></li>`;
+};
+
+const panelMarkup = (tab) => `
+  <div id="subject-${tab}-sheet" tabindex="-1" data-overlay data-sheet-card
+       data-detents="peek,half,full" data-detent-initial="half" hidden></div>
+  <template id="subject-${tab}-sheet-template">
+    <div data-sheet-drag><button data-action="dismiss">×</button></div>
+    ${PANELS[tab].map((key) => `<button role="switch" aria-checked="false" data-panel-switch="${key}">
+      <span data-panel-switch-hint hidden></span></button>`).join('')}
+    ${tab === 'avalanche' ? '<button data-panel-lead="avalanche-settings"></button>' : ''}
+    ${tab === 'terrain' ? '<button data-panel-lead="steep-terrain"></button>' : ''}
+    ${tab === 'routes' ? '<button data-panel-lead="saved-routes"></button>' : ''}
+  </template>`;
+
+const MARKUP = `
+  <div id="map-intro" hidden></div>
+  <div data-app-tabbar data-phone-tabbar data-phone-tabbar-on-map>
+    ${TABS.map((tab) => `<button data-app-tab="${tab}" aria-expanded="false">${tab}
+      ${tab === 'saved' ? '' : '<span data-app-tab-layers-on hidden>layers on</span>'}</button>`).join('')}
+  </div>
+  <div id="basemap-menu" hidden><ul>${Object.values(PANELS).flat().map(layersRow).join('')}</ul></div>
+  ${Object.keys(PANELS).map(panelMarkup).join('')}
+  <div id="region-sheet" tabindex="-1" data-overlay data-detents="peek,half,full" hidden></div>`;
+
+const $ = (id) => document.getElementById(id);
+const tab = (name) => document.querySelector(`[data-app-tab="${name}"]`);
+const sheet = (name) => $(`subject-${name}-sheet`);
+const row = (key) => document.querySelector(window.pwaPhoneTabsCore.sourceSelector(key));
+const control = (key) => document.querySelector(`[data-overlay] [data-panel-switch="${key}"]`);
+const expanded = () => TABS.filter((name) => tab(name).getAttribute('aria-expanded') === 'true');
+const blue = () => TABS.filter((name) => tab(name).hasAttribute('data-layers-on'));
+const openSheets = () => Object.keys(PANELS).filter((name) => !sheet(name).hidden);
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+let added;
+let gate;
+let presses;
+let region;
+
+/**
+ * Load fresh copies of the modules.
+ *
+ * @param {{url?: string, inGate?: boolean, flag?: boolean}} [options]
+ */
+async function load({ url = '/map/', inGate = true, flag = true } = {}) {
+  window.history.replaceState(null, '', url);
+  document.documentElement.toggleAttribute('data-phone-tabs', flag);
+  gate = { matches: inGate, listeners: [], addEventListener: (_t, fn) => gate.listeners.push(fn) };
+  window.matchMedia = vi.fn((query) => (
+    query.includes('standalone')
+      ? gate
+      : { matches: false, addEventListener: vi.fn(), addListener: vi.fn() }
+  ));
+  vi.resetModules();
+  await import('../../static/js/overlays.js');
+  await import('../../static/js/sheet_detents_core.js');
+  await import('../../static/js/map_overlay_exclusivity.js');
+  await import('../../static/js/map_sheet.js');
+  vi.spyOn(window.MapSheet, 'handOff');
+  region = window.MapSheet.attach($('region-sheet'), {});
+  await import('../../static/js/phone_tabs_core.js');
+  await import('../../static/js/phone_tabs.js');
+  await tick();
+}
+
+beforeEach(() => {
+  added = [];
+  presses = [];
+  const original = document.addEventListener.bind(document);
+  vi.spyOn(document, 'addEventListener').mockImplementation((type, fn, opts) => {
+    added.push([type, fn, opts]);
+    return original(type, fn, opts);
+  });
+  document.body.innerHTML = MARKUP;
+  // The Layers rows toggle themselves and keep the click to themselves, as
+  // map_basemap_picker.js has them.
+  $('basemap-menu').addEventListener('click', (event) => {
+    event.stopPropagation();
+    const pressed = event.target.closest('[role="menuitemcheckbox"]');
+    presses.push(pressed);
+    pressed.setAttribute('aria-checked', String(pressed.getAttribute('aria-checked') !== 'true'));
+  });
+  let saved = false;
+  window.pwaSavedPanel = {
+    open: vi.fn(() => { saved = true; }),
+    openAt: vi.fn(() => { saved = true; }),
+    close: vi.fn(() => { saved = false; }),
+    isOpen: () => saved,
+  };
+  window.pwaTodayPanel = { open: vi.fn() };
+  window.pwaMapHelpMenu = { open: vi.fn() };
+  window.pwaLayersMenu = { openAt: vi.fn() };
+  window.pwaTerrainFilterSheet = { open: vi.fn() };
+});
+
+afterEach(() => {
+  for (const [type, fn, opts] of added) document.removeEventListener(type, fn, opts);
+  for (const key of [
+    'MapSheet', 'pwaMapOverlays', 'pwaPhoneTabs', 'pwaPhoneTabsCore', 'pwaSavedPanel',
+    'pwaTodayPanel', 'pwaMapHelpMenu', 'pwaLayersMenu', 'pwaTerrainFilterSheet', 'matchMedia',
+  ]) delete window[key];
+  document.documentElement.removeAttribute('data-phone-tabs');
+  vi.restoreAllMocks();
+});
+
+describe('one panel at a time', () => {
+  it.each(Object.keys(PANELS))('opens and closes %s', async (name) => {
+    await load();
+    tab(name).click();
+    expect(openSheets()).toEqual([name]);
+    expect(expanded()).toEqual([name]);
+    expect(sheet(name).hasAttribute('data-tab-open')).toBe(true);
+    tab(name).click();
+    expect(openSheets()).toEqual([]);
+    expect(expanded()).toEqual([]);
+  });
+
+  it('swaps in place: the height is handed on and the next does not rise', async () => {
+    await load();
+    tab('avalanche').click();
+    expect(window.MapSheet.handOff).not.toHaveBeenCalled();
+    window.MapSheet.handOff.mockImplementation(() => {
+      // Before the card going has closed, or there is no height to read.
+      expect(sheet('avalanche').hidden).toBe(false);
+      return true;
+    });
+    tab('terrain').click();
+    expect(window.MapSheet.handOff).toHaveBeenCalledOnce();
+    expect(openSheets()).toEqual(['terrain']);
+    expect(sheet('terrain').hasAttribute('data-tab-open')).toBe(false);
+  });
+
+  it('swaps with Saved both ways', async () => {
+    await load();
+    tab('weather').click();
+    tab('saved').click();
+    expect(openSheets()).toEqual([]);
+    expect(window.pwaSavedPanel.open).toHaveBeenCalledWith({ rise: false });
+    expect(expanded()).toEqual(['saved']);
+    tab('routes').click();
+    expect(window.pwaSavedPanel.isOpen()).toBe(false);
+    expect(expanded()).toEqual(['routes']);
+  });
+
+  it('closes on ×, and gives the keyboard back to the tab', async () => {
+    await load();
+    tab('avalanche').click();
+    sheet('avalanche').querySelector('[data-action="dismiss"]').click();
+    await tick();
+    expect(openSheets()).toEqual([]);
+    expect(expanded()).toEqual([]);
+    expect(document.activeElement).toBe(tab('avalanche'));
+  });
+
+  it('closes an open object sheet, and is closed by one', async () => {
+    await load();
+    region.open();
+    tab('avalanche').click();
+    expect($('region-sheet').hidden).toBe(true);
+    region.open();
+    await tick();
+    expect(openSheets()).toEqual([]);
+    expect(expanded()).toEqual([]);
+  });
+});
+
+describe('the switches', () => {
+  it('changes no layer when a panel opens, swaps or closes', async () => {
+    await load();
+    for (const name of [...TABS, 'saved']) tab(name).click();
+    expect(presses).toEqual([]);
+  });
+
+  it('presses the Layers row and shows its state', async () => {
+    await load();
+    tab('avalanche').click();
+    control('danger').click();
+    expect(presses).toEqual([row('danger')]);
+    expect(control('danger').getAttribute('aria-checked')).toBe('true');
+    control('danger').click();
+    expect(control('danger').getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('opens on the state the rows already have', async () => {
+    await load();
+    row('problem_terrain').setAttribute('aria-checked', 'true');
+    tab('avalanche').click();
+    expect(control('problem_terrain').getAttribute('aria-checked')).toBe('true');
+    expect(control('community_reports').getAttribute('aria-checked')).toBe('false');
+  });
+
+  it("follows a row moved elsewhere, its offline state and its zoom hint", async () => {
+    await load();
+    tab('terrain').click();
+    const source = row('rest_zones');
+    const hint = source.parentElement.querySelector('[data-zoom-hint]');
+    hint.textContent = '· zoom in';
+    hint.hidden = false;
+    source.setAttribute('aria-disabled', 'true');
+    source.setAttribute('aria-checked', 'true');
+    await tick();
+    expect(control('rest_zones').getAttribute('aria-checked')).toBe('true');
+    expect(control('rest_zones').getAttribute('aria-disabled')).toBe('true');
+    expect(control('rest_zones').querySelector('[data-panel-switch-hint]').textContent).toBe('· zoom in');
+  });
+});
+
+describe('the two marks', () => {
+  it('turns blue for a layer with every panel shut', async () => {
+    await load();
+    row('weather').setAttribute('aria-checked', 'true');
+    await tick();
+    expect(blue()).toEqual(['weather']);
+    expect(expanded()).toEqual([]);
+    expect(tab('weather').querySelector('[data-app-tab-layers-on]').hidden).toBe(false);
+  });
+
+  it('counts a secondary switch', async () => {
+    await load();
+    row('rest_zones').setAttribute('aria-checked', 'true');
+    await tick();
+    expect(blue()).toEqual(['terrain']);
+  });
+
+  it('keeps the black bar and the blue apart', async () => {
+    await load();
+    row('danger').setAttribute('aria-checked', 'true');
+    tab('terrain').click();
+    await tick();
+    expect(blue()).toEqual(['avalanche']);
+    expect(expanded()).toEqual(['terrain']);
+    row('danger').setAttribute('aria-checked', 'false');
+    await tick();
+    expect(blue()).toEqual([]);
+    expect(expanded()).toEqual(['terrain']);
+    expect(tab('avalanche').querySelector('[data-app-tab-layers-on]').hidden).toBe(true);
+  });
+
+  it('never turns Saved blue', async () => {
+    await load();
+    for (const key of Object.values(PANELS).flat()) row(key).setAttribute('aria-checked', 'true');
+    tab('saved').click();
+    await tick();
+    expect(blue()).toEqual(['avalanche', 'weather', 'terrain', 'routes']);
+  });
+});
+
+describe('the rows that lead on', () => {
+  it.each([
+    ['avalanche', 'avalanche-settings', () => window.pwaLayersMenu.openAt, ['bulletins']],
+    ['terrain', 'steep-terrain', () => window.pwaTerrainFilterSheet.open, []],
+    ['routes', 'saved-routes', () => window.pwaSavedPanel.openAt, ['routes']],
+  ])('%s leads to %s once the tap is over', async (name, lead, opener, args) => {
+    await load();
+    tab(name).click();
+    sheet(name).querySelector(`[data-panel-lead="${lead}"]`).click();
+    expect(opener()).not.toHaveBeenCalled();
+    await tick();
+    expect(opener()).toHaveBeenCalledWith(...args);
+  });
+});
+
+describe('the address', () => {
+  it('opens ?tab= once and takes it off, the rest kept', async () => {
+    await load({ url: '/map/?tab=weather&d=2026-02-10' });
+    expect(openSheets()).toEqual(['weather']);
+    expect(window.location.search).toBe('?d=2026-02-10');
+  });
+
+  it('opens ?tab=saved', async () => {
+    await load({ url: '/map/?tab=saved' });
+    expect(window.pwaSavedPanel.open).toHaveBeenCalledOnce();
+  });
+
+  it('opens no subject panel where there is no bar, and still tidies the address', async () => {
+    await load({ url: '/map/?tab=weather', inGate: false });
+    expect(openSheets()).toEqual([]);
+    expect(window.location.search).toBe('');
+  });
+
+  it('ignores a tab it does not know', async () => {
+    await load({ url: '/map/?tab=today' });
+    expect(openSheets()).toEqual([]);
+    expect(expanded()).toEqual([]);
+  });
+
+  it.each([
+    ['today', () => window.pwaTodayPanel.open],
+    ['saved', () => window.pwaSavedPanel.open],
+    ['help', () => window.pwaMapHelpMenu.open],
+  ])('still opens ?panel=%s, at any width', async (name, opener) => {
+    await load({ url: `/map/?panel=${name}`, inGate: false });
+    expect(opener()).toHaveBeenCalledOnce();
+    expect(window.location.search).toBe('');
+  });
+
+  it("leaves map.js's own ?panel= values alone", async () => {
+    await load({ url: '/map/?panel=routes' });
+    expect(window.location.search).toBe('?panel=routes');
+    expect(expanded()).toEqual([]);
+  });
+});
+
+describe('around the bar', () => {
+  it('is inert while the intro covers it', async () => {
+    $('map-intro').hidden = false;
+    await load();
+    const bar = document.querySelector('[data-phone-tabbar]');
+    expect(bar.hasAttribute('inert')).toBe(true);
+    $('map-intro').hidden = true;
+    await tick();
+    expect(bar.hasAttribute('inert')).toBe(false);
+  });
+
+  it('closes a subject panel when the phone is turned on its side', async () => {
+    await load();
+    tab('terrain').click();
+    gate.matches = false;
+    for (const fn of gate.listeners) fn({ matches: false });
+    expect(openSheets()).toEqual([]);
+  });
+
+  it('is in the gate only with the flag and the screen together', async () => {
+    await load();
+    expect(window.pwaPhoneTabsCore.inGate()).toBe(true);
+    await load({ inGate: false });
+    expect(window.pwaPhoneTabsCore.inGate()).toBe(false);
+    await load({ flag: false });
+    expect(window.pwaPhoneTabsCore.inGate()).toBe(false);
+  });
+});

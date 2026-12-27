@@ -496,6 +496,15 @@ interface Window {
   };
   /** SNOW-1476: the installed phone app's tab bar (static/js/app_tabbar.js). */
   pwaAppTabbar: { select(tab: 'map' | 'today' | 'saved' | 'help'): void; light(): void };
+  /** SNOW-1754: where the phone's bar by subject is drawn (static/js/phone_tabs_core.js). */
+  pwaPhoneTabsCore: any;
+  /** SNOW-1754: the bar itself, on the map (static/js/phone_tabs.js). */
+  pwaPhoneTabs?: {
+    select(tab: 'avalanche' | 'weather' | 'terrain' | 'routes' | 'saved'): void;
+    openTab(): 'avalanche' | 'weather' | 'terrain' | 'routes' | 'saved' | null;
+  };
+  /** static/js/map_basemap_picker.js — open the Layers menu at one layer's options (SNOW-1754). */
+  pwaLayersMenu?: { openAt(page: string): void };
   /** static/js/map_sheet.js — the sheet controller; attach/bindDetents/handOff/toast. */
   MapSheet: any;
   /** static/js/route_rail.js — rail one below the map; open/close/cursor. */

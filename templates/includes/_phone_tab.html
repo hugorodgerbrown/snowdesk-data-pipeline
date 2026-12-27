@@ -1,0 +1,38 @@
+{% comment %}
+templates/includes/_phone_tab.html — one tab of the phone's bar by subject
+(SNOW-1754): a button on the map, a link to the map elsewhere. Only
+includes/_phone_tabbar.html includes it, and says what its marks mean.
+
+Parameters (passed via {% include … with … only %}):
+  tab    (string) — "avalanche", "weather", "terrain", "routes" or "saved".
+  label  (string) — the translated name.
+  icon   (string) — the `includes/_icon_<icon>.html` glyph's name.
+  on_map (bool)   — whether the page is the map.
+  expanded, layers_on (bool, optional) — draw the button's two marks. The
+         component library only; on the map phone_tabs.js draws them.
+{% endcomment %}
+{% load i18n %}
+{% if on_map %}
+    <button
+        type="button"
+        id="phone-tab-{{ tab }}"
+        class="app-tab"
+        data-app-tab="{{ tab }}"
+        aria-expanded="{{ expanded|yesno:'true,false' }}"
+        {% if layers_on %}data-layers-on{% endif %}
+        {% if tab != "saved" %}aria-controls="subject-{{ tab }}-sheet"{% endif %}
+    >
+        {% include "includes/_icon_"|add:icon|add:".html" with size=24 only %}
+        <span>{{ label }}</span>
+        {% if tab != "saved" %}<span
+                class="sr-only"
+                data-app-tab-layers-on
+                hidden
+            >{% trans "layers on" %}</span>{% endif %}
+    </button>
+{% else %}
+    <a href="{% url 'public:map' %}?tab={{ tab }}" class="app-tab" data-app-tab="{{ tab }}">
+        {% include "includes/_icon_"|add:icon|add:".html" with size=24 only %}
+        <span>{{ label }}</span>
+    </a>
+{% endif %}

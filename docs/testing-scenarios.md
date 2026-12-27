@@ -1260,6 +1260,28 @@ joined, and one observation.
 | 13a | Tap **Help** | The "?" menu is the same card, a handle, **Help** and ×, as tall as its rows and never past the date row. A drag down its handle closes it |
 | 14 | Open the same pages in a phone browser (not installed) | No bar: the roundels and the avatar menu's Today and Trips are as before, and the star opens Saved (P14b) |
 
+### Scenario P14c: The bar by subject (SNOW-1754, behind `phone_tabs`)
+
+> Manual for the app, as P14 is. The gate is asserted in
+> [tests/public/test_app_tabbar.py](../tests/public/test_app_tabbar.py), the
+> panels' rows in [tests/map/test_map_page.py](../tests/map/test_map_page.py)
+> and the behaviour in
+> [tests/js/test_phone_tabs.js](../tests/js/test_phone_tabs.js).
+
+**Goal**: Verify each tab opens its own panel and each switch draws its layer.
+
+**Preconditions**: A phone with the app installed, signed in, the flag on
+for you.
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | Open the app on the map | The bar shows **Avalanche**, **Weather**, **Terrain**, **Routes** and **Saved**. The sun, "?" and (i) are on the map; there is no Conditions switch, and none in Layers |
+| 2 | Tap each tab in turn, then the last one again | Each card takes the last one's place at half the screen; a black bar marks the open tab; the last tap closes it |
+| 3 | In **Avalanche**, switch **Danger colours** off and on | The map's colours go and come back, and Layers says the same. The Avalanche icon is blue while any of its layers is drawn |
+| 4 | In **Terrain**, tap **Steep terrain**; in **Avalanche**, tap the settings row | The steep terrain filter opens; Layers opens at the avalanche options |
+| 5 | Sign out, open **Routes** and switch **Your routes** on | The sign-in prompt opens and the switch stays off |
+| 6 | Open `/help/` and tap **Weather** | The map opens with the Weather panel up |
+
 ### Scenario P14b: Saved from the star, in a browser (SNOW-1481)
 
 > Manual: the docking is layout, asserted from the stylesheet and the

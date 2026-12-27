@@ -180,9 +180,10 @@ ALLOWED_EVENTS: frozenset[str] = frozenset(
         # upload made after a walkthrough on the same device.
         "map.help_menu.chosen",
         # SNOW-1758: a tap on the installed app's tab bar
-        # (static/js/app_tab_taps.js): `tab` (map / today / saved / help),
-        # `opens` (false when the tap only closes a panel), `on_map`, and
-        # `bar` ("app"). No day, place or object.
+        # (static/js/app_tab_taps.js): `tab` (map / today / saved / help,
+        # or avalanche / weather / terrain / routes / saved on SNOW-1754's
+        # bar), `opens` (false when the tap only closes a panel), `on_map`,
+        # and `bar` ("app" or "subject"). No day, place or object.
         "map.tab.tapped",
         "map.example.opened",
         "map.example.step_completed",

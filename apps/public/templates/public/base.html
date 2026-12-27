@@ -53,7 +53,10 @@ extra_js        : scripts loaded at end of <body>. Used by
 {% endcomment %}
 {% load app_tabbar i18n og_tags pwa_splash static %}
 <!DOCTYPE html>
-<html lang="{{ LANGUAGE_CODE }}">
+{# SNOW-1754: which bar the installed phone app gets, for the stylesheets #}
+{# and phone_tabs_core.js as well as the include below.                   #}
+{% phone_tabs_on as phone_tabs %}
+<html lang="{{ LANGUAGE_CODE }}" {% if phone_tabs %}data-phone-tabs{% endif %}>
     <head>
         <meta charset="UTF-8">
         {# viewport-fit=cover: black-translucent (below) already draws the     #}
@@ -263,7 +266,11 @@ extra_js        : scripts loaded at end of <body>. Used by
         {# SNOW-1476: the installed phone app's tab bar. Outside the       #}
         {# site_footer block so a page that moves its footer keeps the bar; #}
         {# drawn only in that app (the standalone block in main.css).       #}
-        {% include "includes/_app_tabbar.html" %}
+        {% if phone_tabs %}
+            {% include "includes/_phone_tabbar.html" %}
+        {% else %}
+            {% include "includes/_app_tabbar.html" %}
+        {% endif %}
         {# SNOW-79 follow-up: SW-update banner. Hidden by default; revealed by   #}
         {# sw_register.js when a new service worker has installed and the page  #}
         {# is still controlled by the old one, and by pwa_version_check.js on   #}

@@ -28,7 +28,7 @@
  *
  *   MODES / STORAGE_KEY / URL_PARAM / ONLY_IN
  *   parseMode(value)
- *   readMode(search, stored)
+ *   readMode(search, stored, forced)
  *   withMode(search, mode)
  *   withDate(search, dateKey)
  *   modeOf(key)
@@ -109,9 +109,13 @@
    *
    * @param {string} search `location.search`, with or without the `?`.
    * @param {?string} stored The raw stored value, or null.
+   * @param {boolean} [forced] The page has no Conditions switch to turn the
+   *   day back on (the phone's bar by subject, SNOW-1754), so Conditions is
+   *   on whatever the link or the device says.
    * @returns {string}
    */
-  function readMode(search, stored) {
+  function readMode(search, stored, forced) {
+    if (forced) return MODES.DATED;
     const linked = new URLSearchParams(search || '').get(URL_PARAM);
     return parseMode(linked !== null ? linked : stored);
   }

@@ -71,6 +71,10 @@ describe('the installed phone app on the intro homepage', () => {
     const block = MAIN_CSS.slice(gate, MAIN_CSS.indexOf('\n}', gate));
     expect(block).toMatch(/body\.home-intro-page \.app-tabbar \{\s*display:\s*none;/);
     expect(block).toMatch(/body\.home-intro-page \{\s*padding-bottom:\s*0;/);
-    expect(MAIN_CSS.split('body.home-intro-page').length - 1).toBe(2);
+    // SNOW-1754: the footer, which the bar by subject keeps on other pages.
+    expect(block).toMatch(
+      /body\.home-intro-page > footer\[data-testid="site-footer"\] \{\s*display:\s*none;/,
+    );
+    expect(MAIN_CSS.split('body.home-intro-page').length - 1).toBe(3);
   });
 });

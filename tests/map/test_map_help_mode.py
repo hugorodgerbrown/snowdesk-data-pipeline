@@ -256,11 +256,22 @@ def test_no_help_entry_names_an_element_in_the_season_ribbon(
 
 
 def test_each_app_tab_has_a_help_entry(pages: list[_Controls]) -> None:
-    """SNOW-1525: in the installed app help mode names the four tabs."""
-    tabs = [f"app-tab-{tab}" for tab in ("map", "today", "saved", "help")]
-    for page in pages:
-        assert set(tabs) <= _named(page)
-        assert set(tabs) <= page.drawn
+    """In the installed app help mode names the tabs of the bar it has.
+
+    SNOW-1525's four with every flag off; the five subject tabs behind
+    ``phone_tabs`` (SNOW-1754), which put theirs in the four's place.
+    """
+    first = {f"app-tab-{tab}" for tab in ("map", "today", "saved", "help")}
+    subject = {
+        f"phone-tab-{tab}"
+        for tab in ("avalanche", "weather", "terrain", "routes", "saved")
+    }
+    for page, tabs, others in zip(
+        pages, (first, subject), (subject, first), strict=True
+    ):
+        assert tabs <= _named(page)
+        assert tabs <= page.drawn
+        assert not others & _named(page)
 
 
 TEMPLATES = Path(settings.BASE_DIR)

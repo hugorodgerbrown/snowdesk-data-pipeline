@@ -424,6 +424,11 @@ together, and a reader had to know which map a layer lived on.
   terrain keys show only with Conditions on, and Steep terrain's beside
   them. Its "All keys & sources" link reads "Show all".
 
+- **Not in the installed app's bar by subject** (SNOW-1754, `phone_tabs`).
+  Inside that gate the switch is gone and the map is always dated, whatever
+  `?mode=` or the device says: `readMode(search, stored, forced)`. See
+  [`phones-get-one-bar-by-subject.md`](phones-get-one-bar-by-subject.md).
+
 ### Rejected (SNOW-1586)
 
 - **A chip per condition** (option B of the mockups) and **Conditions

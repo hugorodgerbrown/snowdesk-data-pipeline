@@ -306,41 +306,86 @@ What the JS reads:
     >
         {% trans "The needle points north. Tap it to turn the map back to north." %}
     </li>
-    {# The installed app's tab bar (SNOW-1525), drawn only there: it hides #}
-    {# the sun, the Saved rail, the "?" and the (i), and these four stand   #}
-    {# in for them. Off the app the bar is not drawn and they get no name.  #}
-    <li
-        data-control="#app-tab-map"
-        data-label='{% trans "Map" %}'
-        data-topic="help-topic-map"
-        data-open='{% trans "Show the map" %}'
-    >
-        {% trans "Back to the map, closing whatever another tab opened over it." %}
-    </li>
-    <li
-        data-control="#app-tab-today"
-        data-label='{% trans "Today" %}'
-        data-topic="help-topic-favourites"
-        data-open='{% trans "Open today" %}'
-    >
-        {% trans "The avalanche bulletin for each place you follow, on the map's day." %}
-    </li>
-    <li
-        data-control="#app-tab-saved"
-        data-label='{% trans "Saved" %}'
-        data-topic="help-topic-favourites"
-        data-open='{% trans "Open Saved" %}'
-    >
-        {% trans "Your places, routes, trips, observations and downloads." %}
-    </li>
-    <li
-        data-control="#app-tab-help"
-        data-label='{% trans "Help" %}'
-        data-topic="help-topic-map"
-        data-open='{% trans "Open Help" %}'
-    >
-        {% trans "Name every control on the map, open the map key, or read the help pages." %}
-    </li>
+    {% if phone_tabs_enabled %}
+        {# SNOW-1754: the bar by subject. The sun, the "?" and the (i) keep  #}
+        {# their own entries above, since their roundels stay.               #}
+        <li
+            data-control="#phone-tab-avalanche"
+            data-label='{% trans "Avalanche" %}'
+            data-topic="help-topic-bulletins"
+            data-open='{% trans "Open Avalanche" %}'
+        >
+            {% trans "The day's danger, problem terrain and observations. Blue means a layer in it is on." %}
+        </li>
+        <li
+            data-control="#phone-tab-weather"
+            data-label='{% trans "Weather" %}'
+            data-topic="help-topic-weather-layer"
+            data-open='{% trans "Open Weather" %}'
+        >
+            {% trans "Weather points on the map. Blue means they are on." %}
+        </li>
+        <li
+            data-control="#phone-tab-terrain"
+            data-label='{% trans "Terrain" %}'
+            data-topic="help-topic-terrain-filter"
+            data-open='{% trans "Open Terrain" %}'
+        >
+            {% trans "Steep slopes and wildlife rest zones. Blue means a layer in it is on." %}
+        </li>
+        <li
+            data-control="#phone-tab-routes"
+            data-label='{% trans "Routes" %}'
+            data-topic="help-topic-routes"
+            data-open='{% trans "Open Routes" %}'
+        >
+            {% trans "SAC routes, your own routes and your recordings. Blue means a layer in it is on." %}
+        </li>
+        <li
+            data-control="#phone-tab-saved"
+            data-label='{% trans "Saved" %}'
+            data-topic="help-topic-favourites"
+            data-open='{% trans "Open Saved" %}'
+        >
+            {% trans "Your places, routes, trips, observations and downloads." %}
+        </li>
+    {% else %}
+        {# The installed app's tab bar (SNOW-1525), drawn only there: it hides #}
+        {# the sun, the Saved rail, the "?" and the (i), and these four stand   #}
+        {# in for them. Off the app the bar is not drawn and they get no name.  #}
+        <li
+            data-control="#app-tab-map"
+            data-label='{% trans "Map" %}'
+            data-topic="help-topic-map"
+            data-open='{% trans "Show the map" %}'
+        >
+            {% trans "Back to the map, closing whatever another tab opened over it." %}
+        </li>
+        <li
+            data-control="#app-tab-today"
+            data-label='{% trans "Today" %}'
+            data-topic="help-topic-favourites"
+            data-open='{% trans "Open today" %}'
+        >
+            {% trans "The avalanche bulletin for each place you follow, on the map's day." %}
+        </li>
+        <li
+            data-control="#app-tab-saved"
+            data-label='{% trans "Saved" %}'
+            data-topic="help-topic-favourites"
+            data-open='{% trans "Open Saved" %}'
+        >
+            {% trans "Your places, routes, trips, observations and downloads." %}
+        </li>
+        <li
+            data-control="#app-tab-help"
+            data-label='{% trans "Help" %}'
+            data-topic="help-topic-map"
+            data-open='{% trans "Open Help" %}'
+        >
+            {% trans "Name every control on the map, open the map key, or read the help pages." %}
+        </li>
+    {% endif %}
 </ul>
 {# ---- The sheet guides: the parts of each sheet, in reading order. ---- #}
 <div id="map-help-guides" hidden>

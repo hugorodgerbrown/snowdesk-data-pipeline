@@ -4873,6 +4873,70 @@ APP_TABBAR_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
+# ── Phone tab bar (SNOW-1754) ───────────────────────────────────────────────
+PHONE_TABBAR_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "On the map — tabs are buttons",
+        "context": {
+            "preview": True,
+            "request": _tabbar_request(signed_in=True, url_name="map", path="/map/"),
+        },
+    },
+    {
+        "caption": "Off the map — tabs are links",
+        "context": {
+            "preview": True,
+            "request": _tabbar_request(signed_in=False, url_name="resorts"),
+        },
+    },
+)
+
+_PHONE_TAB: dict[str, Any] = {
+    "tab": "avalanche",
+    "label": "Avalanche",
+    "icon": "danger",
+    "on_map": True,
+}
+PHONE_TAB_VARIANTS: tuple[dict[str, Any], ...] = (
+    {"caption": "At rest", "context": _PHONE_TAB},
+    {"caption": "Layers on", "context": {**_PHONE_TAB, "layers_on": True}},
+    {"caption": "Panel open", "context": {**_PHONE_TAB, "expanded": True}},
+    {
+        "caption": "Panel open, layers on",
+        "context": {**_PHONE_TAB, "expanded": True, "layers_on": True},
+    },
+)
+
+PANEL_LAYER_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Switch row, on",
+        "context": {
+            "switch": "danger",
+            "label": "Danger",
+            "icon": "danger",
+            "checked": True,
+        },
+    },
+    {
+        "caption": "Switch row with a second line, off",
+        "context": {
+            "switch": "your_season",
+            "label": "Your season",
+            "detail": "Your recording on the day",
+            "icon": "calendar",
+        },
+    },
+    {
+        "caption": "Row that leads on",
+        "context": {
+            "lead": "avalanche-settings",
+            "label": "Avalanche settings",
+            "icon": "layers",
+        },
+    },
+)
+
+
 # ── Account menu items (SNOW-1476) ──────────────────────────────────────────
 # The avatar dropdown's entries: Trips, Settings, Sign out.
 ACCOUNT_MENU_ITEMS_VARIANTS: tuple[dict[str, Any], ...] = (

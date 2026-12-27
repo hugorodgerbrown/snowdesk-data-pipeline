@@ -110,23 +110,28 @@ first item to show, and the "?" keeps going straight to help mode.
                     </span>
                 </button>
             </li>
-            <li class="app-only">
-                <button
-                    type="button"
-                    class="map-tour-offer-option"
-                    data-help-menu="key"
-                    data-testid="map-help-menu-key"
-                >
-                    <span
-                        class="map-tour-offer-option-icon"
-                        aria-hidden="true"
-                    >{% include "includes/_icon_info.html" with size=20 %}</span>
-                    <span class="map-tour-offer-option-text">
-                        <span class="map-tour-offer-option-title">{% trans "Map key" %}</span>
-                        <span class="map-tour-offer-option-sub">{% trans "What the colours and marks mean." %}</span>
-                    </span>
-                </button>
-            </li>
+            {# SNOW-1754: the bar by subject keeps the (i), so needs no row for it. #}
+            {% if not phone_tabs_enabled %}
+                <li class="app-only">
+                    <button
+                        type="button"
+                        class="map-tour-offer-option"
+                        data-help-menu="key"
+                        data-testid="map-help-menu-key"
+                    >
+                        <span
+                            class="map-tour-offer-option-icon"
+                            aria-hidden="true"
+                        >{% include "includes/_icon_info.html" with size=20 %}</span>
+                        <span class="map-tour-offer-option-text">
+                            <span class="map-tour-offer-option-title">{% trans "Map key" %}</span>
+                            <span
+                                class="map-tour-offer-option-sub"
+                            >{% trans "What the colours and marks mean." %}</span>
+                        </span>
+                    </button>
+                </li>
+            {% endif %}
             {% if map_3d_view %}
                 <li>
                     <button type="button" class="map-tour-offer-option" data-help-menu="test-3d">

@@ -1,0 +1,351 @@
+// @ts-check
+/*
+ * static/js/phone_tabs.js — the phone's bar by subject, on the map
+ * (SNOW-1754).
+ *
+ * Avalanche, Weather, Terrain, Routes and Saved
+ * (templates/includes/_phone_tabbar.html), behind the phone_tabs flag. It
+ * takes the place of static/js/app_tabbar.js, which finds no bar of its own
+ * on such a page and does nothing.
+ *
+ *   - FOUR SHEETS AND SAVED. Each of the first four has a sheet of its own
+ *     (public/partials/_subject_surfaces.html), filled from its <template>
+ *     as it opens. Saved is window.pwaSavedPanel, as it was.
+ *   - ONE PANEL AT A TIME. The sheets are attached through
+ *     window.MapSheet.attach, which registers them with
+ *     window.pwaMapOverlays, so opening one closes whatever else is over
+ *     the map, and anything else opening closes it.
+ *   - A TAB TOGGLES. Tapping the open tab closes its panel; tapping another
+ *     swaps in place at the same height (MapSheet.handOff). Only a first
+ *     open rises (`data-tab-open`).
+ *   - OPENING A PANEL SWITCHES NOTHING. A layer changes only when its
+ *     switch is pressed. A switch owns no setting: it presses the layer's
+ *     row in the Layers menu (map_basemap_picker.js) and shows that row's
+ *     state, so sign-in, offline and zoom limits stay in one place.
+ *   - TWO MARKS, INDEPENDENT. The short black bar (`aria-expanded`) is the
+ *     open panel. Blue strokes (`data-layers-on`) mean at least one switch
+ *     in the tab's panel is on; the hidden words "layers on" say it to a
+ *     screen reader. Read from the panel's template, so a tab is right
+ *     before its panel has ever opened, and a switch the page does not
+ *     render is not counted. Saved has no switches, so is never blue.
+ *   - OUTSIDE THE GATE the bar is not drawn (phone_tabs_core.js). A phone
+ *     turned on its side leaves it, and an open subject panel closes: there
+ *     is no tab left to close it with.
+ *   - LINKS. `?tab=` opens that panel once and is taken off the URL.
+ *     `?panel=today|saved|help`, the older bar's links, which alerts still
+ *     carry, work as they did, at any width. Other `?panel=` values are
+ *     left for map.js, which runs after this.
+ *   - UNDER THE INTRO the bar is inert.
+ */
+(function phoneTabsInit() {
+  'use strict';
+
+  const core = self.pwaPhoneTabsCore;
+  const found = document.querySelector('[data-phone-tabbar][data-phone-tabbar-on-map]');
+  if (!core || !found || !window.MapSheet) return;
+  // Consts, so the checks above hold inside the closures below.
+  const bar = found;
+  const phoneTabs = core;
+
+  /** @typedef {'avalanche'|'weather'|'terrain'|'routes'|'saved'} PhoneTab */
+  /** @typedef {{ open(options?: { rise?: boolean }): void, close(): void, isOpen(): boolean }} Panel */
+
+  // The length of map.css's rise (app-tab-panel-rise).
+  const RISE_MS = 200;
+  const PANEL_PARAM = 'panel';
+
+  /**
+   * The Layers row that owns a panel switch's setting.
+   *
+   * @param {string} key
+   * @returns {HTMLElement|null}
+   */
+  function sourceOf(key) {
+    return document.querySelector(phoneTabs.sourceSelector(key));
+  }
+
+  /**
+   * @param {ParentNode} root
+   * @returns {HTMLElement[]}
+   */
+  function switchesIn(root) {
+    return Array.from(root.querySelectorAll('[data-panel-switch]'));
+  }
+
+  // ---------------------------------------------------------------------
+  // The panels.
+  // ---------------------------------------------------------------------
+
+  /** @type {Map<PhoneTab, Panel>} */
+  const panels = new Map();
+  /** @type {Map<PhoneTab, HTMLElement>} */
+  const sheets = new Map();
+  /** @type {Map<PhoneTab, string[]>} The switches each tab's panel renders. */
+  const keys = new Map();
+
+  phoneTabs.TABS.forEach(function (/** @type {PhoneTab} */ tab) {
+    const sheet = document.getElementById('subject-' + tab + '-sheet');
+    const template = document.getElementById('subject-' + tab + '-sheet-template');
+    if (tab === 'saved' || !sheet || !(template instanceof HTMLTemplateElement)) return;
+    const controller = window.MapSheet.attach(sheet, {});
+    sheets.set(tab, sheet);
+    keys.set(tab, switchesIn(template.content).map((el) => el.dataset.panelSwitch || ''));
+    panels.set(tab, {
+      open: function (options) {
+        if (controller.isOpen()) return;
+        sheet.replaceChildren(template.content.cloneNode(true));
+        paintSwitches(sheet);
+        if (!options || options.rise !== false) {
+          sheet.setAttribute('data-tab-open', '');
+          window.setTimeout(function () {
+            sheet.removeAttribute('data-tab-open');
+          }, RISE_MS);
+        }
+        controller.open();
+      },
+      close: controller.close,
+      isOpen: controller.isOpen,
+    });
+    sheet.addEventListener('click', function (event) {
+      onSheetClick(event);
+    });
+  });
+
+  // Read when used, so saved_panel.js may load on either side of this.
+  panels.set('saved', {
+    open: function (options) {
+      window.pwaSavedPanel?.open(options);
+    },
+    close: function () {
+      window.pwaSavedPanel?.close();
+    },
+    isOpen: function () {
+      return !!window.pwaSavedPanel?.isOpen();
+    },
+  });
+
+  /** @returns {PhoneTab|null} The tab whose panel is open. */
+  function openTab() {
+    return phoneTabs.TABS.find((/** @type {PhoneTab} */ tab) => panels.get(tab)?.isOpen()) || null;
+  }
+
+  /**
+   * What a tap on a tab does.
+   *
+   * @param {PhoneTab} tab
+   * @returns {void}
+   */
+  function select(tab) {
+    const next = panels.get(tab);
+    if (!next) return;
+    const current = openTab();
+    if (current === tab) {
+      next.close();
+      paint();
+      return;
+    }
+    if (current) {
+      // In place: the card going hands its height to the card coming.
+      window.MapSheet.handOff?.();
+      panels.get(current)?.close();
+    }
+    next.open({ rise: !current });
+    paint();
+  }
+
+  // ---------------------------------------------------------------------
+  // Inside a panel.
+  // ---------------------------------------------------------------------
+
+  /**
+   * The rows that lead on from a panel. Each opens after this click has
+   * finished, or the surface it opens would take the click for one outside
+   * itself and close.
+   *
+   * @type {Record<string, () => void>}
+   */
+  const LEADS = {
+    'avalanche-settings': () => window.pwaLayersMenu?.openAt('bulletins'),
+    'steep-terrain': () => window.pwaTerrainFilterSheet?.open(),
+    'saved-routes': () => {
+      window.MapSheet.handOff?.();
+      window.pwaSavedPanel?.openAt('routes');
+    },
+  };
+
+  /**
+   * @param {Event} event
+   * @returns {void}
+   */
+  function onSheetClick(event) {
+    const target = event.target instanceof Element ? event.target : null;
+    const control = /** @type {HTMLElement|null} */ (
+      target ? target.closest('[data-panel-switch], [data-panel-lead]') : null
+    );
+    if (!control) return;
+    const key = control.dataset.panelSwitch;
+    if (key) {
+      sourceOf(key)?.click();
+      paint();
+      return;
+    }
+    const lead = LEADS[control.dataset.panelLead || ''];
+    if (lead) window.setTimeout(lead, 0);
+  }
+
+  /**
+   * Show each switch in `root` as its Layers row is: on or off, disabled
+   * offline, and with the row's "zoom in" hint while the map is outside the
+   * layer's range.
+   *
+   * @param {ParentNode} root
+   * @returns {void}
+   */
+  function paintSwitches(root) {
+    switchesIn(root).forEach(function (control) {
+      const source = sourceOf(control.dataset.panelSwitch || '');
+      control.setAttribute('aria-checked', isOn(source) ? 'true' : 'false');
+      const disabled = source?.getAttribute('aria-disabled') === 'true';
+      if (disabled) control.setAttribute('aria-disabled', 'true');
+      else control.removeAttribute('aria-disabled');
+      const hint = /** @type {HTMLElement|null} */ (control.querySelector('[data-panel-switch-hint]'));
+      const said = /** @type {HTMLElement|null|undefined} */ (
+        source?.closest('[data-zoom-gate]')?.querySelector('[data-zoom-hint]')
+      );
+      if (hint) {
+        hint.textContent = said && !said.hidden ? said.textContent : '';
+        hint.hidden = !hint.textContent;
+      }
+    });
+  }
+
+  /**
+   * @param {Element|null} source
+   * @returns {boolean}
+   */
+  function isOn(source) {
+    return source?.getAttribute('aria-checked') === 'true';
+  }
+
+  // ---------------------------------------------------------------------
+  // The bar's two marks.
+  // ---------------------------------------------------------------------
+
+  /** Draw the bar, and the open panel's switches, as things now stand. */
+  function paint() {
+    const open = openTab();
+    phoneTabs.TABS.forEach(function (/** @type {PhoneTab} */ tab) {
+      const button = bar.querySelector('[data-app-tab="' + tab + '"]');
+      if (!button) return;
+      button.setAttribute('aria-expanded', tab === open ? 'true' : 'false');
+      const on = (keys.get(tab) || []).some((key) => isOn(sourceOf(key)));
+      button.toggleAttribute('data-layers-on', on);
+      const words = /** @type {HTMLElement|null} */ (button.querySelector('[data-app-tab-layers-on]'));
+      if (words) words.hidden = !on;
+    });
+    const sheet = open ? sheets.get(open) : null;
+    if (sheet) paintSwitches(sheet);
+  }
+
+  bar.addEventListener('click', function (event) {
+    const target = event.target instanceof Element ? event.target : null;
+    const tab = target?.closest('[data-app-tab]')?.getAttribute('data-app-tab');
+    if (phoneTabs.isTab(tab)) select(/** @type {PhoneTab} */ (tab));
+  });
+
+  // However a panel opens or closes, and whoever moves a layer.
+  document.addEventListener('snowdesk:saved-panel-change', paint);
+  if (typeof MutationObserver === 'function') {
+    const shown = new MutationObserver(paint);
+    sheets.forEach((sheet) => shown.observe(sheet, { attributes: true, attributeFilter: ['hidden'] }));
+    const menu = document.getElementById('basemap-menu');
+    if (menu) {
+      new MutationObserver(paint).observe(menu, {
+        attributes: true,
+        subtree: true,
+        attributeFilter: ['aria-checked', 'aria-disabled', 'data-zoom-hidden'],
+      });
+    }
+  }
+
+  // × leaves the keyboard on a button that has just gone: give it back to
+  // the tab that opened the panel.
+  document.addEventListener('overlay:dismissed', function (event) {
+    const closed = /** @type {CustomEvent} */ (event).detail?.overlay;
+    sheets.forEach(function (sheet, tab) {
+      if (sheet !== closed) return;
+      /** @type {HTMLElement|null} */ (bar.querySelector('[data-app-tab="' + tab + '"]'))?.focus();
+    });
+  });
+
+  phoneTabs.onGateChange(function (/** @type {boolean} */ inGate) {
+    if (inGate) return;
+    sheets.forEach(function (_sheet, tab) {
+      const panel = panels.get(tab);
+      if (panel?.isOpen()) panel.close();
+    });
+  });
+
+  // ---------------------------------------------------------------------
+  // The first-launch intro covers the bar: its tabs leave the tab order
+  // and the accessibility tree while it is up.
+  // ---------------------------------------------------------------------
+
+  const intro = document.getElementById('map-intro');
+  if (intro) {
+    const covered = function () {
+      bar.toggleAttribute('inert', !intro.hidden);
+    };
+    covered();
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(covered).observe(intro, { attributes: true, attributeFilter: ['hidden'] });
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // ?tab= and ?panel=.
+  // ---------------------------------------------------------------------
+
+  /** Open what the address asks for, once, and take the ask off the URL. */
+  function bootPanel() {
+    const url = new URL(window.location.href);
+    const tab = phoneTabs.askedTab(url.search);
+    const asked = url.searchParams.get(PANEL_PARAM);
+    const panel = asked === 'today' || asked === 'saved' || asked === 'help' ? asked : null;
+    if (!url.searchParams.has(phoneTabs.TAB_PARAM) && !panel) return;
+    url.searchParams.delete(phoneTabs.TAB_PARAM);
+    if (panel) url.searchParams.delete(PANEL_PARAM);
+    try {
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    } catch {
+      // A sandboxed frame refuses it; the panel still opens.
+    }
+    // A subject panel has no way in or out where the bar is not drawn.
+    // Saved has its own there.
+    if (tab && (tab === 'saved' || phoneTabs.inGate())) {
+      select(tab);
+      return;
+    }
+    if (panel === 'saved') select('saved');
+    else if (panel === 'today') window.pwaTodayPanel?.open();
+    else if (panel === 'help') openHelp();
+  }
+
+  /** The "?" menu's controller is in the map bundle, which runs after this. */
+  function openHelp() {
+    if (window.pwaMapHelpMenu || document.readyState === 'complete') {
+      window.pwaMapHelpMenu?.open();
+      return;
+    }
+    document.addEventListener('DOMContentLoaded', () => window.pwaMapHelpMenu?.open(), { once: true });
+  }
+
+  paint();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootPanel);
+  } else {
+    bootPanel();
+  }
+
+  window.pwaPhoneTabs = Object.freeze({ select: select, openTab: openTab });
+}());

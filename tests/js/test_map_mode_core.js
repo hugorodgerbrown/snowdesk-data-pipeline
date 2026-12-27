@@ -86,6 +86,12 @@ describe('reading the mode', () => {
     expect(core.readMode('', null)).toBe(DATED);
   });
 
+  it('is dated when forced, whatever the link or the device says (SNOW-1754)', () => {
+    expect(core.readMode('?mode=terrain', 'dated', true)).toBe(DATED);
+    expect(core.readMode('', 'terrain', true)).toBe(DATED);
+    expect(core.readMode('', 'terrain', false)).toBe(TERRAIN);
+  });
+
   it('round-trips through the URL', () => {
     expect(core.readMode(core.withMode('?d=2026-02-10', TERRAIN), null)).toBe(TERRAIN);
     expect(core.readMode(core.withMode('?d=2026-02-10&mode=terrain', DATED), null)).toBe(DATED);
