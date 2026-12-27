@@ -61,6 +61,7 @@ async function load({ standalone = true, url = '/map/', prepare } = {}) {
 
 /** The intro up as it is for a new reader, then answered. */
 const intro = () => { $('map-intro').hidden = false; };
+const settle = () => new Promise((resolve) => { setTimeout(resolve, 0); });
 function answer(choice) {
   localStorage.setItem(SEEN, '1');
   $('map-intro').hidden = true;
@@ -107,6 +108,7 @@ describe('a new reader', () => {
     expect(shown()).toBeNull();
     expect(localStorage.getItem(KEY)).toBe('due');
     answer(choice);
+    await settle();
     expect(shown()).toBe('panels');
     expect(localStorage.getItem(KEY)).toBe('shown');
     expect(emitted('map.phone_guide.shown')).toEqual([{ card: 'panels', trigger: 'auto' }]);
@@ -114,9 +116,23 @@ describe('a new reader', () => {
     expect(shown()).toBeNull();
   });
 
+  it('keeps the card when Escape closed the intro', async () => {
+    await load({
+      // As map_intro.js does, from a listener that runs before the sheet's own.
+      prepare: () => {
+        intro();
+        document.addEventListener('keydown', () => answer('close'), { once: true });
+      },
+    });
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle();
+    expect(shown()).toBe('panels');
+  });
+
   it('who took a Show me gets it on the next load', async () => {
     await load({ prepare: intro });
     answer('routes');
+    await settle();
     expect(shown()).toBeNull();
     expect(localStorage.getItem(KEY)).toBe('due');
     await load();
@@ -138,6 +154,7 @@ describe('a reader who knew the first bar', () => {
     localStorage.setItem(KEY, 'shown');
     await load({ url: '/map/?intro', prepare: intro });
     answer('close');
+    await settle();
     expect(shown()).toBeNull();
   });
 

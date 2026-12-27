@@ -178,9 +178,11 @@
   });
 
   // A Show me hands over to a guide or a panel: the card waits for next time.
+  // Opened once the key or click that closed the intro has finished: the same
+  // Escape would reach this sheet's own handler and close the card unseen.
   document.addEventListener('snowdesk:map-intro-closed', function (event) {
     const choice = /** @type {CustomEvent} */ (event).detail?.choice;
-    if (choice === 'start' || choice === 'close') openOwed();
+    if (choice === 'start' || choice === 'close') window.setTimeout(openOwed, 0);
   });
 
   if (guide.isNew(reading())) writeState(guide.DUE);
