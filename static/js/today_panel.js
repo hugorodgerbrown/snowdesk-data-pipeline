@@ -518,6 +518,12 @@
    * @returns {void}
    */
   function open(options) {
+    // SNOW-1751: in the phone's bar by subject, Avalanche is what an alert
+    // opens, and there is no sun to open this card.
+    if (window.pwaPhoneTabs && window.pwaPhoneTabsCore?.inGate()) {
+      window.pwaPhoneTabs.openToday();
+      return;
+    }
     const followMap = !!(options && options.followMap);
     toDated();
     if (window.pwaTodaySeen) window.pwaTodaySeen.markSeen();
@@ -590,13 +596,22 @@
     });
   }
 
+  // The Avalanche panel lists the same bulletins, so opening it counts as
+  // seeing the alerts too (SNOW-1751).
+  document.addEventListener('snowdesk:subject-open', function (event) {
+    if (/** @type {CustomEvent} */ (event).detail?.tab !== 'avalanche') return;
+    window.pwaTodaySeen?.markSeen();
+    paintDot();
+  });
+
   loadAlerts();
 
   // A signed-in map keeps the alert's day ready for the first open, once
   // the map has had the network to itself. A visitor's card is the sign-in
   // prompt, asked on open as before.
   const principal = document.querySelector('meta[name="pwa-user-id"]');
-  if (principal && principal.getAttribute('content')) {
+  const cardIsUsed = !window.pwaPhoneTabsCore?.inGate();
+  if (cardIsUsed && principal && principal.getAttribute('content')) {
     window.setTimeout(warm, WARM_AFTER_MS);
   }
 

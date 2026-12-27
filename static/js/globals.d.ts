@@ -502,6 +502,7 @@ interface Window {
   pwaPhoneTabs?: {
     select(tab: 'avalanche' | 'weather' | 'terrain' | 'routes' | 'saved'): void;
     openTab(): 'avalanche' | 'weather' | 'terrain' | 'routes' | 'saved' | null;
+    openToday(): void;
   };
   /** static/js/map_place_sheet.js — the map's place sheet (SNOW-1100). */
   pwaPlaceSheet?: {

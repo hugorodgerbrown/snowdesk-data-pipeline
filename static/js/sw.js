@@ -1192,7 +1192,7 @@ const SHELL_SUBRESOURCE_PATTERN = /(?:src|href|data-[a-z-]+-url)=["']([^"'\s]+\.
 // and the offline report rightly read "The app opens: No" after each
 // release. tests/public/test_offline_audit_panel.py fails when the map page
 // passes half of this.
-const SHELL_SUBRESOURCE_LIMIT = 400;
+const SHELL_SUBRESOURCE_LIMIT = 600;
 
 // The images a warmed sheet draws: same-origin ``<img src>`` artwork, which
 // today means the weather icons in a resort's place sheet, a region sheet

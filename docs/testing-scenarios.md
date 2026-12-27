@@ -1275,7 +1275,7 @@ for you.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Open the app on the map | The bar shows **Avalanche**, **Weather**, **Terrain**, **Routes** and **Saved**. The sun, "?" and (i) are on the map; there is no Conditions switch, and none in Layers |
+| 1 | Open the app on the map | The bar shows **Avalanche**, **Weather**, **Terrain**, **Routes** and **Saved**. "?" and (i) are on the map; there is no sun, no Conditions switch and no Conditions in Layers, and no Today in the avatar menu |
 | 2 | Tap each tab in turn, then the last one again | Each card takes the last one's place at half the screen; a black bar marks the open tab; the last tap closes it |
 | 3 | In **Avalanche**, switch **Danger colours** off and on | The map's colours go and come back, and Layers says the same. The Avalanche icon is blue while any of its layers is drawn |
 | 4 | In **Terrain**, tap **Steep terrain**; in **Avalanche**, tap the settings row | The steep terrain filter opens; Layers opens at the avalanche options |
@@ -1287,7 +1287,8 @@ for you.
 > Manual for the app, as P14 is. What the panel says is asserted in
 > [tests/map/test_weather_panel.py](../tests/map/test_weather_panel.py), and
 > loading, the two views and the ways out in
-> [tests/js/test_weather_panel.js](../tests/js/test_weather_panel.js).
+> [tests/js/test_subject_panel_body.js](../tests/js/test_subject_panel_body.js)
+> and [tests/js/test_weather_panel.js](../tests/js/test_weather_panel.js).
 
 **Goal**: Verify the panel gives the Alpine forecast, then the reader's own
 places, for the day the map shows.
@@ -1305,6 +1306,33 @@ pin.
 | 6 | Tap the dropped pin's row | The pin's sheet opens; the map does not move |
 | 7 | Move the date row past the forecast | "There is no Alpine forecast for this day" with **Go to today**, which moves the date row back |
 | 8 | Remove every followed place and open the panel | **Across the Alps** is open, and a line says how to follow a place |
+
+### Scenario P14e: The Avalanche panel and an alert (SNOW-1751, behind `phone_tabs`)
+
+> Manual for the app, as P14 is. What the panel says is asserted in
+> [tests/public/test_avalanche_panel.py](../tests/public/test_avalanche_panel.py),
+> loading and an alert's day in
+> [tests/js/test_subject_panel_body.js](../tests/js/test_subject_panel_body.js),
+> and the way from Today in
+> [tests/js/test_today_to_map.js](../tests/js/test_today_to_map.js).
+
+**Goal**: Verify the panel lists the danger where the reader follows, and that
+an alert opens it.
+
+**Preconditions**: As P14c, with four or more regions followed, two of them
+through resorts, and bulletin alerts on.
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | Tap **Avalanche** | The switches, **New observation** and **Avalanche settings**, then **Your regions** with the first three, A to Z, each with its danger tile and the resorts it is followed for |
+| 2 | Tap **Show all N regions**, then the arrow in the header | Every region under its country, with who released the bulletin and when; then the first three again. The row names the region with the highest danger |
+| 3 | Tap a region, then **‹ Avalanche** in its sheet | The region's bulletin opens on the map's day; the pill brings the panel back |
+| 4 | Move the date row to a day with no bulletin | Each row says there is none, and its tile is a dash |
+| 5 | Tap **New observation** | The observation form opens |
+| 6 | With the app open on the map on another day, tap a bulletin alert | The Avalanche panel opens scrolled to **Your regions** and the date row moves to today. The red dot on the tab goes |
+| 7 | Close the app and tap an alert | The map opens with the Avalanche panel up on today |
+| 8 | On today, once tomorrow's bulletin is out, tap **Tomorrow's bulletin is out** | The date row and the rows move to tomorrow |
+| 9 | Tap an alert on a tablet or in a phone's browser | The Today page opens, as before |
 
 ### Scenario P14b: Saved from the star, in a browser (SNOW-1481)
 

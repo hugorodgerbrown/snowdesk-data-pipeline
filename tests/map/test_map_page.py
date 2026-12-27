@@ -5215,6 +5215,7 @@ def test_each_subject_panel_carries_its_rows() -> None:
             "danger",
             "problem_terrain",
             "community_reports",
+            "new-observation",
             "avalanche-settings",
         ],
         "weather": ["weather"],
@@ -5224,20 +5225,26 @@ def test_each_subject_panel_carries_its_rows() -> None:
 
 
 @pytest.mark.django_db
-def test_the_weather_panel_asks_for_its_body() -> None:
-    """Two views of one panel, and the fragment its script fills them from."""
+@pytest.mark.parametrize(
+    ("subject", "route"),
+    [
+        ("weather", "public:weather_panel_partial"),
+        ("avalanche", "public:avalanche_panel_partial"),
+    ],
+)
+def test_a_panel_asks_for_its_body(subject: str, route: str) -> None:
+    """Two views of one panel, and the fragment the script fills them from."""
     content = _subject_map()
-    start = content.index('<template id="subject-weather-sheet-template">')
+    start = content.index(f'<template id="subject-{subject}-sheet-template">')
     panel = content[start : content.index("</template>", start)]
-    assert (
-        f'data-weather-panel-url="{reverse("public:weather_panel_partial")}"' in panel
-    )
+    assert f'data-subject-url="{reverse(route)}"' in panel
+    assert re.search(r'data-subject-error="[^"]+could not be loaded\.', panel)
     assert re.findall(r'data-panel-view="(\w+)"( hidden)?', panel) == [
         ("first", ""),
         ("all", " hidden"),
         ("first", ""),
     ]
-    assert 'aria-label="Back to Weather"' in panel
+    assert f'aria-label="Back to {subject.title()}"' in panel
 
 
 @pytest.mark.django_db
@@ -5245,7 +5252,12 @@ def test_a_gated_row_goes_with_its_gate() -> None:
     """No terrain tiles, no route drawing, signed out."""
     content = _subject_map(signed_in=False, terrain=False, drawing=False)
     assert {s: _panel_rows(content, s) for s in SUBJECTS} == {
-        "avalanche": ["danger", "community_reports", "avalanche-settings"],
+        "avalanche": [
+            "danger",
+            "community_reports",
+            "new-observation",
+            "avalanche-settings",
+        ],
         "weather": ["weather"],
         "terrain": [],
         "routes": ["routes", "saved-routes"],

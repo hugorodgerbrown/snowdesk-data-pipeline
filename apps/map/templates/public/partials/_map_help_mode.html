@@ -307,15 +307,16 @@ What the JS reads:
         {% trans "The needle points north. Tap it to turn the map back to north." %}
     </li>
     {% if phone_tabs_enabled %}
-        {# SNOW-1754: the bar by subject. The sun, the "?" and the (i) keep  #}
-        {# their own entries above, since their roundels stay.               #}
+        {# SNOW-1754: the bar by subject. The "?" and the (i) keep their own #}
+        {# entries above, since their roundels stay. The sun is not drawn    #}
+        {# there, so help mode gives it no name (SNOW-1751).                 #}
         <li
             data-control="#phone-tab-avalanche"
             data-label='{% trans "Avalanche" %}'
             data-topic="help-topic-bulletins"
             data-open='{% trans "Open Avalanche" %}'
         >
-            {% trans "The day's danger, problem terrain and observations. Blue means a layer in it is on." %}
+            {% trans "The danger in the regions you follow, with the day's danger, problem terrain and observations on the map. Blue means a layer in it is on." %}
         </li>
         <li
             data-control="#phone-tab-weather"
@@ -323,7 +324,7 @@ What the JS reads:
             data-topic="help-topic-weather-layer"
             data-open='{% trans "Open Weather" %}'
         >
-            {% trans "Weather points on the map. Blue means they are on." %}
+            {% trans "The Alpine forecast, the places you follow and weather points on the map. Blue means the points are on." %}
         </li>
         <li
             data-control="#phone-tab-terrain"

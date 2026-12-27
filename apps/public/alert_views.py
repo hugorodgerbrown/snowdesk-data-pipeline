@@ -146,7 +146,14 @@ def today(request: HttpRequest, day: str | None = None) -> HttpResponse:
                 "selected": body.shown == body.next_day,
             },
         ]
+    # SNOW-1751: the phone's bar by subject opens the map's Avalanche panel
+    # in place of this page (static/js/today_to_map.js). Only a day the
+    # reader's address chose is named; the panel finds today itself.
+    in_the_panel = "panel=today"
+    if day is not None or choice == "next":
+        in_the_panel = f"tab=avalanche&d={body.shown.isoformat()}"
     context: dict = {
+        "map_url": f"{reverse('public:map')}?{in_the_panel}",
         "another_day": as_of != real_today,
         "as_of": as_of,
         "today_url": reverse("public:today"),

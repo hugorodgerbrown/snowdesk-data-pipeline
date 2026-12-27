@@ -1,0 +1,39 @@
+{% load i18n %}
+{% comment %}
+templates/includes/_region_danger_row.html — one followed region with one
+day's danger, in the phone's Avalanche panel (SNOW-1751).
+
+The region's danger tile, its name, and the resorts and trips that put it in
+the list; with no level, why there is none. The whole row is a real link to
+the region's bulletin, which static/js/map_panel_trail.js opens in place on
+the map by ``data-panel-open``.
+
+Context:
+  row — a row of apps.public.avalanche_panel.FollowedRegions: label, names,
+        region_id, url, rating (a RegionDayRating, or None) and message.
+{% endcomment %}
+<a
+    href="{{ row.url }}"
+    data-panel-open="region"
+    data-panel-id="{{ row.region_id }}"
+    class="flex min-h-14 min-w-0 items-center gap-3 py-2 hover-affordance"
+    data-testid="region-danger-row"
+>
+    {% include "includes/_danger_tile.html" with day_rating=row.rating decorative=True only %}
+    <span class="min-w-0 flex-1">
+        <span class="block truncate text-label font-semibold text-text-1">{{ row.label }}</span>
+        {% if row.rating %}
+            <span class="sr-only">
+                {% blocktrans with level=row.rating.get_max_rating_display sub=row.rating.max_subdivision trimmed %}
+                    Danger {{ level }} {{ sub }}
+                {% endblocktrans %}
+            </span>
+        {% else %}
+            <span class="block text-sm text-text-2">{{ row.message }}</span>
+        {% endif %}
+        {% if row.names %}<span class="block truncate text-sm text-text-2">{{ row.names }}</span>{% endif %}
+    </span>
+    <span
+        class="flex-none text-text-3"
+    >{% include "includes/_icon_chevron.html" with svg_class="-rotate-90" only %}</span>
+</a>

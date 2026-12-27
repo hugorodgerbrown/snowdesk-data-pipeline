@@ -67,10 +67,10 @@ and drawn by one body** (SNOW-1507, Hugo, 15 Nov 2026), on the pattern of
   `static/js/today_seen.js` (`window.pwaTodaySeen`) is the one read and
   write of `snowdesk:alerts-seen`.
 
-**In the bar by subject** (`phone_tabs`, SNOW-1754) Today has no tab: the
-sun roundel and the avatar menu open it, as they do on the web, until
-Avalanche lists the reader's regions
-([`phones-get-one-bar-by-subject.md`](phones-get-one-bar-by-subject.md)).
+**In the bar by subject** (`phone_tabs`, SNOW-1754) Today has no tab,
+sun or menu row: Avalanche lists the reader's regions, and an alert opens
+that panel in place of either shell (SNOW-1751,
+[`phones-get-one-bar-by-subject.md`](phones-get-one-bar-by-subject.md)).
 
 ## Why
 

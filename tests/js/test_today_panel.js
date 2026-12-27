@@ -503,6 +503,56 @@ describe('the alert dot', () => {
   });
 });
 
+describe("in the phone's bar by subject (SNOW-1751)", () => {
+  beforeEach(() => {
+    window.pwaPhoneTabsCore = { inGate: () => true };
+    window.pwaPhoneTabs = { openToday: vi.fn() };
+  });
+
+  afterEach(() => {
+    delete window.pwaPhoneTabsCore;
+    delete window.pwaPhoneTabs;
+    document.head.querySelector('meta[name="pwa-user-id"]')?.remove();
+  });
+
+  it('an alert opens the Avalanche panel, and not this card', async () => {
+    await load();
+    swListeners.message({ data: { type: 'open-today' } });
+    expect(window.pwaPhoneTabs.openToday).toHaveBeenCalledOnce();
+    expect($('today-sheet').hidden).toBe(true);
+    expect(asked()).toEqual([]);
+  });
+
+  it('opens this card where that bar is not drawn', async () => {
+    window.pwaPhoneTabsCore.inGate = () => false;
+    await load();
+    window.pwaTodayPanel.open();
+    expect(window.pwaPhoneTabs.openToday).not.toHaveBeenCalled();
+    expect($('today-sheet').hidden).toBe(false);
+  });
+
+  it('asks for no cards ahead, since none will be shown', async () => {
+    document.head.insertAdjacentHTML('beforeend', '<meta name="pwa-user-id" content="42">');
+    const timer = vi.spyOn(window, 'setTimeout');
+    await load();
+    expect(timer.mock.calls.filter(([, ms]) => ms === 2000)).toEqual([]);
+  });
+
+  it('opening Avalanche marks the alerts seen; another panel does not', async () => {
+    alertsBody = { alerts: [{ sent_at: '2026-11-02T16:00:00Z' }] };
+    await load();
+    await tick();
+    expect(dot().hidden).toBe(false);
+    const open = (tab) => document.dispatchEvent(
+      new CustomEvent('snowdesk:subject-open', { detail: { tab } })
+    );
+    open('weather');
+    expect(dot().hidden).toBe(false);
+    open('avalanche');
+    expect(dot().hidden).toBe(true);
+  });
+});
+
 describe('beside the map', () => {
   it('is spared by the calendar as an object sheet', async () => {
     await load();

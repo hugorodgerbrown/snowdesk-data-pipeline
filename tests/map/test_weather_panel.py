@@ -271,7 +271,7 @@ class TestAcrossTheAlps:
         """It says so and leads back to today."""
         alps = _alps(_get(client, _day(offset)))
         assert "There is no Alpine forecast for this day." in alps
-        assert f'data-weather-go-to="{_day(0).isoformat()}"' in alps
+        assert f'data-panel-go-to="{_day(0).isoformat()}"' in alps
         assert "<table" not in alps
 
     def test_no_run_at_all(self, client: Client, story: mock.Mock) -> None:
@@ -281,7 +281,7 @@ class TestAcrossTheAlps:
         )
         alps = _alps(_get(client))
         assert "There is no Alpine forecast for this day." in alps
-        assert "data-weather-go-to" not in alps
+        assert "data-panel-go-to" not in alps
 
     @pytest.mark.parametrize(
         ("wind", "line"),
@@ -408,7 +408,7 @@ class TestYourPlaces:
         for name in ("Arosa", "Davos", "Verbier"):
             _follow(user, name)
         content = _get(reader)
-        assert "data-weather-show-all" not in content
+        assert "data-panel-show-all" not in content
         assert all("data-panel-view" not in row for row in _rows(content))
 
     def test_more_than_three_fold(self, reader: Client, user: User) -> None:

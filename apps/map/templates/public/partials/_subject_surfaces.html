@@ -14,9 +14,13 @@ opens and emptied as it closes. The rows are includes/_panel_layer_row.html,
 and a row's gate is its Layers row's own gate, so a switch never stands
 here without the row it presses.
 
-Weather's own content is public/partials/_weather_panel_body.html, loaded for
-the map's day by static/js/weather_panel.js (SNOW-1750). The other panels hold
-their first rows; SNOW-1749, SNOW-1751 and SNOW-1753 add theirs. docs/decisions/phones-get-one-bar-by-subject.md.
+Avalanche ends with the reader's regions (_avalanche_panel_body.html,
+SNOW-1751) and Weather with the Alpine forecast and the reader's places
+(_weather_panel_body.html, SNOW-1750). Each is one fragment for the map's day,
+loaded into ``data-subject-body`` by static/js/subject_panel_body.js, which
+also swaps the panel's two views (``data-panel-view``): the first, and the
+whole list. Terrain and Routes hold their first rows; SNOW-1749 and SNOW-1753
+add theirs. docs/decisions/phones-get-one-bar-by-subject.md.
 
 Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
 ``routes_upload_eligible``, as _map_embed.html's Layers menu reads them.
@@ -28,27 +32,44 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
 {% include "includes/_overlay_sheet.html" with id="subject-avalanche-sheet" aria_label=avalanche_title scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
 <template id="subject-avalanche-sheet-template">
     <div data-sheet-drag>
-        {% include "includes/_sheet_header.html" with title=avalanche_title icon_template="includes/_icon_danger.html" close_action="dismiss" title_class="text-lg font-semibold" only %}
+        <div data-panel-view="first">
+            {% include "includes/_sheet_header.html" with title=avalanche_title icon_template="includes/_icon_danger.html" close_action="dismiss" title_class="text-lg font-semibold" only %}
+        </div>
+        <div data-panel-view="all" hidden>
+            {% trans "Your regions" as avalanche_regions_title %}
+            {% trans "Back to Avalanche" as avalanche_back_label %}
+            {% include "includes/_sheet_header.html" with title=avalanche_regions_title back_label=avalanche_back_label close_action="dismiss" title_class="text-lg font-semibold" only %}
+        </div>
     </div>
-    <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4">
-        {% trans "Danger" as row_danger %}
-        {% include "includes/_panel_layer_row.html" with switch="danger" label=row_danger icon="danger" only %}
-        {% if terrain_filter_eligible %}
-            {% trans "Problem terrain" as row_problem_terrain %}
-            {% include "includes/_panel_layer_row.html" with switch="problem_terrain" label=row_problem_terrain icon="slope" only %}
-        {% endif %}
-        {% trans "Observations" as row_observations %}
-        {% include "includes/_panel_layer_row.html" with switch="community_reports" label=row_observations icon="observation" only %}
-        <div class="mt-1 border-t border-border pt-1">
-            {% trans "Avalanche settings" as row_avalanche_settings %}
-            {% include "includes/_panel_layer_row.html" with lead="avalanche-settings" label=row_avalanche_settings icon="layers" only %}
+    <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4" data-panel-scroll>
+        <div data-panel-view="first">
+            {% trans "Danger" as row_danger %}
+            {% include "includes/_panel_layer_row.html" with switch="danger" label=row_danger icon="danger" only %}
+            {% if terrain_filter_eligible %}
+                {% trans "Problem terrain" as row_problem_terrain %}
+                {% include "includes/_panel_layer_row.html" with switch="problem_terrain" label=row_problem_terrain icon="slope" only %}
+            {% endif %}
+            {% trans "Observations" as row_observations %}
+            {% include "includes/_panel_layer_row.html" with switch="community_reports" label=row_observations icon="observation" only %}
+            <div class="mt-1 border-t border-border pt-1">
+                {% trans "New observation" as row_new_observation %}
+                {% include "includes/_panel_layer_row.html" with lead="new-observation" label=row_new_observation icon="plus" only %}
+                {% trans "Avalanche settings" as row_avalanche_settings %}
+                {% include "includes/_panel_layer_row.html" with lead="avalanche-settings" label=row_avalanche_settings icon="layers" only %}
+            </div>
+        </div>
+        <div
+            class="border-t border-border aria-busy:opacity-60"
+            data-subject-body
+            data-subject-url="{% url 'public:avalanche_panel_partial' %}"
+            data-subject-error="{% trans 'Your regions could not be loaded. Check your connection and try again.' %}"
+        >
+            <p class="px-2 py-3 text-sm text-text-2" data-sheet-loading>{% trans "Loading your regions…" %}</p>
         </div>
     </div>
 </template>
 {% include "includes/_overlay_sheet.html" with id="subject-weather-sheet" aria_label=weather_title scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
 <template id="subject-weather-sheet-template">
-    {# Two views of one panel (SNOW-1750): the first, and every followed   #}
-    {# place. weather_panel.js shows one [data-panel-view] at a time.      #}
     <div data-sheet-drag>
         <div data-panel-view="first">
             {% include "includes/_sheet_header.html" with title=weather_title icon_template="includes/_icon_cloud.html" close_action="dismiss" title_class="text-lg font-semibold" only %}
@@ -66,17 +87,13 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
         </div>
         <div
             class="aria-busy:opacity-60"
-            data-weather-panel-body
-            data-weather-panel-url="{% url 'public:weather_panel_partial' %}"
+            data-subject-body
+            data-subject-url="{% url 'public:weather_panel_partial' %}"
+            data-subject-error="{% trans 'The forecast could not be loaded. Check your connection and try again.' %}"
         >
             <p class="px-2 py-3 text-sm text-text-2" data-sheet-loading>{% trans "Loading the forecast…" %}</p>
         </div>
     </div>
-</template>
-<template id="weather-panel-strings-template">
-    <span
-        data-string="error"
-    >{% trans "The forecast could not be loaded. Check your connection and try again." %}</span>
 </template>
 {% include "includes/_overlay_sheet.html" with id="subject-terrain-sheet" aria_label=terrain_title scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
 <template id="subject-terrain-sheet-template">

@@ -927,7 +927,9 @@
      * at its room for the read, the card reads its content the same at any
      * height. Nothing paints in between, and a glide under way carries on
      * from where it stood: the card is pinned there with no transition
-     * before the transition comes back.
+     * before the transition comes back. A scroll region with nothing left to
+     * scroll at that room goes to its top, so each is put back where the
+     * reader had it (SNOW-1751).
      *
      * @returns {{ peek: number, half: number, full: number }}
      */
@@ -935,12 +937,19 @@
       var height = el.style.height;
       var transition = el.style.transition;
       var standing = el.getBoundingClientRect().height;
+      var scrolled = Array.prototype.map.call(
+        el.querySelectorAll(SCROLLER_SELECTOR),
+        function (scroller) { return { el: scroller, top: scroller.scrollTop }; }
+      );
       el.style.transition = 'none';
       el.style.height = 'var(--map-sheet-room)';
       var measured = heights();
       if (standing > 0) {
         el.style.height = standing + 'px';
         void el.offsetHeight;
+        scrolled.forEach(function (/** @type {{el: Element, top: number}} */ was) {
+          if (was.el.scrollTop !== was.top) was.el.scrollTop = was.top;
+        });
       }
       el.style.transition = transition;
       el.style.height = height;

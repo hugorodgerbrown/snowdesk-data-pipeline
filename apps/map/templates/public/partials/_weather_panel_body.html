@@ -4,7 +4,7 @@ public/partials/_weather_panel_body.html — the phone's Weather panel under
 its switch, for the day the map is showing (SNOW-1750).
 
 Rendered by apps.map.weather_panel and put in the panel by
-static/js/weather_panel.js. Three parts: which days the weather points
+static/js/subject_panel_body.js. Three parts: which days the weather points
 cover, when the map's day is not one; Across the Alps; and Your places.
 
 TWO VIEWS. ``data-panel-view`` says which view an element is in: "first" is
@@ -111,7 +111,7 @@ Context:
                         <button
                             type="button"
                             class="flex min-h-11 items-center text-sm font-semibold text-accent hover:text-accent-hover"
-                            data-weather-go-to="{{ today|date:'Y-m-d' }}"
+                            data-panel-go-to="{{ today|date:'Y-m-d' }}"
                         >
                             {% trans "Go to today" %}
                         </button>
@@ -153,7 +153,7 @@ Context:
                 <button
                     type="button"
                     class="flex min-h-12 w-full items-center justify-between gap-3 rounded-sm px-2 text-left hover-affordance"
-                    data-weather-show-all
+                    data-panel-show-all
                 >
                     <span class="flex-none text-sm font-semibold text-accent">
                         {% blocktrans with n=places.rows|length trimmed %}Show all {{ n }} places{% endblocktrans %}

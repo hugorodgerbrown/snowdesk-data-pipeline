@@ -8,7 +8,7 @@ Parameters (passed via {% include … with … only %}):
   label  (string) — the translated name.
   icon   (string) — the `includes/_icon_<icon>.html` glyph's name.
   on_map (bool)   — whether the page is the map.
-  expanded, layers_on (bool, optional) — draw the button's two marks. The
+  expanded, layers_on, dot (bool, optional) — draw the button's marks. The
          component library only; on the map phone_tabs.js draws them.
 {% endcomment %}
 {% load i18n %}
@@ -23,6 +23,11 @@ Parameters (passed via {% include … with … only %}):
         {% if tab != "saved" %}aria-controls="subject-{{ tab }}-sheet"{% endif %}
     >
         {% include "includes/_icon_"|add:icon|add:".html" with size=24 only %}
+        {% if tab == "avalanche" %}
+            <span class="app-tab-dot" data-app-tab-dot {% if not dot %}hidden{% endif %}><span
+                    class="sr-only"
+                >{% trans "new alert" %}</span></span>
+        {% endif %}
         <span>{{ label }}</span>
         {% if tab != "saved" %}<span
                 class="sr-only"
