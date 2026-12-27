@@ -19,18 +19,21 @@ from typing import Any
 from unittest import mock
 
 import pytest
+from django.contrib.auth import get_user
 from django.db import connection
 from django.test import Client, RequestFactory
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.accounts.identity import user_identity
 from apps.favourites import device, views
 from apps.favourites.models import Favourite
 from apps.locations.models import Location
 from apps.map import place_sheet
 from apps.regions.models import MicroRegion
 from tests.factories import (
+    AccountFactory,
     FavouriteFactory,
     LocationFactory,
     MicroRegionFactory,
@@ -90,8 +93,10 @@ def _row(kind: str = "pin", ref: str = "", **values: Any) -> dict[str, Any]:
 
 def _post(client: Client, url: str, rows: object, **extra: Any) -> Any:
     """Post rows as device_saves.js does."""
-    body = rows if isinstance(rows, str) else json.dumps(rows)
-    return client.post(url, {"saves": body}, **{**HTMX, **extra})
+    data = {"saves": rows if isinstance(rows, str) else json.dumps(rows)}
+    if url == IMPORT:
+        data["account"] = user_identity(get_user(client))
+    return client.post(url, data, **{**HTMX, **extra})
 
 
 def _favourites(*rows: dict[str, Any]) -> list[Favourite]:
@@ -471,6 +476,14 @@ class TestImport:
     def test_a_guest_has_no_account_to_move_into(self, client: Client) -> None:
         """Nothing is written for nobody."""
         assert _post(client, IMPORT, [_row()]).status_code == 403
+        assert Favourite.objects.count() == 0
+
+    def test_a_tab_the_last_reader_left_open(self, reader: Client) -> None:
+        """Its rows are theirs, and the session is somebody else's by now."""
+        reader.force_login(AccountFactory.create().user)
+        for account in ("", str(uuid.uuid4())):
+            data = {"saves": json.dumps([_row()]), "account": account}
+            assert reader.post(IMPORT, data, **HTMX).status_code == 403
         assert Favourite.objects.count() == 0
 
     def test_a_repeat_with_the_saves_id_replays(self, reader: Client) -> None:

@@ -130,6 +130,18 @@ describe('a guest saves', () => {
     expect(window.MapSheet.toast).toHaveBeenCalledWith(expect.stringContaining('saved-pin limit'));
   });
 
+  it('from two tabs at once without passing the limit', async () => {
+    // The browser's own lock, one holder at a time across tabs.
+    let held = Promise.resolve();
+    vi.stubGlobal('navigator', Object.create(navigator, {
+      locks: { value: { request: (_name, work) => (held = held.then(() => work())) } },
+    }));
+    const tabs = [await load({ limit: 1 }), await load({ limit: 1 })];
+    const answers = await Promise.all(tabs.map((tab, i) => tab.request(URLS.create, post({ lat: 45 + i, lon: 7 }))));
+    expect(answers.map((each) => each.status).sort()).toEqual([200, 409]);
+    expect(await stored()).toHaveLength(1);
+  });
+
   it('and is told once that it is on this device only', async () => {
     const saved = await load();
     const said = () => window.MapSheet.toast.mock.calls.filter(([line]) => line.startsWith(FIRST_SAVE));
@@ -316,6 +328,8 @@ describe('signing in', () => {
     await vi.waitFor(async () => expect(await stored()).toHaveLength(0));
     expect(fetchMock.mock.calls.map((call) => [call[0], sent(call)[0].id, call[1].headers['Idempotency-Key']]))
       .toEqual([[URLS.import, 'a', 'a'], [URLS.import, 'b', 'b']]);
+    // Who the page was drawn for, so the server can refuse a stale tab's.
+    expect(new URLSearchParams(fetchMock.mock.calls[0][1].body).get('account')).toBe('user-a');
     await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
     expect(window.pwaTelemetry.emit).toHaveBeenCalledWith('map.favourite.device_saves_moved', { count: 2 });
   });
@@ -362,6 +376,15 @@ describe('signing in', () => {
     expect(await stored()).toHaveLength(0);
     expect(window.MapSheet.toast).toHaveBeenCalledWith(expect.stringContaining('saved-pin limit'));
     expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('says so on a page with no map', async () => {
+    await put('over', 1);
+    delete window.MapSheet;
+    window.pwaMutationQueue.announce = vi.fn();
+    fetchMock.mockImplementation(async () => answer('', 409));
+    await (await load({ user: 'user-a' })).move();
+    expect(window.pwaMutationQueue.announce).toHaveBeenCalledWith(expect.stringContaining('saved-pin limit'));
   });
 
   it('stops at a passing fault, keeping the rest', async () => {

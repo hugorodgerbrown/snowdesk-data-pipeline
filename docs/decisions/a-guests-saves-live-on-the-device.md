@@ -32,7 +32,9 @@ saving). What they save is on their device and nowhere else.
   connection.
 - **Signing in moves the rows.** Each is stamped with the account
   (`claimed_by`), then posted by itself to `favourites:device_import`, whose
-  `Idempotency-Key` is the row's own id. It leaves the device once the server
+  `Idempotency-Key` is the row's own id. The request names the account the
+  page was drawn for, and the server refuses it when another has signed in
+  since. It leaves the device once the server
   has it or refuses it for good. A place the account already has is not saved
   twice. A row over the limit is refused and dropped, with the usual message.
 - **Signing out takes the account's copies off the device.**

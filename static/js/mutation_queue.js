@@ -1220,6 +1220,8 @@
       acknowledged,
       discard,
       principal: _currentPrincipal,
+      // SNOW-1760: the banner, for a save this queue does not hold.
+      announce: _revealToast,
     }),
     writable: false,
     configurable: false,

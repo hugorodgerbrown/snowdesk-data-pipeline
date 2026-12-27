@@ -52,6 +52,7 @@
   const STORE = 'data:device_saves';
   const TOLD_KEY = 'device_saves.told';
   const LOCK = 'snowdesk-device-saves-move';
+  const WRITE_LOCK = 'snowdesk-device-saves-write';
   // The claim of a reader with a login and no Account (staff).
   const NO_ACCOUNT = 'no-account';
   const CHANGED = 'snowdesk:favourites-changed';
@@ -100,7 +101,8 @@
     return core.guestRows(await allRows());
   }
 
-  // One write at a time: the limit is counted before a row is put.
+  // One write at a time: the limit is counted before a row is put. Across
+  // tabs too, where the browser has locks.
   /** @type {Promise<any>} */
   let writing = Promise.resolve();
 
@@ -110,7 +112,8 @@
    * @returns {Promise<T>}
    */
   function inTurn(work) {
-    const done = writing.then(work);
+    const locks = navigator.locks;
+    const done = writing.then(() => (locks ? locks.request(WRITE_LOCK, work) : work()));
     writing = done.catch(function () {});
     return done;
   }
@@ -150,8 +153,8 @@
    *
    * @param {string} url
    * @param {any[]} rows
-   * @param {{signal?: AbortSignal, key?: string}} [options] `key` is an
-   *   Idempotency-Key.
+   * @param {{signal?: AbortSignal, key?: string, account?: string}} [options]
+   *   `key` is an Idempotency-Key; `account` is who the rows are moving to.
    * @returns {Promise<Response>}
    */
   function postRows(url, rows, options) {
@@ -166,7 +169,10 @@
       method: 'POST',
       credentials: 'same-origin',
       headers: headers,
-      body: new URLSearchParams({ saves: core.payload(rows) }).toString(),
+      body: new URLSearchParams({
+        saves: core.payload(rows),
+        ...(options?.account === undefined ? {} : { account: options.account }),
+      }).toString(),
       signal: options?.signal,
     });
   }
@@ -458,7 +464,8 @@
 
   /** Post this account's rows, one at a time, and drop what is settled. */
   async function moveRows() {
-    const mine = window.pwaDb.context().user_id || NO_ACCOUNT;
+    const account = window.pwaDb.context().user_id || '';
+    const mine = account || NO_ACCOUNT;
     const rows = (await allRows())
       .filter((row) => row.claimed_by === null || row.claimed_by === mine)
       .sort((a, b) => a.saved_at - b.saved_at);
@@ -469,7 +476,11 @@
     let moved = 0;
     let full = false;
     for (const row of rows) {
-      const response = await orOffline(postRows(config.import || '', [row], { key: row.id }));
+      // `account` is this page's reader. Another tab may have signed in as
+      // somebody else since, and the server refuses a row that is not theirs.
+      const response = await orOffline(
+        postRows(config.import || '', [row], { key: row.id, account: account })
+      );
       if (!response) break;
       const json = (response.headers.get('Content-Type') || '').includes('json');
       const outcome = core.moveOutcome(response.status, json);
@@ -483,7 +494,9 @@
       document.dispatchEvent(new CustomEvent(CHANGED));
       document.body.dispatchEvent(new CustomEvent('region-pin-changed', { bubbles: true }));
     }
-    if (full) say(STRINGS.full);
+    // The banner every page has: a sign-in can land on one with no map.
+    if (full && window.MapSheet?.toast) window.MapSheet.toast(STRINGS.full);
+    else if (full) window.pwaMutationQueue?.announce(STRINGS.full);
   }
 
   /** @type {?Promise<void>} */

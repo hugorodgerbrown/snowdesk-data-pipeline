@@ -86,7 +86,7 @@ from django.views.decorators.http import (
 from django_ratelimit.decorators import ratelimit
 
 from apps import analytics
-from apps.accounts.identity import user_identity
+from apps.accounts.identity import request_identity, user_identity
 from apps.bulletins.models import RegionDayRating
 from apps.bulletins.services.selection import select_bulletin_for_date
 from apps.core.coordinates import parse_coordinates
@@ -1417,14 +1417,16 @@ def device_import(request: HttpRequest) -> HttpResponse:
     twice answers with the row it already is (``import_save``).
 
     Errors:
-        403 — anonymous request.
+        403 — anonymous request; or ``account`` is not who is signed in, for
+            a tab left open by the last reader, whose saves these are.
         400 — non-HTMX request; a save that cannot be read.
         404 — it names a resort, place or region that is gone.
         409 — the account holds ``settings.FAVOURITES_MAX_PER_USER``.
         429 — over the rate limit: try again later.
 
     Args:
-        request: The HTMX POST request, its ``saves`` field a list of one.
+        request: The HTMX POST request, its ``saves`` field a list of one and
+            ``account`` the page's ``pwa-user-id``.
 
     Returns:
         ``{"uuid": …}``, the account's row, or an error response.
@@ -1432,6 +1434,8 @@ def device_import(request: HttpRequest) -> HttpResponse:
     """
     if not request.user.is_authenticated:
         return HttpResponse("Authentication required.", status=403)
+    if request.POST.get("account", "") != request_identity(request):
+        return HttpResponse("Another account is signed in.", status=403)
     if getattr(request, "limited", False):
         return HttpResponse("Too many requests.", status=429)
     try:
