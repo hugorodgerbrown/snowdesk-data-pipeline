@@ -23,7 +23,7 @@ const SIGNIN_URL = '/accounts/sign-in/';
 document.body.innerHTML = `
   <div id="trips-sheet" hidden></div>
   <template id="trips-strings-template">
-    <span data-string="signin-prompt">Sign in to see your trips.</span>
+    <span data-string="signin-prompt">A trip is a day you share with other people, so it needs an account.</span>
     <span data-string="signin-cta">Sign in</span>
   </template>
   <template id="trips-sheet-template">
@@ -73,7 +73,7 @@ describe('a signed-out visitor opening Trips', () => {
 
     expect(sheet.hidden).toBe(false);
     const rows = sheet.querySelector('[data-trips-rows]');
-    expect(rows.textContent).toContain('Sign in to see your trips.');
+    expect(rows.textContent).toContain('A trip is a day you share with other people, so it needs an account.');
     expect(rows.textContent).not.toContain('Loading your trips');
     const link = rows.querySelector('a');
     expect(link).not.toBeNull();

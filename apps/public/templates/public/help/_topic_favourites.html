@@ -12,7 +12,7 @@ row, so either control draws them. SNOW-1366 added the Today paragraph.
 SNOW-1481: the star opens Saved on Places, with + to add a pin, rather than
 a panel of pins alone.
 {% endcomment %}
-{% load i18n %}
+{% load app_tabbar i18n %}
 <div class="text-sm leading-prose text-text-2">
     <p class="mb-3 last:mb-0">
         {% blocktrans trimmed %}
@@ -30,6 +30,17 @@ a panel of pins alone.
             switch at the foot draws your pins, as the Places row in the layers menu does.
         {% endblocktrans %}
     </p>
+    {# SNOW-1752: the phone app's Saved tab, behind phone_tabs. #}
+    {% phone_tabs_on as phone_tabs %}
+    {% if phone_tabs %}
+        <p class="mb-3 last:mb-0" data-testid="help-saved-tab">
+            {% blocktrans trimmed %}
+                In the app on a phone, the <strong>Saved</strong> tab opens on five rows: Places, Saved routes, Trips,
+                Observations and Downloads. Tap one to open its list, where + adds to it. The button at the top of a
+                list goes back to the five rows, or to the panel you came from.
+            {% endblocktrans %}
+        </p>
+    {% endif %}
     <p class="mb-3 last:mb-0" data-testid="help-favourites-resorts">
         {% blocktrans trimmed %}
             To pin a resort, open it and press the star in its header. A pinned resort turns blue on the map, and search

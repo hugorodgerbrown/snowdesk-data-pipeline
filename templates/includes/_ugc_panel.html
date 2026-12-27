@@ -117,6 +117,9 @@ Parameters (passed via {% include … with … %}):
                   button, are rendered ``hidden``. Downloads became the
                   fifth tab with SNOW-1518; its budget meter
                   (``header_template``) and foot (``foot_template``) stay.
+                  It also names the list ("saved-routes:list") for the way
+                  back a phone shows on it (static/js/map_panel_trail.js,
+                  SNOW-1752).
   cta_label       (string) — the add-CTA's visible, translated label.
                   Required.
   header_actions_template (string, optional) — template path rendered
@@ -132,11 +135,6 @@ Parameters (passed via {% include … with … %}):
                   list is what needs the room). With no ``foot_template``
                   either, the foot is rendered ``hidden``, not dropped:
                   routes.js still puts a sign-in prompt there.
-  panel_key       (string, optional) — this list's name for the way back
-                  from a panel it was opened from
-                  (static/js/map_panel_trail.js, SNOW-1753):
-                  "saved-routes:list". ``panel_label``, given with it, is
-                  the name a pill would show.
   toggle_id       (string, optional) — DOM id for the "Show on the map"
                   switch. Omit it and the switch is not rendered at all.
                   Every real panel passes one of the four ids
@@ -162,7 +160,10 @@ state should not have to remember to bring its own.
 {% endcomment %}
 <div
     class="flex min-h-0 flex-1 flex-col gap-4.5"
-    {% if panel_key %}data-panel-key="{{ panel_key }}" data-panel-label="{{ panel_label }}"{% endif %}
+    {% if saved_tab %}
+        data-panel-key="saved-{{ saved_tab }}:list"
+        data-panel-label="{% saved_title saved_tab %}"
+    {% endif %}
 >
     <div>
         {% if saved_tab %}

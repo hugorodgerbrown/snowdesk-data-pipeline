@@ -144,7 +144,7 @@
     // includes/_sheet_header.html.
     'verify-email':
       'Verify your email to submit an observation. Check your inbox for the verification link.',
-    'signin-prompt': 'Sign in to submit an observation.',
+    'signin-prompt': 'Observations are shared with other skiers, so they need an account.',
     'signin-cta': 'Sign in',
     'list-failed': "Your observations couldn't be loaded — check your connection.",
     // SNOW-661: the same list, painted from the last response this device

@@ -532,7 +532,11 @@ class TestOnTheMap:
         assert 'data-trips-eligible="false"' in rows.group(0)
         assert f'data-signin-url="{reverse("accounts:sign_in")}"' in rows.group(0)
         strings = _template(content, "trips-strings-template")
-        assert 'data-string="signin-prompt">Sign in to see your trips.<' in strings
+        assert re.search(
+            r'data-string="signin-prompt"\s*>'
+            r"A trip is a day you share with other people, so it needs an account\.<",
+            strings,
+        )
         assert 'data-string="signin-cta">Sign in<' in strings
         client.force_login(UserFactory.create())
         content = client.get(reverse("public:map")).content.decode()
@@ -729,6 +733,16 @@ class TestTheGate:
         assert "data-sheet-card]" not in gated
         assert "75dvh" not in gated
         assert "50dvh" not in gated
+
+    def test_the_icon_tabs_go_only_where_saved_has_rows(self) -> None:
+        """SNOW-1752: a phone browser, a tablet and a desktop keep them."""
+        rule = re.compile(
+            r"([^{}]*:has\(> \[data-saved-tabs\]\)[^{}]*)\{\s*display: none;"
+        )
+        assert len(rule.findall(self.map_css)) == 1
+        gated = rule.findall(_gated_blocks(self.map_css))
+        assert len(gated) == 1
+        assert ":root[data-phone-tabs] [data-saved-tab-row]" in gated[0]
 
     def _phone_blocks(self) -> list[str]:
         """Return the body of every phone-width block in map.css."""

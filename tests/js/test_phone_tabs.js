@@ -71,6 +71,12 @@ const MARKUP = `
   </div>
   <div id="basemap-menu" hidden><span data-zoom-gate="ski_routes"><i data-zoom-hint hidden></i></span><ul>${Object.values(PANELS).flat().map(layersRow).join('')}</ul></div>
   ${Object.keys(PANELS).map(panelMarkup).join('')}
+  <div id="subject-saved-sheet" tabindex="-1" data-overlay data-sheet-card
+       data-detents="peek,half,full" data-detent-initial="half" hidden></div>
+  <template id="subject-saved-sheet-template">
+    <div data-sheet-drag><button data-action="dismiss">×</button></div>
+    <div data-panel-key="saved-panel:now"><button data-panel-open="saved-places" data-panel-id="list"></button></div>
+  </template>
   <div id="region-sheet" tabindex="-1" data-overlay data-detents="peek,half,full" hidden></div>`;
 
 const $ = (id) => document.getElementById(id);
@@ -207,10 +213,10 @@ describe('one panel at a time', () => {
     tab('weather').click();
     tab('saved').click();
     expect(openSheets()).toEqual([]);
-    expect(window.pwaSavedPanel.open).toHaveBeenCalledWith({ rise: false });
+    expect(sheet('saved').hidden).toBe(false);
     expect(expanded()).toEqual(['saved']);
     tab('routes').click();
-    expect(window.pwaSavedPanel.isOpen()).toBe(false);
+    expect(sheet('saved').hidden).toBe(true);
     expect(expanded()).toEqual(['routes']);
   });
 
@@ -233,6 +239,51 @@ describe('one panel at a time', () => {
     await tick();
     expect(openSheets()).toEqual([]);
     expect(expanded()).toEqual([]);
+  });
+});
+
+describe('Saved (SNOW-1752)', () => {
+  it('opens on its rows, not on the list last used', async () => {
+    await load();
+    tab('saved').click();
+    expect(sheet('saved').querySelector('[data-panel-open="saved-places"]')).not.toBeNull();
+    expect(window.pwaSavedPanel.open).not.toHaveBeenCalled();
+    tab('saved').click();
+    expect(sheet('saved').hidden).toBe(true);
+    expect(expanded()).toEqual([]);
+  });
+
+  it('is the open tab over a list too, and a tap there closes the list', async () => {
+    await load();
+    window.pwaSavedPanel.openAt('trips');
+    document.dispatchEvent(new CustomEvent('snowdesk:saved-panel-change'));
+    expect(expanded()).toEqual(['saved']);
+    tab('saved').click();
+    expect(window.pwaSavedPanel.isOpen()).toBe(false);
+    expect(sheet('saved').hidden).toBe(true);
+    expect(expanded()).toEqual([]);
+  });
+
+  it('goes back from a list to the rows, in place', async () => {
+    await load();
+    window.pwaSavedPanel.openAt('trips');
+    window.pwaPhoneTabs.openSaved();
+    expect(window.pwaSavedPanel.isOpen()).toBe(false);
+    expect(sheet('saved').hidden).toBe(false);
+    expect(sheet('saved').hasAttribute('data-tab-open')).toBe(false);
+    expect(window.MapSheet.handOff).toHaveBeenCalledOnce();
+    expect(expanded()).toEqual(['saved']);
+  });
+
+  it('keeps a list when the bar goes, and drops the rows', async () => {
+    await load();
+    tab('saved').click();
+    gate.matches = false;
+    gate.listeners.forEach((fn) => fn({ matches: false }));
+    expect(sheet('saved').hidden).toBe(true);
+    window.pwaSavedPanel.openAt('trips');
+    gate.listeners.forEach((fn) => fn({ matches: false }));
+    expect(window.pwaSavedPanel.isOpen()).toBe(true);
   });
 });
 
@@ -436,8 +487,13 @@ describe('the address', () => {
     expect(sheet('avalanche').textContent).toContain('Your regions');
   });
 
-  it('opens ?tab=saved', async () => {
-    await load({ url: '/map/?tab=saved' });
+  it.each(['tab', 'panel'])('opens ?%s=saved on the rows, and on a list where there is no bar', async (param) => {
+    await load({ url: `/map/?${param}=saved` });
+    expect(sheet('saved').hidden).toBe(false);
+    expect(window.pwaSavedPanel.open).not.toHaveBeenCalled();
+    sheet('saved').querySelector('[data-action="dismiss"]').click();
+    await load({ url: `/map/?${param}=saved`, inGate: false });
+    expect(sheet('saved').hidden).toBe(true);
     expect(window.pwaSavedPanel.open).toHaveBeenCalledOnce();
   });
 
@@ -487,6 +543,21 @@ describe('around the bar', () => {
     gate.matches = false;
     for (const fn of gate.listeners) fn({ matches: false });
     expect(openSheets()).toEqual([]);
+  });
+
+  it('opens no phone panel where the bar is not drawn, and says when that changes', async () => {
+    await load({ inGate: false });
+    window.pwaPhoneTabs.openSaved();
+    window.pwaPhoneTabs.select('routes');
+    expect(sheet('saved').hidden).toBe(true);
+    expect(openSheets()).toEqual([]);
+    const said = vi.fn();
+    document.addEventListener('snowdesk:phone-tabs-gate', said);
+    for (const matches of [true, false]) {
+      gate.matches = matches;
+      for (const fn of gate.listeners) fn({ matches });
+    }
+    expect(said).toHaveBeenCalledTimes(2);
   });
 
   it('is in the gate only with the flag and the screen together', async () => {

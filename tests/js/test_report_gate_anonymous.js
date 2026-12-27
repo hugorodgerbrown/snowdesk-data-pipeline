@@ -82,7 +82,7 @@ describe('anonymous tap on Report', () => {
   });
 
   it('explains why, rather than showing an empty sheet', () => {
-    expect(sheet.textContent).toContain('Sign in to submit an observation.');
+    expect(sheet.textContent).toContain('Observations are shared with other skiers, so they need an account.');
   });
 
   it('offers a link to the configured sign-in page', () => {
@@ -121,7 +121,7 @@ describe("anonymous Report from the hold bar (SNOW-1485)", () => {
 
     expect(sheet.hidden).toBe(false);
     expect(globalThis.htmx.ajax).not.toHaveBeenCalled();
-    expect(sheet.textContent).toContain('Sign in to submit an observation.');
+    expect(sheet.textContent).toContain('Observations are shared with other skiers, so they need an account.');
     expect(sheet.querySelector(`a[href^="${SIGNIN_URL}"]`)).not.toBeNull();
     expect(Object.isFrozen(window.pwaReportSheet)).toBe(true);
   });
@@ -136,7 +136,7 @@ describe('anonymous openForm (SNOW-1578)', () => {
 
     expect(sheet.hidden).toBe(false);
     expect(globalThis.htmx.ajax).not.toHaveBeenCalled();
-    expect(sheet.textContent).toContain('Sign in to submit an observation.');
+    expect(sheet.textContent).toContain('Observations are shared with other skiers, so they need an account.');
     expect(sheet.querySelector('[data-action="dismiss"]')).not.toBeNull();
     expect(sheet.querySelector('[data-panel-add]')).toBeNull();
   });

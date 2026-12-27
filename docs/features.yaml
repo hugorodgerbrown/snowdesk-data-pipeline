@@ -132,6 +132,7 @@ groups:
       - {name: Avalanche panel, status: live, flag: phone_tabs, who: installed app on a phone, what: "The danger in each region you follow for the day on the map, with its layers and a new observation; where an alert opens"}
       - {name: Weather panel, status: live, flag: phone_tabs, who: installed app on a phone, what: "The Alpine snowfall forecast, then each place you follow with its sky, high and new snow, for the day on the map"}
       - {name: Routes panel, status: live, flag: phone_tabs, who: installed app on a phone, what: "SAC routes, your routes and your season on the map, with your saved routes, drawing and GPX upload in one place"}
+      - {name: Saved by name, status: live, flag: phone_tabs, who: installed app on a phone, what: "Places, saved routes, trips, observations and downloads as five named rows, each with a way back"}
       - {name: Offline areas, status: live, what: "Download an area, or the area around you, for use with no signal"}
       - {name: What this device holds, status: live, what: "/offline/ shows each downloaded area and what is cached"}
       - {name: Dark mode, status: live, what: "Follows the device, or set per browser"}

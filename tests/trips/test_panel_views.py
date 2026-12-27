@@ -100,6 +100,25 @@ class TestTripPanelList:
         assert "Joined" in content
         assert "Someone else" not in content
 
+    def test_an_earlier_day_says_recorded_or_planned(self, client: Client) -> None:
+        """SNOW-1752: the two kinds of past day are told apart in words."""
+        reader = UserFactory.create()
+        day = timezone.localdate() - datetime.timedelta(days=3)
+        TripFactory.create(created_by=reader, date=day)
+        TripFactory.create(
+            created_by=reader,
+            date=day - datetime.timedelta(days=1),
+            started_at=timezone.now() - datetime.timedelta(days=4),
+        )
+        client.force_login(reader)
+
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+
+        kinds = re.findall(
+            r'data-testid="trip-panel-row-kind">\s*(\w+)\s*</span>', content
+        )
+        assert kinds == ["Planned", "Recorded"]
+
     def test_upcoming_soonest_first_then_past_most_recent_first(
         self, client: Client
     ) -> None:

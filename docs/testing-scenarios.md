@@ -1381,6 +1381,27 @@ that has none.
 | 7 | Tap **Draw a route** | The panel closes and drawing starts |
 | 8 | Sign out and tap **Routes** | No **Your season** and no **Upload GPX**; **Draw a route** still starts drawing |
 
+### Scenario P14h: Saved's five rows (SNOW-1752, behind `phone_tabs`)
+
+> Manual for the app, as P14 is. The rows are asserted in
+> [tests/map/test_map_page.py](../tests/map/test_map_page.py), the tab in
+> [tests/js/test_phone_tabs.js](../tests/js/test_phone_tabs.js) and the way back
+> in [tests/js/test_map_panel_trail.js](../tests/js/test_map_panel_trail.js).
+
+**Goal**: Verify every saved list is reached by name and leads back.
+
+**Preconditions**: As P14c, signed in, with a saved place and a past trip.
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | Tap **Saved** | **Places**, **Saved routes**, **Trips**, **Observations** and **Downloads**, each with its name |
+| 2 | Tap each row in turn, then its **‹ Saved** | The list opens with its + and no icon tabs; the pill brings the five rows back at the same height |
+| 3 | Open **Trips** | Each day under Earlier says Recorded or Planned |
+| 4 | Tap **Routes**, then **Saved routes** | The same list as Saved's, with **‹ Routes** |
+| 5 | Tap **Saved** with a list open | Saved closes; tapped again, it opens on the rows |
+| 6 | Sign out and open **Trips** and **Observations** | Each says why it needs an account and offers **Sign in** |
+| 7 | Open the site in the phone's browser and open Saved | The five icon tabs are there, and no pill |
+
 ### Scenario P14b: Saved from the star, in a browser (SNOW-1481)
 
 > Manual: the docking is layout, asserted from the stylesheet and the
