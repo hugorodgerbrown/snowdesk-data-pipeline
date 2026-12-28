@@ -8,6 +8,7 @@
  * that event directly and pin what each item asks for. SNOW-1486: on a
  * phone its header's × closes it, and so does a drag down on its handle
  * past the distance a Saved sheet closes at; a short one springs back.
+ * SNOW-1771: with the phone's bar its Walkthrough opens map_help.js's tour.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,7 +24,7 @@ function buildFixture() {
         <button type="button" data-action="help-menu-close">×</button>
       </div>
       <button type="button" data-help-menu="welcome">Where to start</button>
-      <button type="button" data-help-menu="panels">One map, five panels</button>
+      <button type="button" data-help-menu="tour">Walkthrough</button>
       <button type="button" data-help-menu="controls">Controls on the map</button>
       <button type="button" data-help-menu="help-mode">Map tour</button>
       <button type="button" data-help-menu="test-3d">Test 3D on this device</button>
@@ -147,17 +148,34 @@ describe('the items', () => {
     document.removeEventListener('snowdesk:map-welcome-requested', welcome);
   });
 
-  it.each(['panels', 'controls'])('"%s" opens its card once the press has finished (SNOW-1756)', async (card) => {
+  it('"Controls on the map" opens its card once the press has finished (SNOW-1756)', async () => {
     window.pwaPhoneGuide = { open: vi.fn() };
     request();
 
-    menu().querySelector(`[data-help-menu="${card}"]`).click();
+    menu().querySelector('[data-help-menu="controls"]').click();
 
     expect(menu().hidden).toBe(true);
     expect(window.pwaPhoneGuide.open).not.toHaveBeenCalled();
     await new Promise((r) => setTimeout(r, 0));
-    expect(window.pwaPhoneGuide.open).toHaveBeenCalledWith(card, 'menu');
-    expect(window.pwaTelemetry.emit).toHaveBeenCalledWith('map.help_menu.chosen', { choice: card });
+    expect(window.pwaPhoneGuide.open).toHaveBeenCalledWith('controls', 'menu');
+    expect(window.pwaTelemetry.emit).toHaveBeenCalledWith('map.help_menu.chosen', { choice: 'controls' });
+    delete window.pwaPhoneGuide;
+  });
+
+  it('"Walkthrough" opens the walkthrough of the menus (SNOW-1771)', async () => {
+    window.pwaMapHelp = { open: vi.fn(() => true), isOpen: () => false };
+    window.pwaPhoneGuide = { open: vi.fn() };
+    request();
+
+    menu().querySelector('[data-help-menu="tour"]').click();
+
+    expect(menu().hidden).toBe(true);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(window.pwaMapHelp.open).toHaveBeenCalledOnce();
+    expect(window.pwaMapHelp.open).toHaveBeenCalledWith('menu');
+    expect(window.pwaPhoneGuide.open).not.toHaveBeenCalled();
+    expect(window.pwaTelemetry.emit).toHaveBeenCalledWith('map.help_menu.chosen', { choice: 'tour' });
+    delete window.pwaMapHelp;
     delete window.pwaPhoneGuide;
   });
 

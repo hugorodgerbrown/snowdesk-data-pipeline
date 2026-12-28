@@ -343,6 +343,8 @@ interface Window {
   pwaMapLegendCore: any;
   /** static/js/map_legend.js — open() the (i) card, for the phone app's Help menu. */
   pwaMapLegend?: { open(): void };
+  /** SNOW-1771: static/js/map_help.js — open(trigger) the tour from step 1 (the phone's walkthrough in the gate); false when no step could show. */
+  pwaMapHelp?: { open(trigger?: 'auto' | 'menu' | 'replay'): boolean; isOpen(): boolean };
   /** static/js/map_help_menu.js — the "?" menu, which the phone app's Help tab opens. */
   pwaMapHelpMenu?: { open(): void; close(): void; isOpen(): boolean };
   /** SNOW-1384: static/js/rest_zones.js — tap(point), show(), hide(), isEnabled(). */
@@ -510,8 +512,8 @@ interface Window {
   };
   /** SNOW-1757: a subject panel's help side (static/js/panel_help.js). */
   pwaPanelHelp?: { turnToFront(options?: { atOnce?: boolean }): boolean };
-  /** static/js/phone_guide.js — how to use the map with the phone's bar by subject (SNOW-1756). */
-  pwaPhoneGuide?: { open(card: 'panels' | 'controls' | 'moved', trigger?: 'auto' | 'menu'): boolean; isOpen(): boolean };
+  /** static/js/phone_guide.js — how to use the map with the phone's bar by subject (SNOW-1756): the controls card. */
+  pwaPhoneGuide?: { open(card: 'controls', trigger?: 'auto' | 'menu'): boolean; isOpen(): boolean };
   /** static/js/map_place_sheet.js — the map's place sheet (SNOW-1100). */
   pwaPlaceSheet?: {
     open(place: { kind: string; id?: string; name?: string; lngLat?: number[] | null }): boolean;

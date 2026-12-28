@@ -13,8 +13,11 @@ run it again:
                                 had replaced "Show me the panels" (18 Nov
                                 2026). First since 30 Nov 2026, when Hugo
                                 reordered and reworded the menu
-  One map, five panels          the phone's bar by subject only (SNOW-1756):
-  Controls on the map           two of phone_guide.js's cards, in the place of
+  Walkthrough                   the phone's bar by subject only (SNOW-1756):
+  Controls on the map           the walkthrough of the menus (map_help.js's
+                                phone steps, window.pwaMapHelp; "One map,
+                                five panels" until SNOW-1771) and
+                                phone_guide.js's card, in the place of
                                 Map tour and Test 3D, which are not offered
                                 there. ``data-phone-gate`` says which side of
                                 the bar's gate a row is for (map.css)
@@ -104,19 +107,20 @@ first item to show, and the "?" keeps going straight to help mode.
                 </button>
             </li>
             {# SNOW-1756: the phone's bar by subject. Each panel explains itself, so #}
-            {# here the "?" says how to use the map, and offers no tour of it.       #}
+            {# here the "?" says how to use the menus (SNOW-1771: the walkthrough), #}
+            {# and the controls no panel covers.                                   #}
             {% if phone_tabs_enabled %}
                 <li data-phone-gate="in">
-                    <button type="button" class="map-tour-offer-option" data-help-menu="panels">
+                    <button type="button" class="map-tour-offer-option" data-help-menu="tour">
                         <span
                             class="map-tour-offer-option-icon"
                             aria-hidden="true"
                         >{% include "includes/_icon_map.html" with size=20 %}</span>
                         <span class="map-tour-offer-option-text">
-                            <span class="map-tour-offer-option-title">{% trans "One map, five panels" %}</span>
+                            <span class="map-tour-offer-option-title">{% trans "Walkthrough" %}</span>
                             <span
                                 class="map-tour-offer-option-sub"
-                            >{% trans "What each tab at the bottom is for." %}</span>
+                            >{% trans "How to use the tabs, panels and controls." %}</span>
                         </span>
                     </button>
                 </li>

@@ -180,6 +180,12 @@
   /** @type {Element|null} */
   let returnFocus = null;
 
+  // What opened this showing (SNOW-1771): 'snowdesk:map-intro-closed'
+  // carries it, so what follows the intro can tell a first launch and a
+  // "Where to start" from a link.
+  /** @type {'auto'|'replay'|'link'} */
+  let openedBy = 'auto';
+
   const playLoop = () => {
     if (!loop) return;
     loop.muted = true;
@@ -209,6 +215,7 @@
     if (isOpen()) return;
     window.pwaMapOverlays?.opening(OVERLAY_NAME);
     returnFocus = document.activeElement;
+    openedBy = trigger;
     intro.hidden = false;
     reported = new Set();
     carousel.reset();
@@ -270,14 +277,17 @@
 
   /**
    * Close it, saying what was chosen and on which card. The page hears it
-   * too: phone_guide.js follows it with a card of its own.
+   * too, with what opened it (`trigger`, SNOW-1771): phone_guide.js follows
+   * it with the phone's walkthrough.
    *
    * @param {string} choice start | region | resort | example | routes | close
    */
   const answer = (choice) => {
     emit('map.intro.chosen', { choice: choice, index: carousel.current() + 1 });
     hide();
-    document.dispatchEvent(new CustomEvent('snowdesk:map-intro-closed', { detail: { choice: choice } }));
+    document.dispatchEvent(new CustomEvent('snowdesk:map-intro-closed', {
+      detail: { choice: choice, trigger: openedBy },
+    }));
   };
 
   // ---------------------------------------------------------------------

@@ -5526,21 +5526,9 @@ def test_the_problem_terrain_warning_is_on_the_front() -> None:
 
 
 def _guide_card(content: str, card: str) -> str:
-    """Return one of the phone guide's three contents, as markup."""
+    """Return the phone guide's content, as markup."""
     start = content.index(f'<template id="phone-guide-{card}-template">')
     return content[start : content.index("</template>", start)]
-
-
-@pytest.mark.django_db
-def test_the_five_panels_card_has_a_line_for_each_tab() -> None:
-    """In the bar's order, each with its tab's icon and the row to press."""
-    content = _subject_map()
-    card = _guide_card(content, "panels")
-    assert "One map, five panels" in card
-    tabs = re.findall(r'data-phone-guide-tab="(\w+)"', card)
-    assert tabs == [*SUBJECTS, "saved"]
-    for tab in tabs:
-        assert f'id="subject-{tab}-sheet"' in content, tab
 
 
 @pytest.mark.django_db
@@ -5555,17 +5543,6 @@ def test_the_controls_card_covers_what_no_panel_does(map_3d: bool) -> None:
     expected = ["date", "search", "layers", "locate", "zoom"]
     assert covers == expected + (["view"] if map_3d else [])
     assert f'href="{reverse("public:help")}#help-topic-map"' in card
-
-
-@pytest.mark.django_db
-def test_the_note_for_the_first_bars_readers_says_where_things_went() -> None:
-    """Every tab in the bar's order (Hugo, 28 Dec 2026), then Help."""
-    card = _guide_card(_subject_map(), "moved")
-    assert re.findall(r'data-help-covers="([\w-]+)"', card) == [
-        *SUBJECTS,
-        "saved",
-        "help",
-    ]
 
 
 @pytest.mark.django_db
@@ -5591,14 +5568,92 @@ def test_the_help_menu_offers_the_cards_in_the_tours_place() -> None:
         r'<li([^>]*)>\s*<(?:button|a)[^>]*data-help-menu="([\w-]+)"', menu, re.S
     )
     gates = {key: re.findall(r'data-phone-gate="(\w+)"', li) for li, key in items}
-    assert gates["panels"] == gates["controls"] == ["in"]
+    assert gates["tour"] == gates["controls"] == ["in"]
     assert gates["help-mode"] == gates["test-3d"] == ["out"]
     assert gates["welcome"] == gates["key"] == gates["pages"] == []
     order = [key for _li, key in items]
-    assert order.index("welcome") < order.index("panels") < order.index("controls")
+    assert order.index("welcome") < order.index("tour") < order.index("controls")
     assert order.index("controls") < order.index("key") < order.index("pages")
-    assert 'data-help-menu="panels"' not in without
+    assert "Walkthrough" in menu
+    assert "One map, five panels" not in content
+    assert 'data-help-menu="tour"' not in without
     assert 'data-phone-gate="in"' not in without
+
+
+# ── The phone's walkthrough of the menus (SNOW-1771) ───────────────────────
+
+
+def _attr(tag: str, pattern: str) -> str:
+    """Return the first group ``pattern`` finds in ``tag``, or ``""``."""
+    found = re.search(pattern, tag)
+    return found.group(1) if found else ""
+
+
+def _phone_steps(content: str) -> list[tuple[str, str, str]]:
+    """Return each phone step's target, action and title, in order."""
+    start = content.index('<ul id="map-help-steps-phone"')
+    steps = content[start : content.index("</ul>", start)]
+    return [
+        (
+            _attr(li, r'data-help-target="([^"]*)"'),
+            _attr(li, r'data-help-action="([\w-]*)"'),
+            _attr(li, r"data-help-title='([^']*)'"),
+        )
+        for li in re.findall(r"<li\b(.*?)>", steps, re.S)
+    ]
+
+
+@pytest.mark.django_db
+def test_the_phone_walkthrough_has_eight_steps_in_order() -> None:
+    """The tabs, three parts of the Avalanche panel, then the map's controls."""
+    steps = _phone_steps(_subject_map())
+    assert [title for _target, _action, title in steps] == [
+        "Five panels",
+        "Switches",
+        "How it works",
+        "Display settings",
+        "The day",
+        "Search",
+        "Layers",
+        "Help",
+    ]
+    assert [action for _target, action, _title in steps] == (
+        [""] + ["show-panel"] * 3 + [""] * 4
+    )
+
+
+@pytest.mark.django_db
+def test_each_phone_step_targets_something_the_page_renders() -> None:
+    """Every id and hook a step names is on the page, inside its panel."""
+    content = _subject_map()
+    steps = _phone_steps(content)
+    targets = " ".join(target for target, _action, _title in steps)
+    for element_id in re.findall(r"#([\w-]+)", targets):
+        assert f'id="{element_id}"' in content, element_id
+    assert "data-phone-tabbar-on-map" in content
+    template = content[content.index('<template id="subject-avalanche-sheet-template">') :]
+    template = template[: template.index("</template>")]
+    for hook in ("switches", "panel-help", "display"):
+        assert f"#subject-avalanche-sheet [data-help-hook='{hook}']" in targets
+        assert template.count(f'data-help-hook="{hook}"') == 1, hook
+    switches = template[template.index('data-help-hook="switches"') :]
+    switches = switches[: switches.index('data-help-hook="display"')]
+    assert 'data-panel-switch="danger"' in switches
+    assert 'data-panel-switch="community_reports"' in switches
+    display = template[template.index('data-help-hook="display"') :]
+    assert re.match(
+        r'data-help-hook="display">\s*<button[^>]*data-panel-lead="avalanche-settings"',
+        display,
+    )
+
+
+@pytest.mark.django_db
+def test_the_phone_walkthrough_ships_behind_the_flag() -> None:
+    """Without the bar there is today's map tour alone."""
+    content = Client().get(reverse("public:map")).content.decode()
+    assert 'id="map-help-steps"' in content
+    assert "map-help-steps-phone" not in content
+    assert "data-help-hook" not in content
 
 
 @pytest.mark.django_db
