@@ -533,6 +533,7 @@ interface Window {
   /** device_store.js, device_routes_core.js and device_routes.js (SNOW-1761). */
   pwaDeviceStore: {
     ready(): boolean;
+    loaded(): Promise<void>;
     inTurn<T>(work: () => Promise<T>): Promise<T>;
     orOffline(asking: Promise<Response>): Promise<Response | null>;
     csrfToken(): string;

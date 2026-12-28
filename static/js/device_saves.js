@@ -85,7 +85,9 @@
 
   /** @returns {Promise<any[]>} The guest's rows, newest first. */
   async function list() {
-    if (!guest || !device.ready()) return [];
+    if (!guest) return [];
+    await device.loaded();
+    if (!device.ready()) return [];
     return core.guestRows(await allRows());
   }
 

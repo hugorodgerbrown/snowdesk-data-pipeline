@@ -88,9 +88,9 @@ Context:
             </p>
             {% trans "Sign in" as signin_label %}
             {% if static %}
-                {% include "includes/_button.html" with label=signin_label href=signin_url size="compact" full_width=True only %}
+                {% include "includes/_button.html" with label=signin_label href=signin_url size="compact" full_width=True extra_classes="text-center" only %}
             {% else %}
-                {% include "includes/_button.html" with label=signin_label href=signin_url button_id="pwa-install-signin" size="compact" full_width=True only %}
+                {% include "includes/_button.html" with label=signin_label href=signin_url button_id="pwa-install-signin" size="compact" full_width=True extra_classes="text-center" only %}
             {% endif %}
         </div>
         <ul class="mt-3 grid gap-3">
