@@ -1,0 +1,31 @@
+{% load i18n %}
+{% comment %}
+routes/partials/_device_routes.html — what static/js/device_routes.js needs to
+keep a guest's routes on their device (SNOW-1761). Rendered by
+``{% device_routes %}`` in public/base.html, on every page of the site.
+
+Two templates, neither drawn as it stands: the addresses, as data attributes,
+with who is reading (data-on-device), and the words it says.
+
+Context (all from the tag):
+  on_device — bool: the reader is a guest.
+  limit     — int: how many routes a reader may save.
+  urls      — dict of the addresses, one per data attribute. Absent when nobody
+              can say who is reading, and then nothing renders.
+{% endcomment %}
+{% if urls %}
+    <template
+        id="device-routes-template"
+        data-on-device="{{ on_device|yesno:'true,false' }}"
+        data-limit="{{ limit }}"
+        data-rename="{{ urls.rename }}"
+        data-remove="{{ urls.remove }}"
+        data-preview="{{ urls.preview }}"
+        data-tour="{{ urls.tour }}"
+        data-tour-terrain="{{ urls.tour_terrain }}"
+        data-import="{{ urls.import }}"
+    ></template>
+    <template id="device-routes-strings-template">
+        <span data-string="full">{% trans "You've reached your saved-route limit. Delete one to save another." %}</span>
+    </template>
+{% endif %}

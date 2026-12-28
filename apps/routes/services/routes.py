@@ -70,6 +70,8 @@ from track.trim import TrimError, cut_windows, line_length_m
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
 
+    from apps.routes.models import RouteQuerySet
+
 logger = logging.getLogger(__name__)
 
 # Must match Route.name / Route.source_filename max_lengths. A GPX may name
@@ -132,8 +134,23 @@ def _locked_cap_recheck(user: "User") -> None:
             ``settings.ROUTES_MAX_PER_USER`` routes.
 
     """
-    get_user_model().objects.select_for_update().get(pk=user.pk)
+    lock_owner(user)
     _assert_under_cap(user)
+
+
+def lock_owner(user: "User") -> None:
+    """Lock the user row, so one route at a time is added to it.
+
+    Args:
+        user: The user about to gain a route. Call inside ``atomic()``.
+
+    """
+    get_user_model().objects.select_for_update().get(pk=user.pk)
+
+
+def _first_of(routes: "RouteQuerySet | None") -> Route | None:
+    """Return the first of ``routes``, read afresh, or None."""
+    return routes.first() if routes is not None else None
 
 
 @dataclass(frozen=True)
@@ -514,7 +531,10 @@ def save_recording_part(
 
 
 def create_drawn_route(
-    user: "User", points: list[list[float | None]], name: str = ""
+    user: "User",
+    points: list[list[float | None]],
+    name: str = "",
+    unless: "RouteQuerySet | None" = None,
 ) -> Route:
     """Store waypoints drawn on the map as a Route for the given user.
 
@@ -528,15 +548,19 @@ def create_drawn_route(
         points: Waypoints already through ``drawn.clean_waypoints``.
         name: The route's name, already through ``drawn.clean_name``;
             "Drawn route" when empty.
+        unless: Routes any one of which stands for this one (SNOW-1761), as
+            ``write_route_copy`` takes it.
 
     Returns:
-        The newly created Route.
+        The newly created Route, or the first of ``unless``.
 
     Raises:
         RouteLimitReached: When the user already holds
             ``settings.ROUTES_MAX_PER_USER`` routes.
 
     """
+    if existing := _first_of(unless):
+        return existing
     _assert_under_cap(user)
 
     # A drawn route has no file to borrow a name from, and a row with no
@@ -546,7 +570,10 @@ def create_drawn_route(
     # SNOW-945: resolved outside the transaction, as create_route does.
     draft.crossed_regions = resolve_track_regions(draft.points)
     with transaction.atomic():
-        _locked_cap_recheck(user)
+        lock_owner(user)
+        if existing := _first_of(unless):
+            return existing
+        _assert_under_cap(user)
         stamp_render(draft)
         draft.save()
 

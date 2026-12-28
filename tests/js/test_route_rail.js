@@ -1162,6 +1162,57 @@ describe('Delete', () => {
   });
 });
 
+describe('a route kept on a guest\'s device (SNOW-1761)', () => {
+  const guests = (extra) => feature({ on_device: true, ...extra });
+
+  beforeEach(() => {
+    rail.dataset.signinUrl = '/sign-in/';
+    window.pwaSavedRoutes = {
+      request: vi.fn(async () => new Response(null, { status: 200 })),
+      terrain: vi.fn(async () => []),
+    };
+  });
+
+  afterEach(() => {
+    delete rail.dataset.signinUrl;
+    delete window.pwaSavedRoutes;
+  });
+
+  it('offers what a guest has, planning by way of sign-in', () => {
+    window.pwaRouteRail.open(guests());
+
+    expect(visibleMenuItems()).toEqual(['Zoom to route', 'Plan a trip', 'Share line', 'Rename', 'Delete']);
+    expect(rail.querySelector('[data-route-rail-plan-trip]').getAttribute('href')).toMatch(/^\/sign-in\/\?next=/);
+    expect(rail.querySelector('[data-route-rename]').getAttribute('data-route-rename')).toBe(UUID);
+  });
+
+  it('puts an account\'s menu back for the next route', () => {
+    window.pwaRouteRail.open(feature({ line_shared: true }));
+    const before = visibleMenuItems();
+    window.pwaRouteRail.open(guests());
+    window.pwaRouteRail.open(feature({ line_shared: true }));
+
+    expect(visibleMenuItems()).toEqual(before);
+    expect(rail.querySelector('[data-route-rail-plan-trip]').getAttribute('href')).toContain('/trips/new/');
+  });
+
+  it('is deleted on the device, once told it cannot be undone', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    window.pwaRouteRail.open(guests());
+
+    rail.querySelector('[data-route-rail-delete]').click();
+    await vi.waitFor(() => expect(rail.hidden).toBe(true));
+
+    expect(window.confirm).toHaveBeenCalledWith(
+      "Delete Mont Fort? It is saved on this device only, so this can't be undone.",
+    );
+    expect(window.pwaSavedRoutes.request.mock.calls[0][0]).toBe(`/routes/partials/${UUID}/delete/`);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
 describe('Share line (SNOW-1733)', () => {
   const LINK = 'https://snowdesk.info/l/tok/';
 

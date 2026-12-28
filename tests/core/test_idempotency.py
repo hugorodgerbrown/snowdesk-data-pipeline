@@ -227,6 +227,19 @@ def test_five_hundred_responses_are_not_cached() -> None:
 
 
 @pytest.mark.django_db
+def test_a_rate_limited_response_is_not_cached() -> None:
+    """A 429 never reached the view, so the same key is let through later."""
+    view = _CountingView(status=429, body=b"slow down")
+    middleware = IdempotencyMiddleware(view)
+
+    middleware(_post(key="too-soon"))
+    middleware(_post(key="too-soon"))
+
+    assert view.calls == 2
+    assert not IdempotencyRecord.objects.filter(key="too-soon").exists()
+
+
+@pytest.mark.django_db
 def test_four_hundred_responses_are_cached() -> None:
     """A 400 validation failure is deterministic and gets replayed."""
     view = _CountingView(status=400, body=b"bad")

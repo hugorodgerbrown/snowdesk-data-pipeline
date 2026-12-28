@@ -7,8 +7,8 @@
  * same layers. A switch flip CLICKS the row, so the row's own handler in
  * static/js/map_basemap_picker.js decides what happens — which is why this
  * file loads the real picker against a menu fixture rather than faking it:
- * the sign-in hand-off and the offline-disabled guard are the picker's, and
- * the switch must inherit them, not reimplement them.
+ * the offline-disabled guard is the picker's, and the switch must inherit
+ * it, not reimplement it.
  *
  * The bridges are stateful fakes with the real contract: show()/hide() set
  * the preference ``isEnabled()`` reports and announce
@@ -22,7 +22,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/i18n_strings.js';
-import '../../static/js/signin_cta.js';
 
 const KEYS = {
   favourites: { bridge: 'pwaFavouritesOverlay', toggle: 'map-favourites-overlay-toggle' },
@@ -78,7 +77,7 @@ function buildFixture({ routesEligible = true, menu = true } = {}) {
     </div>`;
   const menuMarkup = menu
     ? `
-      <div id="basemap-menu" data-signin-url="/account/sign-in/" hidden>
+      <div id="basemap-menu" hidden>
         <ul class="basemap-menu-list" role="menu">
           <li role="presentation" class="basemap-menu-section">
             <button type="button" data-section-toggle="places" aria-expanded="true"
@@ -106,11 +105,7 @@ function buildFixture({ routesEligible = true, menu = true } = {}) {
     </div>
     <div id="favourite-sheet">
       ${Object.values(KEYS).map(({ toggle }) => strip(toggle)).join('')}
-    </div>
-    <div id="map-layer-signin-sheet" hidden tabindex="-1" data-overlay></div>
-    <template id="map-layer-signin-template">
-      <div class="sheet-header"><span>Sign in</span></div>
-    </template>`;
+    </div>`;
 }
 
 /**
@@ -264,35 +259,23 @@ describe.each(Object.keys(KEYS))('the %s switch and its menu row', (key) => {
   });
 });
 
+describe('signed out', () => {
+  it.each([
+    ['routes', 'pwaRoutesOverlay'],
+    ['community_reports', 'pwaCommunityReportsOverlay'],
+  ])('the %s switch works', async (key, bridge) => {
+    buildFixture({ routesEligible: false });
+    installBridges();
+    await loadModules();
+
+    flip(key);
+
+    expect(window[bridge].show).toHaveBeenCalledTimes(1);
+    expect(toggle(key).checked).toBe(true);
+  });
+});
+
 describe('what the row declines, the switch declines', () => {
-  it('hands a signed-out visitor to sign-in, and puts the switch back', async () => {
-    // The layers-menu row's own hand-off, inherited rather than restated:
-    // nothing is ticked and no overlay is asked for.
-    buildFixture({ routesEligible: false });
-    installBridges();
-    await loadModules();
-    window.pwaPanelOverlaySwitch.sync();
-
-    flip('routes');
-
-    expect(document.getElementById('map-layer-signin-sheet').hidden).toBe(false);
-    expect(window.pwaRoutesOverlay.show).not.toHaveBeenCalled();
-    expect(rowFor('routes').getAttribute('aria-checked')).toBe('false');
-    expect(toggle('routes').checked).toBe(false);
-  });
-
-  it('leaves field observations working signed out', async () => {
-    buildFixture({ routesEligible: false });
-    installBridges();
-    await loadModules();
-
-    flip('community_reports');
-
-    expect(document.getElementById('map-layer-signin-sheet').hidden).toBe(true);
-    expect(window.pwaCommunityReportsOverlay.show).toHaveBeenCalledTimes(1);
-    expect(toggle('community_reports').checked).toBe(true);
-  });
-
   it('respects a row the offline gate has disabled', async () => {
     buildFixture();
     installBridges();

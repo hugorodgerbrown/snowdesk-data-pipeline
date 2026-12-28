@@ -169,6 +169,8 @@ Context:
     data-route-stop-url-template="{{ route_stop_url_template }}"
     data-route-delete-url-template="{{ route_delete_url_template }}"
     data-route-plan-trip-url="{% url 'trips:new' %}"
+    {# SNOW-1761: where Plan a trip and Share line send a guest. #}
+    data-signin-url="{% url 'accounts:sign_in' %}"
     {% if not static %}
         data-detents="peek,half,full"
         {# FULL is the terrain data's alone: only the terrain slope line opens #}
@@ -473,6 +475,8 @@ Context:
         <span data-string="untitled">{% trans "Untitled route" %}</span>
         <span data-string="delete-confirm">{% blocktrans %}Delete %(name)s? You'll need the .gpx file again to put it
                 back.{% endblocktrans %}</span>
+        <span data-string="delete-device-confirm">{% blocktrans trimmed with name="%(name)s" %}Delete {{ name }}? It is
+                saved on this device only, so this can't be undone.{% endblocktrans %}</span>
         <span data-string="delete-failed">{% trans "That route couldn't be deleted. Try again." %}</span>
         <span data-string="rename-failed">{% trans "That name couldn't be saved. Try again." %}</span>
         <span data-string="share-copied">{% trans "Link copied." %}</span>

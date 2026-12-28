@@ -9,8 +9,7 @@
  * for the same layer. They are two controls over ONE setting, so:
  *
  *   - flipping a switch flips the row — by CLICKING the row, so the switch
- *     inherits everything the row does: the sign-in hand-off for a signed-out
- *     visitor on favourites and routes, the offline-disabled guard, the
+ *     inherits everything the row does: the offline-disabled guard, the
  *     header count and section summary, and the route through the
  *     window.pwa*Overlay bridge (telemetry, the favourited-resort recompute,
  *     SNOW-857's never-write-on-seed rule for downloads). A second copy of
@@ -109,7 +108,7 @@
    *
    * Through the menu row when there is one and it disagrees with the switch
    * — a real click, so the row's own handler decides what happens (toggle,
-   * sign-in hand-off, or nothing for an offline-disabled row). Straight to
+   * or nothing for an offline-disabled row). Straight to
    * the bridge when the page has no such row, or the row already reads what
    * the switch asks for (it can only lag if something skipped the
    * announcement; the bridge is the state either way). Then every switch is

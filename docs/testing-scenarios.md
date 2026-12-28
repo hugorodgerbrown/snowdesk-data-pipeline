@@ -357,7 +357,7 @@ Prerequisite: sign in as `admin@snowdesk.dev`.
 | 5 | Close the panel with ×, reopen the routes panel and click "Create a route" | The same points come back |
 | 6 | Draw a line in Chamonix (France) | The line is drawn; the panel says there is no terrain data there, with no profile, climb or time |
 | 7 | Type a name and click "Save" | The panel closes, a toast says "Route saved.", the routes layer comes on and the map frames the new route; it is listed in the routes panel, whose row menu has "Download GPX" |
-| 8 | Turn the flag on for everyone (`/admin/waffle/flag/`), sign out, repeat steps 1–3 and click "Sign in to save" | The sign-in page; after signing in, "Create a route" picks the draft up again |
+| 8 | Turn the flag on for everyone (`/admin/waffle/flag/`), sign out, repeat steps 1–3 and click "Save" | The route is saved on this device: Scenario 12e |
 
 ### Scenario MS7d: Find an SAC route
 
@@ -622,6 +622,20 @@ pages redirect into the map's sheets.
 | 5 | Turn the network off and reload the map | The pins are on the map; Saved › Places lists the names and says the rest needs a connection. Saving another pin still works |
 | 6 | Turn it on and sign in | The places are in the account, once each, and one the account already had is not repeated |
 | 7 | Sign out | None of them show, and Saved › Places is empty |
+
+### Scenario 12e: Save routes without an account (SNOW-1761)
+
+**Goal**: Verify a guest's SAC tours and drawn routes are kept on their device, and signing in moves them. Needs `route_drawing` on for everyone.
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | Signed out, tap an SAC tour and press **Save to my routes** | It is saved, with no sign-in, and drawn as a saved route. The first save on this device says it is saved on this device only |
+| 2 | Press **Save to my routes** on the same tour again, then draw a route and save it | The tour is listed once; the drawn route is saved too |
+| 3 | Open Saved › Routes | Both are listed with length, climb and descent. The list ends with where they are kept and **Sign in**. There is no way to upload a file |
+| 4 | Open one's "…" | Plan a trip, Share line, Rename and Delete; the first two go to sign-in |
+| 5 | Rename one, then turn the network off and reload the map | Both are drawn and listed, and tapping one opens it with its profile and slope |
+| 6 | Turn it on and sign in | Both are in the account, once each, with the new name |
+| 7 | Sign out | Neither shows, and Saved › Routes is empty |
 
 ### Scenario 12c: Hold on the map to add a pin or report there
 

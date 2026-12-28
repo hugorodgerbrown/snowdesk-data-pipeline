@@ -1,0 +1,12 @@
+{% load i18n %}
+{% comment %}
+public/partials/_device_route_row_actions.html — the actions slot of a route
+kept on a guest's device (SNOW-1761). The routes row's own "…" menu
+(routes/partials/_route_row_actions.html), with the items a guest has.
+
+The trigger and menu ids, and the trigger's label, are rewritten per clone by
+static/js/routes.js, as _overflow_menu.html's header asks of any caller that
+clones it.
+{% endcomment %}
+{% trans "Actions for this route" as device_route_actions_label %}
+{% include "includes/_overflow_menu.html" with trigger_id="route-device-actions" menu_id="route-device-actions-menu" trigger_label=device_route_actions_label items_template="public/partials/_device_route_row_menu_items.html" %}

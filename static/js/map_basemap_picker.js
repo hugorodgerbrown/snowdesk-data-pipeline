@@ -33,9 +33,8 @@
 //     "N layers on" count went with SNOW-1523: the header is the shared
 //     panel header, icon, "Layers" and ×);
 //   - (SNOW-1266 replaced SNOW-904's collapsible sections — see below);
-//   - a row whose overlay needs an account (favourites and routes, never
-//     field observations — those are public) hands an anonymous visitor to
-//     the sign-in sheet instead of ticking a box over an empty layer.
+//   - (no row needs an account since SNOW-1761: a guest's places and
+//     routes are on their device, and field observations are public).
 //
 // SNOW-1266: on/off first, options one level down. The first level is one
 // row per layer, in two groups ("The map", "Yours"). A row's switch says
@@ -85,8 +84,6 @@
   const STRINGS = self.pwaStrings.read('map-layers-menu-strings-template', {
     'none-selected': 'None selected',
     'summary-overflow': '%(count)s of %(total)s on',
-    'signin-routes': 'Sign in to upload routes and show them on the map.',
-    'signin-cta': 'Sign in',
   });
 
   // SNOW-1266: where the master switches remember what they turned off.
@@ -149,31 +146,6 @@
     ski_summits: () => window.pwaSkiRoutes && window.pwaSkiRoutes.summits,
     // SNOW-1384: the wildlife rest zones, owned by static/js/rest_zones.js.
     rest_zones: () => window.pwaRestZones,
-  };
-
-  // The row that needs an account, and the sentence it hands off with. A
-  // guest's saved places are on their device (SNOW-1760). ``community_reports`` is deliberately absent: #map's
-  // ``data-community-reports-eligible`` is a hardcoded "true" because
-  // community reports are public data that genuinely works signed out.
-  const SIGNIN_GATED = {
-    routes: 'signin-routes',
-  };
-
-  /**
-   * Is the visitor able to see this overlay's data at all?
-   *
-   * Read off ``#map``'s own eligibility attributes rather than kept here,
-   * so this answers exactly what map.js answers when it decides whether to
-   * fetch the layer. Absent element or absent attribute reads as eligible —
-   * the gate exists to redirect a visitor who has nothing to draw, never to
-   * withhold a row from one who might.
-   *
-   * @returns {boolean}
-   */
-  const overlayEligible = () => {
-    const el = document.getElementById('map');
-    if (!el) return true;
-    return el.dataset.routesEligible !== 'false';
   };
 
   /**
@@ -457,40 +429,6 @@
     });
   }
 
-  // SNOW-904: the sign-in hand-off behind the Favourites and Routes rows.
-  // MapSheet.attach empties the sheet on every close, so the body is cloned
-  // from its template on every open — the same shape the favourites and
-  // routes panels use.
-  const signinSheetEl = document.getElementById('map-layer-signin-sheet');
-  const signinTemplate = document.getElementById('map-layer-signin-template');
-  const signinSheet =
-    signinSheetEl && window.MapSheet ? window.MapSheet.attach(signinSheetEl) : null;
-
-  /**
-   * Hand an anonymous visitor off to sign-in for one gated row.
-   *
-   * Opening the sheet announces itself to ``window.pwaMapOverlays``, which
-   * closes this menu — so the tap reads as a hand-off rather than as a menu
-   * that ignored the click. The row itself is left untouched: nothing is
-   * ticked, and nothing is persisted, for an overlay that has no data.
-   *
-   * @param {string} key - ``'favourites'`` or ``'routes'``.
-   * @returns {void}
-   */
-  const openSigninSheet = (key) => {
-    if (!signinSheet || !signinTemplate || !window.snowdeskSigninCta) return;
-    const el = signinSheet.element;
-    el.replaceChildren(signinTemplate.content.cloneNode(true));
-    el.appendChild(
-      window.snowdeskSigninCta.build(
-        menu.dataset.signinUrl || '',
-        STRINGS[SIGNIN_GATED[key]],
-        STRINGS['signin-cta'],
-      ),
-    );
-    signinSheet.open();
-  };
-
   const setMenuOpen = (open) => {
     // SNOW-658: only one overlay is open over the map at a time. Announced
     // before the menu is unhidden, so whatever it replaces is gone by the
@@ -675,15 +613,6 @@
       // SNOW-59 / SNOW-172: overlay checkbox — toggle visibility or country filter.
       const overlayKey = item.dataset.overlayKey;
       if (overlayKey) {
-        // SNOW-904: an overlay that needs an account, tapped by someone
-        // without one, is a hand-off and not a toggle. Checked BEFORE the
-        // aria-checked flip so nothing is ticked and nothing is persisted
-        // for a layer that has no data behind it.
-        if (SIGNIN_GATED[overlayKey] && !overlayEligible()) {
-          openSigninSheet(overlayKey);
-          return;
-        }
-
         const next = item.getAttribute('aria-checked') !== 'true';
         item.setAttribute('aria-checked', next ? 'true' : 'false');
         refreshReadout();

@@ -8,6 +8,9 @@
  * This file loads the real queue with no <meta name="pwa-user-id">, so the
  * principal is the anonymous null; even an acknowledgement for the draft's
  * key leaves it alone until its owner is back.
+ *
+ * SNOW-1761: a guest's own Save keeps the route on the device, through
+ * window.pwaSavedRoutes, stubbed here and covered in test_device_routes.js.
  */
 
 import { describe, expect, it, vi } from 'vitest';
@@ -123,6 +126,61 @@ describe('a stamped draft with no one signed in', () => {
     sheet.querySelector('#route-draw-name').value = 'Another';
     sheet.querySelector('#route-draw-name').dispatchEvent(new Event('input'));
     expect(localStorage.getItem(DRAFT_KEY)).toBe(STAMPED);
+    drawController.close();
+  });
+});
+
+describe('a guest\'s Save (SNOW-1761)', () => {
+  /** Open draw mode on a guest's own two-point draft, and press Save. */
+  async function save(answer, points = POINTS) {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, points, name: 'Mine', taps: [0, 1], principal: null }));
+    window.pwaSavedRoutes = { onDevice: () => true, saveLine: vi.fn(answer) };
+    window.pwaRowFocus = { reveal: vi.fn() };
+    toast.mockClear();
+    window.pwaRouteDraw.start();
+    await settle();
+    sheet
+      .querySelector('[data-route-draw-save]')
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle();
+  }
+
+  it('keeps the line on the device, clears the draft and shows it', async () => {
+    const changed = vi.fn();
+    document.addEventListener('snowdesk:routes-changed', changed);
+    await save(async () => ({ status: 'saved', row: { id: 'r' }, told: true }));
+
+    expect(window.pwaSavedRoutes.saveLine).toHaveBeenCalledWith(
+      expect.objectContaining({ points: POINTS, name: 'Mine', bounds: [7, 46, 7, 46.001] }),
+    );
+    expect(JSON.parse(localStorage.getItem(DRAFT_KEY) || '{"points":[]}').points).toEqual([]);
+    expect(sheet.hidden).toBe(true);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(window.pwaRowFocus.reveal).toHaveBeenCalledTimes(1);
+    expect(toast).not.toHaveBeenCalled();
+    document.removeEventListener('snowdesk:routes-changed', changed);
+  });
+
+  it('keeps a line no account would take as a draft, and says so', async () => {
+    const long = [[7, 46], [7, 47]];
+    await save(async () => ({ status: 'saved', row: { id: 'r' }, told: true }), long);
+
+    expect(window.pwaSavedRoutes.saveLine).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith(expect.stringMatching(/too long/));
+    expect(JSON.parse(localStorage.getItem(DRAFT_KEY)).points).toEqual(long);
+    expect(sheet.hidden).toBe(false);
+    drawController.close();
+  });
+
+  it.each([
+    ['is full', async () => ({ status: 'full', row: null, told: false }), /limit/],
+    ['refuses the write', async () => { throw new Error('private browsing'); }, /couldn't be saved/],
+  ])('keeps the draft when the device %s', async (_when, answer, words) => {
+    await save(answer);
+
+    expect(toast).toHaveBeenCalledWith(expect.stringMatching(words));
+    expect(JSON.parse(localStorage.getItem(DRAFT_KEY)).points).toEqual(POINTS);
+    expect(sheet.hidden).toBe(false);
     drawController.close();
   });
 });

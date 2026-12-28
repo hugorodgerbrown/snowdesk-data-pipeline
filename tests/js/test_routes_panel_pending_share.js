@@ -8,16 +8,15 @@
  *
  *   eligible + upload-eligible  → the ordinary signed-in panel
  *                                 (test_routes_panel.js)
- *   neither                     → the sign-in CTA replaces the rows
+ *   neither                     → the guest's own rows, from the device
  *                                 (test_routes_panel_anonymous.js)
  *   eligible, cannot upload     → HERE. They were sent a route, so there
  *                                 ARE rows; saving one still needs an
  *                                 account.
  *
- * The behaviour this file exists to pin is that the sign-in prompt is
- * ADDED, not substituted. The pre-SNOW-764 anonymous branch replaced the
- * rows container's contents wholesale, and applying that here would hide
- * the route the link was for behind a prompt about saving it.
+ * What this file pins is that the server's rows load and stay: a guest's own
+ * routes are painted from the device beside them (SNOW-1761), never in their
+ * place, and an empty device does not say "no routes" over the sent one.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -38,11 +37,15 @@ document.body.innerHTML = `
   <template id="route-list-template">
     <div>
       <div data-routes-rows><p>Loading your routes…</p></div>
+      <ul data-routes-device hidden></ul>
+      <div data-routes-device-note hidden><a data-signin-url="/sign-in/">Sign in</a></div>
       <div data-panel-foot>
         <button type="button" data-panel-add>Add a route</button>
       </div>
     </div>
   </template>
+  <template id="route-device-row-template"><li><button data-row-label></button></li></template>
+  <template id="route-device-empty-template"><p>No routes yet</p></template>
   <form id="route-upload-form" hidden>
     <input type="hidden" name="csrfmiddlewaretoken" value="tok">
     <input type="file" id="route-upload-input" name="file">
@@ -51,6 +54,9 @@ document.body.innerHTML = `
 
 globalThis.htmx = { ajax: vi.fn(() => Promise.resolve()), process: vi.fn() };
 
+await import('../../static/js/device_routes_core.js');
+let kept = [];
+window.pwaSavedRoutes = { onDevice: () => true, list: async () => kept, remove: async () => true };
 await import('../../static/js/routes.js');
 // SNOW-1520: the roundel's tap is Saved's (window.pwaSavedPanel.openAt).
 await import('../../static/js/saved_panel.js');
@@ -78,24 +84,22 @@ describe('a signed-out visitor holding a pending share', () => {
     );
   });
 
-  it('leaves the rows container alone rather than replacing it', () => {
-    // The defect this guards: the pre-SNOW-764 anonymous branch called
-    // rows.replaceChildren(cta), which here would wipe the list before it
-    // arrived.
+  it('leaves the rows container alone, with nothing kept on the device', async () => {
+    kept = [];
     btn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
-    const rows = sheet.querySelector('[data-routes-rows]');
-    expect(rows.querySelector('a')).toBeNull();
-    expect(rows.textContent).not.toContain('Sign in to save a route.');
+    expect(sheet.querySelector('[data-routes-rows]').textContent).toBe('Loading your routes…');
+    expect(sheet.querySelector('[data-routes-device-note]').hidden).toBe(true);
   });
 
-  it('puts the sign-in prompt at the panel foot, under the rows', () => {
+  it('lists the device\'s routes beside them, and the note that says so', async () => {
+    kept = [{ id: 'mine', name: 'Mine', feature: { properties: {} } }];
     btn.click();
+    await vi.waitFor(() => expect(sheet.querySelector('[data-route-device-key="mine"]')).not.toBeNull());
 
-    const foot = sheet.querySelector('[data-panel-foot]');
-    expect(foot.textContent).toContain('Sign in to save a route.');
-    // SNOW-903: with a `next` back to the page it was tapped on.
-    expect(foot.querySelector('a').getAttribute('href')).toMatch(/^\/sign-in\/\?next=/);
+    expect(sheet.querySelector('[data-routes-rows]').textContent).toBe('Loading your routes…');
+    expect(sheet.querySelector('[data-routes-device-note]').hidden).toBe(false);
   });
 
   it('still removes the add CTA — uploading needs an account', () => {

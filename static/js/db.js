@@ -100,7 +100,9 @@
   // lives on the device alone until they sign in (device_saves.js). Not
   // 'queue:mutations': that is cleared when the account changes, and
   // signing in is exactly when these rows must still be here.
-  const DB_VERSION = 10;
+  // v11 (SNOW-1761): added 'data:device_routes' — a guest's saved routes, on
+  // the same terms. A store of its own: a row carries a whole line.
+  const DB_VERSION = 11;
 
   // Static store definitions (name → createObjectStore options). Any
   // store present here is created by _runMigrations when it is missing.
@@ -134,6 +136,9 @@
     // SNOW-1760 (v10) — a guest's saved places, keyed by the device's own
     // uuid. The row's shape is device_saves_core.js's.
     'data:device_saves': { keyPath: 'id' },
+    // SNOW-1761 (v11) — a guest's saved routes, likewise. The row's shape is
+    // device_routes_core.js's.
+    'data:device_routes': { keyPath: 'id' },
     // SNOW-1582 (v9) — one entry per pinned download run, written by
     // download_run_log.js whether or not Record (log:debug) is on. Indexed
     // by the area the run was for; download_run_log.js keeps an area's

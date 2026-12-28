@@ -179,26 +179,12 @@ Optional context:
     {# apps.map.views._fake_location_allowed for why the field report is #}
     {# the reason it is gated at all. Read by static/js/map_geolocate.js.   #}
     data-fake-location-allowed="{{ fake_location_allowed|yesno:'true,false' }}"
-    {# SNOW-687: saved-routes layer. The URL is omitted entirely for an     #}
-    {# ineligible request, mirroring data-favourites-url above: the         #}
-    {# endpoint is per-user and 403s for anyone else, so there would be     #}
-    {# nothing behind the attribute to fetch.                               #}
-    {#                                                                      #}
-    {# ONE gate since SNOW-724 retired the ``routes`` rollout flag:          #}
-    {# authentication, exactly as favourites has.                            #}
-    {# SNOW-764 widened ``routes_eligible`` — see _routes_context. It now  #}
-    {# also covers an anonymous visitor holding a followed share link,      #}
-    {# which is exactly the request routes:geojson answers with the shared  #}
-    {# line, and the one the ?route_share deep link arrives on. The layer   #}
-    {# gate is unchanged in shape: emit the URL only when there is          #}
-    {# something behind it.                                                 #}
-    {#                                                                      #}
-    {# The three attributes after it are the pending route's Save CTA in    #}
-    {# the map popup (map.js's activateRoute): where to post the claim,     #}
-    {# whether the viewer has an account to claim onto, and where to send   #}
-    {# them if not. A signed-out viewer gets the sign-in link rather than   #}
-    {# no control at all.                                                   #}
-    {% if routes_eligible %}data-routes-url="{{ routes_geojson_url }}"{% endif %}
+    {# SNOW-687: the saved-routes layer, for every reader. A guest's routes #}
+    {# are on their device (SNOW-1761) and window.pwaSavedRoutes.feed       #}
+    {# answers for this address there. data-routes-eligible says whether the #}
+    {# server has a list too: an account's, or the route a followed link    #}
+    {# (SNOW-764) or the GPX Explorer (SNOW-1542) left in the session.      #}
+    data-routes-url="{{ routes_geojson_url }}"
     {# SNOW-1731: every trip's line, drawn at rest by the routes overlay. #}
     {% if routes_upload_eligible %}data-trip-lines-url="{{ trip_lines_url }}"{% endif %}
     data-routes-eligible="{{ routes_eligible|yesno:'true,false' }}"
@@ -530,14 +516,9 @@ Optional context:
         {# either and the other follows. A second way in to one layer, not a   #}
         {# second answer to the whole question. See                            #}
         {# docs/decisions/map-controls-are-two-groups-without-an-on-map-marker.md. #}
-        {# ``data-signin-url``: where the Routes row hands an                  #}
-        {# anonymous visitor off to. On the menu rather than on #map because   #}
-        {# it is this surface's own hand-off, and the same page already        #}
-        {# carries three others addressed to their own panels.                 #}
         <div
             id="basemap-menu"
             class="basemap-menu"
-            data-signin-url="{% url 'accounts:sign_in' %}"
             hidden
         >
             {# Layers menu (SNOW-1266, Hugo 28 Oct 2026): on/off first,       #}
@@ -1612,9 +1593,7 @@ Optional context:
             {% include "includes/_icon_info.html" with size=16 only %}
         </button>
         {# SNOW-1731: the three kinds of line, beside the (i) roundel. #}
-        {% if routes_eligible %}
-            {% include "public/partials/_map_line_key.html" %}
-        {% endif %}
+        {% include "public/partials/_map_line_key.html" %}
         {% comment %}
         The stack's bottom line: the date, and the season scrubber beside it.
 
@@ -2677,37 +2656,12 @@ Optional context:
     {# The fallback when the listed names would not fit on the line, rather  #}
     {# than clipping a name mid-word.                                        #}
     <span data-string="summary-overflow">{% blocktrans %}%(count)s of %(total)s on{% endblocktrans %}</span>
-    {# The sign-in hand-off, for the row that needs an account (routes).      #}
-    {# Field observations are public, and a guest's places are on their       #}
-    {# device (SNOW-1760).                                                    #}
-    <span data-string="signin-routes">{% trans "Sign in to upload routes and show them on the map." %}</span>
-    <span data-string="signin-cta">{% trans "Sign in" %}</span>
-</template>
-{# SNOW-904: the sign-in hand-off behind the Routes row.                     #}
-{#                                                                           #}
-{# Both rows render for every visitor — hiding them would leave the menu a   #}
-{# different shape for different people, and the row is a working view       #}
-{# setting either way. But an anonymous visitor has no favourites and no     #}
-{# routes to draw, so a tap has to go somewhere rather than tick a box over  #}
-{# an empty layer. The menu closes on its own (the exclusivity registry      #}
-{# closes it the moment this sheet announces itself), so the tap reads as a  #}
-{# hand-off rather than as a menu that ignored the click.                    #}
-{#                                                                           #}
-{# The BODY is a template rather than markup inside the sheet: MapSheet's    #}
-{# controller empties the sheet on every close, so a server-rendered child   #}
-{# would survive exactly one open. Same clone-on-open shape the favourites   #}
-{# and routes panels use.                                                    #}
-{% trans "Sign in" as layers_signin_sheet_aria_label %}
-{% include "includes/_overlay_sheet.html" with id="map-layer-signin-sheet" aria_label=layers_signin_sheet_aria_label %}
-<template id="map-layer-signin-template">
-    {% trans "Sign in" as layers_signin_sheet_title %}
-    {% include "includes/_sheet_header.html" with title=layers_signin_sheet_title close_action="dismiss" title_class="text-lg font-semibold" %}
 </template>
 {# SNOW-1485: the hold bar — a finger held on the map (or a right-click)  #}
 {# drops the place pin there and this bar asks what it is for: Save pin   #}
 {# or Report. A form panel (no detents, no drag-to-close), opened and     #}
 {# torn down by static/js/map_hold.js. The body is a template for the     #}
-{# reason the sign-in sheet's is: MapSheet empties the sheet on close.    #}
+{# reason every sheet's is: MapSheet empties the sheet on close.          #}
 {% trans "Pin dropped" as map_hold_bar_aria_label %}
 {% include "includes/_overlay_sheet.html" with id="map-hold-bar" aria_label=map_hold_bar_aria_label %}
 <template id="map-hold-bar-template">

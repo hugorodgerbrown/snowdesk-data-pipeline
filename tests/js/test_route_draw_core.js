@@ -68,6 +68,23 @@ describe('addLeg and undoLeg', () => {
   });
 });
 
+describe('savable', () => {
+  /** A line due north of `count` points, `metres` long. */
+  const line = (count, metres) =>
+    Array.from({ length: count }, (_, i) => [7, 46 + (i * metres) / (count - 1) / 111195.08]);
+
+  it.each([
+    ['two points', line(2, 500), true],
+    ['one point', [[7, 46]], false],
+    ['just under 100 km', line(50, 99990), true],
+    ['just over 100 km', line(50, 100010), false],
+    ['2,000 points', line(2000, 5000), true],
+    ['2,001 points', line(2001, 5000), false],
+  ])('%s', (_name, points, expected) => {
+    expect(core.savable(points)).toBe(expected);
+  });
+});
+
 describe('lengthM', () => {
   it('measures the straight line along the points', () => {
     // 0.001° of meridian is about 111 m.

@@ -1,6 +1,6 @@
 ---
 name: a-guests-saves-live-on-the-device
-description: Guest saving — data:device_saves, window.pwaSavedPlaces, device.py, device_import, claimed_by, pwaForgetAccount (SNOW-1760)
+description: Guest saving — data:device_saves, data:device_routes, pwaSavedPlaces, pwaSavedRoutes, device_import (SNOW-1760, 1761)
 status: current
 last-reviewed: 2026-12-27
 ---
@@ -43,6 +43,28 @@ saving). What they save is on their device and nowhere else.
   Downloaded map areas stay
   ([a-download-carries-its-principal](a-download-carries-its-principal.md)).
 
+### Routes (SNOW-1761)
+
+An SAC tour and a drawn line are kept the same way, in `data:device_routes`,
+behind `window.pwaSavedRoutes` (`static/js/device_routes.js`, rules in
+`device_routes_core.js`). `static/js/device_store.js` holds what both share:
+one write at a time, the claim and the move.
+
+- **A row holds what the route was made from and the Feature the server
+  drew**: the tour's uuid or the line's points, then the geometry, profile and
+  slope. So a saved route opens with no signal, and the map and the list need
+  no request. This is the difference from places, whose danger and weather
+  change daily; a line's terrain does not.
+- **A row described by an older build is described again**, a few at a time,
+  as is a line drawn with no signal.
+- **Moving a route in makes it again on the server** from the uuid or the
+  points (`routes:device_import`). The Feature the device holds is never
+  trusted, and the reader's name for it is kept.
+- A guest's own rows and a followed link's route are drawn together.
+  `data-routes-eligible` says only whether the server has a list to read.
+- Sharing a line and planning a trip go to sign-in. Uploading a file needs an
+  account.
+
 Trips, observations, alerts and downloads that follow your content still need
 an account: they reach other people, or a phone that is not in your hand.
 
@@ -69,4 +91,5 @@ sign-out half way through must not hand one person's places to the next.
 - A new kind of saved thing needs a `kind` in `device_saves_core.js` and
   `device.py`, or it is an account's only.
 - A new control that writes a favourite calls `window.pwaSavedPlaces`, never
-  `fetch` or `pwaMutationQueue` directly.
+  `fetch` or `pwaMutationQueue` directly; one that writes a route calls
+  `window.pwaSavedRoutes`.

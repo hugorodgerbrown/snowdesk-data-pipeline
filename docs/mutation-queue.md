@@ -90,7 +90,7 @@ then read its own row's fate back out of IndexedDB. So:
    draft and any row can never name different saves.
 2. Online, it posts to `routes:create_drawn` with that key as the
    `Idempotency-Key` header. A 2xx clears the draft; any other answer
-   clears the tag (the server caches a 4xx against the key for 24 h, so the
+   clears the tag (the server caches a 4xx other than 429 against the key for 24 h, so the
    next save must not send it again) and toasts as before.
 3. Offline, or when the post throws (no answer at all), it calls
    `enqueue({…, idempotencyKey: key, kind: 'route-create'})` — the same

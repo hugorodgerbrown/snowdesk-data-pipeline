@@ -51,6 +51,8 @@ that MAKES a drawn route, and none of the surfaces that read one):
   can draw the profile and legs as the line grows. Saves nothing, needs no
   account (drawing is free; saving needs one).
 - ``route_create_drawn`` (POST) — stores the waypoints as a Route.
+- ``route_device_import`` (POST) — SNOW-1761: moves a route a guest kept on
+  their device into the account that signs in. Not behind the flag.
 - ``route_gpx`` (GET) — any of the owner's routes as a ``.gpx`` download.
 
 There is no full page here. ``my_routes`` (SNOW-713) rendered
@@ -130,9 +132,16 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from django_ratelimit.decorators import ratelimit
 from waffle import flag_is_active
 
+from apps.accounts.identity import request_identity
 from apps.core.decorators import require_htmx
 from apps.core.freshness import apply_freshness_headers
 from apps.core.http import client_ip, is_top_level_navigation
+from apps.routes.device import (
+    BadDeviceRoute,
+    UnknownTour,
+    import_route,
+    parse_route,
+)
 from apps.routes.models import Route, RouteShare, SkiTour
 from apps.routes.services.drawn import (
     DrawnRouteError,
@@ -351,6 +360,10 @@ _SKI_TOUR_READ_RATE = "600/m"
 # The save's budget: the same as an upload's, because each one writes a row
 # against the same per-user cap.
 _DRAW_CREATE_RATE = "10/m"
+
+# A sign-in moves a device's routes in one after another (SNOW-1761), 25 at
+# most, so this leaves room for the whole of it and a retry.
+_DEVICE_IMPORT_RATE = "60/m"
 
 # Fixed reply for waypoints that cannot make a route. The validation message
 # itself is logged, never returned — the same rule ``route_create`` keeps for
@@ -2112,6 +2125,28 @@ def _draw_preview_rate_limit_key(group: str, request: HttpRequest) -> str:
     return client_ip(request)
 
 
+def _json_object(request: HttpRequest) -> dict[str, Any]:
+    """Decode a JSON object from the request's body.
+
+    Args:
+        request: The incoming request.
+
+    Returns:
+        The object.
+
+    Raises:
+        DrawnRouteError: For a body that is not JSON, or not an object.
+
+    """
+    try:
+        body = json.loads(request.body or b"null")
+    except ValueError as exc:
+        raise DrawnRouteError("the body is not JSON") from exc
+    if not isinstance(body, dict):
+        raise DrawnRouteError("the body is not an object")
+    return body
+
+
 def _read_drawn_body(request: HttpRequest) -> tuple[list[list[float | None]], str]:
     """Decode and validate a drawn route's JSON body.
 
@@ -2126,12 +2161,7 @@ def _read_drawn_body(request: HttpRequest) -> tuple[list[list[float | None]], st
             points do not make a route.
 
     """
-    try:
-        body = json.loads(request.body or b"null")
-    except ValueError as exc:
-        raise DrawnRouteError("the body is not JSON") from exc
-    if not isinstance(body, dict):
-        raise DrawnRouteError("the body is not an object")
+    body = _json_object(request)
     return clean_waypoints(body.get("points")), clean_name(body.get("name"))
 
 
@@ -2160,6 +2190,10 @@ def route_draw_preview(request: HttpRequest) -> JsonResponse:
     ``slope`` and a null climb — the client says there is no terrain data
     there rather than drawing a flat profile.
 
+    ``"rows": true`` in the body adds ``rows``, the point card's terrain
+    data (``route_terrain``'s), for a line a guest keeps on their device
+    (SNOW-1761): no other endpoint knows it.
+
     Errors:
         400 — the body is not a valid set of waypoints.
         404 — the ``route_drawing`` flag is not active for this request.
@@ -2169,7 +2203,7 @@ def route_draw_preview(request: HttpRequest) -> JsonResponse:
         request: The incoming POST request.
 
     Returns:
-        ``{"feature": {...}}``.
+        ``{"feature": {...}}``, and ``rows`` when asked.
 
     """
     if not flag_is_active(request, ROUTE_DRAWING_FLAG):
@@ -2186,7 +2220,10 @@ def route_draw_preview(request: HttpRequest) -> JsonResponse:
 
     draft = draft_route(points, name=name)
     draft.slope_samples = build_slope_samples(points, "route draft")
-    return JsonResponse({"feature": _route_feature(draft, {"draft": True})})
+    answer: dict[str, Any] = {"feature": _route_feature(draft, {"draft": True})}
+    if _json_object(request).get("rows") is True:
+        answer["rows"] = current_render(draft)["rows"]
+    return JsonResponse(answer)
 
 
 @require_POST
@@ -2239,6 +2276,51 @@ def route_create_drawn(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"error": "route_limit_reached"}, status=409)
 
     return JsonResponse({"uuid": str(route.uuid), "bounds": route.bounds})
+
+
+@require_POST
+@ratelimit(key="user", rate=_DEVICE_IMPORT_RATE, block=False)
+def route_device_import(request: HttpRequest) -> JsonResponse:
+    """Move one route from the device into the account that signed in (SNOW-1761).
+
+    One at a time, so one that is refused leaves the rest to go. Posting one
+    twice answers with the route it already is (``device.import_route``).
+    The ``route_drawing`` flag is not read: a route saved while it was on
+    still belongs to its reader once it is off.
+
+    Errors:
+        400 — a route that cannot be read.
+        403 — anonymous request; or ``account`` is not who is signed in, for
+            a tab left open by the last reader, whose routes these are.
+        404 — the SAC tour it was saved from is gone.
+        409 — the account holds ``settings.ROUTES_MAX_PER_USER``.
+        429 — over the rate limit: try again later.
+
+    Args:
+        request: The POST request: ``device.parse_route``'s object, with
+            ``account``, the page's ``pwa-user-id``.
+
+    Returns:
+        ``{"uuid": …}``, the account's route, or an error.
+
+    """
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "authentication_required"}, status=403)
+    if getattr(request, "limited", False):
+        return JsonResponse({"error": "rate_limit_exceeded"}, status=429)
+    try:
+        body = _json_object(request)
+        if body.get("account") != request_identity(request):
+            return JsonResponse({"error": "another_account"}, status=403)
+        route = import_route(request.user, parse_route(body))
+    except DrawnRouteError, BadDeviceRoute:
+        return JsonResponse({"error": "invalid_route"}, status=400)
+    except UnknownTour:
+        return JsonResponse({"error": "not_found"}, status=404)
+    except RouteLimitReached:
+        logger.info("Device route refused: user=%s hit the cap", request.user.pk)
+        return JsonResponse({"error": "route_limit_reached"}, status=409)
+    return JsonResponse({"uuid": str(route.uuid)})
 
 
 def _ski_tour_feature_rate(group: str, request: HttpRequest) -> str:

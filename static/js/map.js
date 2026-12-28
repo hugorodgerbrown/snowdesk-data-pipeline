@@ -82,17 +82,13 @@
   // data like community reports, so there is no eligibility attribute to
   // pair with it.
   const WEATHER_URL = mapEl.dataset.weatherUrl || null;
-  // SNOW-687: per-user saved-routes GeoJSON — eligibility was an
-  // authenticated user (the endpoint 403s for anyone else, and there is
-  // nothing to draw), so this is gated the same way as favourites rather
-  // than as the two public layers above.
-  //
-  // SNOW-764 widened it: a visitor holding a followed share link is
-  // eligible too, and the payload they get is the shared route alone. That
-  // is what makes the ?route_share deep link work signed out — the layer
-  // has to be fetchable before there is anything to fly to.
+  // SNOW-687: the saved-routes GeoJSON. For an account it is the server's.
+  // SNOW-1761: a guest's own routes are on their device, joined there with
+  // whatever a followed link (SNOW-764) left in the session.
   const ROUTES_URL = mapEl.dataset.routesUrl || null;
-  const ROUTES_ELIGIBLE = mapEl.dataset.routesEligible === 'true';
+  const readRoutesFeed = () => (
+    window.pwaSavedRoutes ? window.pwaSavedRoutes.feed(ROUTES_URL) : fetch(ROUTES_URL)
+  );
   // SNOW-1731: every trip's line at rest, drawn by the routes overlay beside
   // the routes. Emitted for a signed-in reader alone: a session holding a
   // share has no trips.
@@ -8536,16 +8532,13 @@
         installWeatherLayer(cached);
       }
     } else if (key === 'routes') {
-      // SNOW-687: eligible-gated like favourites (flag + authenticated) —
-      // the switch only exists in the DOM for an eligible user, but guard
-      // the fetch too in case this is ever reached some other way.
-      if (!ROUTES_ELIGIBLE || !ROUTES_URL) return;
+      if (!ROUTES_URL) return;
       // SNOW-1731: the trips' lines, read beside the routes and drawn into
       // the layers installRoutesLayer adds. Not awaited: it lands on its
       // own, unless the routes cannot be read (below).
       // SNOW-1742: one read, shared with Your season's load.
       const tripLinesRead = ensureTripLinesRead();
-      const data = await fetch(ROUTES_URL).then(r => r.json()).catch(() => null);
+      const data = await readRoutesFeed().then(r => r.json()).catch(() => null);
       if (data) {
         // Write-through, like favourites: a route never expires (it is the
         // user's own stored geometry), so the cached copy is installed
@@ -9799,9 +9792,8 @@
   const refreshPanelOverlay = (key) => {
     if (!overlayLoaded[key]) return Promise.resolve(false);
     if (key === 'community_reports') return fetchCommunityReports();
-    const url = ROUTES_URL;
-    if (!url) return Promise.resolve(false);
-    return fetch(url)
+    if (!ROUTES_URL) return Promise.resolve(false);
+    return readRoutesFeed()
       .then((r) => {
         // SNOW-1230: a 403 from routes:geojson means this visitor holds no
         // routes any more — a signed-out visitor whose only pending share
@@ -11493,9 +11485,9 @@
     }
 
     // SNOW-687: restore the routes overlay. On by default since SNOW-1731
-    // (every line on one map), so this fires for every eligible reader who
-    // has not switched it off.
-    if (ROUTES_ELIGIBLE && overlayState.routes) {
+    // (every line on one map), so this fires for every reader who has
+    // not switched it off.
+    if (ROUTES_URL && overlayState.routes) {
       restoreOverlay('routes');
     }
 
@@ -12922,7 +12914,7 @@
       // owner's own route, found by its uuid rather than a token.
       const ownedUuid = consumeOwnedRouteDeepLink();
       const token = shareToken || uploadToken;
-      if ((!token && !ownedUuid) || !ROUTES_ELIGIBLE) return;
+      if ((!token && !ownedUuid) || !ROUTES_URL) return;
       const matches = (f) =>
         f && f.properties && (token ? f.properties.token === token : f.properties.uuid === ownedUuid);
 

@@ -1038,6 +1038,10 @@
    * queued under the same key (`queueSave`). See the module header.
    */
   function save() {
+    if (window.pwaSavedRoutes?.onDevice()) {
+      keepLine();
+      return;
+    }
     if (!SAVE_ELIGIBLE) {
       if (SIGNIN_URL) window.location.assign(SIGNIN_URL);
       return;
@@ -1125,25 +1129,76 @@
           renderFigures();
           return;
         }
-        state.points = [];
-        state.taps = [];
-        state.name = '';
-        state.feature = null;
-        state.key = null;
-        storeDraft();
-        controller.close();
-        window.pwaTelemetry?.emit('map.route.created', { drawn: true });
-        // What an upload does once it lands (routes.js's upload): the map
-        // re-reads the layer, then shows and frames the new route.
-        document.dispatchEvent(
-          new CustomEvent('snowdesk:routes-changed', { detail: { uploaded: true } }),
-        );
-        window.pwaRowFocus?.reveal({
-          overlay: window.pwaRoutesOverlay,
-          coordinates: Array.isArray(body.bounds) ? body.bounds : null,
-        });
+        showSaved({ uploaded: true }, body.bounds);
         window.MapSheet.toast(STRINGS.saved);
       });
+  }
+
+  /**
+   * Drop the draft, now a route, and close. Then what an upload does once
+   * it lands (routes.js's upload): the map re-reads the layer, shows and
+   * frames the new route.
+   *
+   * @param {?{uploaded: boolean}} detail `uploaded` when the server is
+   *   still to sample it.
+   * @param {any} bounds
+   */
+  function showSaved(detail, bounds) {
+    state.points = [];
+    state.taps = [];
+    state.name = '';
+    state.feature = null;
+    state.key = null;
+    storeDraft();
+    controller.close();
+    window.pwaTelemetry?.emit('map.route.created', { drawn: true });
+    document.dispatchEvent(new CustomEvent('snowdesk:routes-changed', { detail: detail }));
+    window.pwaRowFocus?.reveal({
+      overlay: window.pwaRoutesOverlay,
+      coordinates: Array.isArray(bounds) ? bounds : null,
+    });
+  }
+
+  /**
+   * Keep the draft on a guest's device (SNOW-1761), with a signal or
+   * without. The preview's Feature goes with it when it is of these very
+   * points; otherwise device_routes.js asks for one later. A line no
+   * account would take is refused here, and stays a draft to be cut back.
+   *
+   * @returns {Promise<void>}
+   */
+  async function keepLine() {
+    if (state.saving || state.points.length < 2) return;
+    if (!core.savable(state.points)) {
+      window.MapSheet.toast(STRINGS['preview-rejected']);
+      return;
+    }
+    state.saving = true;
+    renderFigures();
+    const points = state.points;
+    const bounds = core.pointsBounds(points);
+    const current = state.previewFor === JSON.stringify(points) ? state.feature : null;
+    let saved = null;
+    try {
+      saved = await window.pwaSavedRoutes.saveLine({
+        points: points,
+        name: nameOrDefault(),
+        feature: current,
+        distance_m: core.statsParts(null, points).distanceM,
+        bounds: bounds,
+      });
+    } catch (_err) {
+      // The device refused the write (full, or private browsing).
+    }
+    state.saving = false;
+    if (saved && saved.row) {
+      showSaved(null, bounds);
+      if (!saved.told) window.MapSheet.toast(STRINGS.saved);
+      return;
+    }
+    renderFigures();
+    const full = !!saved && saved.status === 'full';
+    window.MapSheet.toast(full ? STRINGS['save-limit'] : STRINGS['save-failed']);
   }
 
   /**

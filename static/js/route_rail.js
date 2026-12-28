@@ -282,6 +282,7 @@
     'lane-label': 'Elevation profile of %(name)s',
     untitled: 'Untitled route',
     'delete-confirm': "Delete %(name)s? You'll need the .gpx file again to put it back.",
+    'delete-device-confirm': "Delete %(name)s? It is saved on this device only, so this can't be undone.",
     'delete-failed': "That route couldn't be deleted. Try again.",
     'rename-failed': "That name couldn't be saved. Try again.",
     'share-copied': 'Link copied.',
@@ -448,7 +449,7 @@
   /** Redraws the open route's lane with the day's risk marks, or null (SNOW-1723). */
   var drawProfile = null;
   /** @type {{uuid: ?string, name: string}} */
-  var current = { uuid: null, token: null, upload: false, tour: null, name: '', edited: false, recording: false, tripTour: false, urls: {}, pageUrl: '', tripUuid: null, bounds: null, linked: false, lineShared: false, lineRecorded: false, lineShareUrl: '', lineStopUrl: '' };
+  var current = { uuid: null, token: null, upload: false, tour: null, onDevice: false, name: '', edited: false, recording: false, tripTour: false, urls: {}, pageUrl: '', tripUuid: null, bounds: null, linked: false, lineShared: false, lineRecorded: false, lineShareUrl: '', lineStopUrl: '' };
   /** The open route's feature, for the edit panel (SNOW-1536). */
   var currentFeature = null;
   /** The open route's line, for the centre button's fallback target. */
@@ -563,6 +564,10 @@
       /** @type {HTMLElement} */ (item).hidden = !owned;
     });
     if (!owned) return;
+    if (current.onDevice) {
+      fillDeviceMenu();
+      return;
+    }
     // SNOW-1733: a route has no Share trip, and Stop sharing only while
     // its line's link is live. SNOW-1743: a route with recorded times has
     // no Share line.
@@ -583,6 +588,33 @@
     if (recordingRow) recordingRow.hidden = !current.recording;
     if (editRow) editRow.hidden = current.recording;
     paintEditItems();
+  }
+
+  /**
+   * Fit the menu to a route kept on a guest's device (SNOW-1761): Plan a
+   * trip and Share line, which need an account and so go to sign-in, then
+   * Rename and Delete. The routes row's own menu
+   * (public/partials/_device_route_row_menu_items.html).
+   */
+  function fillDeviceMenu() {
+    var offered = [
+      '[data-route-rail-plan-trip]',
+      '[data-route-rail-share]',
+      '[data-route-rename]',
+      '[data-route-rail-delete]',
+    ].join(',');
+    rail.querySelectorAll('li[data-route-rail-owner]').forEach(function (item) {
+      var li = /** @type {HTMLElement} */ (item);
+      li.hidden = li.getAttribute('aria-hidden') !== 'true' && !li.querySelector(offered);
+    });
+    if (planTripEl) planTripEl.setAttribute('href', signInUrl());
+    if (renameEl) renameEl.setAttribute('data-route-rename', current.uuid || '');
+  }
+
+  /** @returns {string} The sign-in page, coming back to this map. */
+  function signInUrl() {
+    var url = rail.dataset.signinUrl || '';
+    return window.snowdeskSigninCta ? window.snowdeskSigninCta.withNext(url) : url;
   }
 
   /**
@@ -1021,6 +1053,8 @@
       // yet. It has no terrain rows until it is, so it offers none.
       upload: props.upload === true || props.upload === 'true',
       tour: props.tour && props.tour_uuid ? String(props.tour_uuid) : null,
+      // SNOW-1761: a guest's, kept on their device.
+      onDevice: props.on_device === true || props.on_device === 'true',
       name: props.name || STRINGS.untitled,
       // SNOW-1536: offers Restore original.
       edited: props.edited === true || props.edited === 'true',
@@ -1341,7 +1375,8 @@
    * Where the open route's terrain rows come from: routes:terrain for an
    * owned route (by uuid), routes:share_terrain for a pending share (by
    * token, SNOW-1230), routes:ski_tour_terrain for an SAC tour (by the
-   * tour's uuid, SNOW-1278), or '' when none applies.
+   * tour's uuid, SNOW-1278), or '' when none applies. A guest's own route
+   * has none: `loadTerrain` asks window.pwaSavedRoutes (SNOW-1761).
    *
    * @returns {string}
    */
@@ -1366,12 +1401,16 @@
    * they are shown.
    */
   function loadTerrain() {
-    var url = terrainUrl();
+    var kept = current.onDevice && window.pwaSavedRoutes ? current.uuid : null;
+    var url = kept || terrainUrl();
     if (!terrainEl || !url) return;
     if (terrainFor === url) return;
     terrainFor = url;
-    fetch(url, { credentials: 'same-origin' })
-      .then(function (resp) { return resp.ok ? resp.json() : { rows: [] }; })
+    var asking = kept
+      ? window.pwaSavedRoutes.terrain(kept).then(function (rows) { return { rows: rows }; })
+      : fetch(url, { credentials: 'same-origin' })
+        .then(function (resp) { return resp.ok ? resp.json() : { rows: [] }; });
+    asking
       .then(function (body) {
         // The route may have closed or changed while the rows loaded.
         if (terrainFor !== url) return;
@@ -1763,6 +1802,10 @@
    * with its name. The same link every time; a stopped one turns on again.
    */
   function share() {
+    if (current.onDevice) {
+      window.location.assign(signInUrl());
+      return;
+    }
     shareLink(current.lineShareUrl, current.name, function () {
       markLineShared(true);
     });
@@ -1794,9 +1837,13 @@
   /** Confirm, then delete the open route. */
   function remove() {
     if (!current.uuid || !DELETE_URL_TEMPLATE) return;
-    var question = interpolate(STRINGS['delete-confirm'], { name: current.name });
+    var question = interpolate(
+      STRINGS[current.onDevice ? 'delete-device-confirm' : 'delete-confirm'],
+      { name: current.name },
+    );
     if (!window.confirm(question)) return;
-    fetch(DELETE_URL_TEMPLATE.replace('__UUID__', current.uuid), {
+    var send = window.pwaSavedRoutes ? window.pwaSavedRoutes.request : fetch;
+    send(DELETE_URL_TEMPLATE.replace('__UUID__', current.uuid), {
       method: 'POST',
       headers: { 'HX-Request': 'true', 'X-CSRFToken': csrfToken() },
     })

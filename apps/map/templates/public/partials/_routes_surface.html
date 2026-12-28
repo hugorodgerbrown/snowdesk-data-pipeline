@@ -12,14 +12,11 @@ implementation, and the differences below are all deliberate.
 
 Included from map.html unconditionally since SNOW-724 retired the
 ``routes`` rollout flag that used to gate the whole surface. Authentication
-still decides most of what the panel shows: routes.js branches on
-``data-routes-upload-eligible`` for the anonymous sign-in CTA.
-
-SNOW-764 added a second way to have rows here: a visitor holding a share
-link they have followed. ``data-routes-eligible`` is what widened to cover
-them — "is there a list to load" — while the upload attribute above stays
-authentication, so a signed-out recipient sees the route they were sent AND
-a sign-in prompt underneath it rather than the prompt instead of it.
+still decides where the rows come from: routes.js branches on
+``data-routes-upload-eligible``. An account's are the server's list. A
+guest's are on their device (SNOW-1761), cloned from the row template below,
+under a route they were sent and followed (SNOW-764) when there is one:
+``data-routes-eligible`` says the server has a list to load.
 
 Five shared modules are loaded once each by map.html before this partial
 — none is repeated here:
@@ -78,7 +75,7 @@ WHAT THIS SURFACE DOES NOT HAVE, and why each absence is deliberate:
 
 Context expected:
   route_create_url  — str: POST endpoint for routes:create.
-  routes_signin_url — str: sign-in page URL for the anon CTA.
+  routes_upload_eligible — bool: the reader has an account.
 {% endcomment %}
 {# Sheet container — hidden until routes.js opens it. The shared sheet     #}
 {# primitive, same shape and same scroll model as #favourite-sheet, so the #}
@@ -168,6 +165,19 @@ Context expected:
 <template id="route-failed-row-template">
     {% include "includes/_ugc_panel_row.html" with label=pending_route_label label_testid="route-pending-row-label" meta=failed_route_meta actions_template="public/partials/_route_failed_row_actions.html" only %}
 </template>
+{# SNOW-1761: a route kept on a guest's device, cloned by routes.js for   #}
+{# each one: the routes row, with the menu items a guest has. js_filled   #}
+{# because the name, the figures and the box are the script's to write.   #}
+{% if not routes_upload_eligible %}
+    {% trans "Untitled route" as device_route_label %}
+    {% trans "Route name" as device_route_rename_label %}
+    <template id="route-device-row-template">
+        {% include "includes/_ugc_panel_row.html" with js_filled=True renameable=True line_sample="other" label=device_route_label label_testid="route-list-row-label" rename_label=device_route_rename_label route_open="device" actions_template="public/partials/_device_route_row_actions.html" only %}
+    </template>
+    <template id="route-device-empty-template">
+        {% include "routes/partials/_route_list_empty.html" %}
+    </template>
+{% endif %}
 {# SNOW-1562/1568: a file with times became a TRIP, listed under Trips and  #}
 {# not here. routes.js fills the card from the answer                       #}
 {# (trips/partials/_tour_uploaded.html): its one line into                  #}
@@ -269,8 +279,6 @@ Context expected:
 {# window.pwaStrings.read(); the module keeps the English literal as its    #}
 {# fallback. See static/js/i18n_strings.js and docs/i18n.md.                #}
 <template id="routes-strings-template">
-    <span data-string="signin-prompt">{% trans "Sign in to save a route." %}</span>
-    <span data-string="signin-cta">{% trans "Sign in" %}</span>
     {# The panel's own failure line, for a failed request with nothing      #}
     {# cached behind it. Distinct from routes:list's empty state ("You have #}
     {# no saved routes yet.") on purpose — telling a user they have no      #}
@@ -337,6 +345,21 @@ Context expected:
     <span
         data-string="discard-confirm"
     >{% blocktrans %}Discard %(name)s? The line you drew will be lost.{% endblocktrans %}</span>
+    {# SNOW-1761: a guest's row, filled in the browser. The figures are    #}
+    {# routes/partials/_route.html's, one part at a time.                  #}
+    <span data-string="device-km">{% blocktrans trimmed with value="%(value)s" %}{{ value }}km{% endblocktrans %}</span>
+    <span data-string="device-up">{% blocktrans trimmed with value="%(value)s" %}{{ value }}m
+            ↑{% endblocktrans %}</span>
+    <span data-string="device-down">{% blocktrans trimmed with value="%(value)s" %}{{ value }}m
+            ↓{% endblocktrans %}</span>
+    <span data-string="device-untitled">{% trans "Untitled route" %}</span>
+    <span data-string="device-zoom">{% blocktrans trimmed with name="%(name)s" %}Zoom to
+            {{ name }}{% endblocktrans %}</span>
+    <span data-string="device-actions">{% blocktrans trimmed with name="%(name)s" %}Actions for
+            {{ name }}{% endblocktrans %}</span>
+    <span data-string="device-delete-confirm">{% blocktrans trimmed with name="%(name)s" %}Delete {{ name }}? It is
+            saved on this device only, so this can't be undone.{% endblocktrans %}</span>
+    <span data-string="device-delete-failed">{% trans "That route couldn't be deleted. Try again." %}</span>
     {# SNOW-830's Delete confirm is NOT here. It is `hx-confirm` on the    #}
     {# form itself (routes/partials/_route_row_menu_items.html) — the       #}
     {# string is rendered into the attribute by Django, so it needs no      #}

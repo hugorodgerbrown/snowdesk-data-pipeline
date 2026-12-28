@@ -19,7 +19,7 @@ time are on the panel's figures row (route_rail.js, formatMetaLine's
 
 Context expected:
   route_draw_signin_url  — str: the sign-in page, returning to the map.
-  routes_upload_eligible — bool: may this request save a route.
+  routes_upload_eligible — bool: the reader has an account.
 {% endcomment %}
 {# The endpoints. The feature and save URLs carry the nil uuid, which      #}
 {# ski_tours.js replaces with the tour's own.                              #}
@@ -62,22 +62,15 @@ Context expected:
     <div class="flex flex-col gap-2 pt-1">
         {# SNOW-1303: a saved copy shows this block without its Save.     #}
         <div data-ski-tour-actions class="flex gap-2">
-            {% if routes_upload_eligible %}
-                <button
-                    type="button"
-                    data-ski-tour-save
-                    data-ski-tour-save-slot
-                    class='{% button_classes variant="primary" size="compact" %} hover-affordance h-11 flex-1 disabled:opacity-50'
-                >
-                    {% trans "Save to my routes" %}
-                </button>
-            {% else %}
-                <a
-                    data-ski-tour-save-slot
-                    href="{{ route_draw_signin_url }}"
-                    class='{% button_classes variant="primary" size="compact" is_anchor=True %} hover-affordance inline-flex h-11 flex-1 items-center justify-center'
-                >{% trans "Sign in to save" %}</a>
-            {% endif %}
+            {# SNOW-1761: a guest's copy is kept on their device. #}
+            <button
+                type="button"
+                data-ski-tour-save
+                data-ski-tour-save-slot
+                class='{% button_classes variant="primary" size="compact" %} hover-affordance h-11 flex-1 disabled:opacity-50'
+            >
+                {% trans "Save to my routes" %}
+            </button>
             <a
                 data-ski-tour-guide
                 href="#"

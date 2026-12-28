@@ -114,6 +114,12 @@ urlpatterns = [
         views.route_create_drawn,
         name="create_drawn",
     ),
+    # SNOW-1761: a guest's route, moved into the account that signs in.
+    path(
+        "device/import/",
+        views.route_device_import,
+        name="device_import",
+    ),
     path(
         "drawn/preview/",
         views.route_draw_preview,

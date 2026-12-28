@@ -741,7 +741,7 @@ at every width.
 | **Reference data** | Avalanche bulletins | Master: on while an opacity step above 0 is checked; remembers the step it was switched off at | SLF bulletins (CH), MétéoFrance (FR), ALBINA (AT, IT); Bulletin opacity (four steps); Sync with map terrain (a switch, on by default, one line; absent without `TERRAIN_CLASS_TILE_URL`); Rate Swiss slopes by the steepest ground (Within 40 m, the default, or At the point) and Include ground under 30° (a switch, on by default, disabled at the point), both on Problem terrain's own page with the `map_modes` flag and absent without `TERRAIN_MSA_TILE_URL` (SNOW-1728) |
 | | Steep terrain (absent without `TERRAIN_CLASS_TILE_URL`) | The terrain filter | The terrain filter's own sheet (§3.5a–b) |
 | | Weather | Yes | None |
-| | Ski touring: Tours and Summits (only with the `route_drawing` flag, signed in) | Yes, both on by default; SAC's tours, Switzerland only, drawn and tappable from z9 | None |
+| | Ski touring: Tours and Summits (only with the `route_drawing` flag) | Yes, both on by default; SAC's tours, Switzerland only, drawn and tappable from z9 | None |
 | | Boundaries | Master: on while any tier is; remembers which | Major / Minor / Micro regions (EAWS L1, L2, L4), drawn for the countries the ACTIVE BASEMAP covers ([why](decisions/boundaries-follow-the-basemap.md)); Show unsupported regions |
 | | Basemap | None, because there is always one | One radio per basemap |
 | **Your data** | Favourites, Routes, Field observations, Downloaded areas | Yes, the same setting as each panel's "Show on the map" switch | None |

@@ -112,6 +112,7 @@
   var DATA_STORES = [
     'data:favourites',
     'data:device_saves',
+    'data:device_routes',
     'data:map_overlays',
     'data:panel_rows',
   ];

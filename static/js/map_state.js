@@ -132,10 +132,8 @@ const OVERLAY_STORAGE_KEY = {
   // dead key is left unread and unwritten; nothing clears it, since
   // localStorage has no cost to leaving a stale key alone.
   downloads: 'snowdesk.map.overlay.downloads',
-  // SNOW-687: eligible-only, like favourites — the switch lives in the
-  // routes panel and this key is only ever read/written when
-  // data-routes-eligible="true" (an authenticated user; SNOW-724 retired
-  // the ``routes`` flag that used to AND with it). Defaults ON since
+  // SNOW-687: the reader's routes, a guest's too since SNOW-1761 (they are
+  // on their device). Defaults ON since
   // SNOW-1731 (every line on one map); it was opt-in until then, because a
   // GPX track is visually far heavier than a pin. A stored "off" stays off.
   routes: 'snowdesk.map.overlay.routes',

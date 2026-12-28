@@ -25,8 +25,9 @@ client-side approximation.** `POST /routes/drawn/preview/`
 `build_slope_samples`, and answers with `_route_feature`, the same Feature
 `routes:geojson` serves. The draw panel then draws it with
 `route_drawing_core.js` and profiles it with `route_profile.js`, the same
-code that draws the route once it is saved. It needs no account: drawing
-is free and saving is not. It is rate-limited by IP, and a draft is capped
+code that draws the route once it is saved. It needs no account, and
+nor does saving since SNOW-1761
+([a guest's saves live on the device](a-guests-saves-live-on-the-device.md)). It is rate-limited by IP, and a draft is capped
 at `MAX_DRAWN_DISTANCE_M` (100 km).
 
 **A drawn route carries an estimate, never a duration.** `duration_s`
@@ -44,11 +45,8 @@ worked out on read and shown only to a reader with a pace of their own
 **The flag (`route_drawing`) is on the minting surfaces only:** the
 preview, the save, the "Draw on the map" CTA and the GPX download. A saved
 drawn route reads on every surface whatever the flag says, which is the
-lesson of `route_sharing` (docs/feature-flags.md). On the map page the flag is read only for
-a signed-in request, so a signed-out visitor pays no waffle query for it.
-Opening drawing to signed-out visitors means removing that guard in
-`_routes_context` on purpose. The endpoints already read the flag for
-anyone.
+lesson of `route_sharing` (docs/feature-flags.md). It is read for every
+reader, signed in or not.
 
 ## Why
 
