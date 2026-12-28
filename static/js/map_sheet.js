@@ -1838,6 +1838,11 @@
       // static/js/saved_panel.js); a tap there is not a tap outside to
       // close on.
       if (target.closest('[data-app-tab], [data-saved-tabs]')) return;
+      // SNOW-1771: the phone's walkthrough opens the Avalanche panel from its
+      // own Next and Back (map_help.js "show-panel"), DURING this click; the
+      // panel read the same click as a tap outside it and closed at once.
+      // The tour's card is not outside the panel it is showing.
+      if (target.closest('#map-help-overlay')) return;
       // SNOW-1734: a panel's add button opens the native file picker by a
       // programmatic click on a hidden file input that sits outside the
       // sheet (routes.js, #route-upload-input). That click bubbles here;

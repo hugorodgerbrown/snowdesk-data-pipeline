@@ -69,7 +69,11 @@
  *     the date, search, Layers and Help. Its "show-panel" action opens the
  *     Avalanche panel through window.pwaPhoneTabs.select, as its tab does,
  *     and closes it the same way; consecutive steps that carry the same
- *     action keep what it opened. Nothing here moves the map's camera.
+ *     action keep what it opened, turned back to its front if the reader
+ *     turned it to its help. The panel closed by anything but the tour (the
+ *     phone's Back button), or leaving the gate, closes the tour. Opening
+ *     it records the device's phone_guide_core.js KEY as shown, whatever
+ *     opened it. Nothing here moves the map's camera.
  *     static/js/phone_guide.js opens it by itself once per device through
  *     window.pwaMapHelp.open(trigger), and it sends map.phone_guide.shown
  *     {card: 'tour', trigger} and map.phone_guide.chosen {choice: done |
@@ -134,7 +138,7 @@
    *
    * @param {string} show
    * @param {string} release
-   * @returns {{show: () => void, release: () => void}}
+   * @returns {{show: () => void, release: () => void, hold?: () => void}}
    */
   const byEvents = (show, release) => ({
     show: () => document.dispatchEvent(new CustomEvent(show)),
@@ -157,6 +161,11 @@
       release: () => {
         const tabs = window.pwaPhoneTabs;
         if (tabs && tabs.openTab() === SHOWN_PANEL) tabs.select(SHOWN_PANEL);
+      },
+      // Each step it holds is about the panel's front: a reader who tapped
+      // the ringed "?" on the step about it has the panel on its back.
+      hold: () => {
+        window.pwaPanelHelp?.turnToFront({ atOnce: true });
       },
     },
   });
@@ -566,6 +575,18 @@
   };
 
   /**
+   * Keep what the current step's action opened as the step needs it, on
+   * every step that carries it (SNOW-1771: the panel back on its front).
+   * The keyboard stays on the card.
+   */
+  const holdAction = () => {
+    if (actedIndex !== currentIndex || !actedAction || !actedAction.hold) return;
+    const focused = document.activeElement;
+    actedAction.hold();
+    if (focused && tooltip.contains(focused) && document.activeElement !== focused) focused.focus();
+  };
+
+  /**
    * Re-render the current step: tooltip copy, step counter, progress,
    * control state, and the ring/tooltip position.
    */
@@ -578,6 +599,7 @@
       else releaseAction();
     }
     runAction(step);
+    holdAction();
     const targets = resolveTargets(step.target);
     if (step.target && targets.length === 0) {
       // Target vanished between build and render (or the action found
@@ -716,9 +738,25 @@
     render();
     tooltip.focus();
     if (phoneTour) {
+      recordShown();
       window.pwaTelemetry?.emit('map.phone_guide.shown', { card: 'tour', trigger: trigger });
     }
     return true;
+  };
+
+  /**
+   * SNOW-1771: the phone's walkthrough has been shown, whatever opened it
+   * (by itself, after "Where to start", the "?" menu's Walkthrough), so it
+   * never opens by itself again (static/js/phone_guide_core.js's KEY).
+   */
+  const recordShown = () => {
+    const guide = self.pwaPhoneGuideCore;
+    if (!guide) return;
+    try {
+      localStorage.setItem(guide.KEY, guide.SHOWN);
+    } catch (_) {
+      // Nowhere to keep it; phone_guide.js reads such storage as shown.
+    }
   };
 
   /**
@@ -802,6 +840,26 @@
       if (acting) return;
       close(false, false);
     },
+  });
+
+  // SNOW-1771: the panel the walkthrough holds open, closed by anything but
+  // the tour's own release — the phone's Back button, a second press of its
+  // tab — takes the steps about it with it, so the tour closes rather than
+  // skipping them. The tour's own release has let go (actedIndex -1) before
+  // this runs.
+  const shownPanelSheet = document.getElementById(`subject-${SHOWN_PANEL}-sheet`);
+  if (shownPanelSheet && typeof MutationObserver === 'function') {
+    new MutationObserver(() => {
+      if (!isOpen() || actedIndex === -1 || actedAction !== ACTIONS['show-panel']) return;
+      if (window.pwaPhoneTabs?.openTab() === SHOWN_PANEL) return;
+      close(false);
+    }).observe(shownPanelSheet, { attributes: true, attributeFilter: ['hidden'] });
+  }
+
+  // SNOW-1771: the phone's walkthrough is about the bar; turned or widened
+  // out of it, the bar and the panel are gone, so the tour goes too.
+  self.pwaPhoneTabsCore?.onGateChange?.((inGate) => {
+    if (!inGate && phoneTour && isOpen()) close(false);
   });
 
   // SNOW-1117: help mode's tour button (map_help_mode.js) asks for the tour

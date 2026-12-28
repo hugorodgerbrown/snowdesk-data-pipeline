@@ -600,3 +600,165 @@ describe('the phone\'s walkthrough of the menus (SNOW-1771)', () => {
     expect(overlayHidden()).toBe(true);
   });
 });
+
+// ---------------------------------------------------------------------------
+// SNOW-1771, found in a real browser: the walkthrough against the real sheet
+// controller (map_sheet.js, its click-outside close included) and the real
+// panel turn (panel_help.js). fakePhoneTabs() above hid what these catch.
+// ---------------------------------------------------------------------------
+
+/** The Avalanche panel's sides, as _subject_surfaces.html renders them. */
+const PANEL_SIDES = `
+  <div data-sheet-drag data-panel-side="front">
+    <button data-action="dismiss">×</button>
+    <button data-panel-turn data-help-hook="panel-help">?</button>
+  </div>
+  <div data-panel-side="front">
+    <div data-help-hook="switches"><button role="switch">Danger</button></div>
+    <div data-help-hook="display"><button>Display settings</button></div>
+  </div>
+  <div data-sheet-drag data-panel-side="back" hidden>
+    <span role="heading" tabindex="-1">How it works</span>
+    <button data-panel-turn>?</button>
+  </div>
+  <div data-panel-side="back" hidden><p>Words</p></div>`;
+
+/**
+ * Load the walkthrough with the real sheet controller on the Avalanche
+ * panel, and a bar whose select() opens and closes it as phone_tabs.js does.
+ *
+ * @returns {Promise<{tabs: object, controller: object, gateChanged: (inGate: boolean) => void}>}
+ */
+async function loadPhoneWithSheet() {
+  buildPhoneFixture();
+  const sheet = document.getElementById('subject-avalanche-sheet');
+  sheet.setAttribute('tabindex', '-1');
+  sheet.setAttribute('data-overlay', '');
+  sheet.setAttribute('data-sheet-card', '');
+  sheet.setAttribute('data-detents', 'peek,half,full');
+  sheet.setAttribute('data-detent-initial', 'half');
+  vi.resetModules();
+  const gateListeners = [];
+  window.pwaPhoneTabsCore = { inGate: () => true, onGateChange: (fn) => gateListeners.push(fn) };
+  for (const name of [
+    'overlays', 'sheet_detents_core', 'map_overlay_exclusivity', 'map_sheet', 'panel_help',
+    'phone_guide_core', 'map_help',
+  ]) await import(`../../static/js/${name}.js`);
+  const controller = window.MapSheet.attach(sheet, {});
+  const tabs = {
+    select: vi.fn((tab) => {
+      if (controller.isOpen()) {
+        window.pwaPanelHelp.turnToFront({ atOnce: true });
+        controller.close();
+        return;
+      }
+      sheet.innerHTML = PANEL_SIDES;
+      controller.open();
+      void tab;
+    }),
+    openTab: () => (controller.isOpen() ? 'avalanche' : null),
+    rest: vi.fn(),
+  };
+  window.pwaPhoneTabs = tabs;
+  return { tabs, controller, gateChanged: (inGate) => gateListeners.forEach((fn) => fn(inGate)) };
+}
+
+const panelOpen = () => !document.getElementById('subject-avalanche-sheet').hidden;
+const flush = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+
+describe('the phone\'s walkthrough with the real panel (SNOW-1771)', () => {
+  beforeEach(() => {
+    window.pwaTelemetry = { emit: vi.fn() };
+  });
+
+  afterEach(() => {
+    for (const key of [
+      'pwaPhoneTabsCore', 'pwaPhoneTabs', 'pwaTelemetry', 'pwaPanelHelp', 'pwaPhoneGuideCore',
+      'MapSheet', 'pwaMapOverlays', 'pwaMapHelp',
+    ]) delete window[key];
+  });
+
+  it('Next from step 1 leaves the panel open on step 2, and on to step 3', async () => {
+    await loadPhoneWithSheet();
+    window.pwaMapHelp.open('menu');
+    next();
+    await flush();
+    expect(panelOpen()).toBe(true);
+    expect(tooltipTitle()).toBe('Switches');
+    next();
+    await flush();
+    expect(panelOpen()).toBe(true);
+    expect(tooltipTitle()).toBe('How it works');
+  });
+
+  it('Back from step 5 to 4 opens the panel again and keeps it', async () => {
+    await loadPhoneWithSheet();
+    window.pwaMapHelp.open('menu');
+    for (let i = 0; i < 4; i += 1) next();
+    expect(tooltipTitle()).toBe('The day');
+    expect(panelOpen()).toBe(false);
+    back();
+    await flush();
+    expect(panelOpen()).toBe(true);
+    expect(tooltipTitle()).toBe('Display settings');
+    expect(overlayHidden()).toBe(false);
+  });
+
+  it('turns the panel back to its front when the reader turned it on step 3', async () => {
+    await loadPhoneWithSheet();
+    window.pwaMapHelp.open('menu');
+    next();
+    next();
+    expect(tooltipTitle()).toBe('How it works');
+    document.querySelector('#subject-avalanche-sheet [data-help-hook="panel-help"]').click();
+    // panel_help.js swaps the sides a quarter turn later.
+    await new Promise((resolve) => { setTimeout(resolve, 150); });
+    expect(document.querySelector('[data-help-hook="display"]').closest('[hidden]')).not.toBeNull();
+    // A tap focuses the button it lands on, as a browser does.
+    document.getElementById('map-help-next').focus();
+    next();
+    expect(tooltipTitle()).toBe('Display settings');
+    expect(document.querySelector('[data-help-hook="display"]').closest('[hidden]')).toBeNull();
+    expect(document.activeElement.id).toBe('map-help-next');
+  });
+
+  it('closes, unpersisted, when the panel is closed under it', async () => {
+    const { controller } = await loadPhoneWithSheet();
+    window.pwaMapHelp.open('menu');
+    next();
+    next();
+    // As the phone's Back button does (phone_tabs.js closeByReader).
+    controller.close();
+    await flush();
+    expect(overlayHidden()).toBe(true);
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it('stays up when its own release closes the panel', async () => {
+    await loadPhoneWithSheet();
+    window.pwaMapHelp.open('menu');
+    next();
+    back();
+    await flush();
+    expect(panelOpen()).toBe(false);
+    expect(overlayHidden()).toBe(false);
+    expect(tooltipTitle()).toBe('Five panels');
+  });
+
+  it('closes when the screen leaves the gate', async () => {
+    const { gateChanged } = await loadPhoneWithSheet();
+    window.pwaMapHelp.open('menu');
+    next();
+    gateChanged(false);
+    expect(overlayHidden()).toBe(true);
+    expect(panelOpen()).toBe(false);
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it.each(['auto', 'replay', 'menu'])('records the walkthrough as shown when %s opens it', async (trigger) => {
+    await loadPhoneWithSheet();
+    expect(localStorage.getItem('snowdesk.phone-tabs.introduced')).toBeNull();
+    window.pwaMapHelp.open(trigger);
+    expect(localStorage.getItem('snowdesk.phone-tabs.introduced')).toBe('shown');
+  });
+});
