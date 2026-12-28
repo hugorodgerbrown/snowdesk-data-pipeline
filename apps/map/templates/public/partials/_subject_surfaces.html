@@ -126,10 +126,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
             {% trans "The bulletin for the map’s day" as row_sync_detail %}
             {% include "includes/_panel_layer_row.html" with toggle="terrain-sync" label=row_sync detail=row_sync_detail icon="calendar" only %}
             <p class="mb-1 border-b border-border px-2 pb-3 text-meta text-text-3">
-                {% blocktrans trimmed %}
-                    Sets aspect and elevation from each region’s bulletin. Hatched ground has no bulletin, and clear
-                    ground is not safe ground. Problem terrain, in Avalanche, is its own layer.
-                {% endblocktrans %}
+                {% trans "Sets aspect and elevation from the daily avalanche bulletin." %}
             </p>
         {% endif %}
         {% if route_drawing_enabled %}
