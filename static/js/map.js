@@ -1436,6 +1436,30 @@
     }
   };
 
+  /**
+   * The layer the danger colours and the slopes go under: the basemap's
+   * first text layer above its last fill, so its place names, heights and
+   * piste names stay readable over them. Above the last FILL, because IGN's
+   * style numbers its contours before it paints its water and buildings,
+   * which would otherwise cover the danger colour. A basemap layer is one on
+   * a `vector` source, since every overlay of ours is GeoJSON or raster.
+   * Undefined for a basemap with no such layer, where the caller falls back.
+   *
+   * @returns {string|undefined}
+   */
+  const belowBasemapLabels = () => {
+    const style = map.getStyle() || {};
+    const sources = style.sources || {};
+    const basemap = (style.layers || []).filter(
+      (layer) => (sources[layer.source] || {}).type === 'vector',
+    );
+    const lastFill = basemap.map((layer) => layer.type).lastIndexOf('fill');
+    const label = basemap.slice(lastFill + 1).find((layer) => (
+      layer.type === 'symbol' && !!(layer.layout && layer.layout['text-field'])
+    ));
+    return label && map.getLayer(label.id) ? label.id : undefined;
+  };
+
   // SNOW-58: source + layer install, factored out so it can be re-applied
   // after MAP.setStyle() wipes the style. Idempotent — refuses to re-add
   // if the source is still around (defensive, MapLibre normally drops
@@ -1867,6 +1891,9 @@
     const fillLayout = BULLETINS_CORE.regionsFillLayout(
       overlayDrawn('l4'), bulletinsVisibility,
     );
+    // The colours go under the basemap's names; the outlines and our own
+    // labels below stay on top.
+    const underLabels = belowBasemapLabels();
     map.addLayer({
       id: 'regions-fill',
       type: 'fill',
@@ -1878,7 +1905,7 @@
         'fill-color': fillColours,
         'fill-opacity': regionFillOpacity(fillLayout.opacity),
       },
-    });
+    }, underLabels);
     BASE_LAYER_FILTERS['regions-fill'] = map.getFilter('regions-fill') ?? null;
 
     // SNOW-1529: SLF's sub-levels, directly above the fill. A region rated
@@ -1908,7 +1935,7 @@
           'fill-pattern': ['get', 'pattern'],
           'fill-opacity': subgradeOpacity(fillLayout.opacity),
         },
-      });
+      }, underLabels);
       BASE_LAYER_FILTERS['regions-subgrade'] = null;
     }
 
@@ -1935,7 +1962,7 @@
         'line-offset': self.pwaChoroplethCore.EDGE_OFFSET,
         'line-opacity': edgePaint.opacity,
       },
-    });
+    }, underLabels);
     BASE_LAYER_FILTERS['regions-edge'] = null;
 
     // Outline — base unselected ring.
@@ -6421,7 +6448,7 @@
     // because the two install paths run in opposite orders: at boot this
     // runs before installRegionsLayers, and on a basemap swap the styledata
     // handler reinstalls the regions first.
-    const beforeId = map.getLayer('regions-fill') ? 'regions-fill' : undefined;
+    const beforeId = map.getLayer('regions-fill') ? 'regions-fill' : belowBasemapLabels();
     map.addLayer(
       {
         id: TERRAIN_LAYER_ID,
@@ -6933,6 +6960,16 @@
   };
 
   /**
+   * The layer the slopes go under: the basemap's first names, or the region
+   * outlines where the basemap has none of its own.
+   *
+   * @returns {string|undefined}
+   */
+  const bulletinTerrainBeforeId = () => (
+    belowBasemapLabels() || (map.getLayer('regions-line') ? 'regions-line' : undefined)
+  );
+
+  /**
    * Install the layer's raster source and layer, hidden unless it is shown.
    * Idempotent, for the boot and styledata paths, as the terrain filter's.
    *
@@ -6958,8 +6995,9 @@
       attribution: TERRAIN_CLASS_ATTRIBUTION,
     });
     // ABOVE the choropleth, its sub-level dots and its edge band, so a slope
-    // is never tinted by them, and under the region outlines (SNOW-1769).
-    const beforeId = map.getLayer('regions-line') ? 'regions-line' : undefined;
+    // is never tinted by them, and under the basemap's names and the region
+    // outlines (SNOW-1769).
+    const beforeId = bulletinTerrainBeforeId();
     map.addLayer(
       {
         id: BULLETIN_TERRAIN_LAYER_ID,
@@ -15171,6 +15209,10 @@
     document.addEventListener('snowdesk:regions-reinstall', () => {
       if (!geojsonCache || map.getLayer('regions-fill')) return;
       installRegionsLayers(geojsonCache);
+      // The regions were added last, so lift the slopes back over them.
+      if (map.getLayer(BULLETIN_TERRAIN_LAYER_ID)) {
+        map.moveLayer(BULLETIN_TERRAIN_LAYER_ID, bulletinTerrainBeforeId());
+      }
       applyCountryFilters();
       if (selectedId !== null) {
         setRegionEmphasis(map, selectedId, { selected: true });

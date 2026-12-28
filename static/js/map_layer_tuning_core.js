@@ -45,7 +45,8 @@
  *
  * THE BASE MAP FADE is a white background layer (FADE_LAYER_ID) laid
  * directly under the lowest overlay this panel tunes (`fadeAnchor`), so it
- * washes out the base map, its relief and its labels and nothing above.
+ * washes out the base map and its relief and nothing above. The base map's
+ * names stay clear of it, being drawn over the region colour.
  */
 (function mapLayerTuningCoreInit() {
   'use strict';

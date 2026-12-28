@@ -23,7 +23,9 @@ region also has:
 
 The step scales the fill and the band, and turns all three off at 0
 ([`bulletin-fill-is-a-user-choice.md`](bulletin-fill-is-a-user-choice.md)).
-Problem terrain is drawn over all three, in purples that are on no danger
+The fill and the band go under the basemap's own names at every zoom, so a
+place name is never tinted (`belowBasemapLabels()` in `map.js`).
+Problem terrain is drawn over the fill and the band, in purples that are on no danger
 scale, so nothing drops out for it
 ([the-bulletin-terrain-layer-paints-what-it-cannot-decide.md](the-bulletin-terrain-layer-paints-what-it-cannot-decide.md)).
 

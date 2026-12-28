@@ -27,10 +27,18 @@ last-reviewed: 2026-12-28
 >   region in another reads as a second rating. Described ground, at any
 >   level, is the dark purple the SLABS model's "high" has, because the region
 >   under it already says the level.
-> - **One strength** (`RASTER_OPACITY`, 0.75). It does not follow the Bulletin
+> - **One strength** (`RASTER_OPACITY`, 0.5; 0.75 for its first hour on
+>   staging, when a slope hid the names and relief under it). It does not follow the Bulletin
 >   opacity step: at half strength the dark purple reads as the light one. A
 >   strength control for the slopes was considered and turned down for the
 >   same reason.
+> - **The basemap's names are drawn over it** (Hugo, 28 Dec 2026: "this is not
+>   usable"). The region colour and the slopes go under the basemap's first
+>   text layer above its last fill (`belowBasemapLabels()` in `map.js`; IGN
+>   paints water and buildings after its contour heights), so peaks, huts, heights
+>   and piste names read over both. The two move together: with the slopes
+>   alone under the names, the region colour tinted the purple brown. A basemap
+>   whose names are part of its picture has only the lighter strength.
 > - **The switches are linked.** The row is "Highlight problem terrain". With
 >   the bulletin off the layer is not drawn, and both switches are disabled
 >   and say "Needs the bulletin". The stored choice is not written, so the

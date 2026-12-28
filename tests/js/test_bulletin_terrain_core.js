@@ -413,7 +413,7 @@ describe('palette', () => {
 
 describe('RASTER_OPACITY (SNOW-1769)', () => {
   it('is one strength, over the region colour and short of hiding the relief', () => {
-    expect(core.RASTER_OPACITY).toBe(0.75);
+    expect(core.RASTER_OPACITY).toBe(0.5);
   });
 });
 
