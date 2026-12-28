@@ -71,8 +71,8 @@ flag off.
 - **Onboarding points at the panels** (SNOW-1756). The eight-card intro stays:
   it says what Snowdesk is. After it, once, comes **One map, five panels**, a
   line for each tab that opens it. A reader who had seen the intro under the
-  first bar gets **The bar has changed** instead, once: where Today, the
-  forecast and Help went. The "?" menu brings the first back, with **Controls
+  first bar gets **The bar has changed** instead, once: what each tab
+  holds, with where Today and the forecast went, and Help. The "?" menu brings the first back, with **Controls
   on the map** below it (the date, search, Layers, where you are, zoom, 2D and
   3D). All three are contents of one sheet (`_phone_guide.html`).
   `phone_guide_core.js` keeps one key per device and decides; a link, a guide

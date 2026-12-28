@@ -5512,11 +5512,11 @@ def test_the_controls_card_covers_what_no_panel_does(map_3d: bool) -> None:
 
 @pytest.mark.django_db
 def test_the_note_for_the_first_bars_readers_says_where_things_went() -> None:
-    """Today, the forecast and Help, the three things that moved."""
+    """Every tab in the bar's order (Hugo, 28 Dec 2026), then Help."""
     card = _guide_card(_subject_map(), "moved")
     assert re.findall(r'data-help-covers="([\w-]+)"', card) == [
-        "avalanche",
-        "weather",
+        *SUBJECTS,
+        "saved",
         "help",
     ]
 
