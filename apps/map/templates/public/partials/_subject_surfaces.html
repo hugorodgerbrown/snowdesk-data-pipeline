@@ -43,21 +43,28 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
         {% include "includes/_sheet_header.html" with title=avalanche_title icon_template="includes/_icon_danger.html" actions_template="includes/_panel_help_button.html" close_action="dismiss" title_class="text-lg font-semibold" only %}
     </div>
     <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4" data-panel-side="front" data-panel-scroll>
-        {% trans "Avalanche bulletin" as row_danger %}
-        {% trans "Danger level for each region" as row_danger_detail %}
-        {% include "includes/_panel_layer_row.html" with switch="danger" label=row_danger detail=row_danger_detail icon="danger" only %}
-        {% if terrain_filter_eligible %}
-            {% trans "Highlight problem terrain" as row_problem_terrain %}
-            {% trans "Experimental - use with caution" as row_problem_terrain_detail %}
-            {% include "includes/_panel_layer_row.html" with switch="problem_terrain" label=row_problem_terrain detail=row_problem_terrain_detail icon="slope" only %}
-        {% endif %}
-        {% trans "Observations" as row_observations %}
-        {% include "includes/_panel_layer_row.html" with switch="community_reports" label=row_observations icon="observation" only %}
+        {# SNOW-1771: data-help-hook marks what the phone's walkthrough rings #}
+        {# (#map-help-steps-phone, _map_embed.html): the switches, and the  #}
+        {# Display settings row.                                             #}
+        <div data-help-hook="switches">
+            {% trans "Avalanche bulletin" as row_danger %}
+            {% trans "Danger level for each region" as row_danger_detail %}
+            {% include "includes/_panel_layer_row.html" with switch="danger" label=row_danger detail=row_danger_detail icon="danger" only %}
+            {% if terrain_filter_eligible %}
+                {% trans "Highlight problem terrain" as row_problem_terrain %}
+                {% trans "Experimental - use with caution" as row_problem_terrain_detail %}
+                {% include "includes/_panel_layer_row.html" with switch="problem_terrain" label=row_problem_terrain detail=row_problem_terrain_detail icon="slope" only %}
+            {% endif %}
+            {% trans "Observations" as row_observations %}
+            {% include "includes/_panel_layer_row.html" with switch="community_reports" label=row_observations icon="observation" only %}
+        </div>
         <div class="mt-1 border-t border-border pt-1">
             {% trans "Add observation" as row_new_observation %}
             {% include "includes/_panel_layer_row.html" with lead="new-observation" label=row_new_observation icon="plus" only %}
             {% trans "Display settings" as row_avalanche_settings %}
-            {% include "includes/_panel_layer_row.html" with lead="avalanche-settings" label=row_avalanche_settings icon="layers" only %}
+            <div data-help-hook="display">
+                {% include "includes/_panel_layer_row.html" with lead="avalanche-settings" label=row_avalanche_settings icon="layers" only %}
+            </div>
         </div>
         <div
             class="border-t border-border aria-busy:opacity-60"

@@ -31,7 +31,7 @@
  * suppressed to isolate a different open path.
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const STORAGE_KEY = 'snowdesk.map.help';
 const DISMISSED_VALUE = 'seen';
@@ -319,14 +319,6 @@ describe('snowdesk:map-help-requested', () => {
     expect(step).toBe(1);
   });
 
-  it('does nothing with the phone\'s bar by subject (SNOW-1756)', async () => {
-    buildFixture({ noAutostart: true });
-    await loadModules();
-    window.pwaPhoneTabsCore = { inGate: () => true };
-    document.dispatchEvent(new CustomEvent('snowdesk:map-help-requested'));
-    expect(overlayHidden()).toBe(true);
-    delete window.pwaPhoneTabsCore;
-  });
 });
 
 describe('the ring follows its target\'s shape (18 Nov 2026)', () => {
@@ -367,5 +359,244 @@ describe('the ring follows its target\'s shape (18 Nov 2026)', () => {
 
   it('a square-cornered target gets a small radius', async () => {
     expect(await ringFor({ width: 200, height: 60 }, '0px')).toBe('8px');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// SNOW-1771: the phone's walkthrough of the menus.
+// ---------------------------------------------------------------------------
+
+// The eight steps of #map-help-steps-phone (_map_embed.html), in its order.
+const PHONE_STEPS = [
+  { target: '[data-phone-tabbar][data-phone-tabbar-on-map]', title: 'Five panels' },
+  { target: "#subject-avalanche-sheet [data-help-hook='switches']", title: 'Switches', action: 'show-panel' },
+  { target: "#subject-avalanche-sheet [data-help-hook='panel-help']", title: 'How it works', action: 'show-panel' },
+  { target: "#subject-avalanche-sheet [data-help-hook='display']", title: 'Display settings', action: 'show-panel' },
+  { target: '#map-calendar-toggle, #map-day-prev, #map-day-next', title: 'The day' },
+  { target: '#search-toggle', title: 'Search' },
+  { target: '#basemap-toggle', title: 'Layers' },
+  { target: "#map-help-toggle | [data-app-tab='help']", title: 'Help' },
+];
+
+/**
+ * The map page with the phone's bar: both step lists, the bar, the date row,
+ * search, Layers and the Avalanche panel's empty sheet.
+ *
+ * @param {{ phoneSteps?: Array<{target: string, title: string, action?: string}> }} [options]
+ */
+function buildPhoneFixture({ phoneSteps = PHONE_STEPS } = {}) {
+  buildFixture({ noAutostart: true });
+  const phone = phoneSteps.map(
+    (step) => `<li data-help-target="${step.target}" data-help-title="${step.title}"${
+      step.action ? ` data-help-action="${step.action}"` : ''
+    }><p data-help-body>${step.title} body</p></li>`,
+  ).join('');
+  document.body.insertAdjacentHTML('afterbegin', `
+    <nav data-phone-tabbar data-phone-tabbar-on-map></nav>
+    <div id="subject-avalanche-sheet" hidden></div>
+    <button id="map-calendar-toggle"></button>
+    <button id="map-day-prev"></button>
+    <button id="map-day-next"></button>
+    <ul id="map-help-steps-phone" hidden>${phone}</ul>
+  `);
+}
+
+/**
+ * A stand-in for phone_tabs.js's bar: select() opens the Avalanche panel's
+ * sheet as the real one does — filling it and announcing it to the overlay
+ * registry — and a second select() of the open tab closes it.
+ */
+function fakePhoneTabs() {
+  const sheet = document.getElementById('subject-avalanche-sheet');
+  let open = null;
+  const close = () => {
+    open = null;
+    sheet.hidden = true;
+    sheet.replaceChildren();
+  };
+  const tabs = {
+    select: vi.fn((tab) => {
+      if (open === tab) {
+        close();
+        return;
+      }
+      window.pwaMapOverlays.opening('subject-avalanche-sheet');
+      sheet.innerHTML = '<div data-help-hook="switches"></div>'
+        + '<button data-help-hook="panel-help"></button>'
+        + '<div data-help-hook="display"></div>';
+      sheet.hidden = false;
+      open = tab;
+    }),
+    openTab: () => open,
+  };
+  window.pwaMapOverlays.register('subject-avalanche-sheet', { isOpen: () => open !== null, close: close });
+  window.pwaPhoneTabs = tabs;
+  return tabs;
+}
+
+/**
+ * Load the registry, overlays.js and map_help.js on the phone fixture, in
+ * or out of the gate.
+ *
+ * @param {boolean} inGate
+ */
+async function loadPhone(inGate) {
+  vi.resetModules();
+  window.pwaPhoneTabsCore = { inGate: () => inGate };
+  await import('../../static/js/map_overlay_exclusivity.js');
+  await import('../../static/js/overlays.js');
+  await import('../../static/js/map_help.js');
+  return fakePhoneTabs();
+}
+
+const next = () => document.getElementById('map-help-next').click();
+const back = () => document.getElementById('map-help-back').click();
+
+describe('the phone\'s walkthrough of the menus (SNOW-1771)', () => {
+  let camera;
+  beforeEach(() => {
+    camera = {
+      flyTo: vi.fn(), easeTo: vi.fn(), jumpTo: vi.fn(), fitBounds: vi.fn(), panTo: vi.fn(),
+      setCenter: vi.fn(), setZoom: vi.fn(),
+    };
+    window.snowdeskMap = camera;
+    window.pwaTelemetry = { emit: vi.fn() };
+  });
+
+  afterEach(() => {
+    delete window.pwaPhoneTabsCore;
+    delete window.pwaPhoneTabs;
+    delete window.pwaTelemetry;
+    delete window.snowdeskMap;
+  });
+
+  it('walks the phone list in the gate', async () => {
+    buildPhoneFixture();
+    await loadPhone(true);
+    expect(window.pwaMapHelp.open('menu')).toBe(true);
+    expect(tooltipTitle()).toBe('Five panels');
+    const titles = [tooltipTitle()];
+    for (let i = 1; i < PHONE_STEPS.length; i += 1) {
+      next();
+      titles.push(tooltipTitle());
+    }
+    expect(titles).toEqual(PHONE_STEPS.map((step) => step.title));
+  });
+
+  it('walks today\'s list outside the gate', async () => {
+    buildPhoneFixture();
+    await loadPhone(false);
+    expect(window.pwaMapHelp.open('menu')).toBe(true);
+    expect(tooltipTitle()).toBe(STEP_DEFS[0].title);
+  });
+
+  it('the help request opens the phone list in the gate', async () => {
+    buildPhoneFixture();
+    await loadPhone(true);
+    document.dispatchEvent(new CustomEvent('snowdesk:map-help-requested'));
+    expect(overlayHidden()).toBe(false);
+    expect(tooltipTitle()).toBe('Five panels');
+  });
+
+  it('opens Avalanche once across steps 2 to 4 and closes it on step 5', async () => {
+    buildPhoneFixture();
+    const tabs = await loadPhone(true);
+    window.pwaMapHelp.open('menu');
+    expect(tabs.select).not.toHaveBeenCalled();
+    next();
+    expect(tabs.select).toHaveBeenCalledTimes(1);
+    expect(tabs.select).toHaveBeenCalledWith('avalanche');
+    expect(tabs.openTab()).toBe('avalanche');
+    next();
+    next();
+    expect(tooltipTitle()).toBe('Display settings');
+    expect(tabs.select).toHaveBeenCalledTimes(1);
+    next();
+    expect(tooltipTitle()).toBe('The day');
+    expect(tabs.select).toHaveBeenCalledTimes(2);
+    expect(tabs.openTab()).toBeNull();
+  });
+
+  it('the panel opening does not end the tour', async () => {
+    buildPhoneFixture();
+    await loadPhone(true);
+    window.pwaMapHelp.open('menu');
+    next();
+    expect(overlayHidden()).toBe(false);
+    expect(tooltipTitle()).toBe('Switches');
+  });
+
+  it('closes the panel on Back from step 2', async () => {
+    buildPhoneFixture();
+    const tabs = await loadPhone(true);
+    window.pwaMapHelp.open('menu');
+    next();
+    back();
+    expect(tooltipTitle()).toBe('Five panels');
+    expect(tabs.select).toHaveBeenCalledTimes(2);
+    expect(tabs.openTab()).toBeNull();
+  });
+
+  it('closes the panel on the ×', async () => {
+    buildPhoneFixture();
+    const tabs = await loadPhone(true);
+    window.pwaMapHelp.open('menu');
+    next();
+    next();
+    document.getElementById('map-help-close').click();
+    expect(overlayHidden()).toBe(true);
+    expect(tabs.openTab()).toBeNull();
+    expect(window.pwaTelemetry.emit).toHaveBeenCalledWith(
+      'map.phone_guide.chosen', { choice: 'close', step: 3 },
+    );
+  });
+
+  it('never moves the map', async () => {
+    buildPhoneFixture();
+    await loadPhone(true);
+    window.pwaMapHelp.open('auto');
+    for (let i = 0; i < PHONE_STEPS.length; i += 1) next();
+    expect(overlayHidden()).toBe(true);
+    Object.values(camera).forEach((fn) => expect(fn).not.toHaveBeenCalled());
+  });
+
+  it('reports what opened it and that it was finished', async () => {
+    buildPhoneFixture();
+    await loadPhone(true);
+    window.pwaMapHelp.open('replay');
+    expect(window.pwaTelemetry.emit).toHaveBeenCalledWith(
+      'map.phone_guide.shown', { card: 'tour', trigger: 'replay' },
+    );
+    for (let i = 0; i < PHONE_STEPS.length; i += 1) next();
+    expect(window.pwaTelemetry.emit).toHaveBeenCalledWith(
+      'map.phone_guide.chosen', { choice: 'done', step: PHONE_STEPS.length },
+    );
+  });
+
+  it('Escape reports a close on the step it was on', async () => {
+    buildPhoneFixture();
+    await loadPhone(true);
+    window.pwaMapHelp.open('auto');
+    next();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(overlayHidden()).toBe(true);
+    expect(window.pwaTelemetry.emit).toHaveBeenCalledWith(
+      'map.phone_guide.chosen', { choice: 'close', step: 2 },
+    );
+  });
+
+  it('the map tour reports nothing', async () => {
+    buildPhoneFixture();
+    await loadPhone(false);
+    window.pwaMapHelp.open('menu');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(window.pwaTelemetry.emit).not.toHaveBeenCalled();
+  });
+
+  it('open() says false when no step could show', async () => {
+    buildPhoneFixture({ phoneSteps: [{ target: '#nowhere', title: 'Gone' }] });
+    await loadPhone(true);
+    expect(window.pwaMapHelp.open('auto')).toBe(false);
+    expect(overlayHidden()).toBe(true);
   });
 });
