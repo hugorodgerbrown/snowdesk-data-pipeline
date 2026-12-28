@@ -38,19 +38,19 @@ Parameters (passed via {% include … with … only %}):
         hidden
     >
         {% if subject == "avalanche" %}
-            {% trans "Danger" as name %}
-            {% trans "Colours each region by its danger level for the day on the map, from 1 Low to 5 Very High. Avalanche settings changes how it is drawn." as text %}
+            {% trans "Danger level" as name %}
+            {% trans "Colours the map according to the daily bulletin (levels 1–5). Use Display settings to change opacity." as text %}
             {% include "includes/_panel_help_entry.html" with icon="danger" label=name text=text covers="danger avalanche-settings" only %}
             {% if terrain_filter_eligible %}
                 {% trans "Problem terrain" as name %}
-                {% trans "Zoom in on the Swiss mountains to see the slopes where the avalanche risk is raised that day. No colour does not mean safe. It cannot see the snow in front of you." as text %}
+                {% trans "Display the relative risk of slopes according to their aspect, elevation, and the current bulletin. No colour does not mean safe. It cannot see the snow in front of you. Switzerland only." as text %}
                 {% include "includes/_panel_help_entry.html" with icon="slope" label=name text=text covers="problem_terrain" only %}
             {% endif %}
             {% trans "Observations" as name %}
             {% trans "What people saw out there: cracks, powder, a busy trail. Anyone can read them. To add yours, sign in and tap New observation." as text %}
             {% include "includes/_panel_help_entry.html" with icon="observation" label=name text=text covers="community_reports new-observation" only %}
             {% trans "Your regions" as name %}
-            {% trans "The danger in each region you follow, that has a resort you follow, or that your trip crosses that day. Tap one for its bulletin. A red dot on the tab means a new alert." as text %}
+            {% trans "The danger level in each region you follow. Tap one to read its bulletin. A red dot on the tab means a new alert." as text %}
             {% include "includes/_panel_help_entry.html" with icon="favourite" label=name text=text covers="your-regions" only %}
         {% elif subject == "weather" %}
             {% trans "Weather points" as name %}

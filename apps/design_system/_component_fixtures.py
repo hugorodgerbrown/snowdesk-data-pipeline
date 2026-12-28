@@ -5030,7 +5030,7 @@ PANEL_LAYER_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "Row that leads on",
         "context": {
             "lead": "avalanche-settings",
-            "label": "Avalanche settings",
+            "label": "Display settings",
             "icon": "layers",
         },
     },
