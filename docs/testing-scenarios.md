@@ -1434,7 +1434,7 @@ that has none.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Tap **Saved** | **Places**, **Saved routes**, **Trips**, **Observations** and **Downloads**, each with its name |
+| 1 | Tap **Saved** | **Places**, **Routes**, **Trips**, **Observations** and **Downloads**, each with its name |
 | 2 | Tap each row in turn, then its **‹ Saved** | The list opens with its + and no icon tabs; the pill brings the five rows back at the same height |
 | 3 | Open **Trips** | Each day under Earlier says Recorded or Planned |
 | 4 | Tap **Routes**, then **Saved routes** | The same list as Saved's, with **‹ Routes** |
