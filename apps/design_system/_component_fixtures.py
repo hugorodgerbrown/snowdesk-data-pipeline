@@ -5096,6 +5096,19 @@ PANEL_HELP_ENTRY_VARIANTS: tuple[dict[str, Any], ...] = (
         },
     },
     {
+        "caption": "A row with its own part of the Help page",
+        "context": {
+            "icon": "calendar",
+            "label": "Sync with bulletin",
+            "text": (
+                "Matches aspect and elevation to the current avalanche bulletin "
+                "(if specified)."
+            ),
+            "covers": "terrain-sync",
+            "more": "help-terrain-filter-sync",
+        },
+    },
+    {
         "caption": "A row and the one that adds to it",
         "context": {
             "icon": "observation",

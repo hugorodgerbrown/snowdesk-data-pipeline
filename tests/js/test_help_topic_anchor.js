@@ -55,6 +55,20 @@ describe('help topic anchors', () => {
     expect(isOpen('help-topic-legacy')).toBe(true);
   });
 
+  it('opens the panel round a paragraph the address names, and shows the paragraph', async () => {
+    await load('/help/');
+    const inner = document.createElement('p');
+    inner.id = 'help-inner';
+    document.getElementById('help-topic-slope').append(inner);
+    inner.scrollIntoView = vi.fn();
+
+    window.history.replaceState(null, '', '/help/#help-inner');
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+
+    expect(isOpen('help-topic-slope')).toBe(true);
+    expect(inner.scrollIntoView).toHaveBeenCalled();
+  });
+
   it('opens a topic named after the page has loaded', async () => {
     await load('/help/');
 

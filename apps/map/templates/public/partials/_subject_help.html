@@ -68,8 +68,8 @@ Parameters (passed via {% include … with … only %}):
                 {% trans "Highlights slopes over 30°. Tap Slope angle, Aspect or Elevation to filter, or Display settings for colours." as text %}
                 {% include "includes/_panel_help_entry.html" with icon="slope" label=name text=text covers="terrain slope aspect elevation terrain-settings" only %}
                 {% trans "Sync with bulletin" as name %}
-                {% trans "Sets aspect and elevation from each region’s bulletin for the day on the map. It only marks the slopes the bulletin names. Problem terrain, in Avalanche, colours slopes by risk." as text %}
-                {% include "includes/_panel_help_entry.html" with icon="calendar" label=name text=text covers="terrain-sync" only %}
+                {% trans "Matches aspect and elevation to the current avalanche bulletin (if specified)." as text %}
+                {% include "includes/_panel_help_entry.html" with icon="calendar" label=name text=text covers="terrain-sync" more="help-terrain-filter-sync" only %}
             {% endif %}
             {% if route_drawing_enabled %}
                 {% trans "Wildlife rest zones" as name %}

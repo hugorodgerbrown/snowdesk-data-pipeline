@@ -1,3 +1,4 @@
+{% load i18n %}
 {% comment %}
 templates/includes/_panel_help_entry.html — one thing a phone subject panel
 does, on the panel's back (SNOW-1757): the icon and name its row has on the
@@ -7,6 +8,8 @@ Parameters (passed via {% include … with … only %}):
   icon   (string) — the row's `includes/_icon_<icon>.html` glyph name.
   label  (string) — the row's translated name.
   text   (string) — the translated help.
+  more   (string, optional) — the id on the Help page that a "Read more"
+           after the text opens.
   covers (string) — the rows it explains, by the key each carries on the
            front (`data-panel-switch`, `-toggle`, `-setting`, `-lead` or
            `-open`), space separated, its own first. A list the server fills
@@ -19,5 +22,11 @@ Parameters (passed via {% include … with … only %}):
     </span>
     <p class="min-w-0 flex-1 text-sm text-text-2">
         <strong class="font-semibold text-text-1">{{ label }}.</strong> {{ text }}
+        {% if more %}
+            <a
+                href="{% url 'public:help' %}#{{ more }}"
+                class="text-accent underline hover:text-accent-hover"
+            >{% trans "Read more" %}<span class="sr-only">: {{ label }}</span></a>
+        {% endif %}
     </p>
 </div>

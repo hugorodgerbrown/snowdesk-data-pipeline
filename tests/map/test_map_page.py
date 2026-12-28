@@ -5437,6 +5437,17 @@ def test_the_help_explains_every_row_in_order(subject: str, everything: bool) ->
 
 
 @pytest.mark.django_db
+def test_sync_with_bulletin_reads_on_at_its_own_paragraph() -> None:
+    """The entry's link names a part of the Help page that is there."""
+    _front, back = _panel_sides(_subject_map(), "terrain")
+    link = re.search(r'href="([^"#]*)#(help-terrain-filter-sync)"', back)
+    assert link and link.group(1) == reverse("public:help")
+    with override_flag("phone_tabs", active=True):
+        page = Client().get(link.group(1)).content.decode()
+    assert f'id="{link.group(2)}"' in page
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize("subject", [*SUBJECTS, "saved"])
 def test_a_panel_turns_over_to_its_help(subject: str) -> None:
     """A "?" in each header, a hidden back, and a title that names and holds it."""

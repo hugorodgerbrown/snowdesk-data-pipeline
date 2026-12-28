@@ -48,7 +48,7 @@ tint" and "By slope".
     {# SNOW-1749: the phone app's Terrain panel, behind phone_tabs. #}
     {% phone_tabs_on as phone_tabs %}
     {% if phone_tabs %}
-        <p class="mb-3 last:mb-0" data-testid="help-terrain-filter-sync">
+        <p class="mb-3 last:mb-0" id="help-terrain-filter-sync" data-testid="help-terrain-filter-sync">
             {% blocktrans trimmed %}
                 <strong>Sync with bulletin</strong>, in the app&rsquo;s Terrain tab, lets the bulletin set the aspects
                 and heights for you. Each region then follows its own bulletin for the day on the map, on ground of 30
