@@ -565,8 +565,8 @@
      static/js/bulletin_terrain_core.js and
      route_drawing_core.js; Vitest tests hold them equal.
      ————————————————————————————————————————— */
-  --color-slabs-elevated: #8d5aa6;
-  --color-slabs-high: #47145f;
+  --color-slabs-elevated: #a873c2;
+  --color-slabs-high: #6a2c8c;
 
   /* —— the track scale's first step (SNOW-1064) ——
      The aspect wheel's INNER ring names the track on its

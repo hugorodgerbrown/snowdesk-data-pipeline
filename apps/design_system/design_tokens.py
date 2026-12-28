@@ -1207,8 +1207,8 @@ FOUNDATION_CATEGORIES: tuple[FoundationCategory, ...] = (
                 "#78716c",
                 None,
             ),
-            Token("--color-slabs-elevated", "Elevated risk", "#8d5aa6", None),
-            Token("--color-slabs-high", "High risk", "#47145f", None),
+            Token("--color-slabs-elevated", "Elevated risk", "#a873c2", None),
+            Token("--color-slabs-high", "High risk", "#6a2c8c", None),
         ),
     ),
     FoundationCategory(

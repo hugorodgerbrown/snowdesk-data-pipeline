@@ -185,14 +185,15 @@
 
   /**
    * The problem-terrain layer's `raster-opacity`: strong enough to read over
-   * the region colour, light enough for the relief to show through. Fixed
+   * the region colour, light enough for the relief, the paths and the names
+   * to be read through it (0.75 hid them on staging, 28 Dec 2026). Fixed
    * (SNOW-1769); it was the Bulletin opacity step.
    */
-  const RASTER_OPACITY = 0.75;
+  const RASTER_OPACITY = 0.5;
 
   /** The SLABS pair, mirroring `--color-slabs-elevated` and `-high`. */
-  const ELEVATED_HEX = '#8d5aa6';
-  const HIGH_HEX = '#47145f';
+  const ELEVATED_HEX = '#a873c2';
+  const HIGH_HEX = '#6a2c8c';
 
   /**
    * Parse `#rrggbb` into three channels.

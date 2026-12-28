@@ -71,7 +71,7 @@ let cameraZoom = 12;
  *
  * @returns {object} The stub map.
  */
-function stubMapLibre() {
+function stubMapLibre(basemap = []) {
   const handlers = {};
   const layers = new Map();
   const layouts = new Map();
@@ -88,6 +88,10 @@ function stubMapLibre() {
     if (before === -1) order.push(id);
     else order.splice(before, 0, id);
   };
+  for (const layer of basemap) {
+    layers.set(layer.id, layer);
+    order.push(layer.id);
+  }
   const map = {
     on: (ev, a, b) => { (handlers[ev] ||= []).push(typeof a === 'function' ? a : b); },
     once: (ev, cb) => { (handlers[ev] ||= []).push(cb); },
@@ -144,7 +148,7 @@ function stubMapLibre() {
     removeFeatureState: () => {},
     setStyle: () => {},
     isStyleLoaded: () => true,
-    getStyle: () => ({ layers: [], sources: {} }),
+    getStyle: () => ({ layers: basemap, sources: { base: { type: 'vector' }, routes: { type: 'geojson' } } }),
     getCanvas: () => ({ style: {} }),
     getContainer: () => document.getElementById('map'),
     loaded: () => true,
@@ -268,7 +272,7 @@ async function boot(stored, options = {}) {
     put: vi.fn(async () => {}),
     delete: vi.fn(async () => {}),
   };
-  const map = stubMapLibre();
+  const map = stubMapLibre(options.basemap);
   vi.stubGlobal(
     'fetch',
     vi.fn((url) => {
@@ -465,6 +469,52 @@ describe('it highlights the bulletin (SNOW-1769)', () => {
       expect(order.indexOf(under), under).toBeLessThan(at);
     }
     expect(order.indexOf('regions-line')).toBeGreaterThan(at);
+  });
+
+  /** A basemap's scree dots, a path over them, its peaks and its towns. */
+  const NAMED_BASEMAP = [
+    { id: 'scree', type: 'symbol', source: 'base', layout: { 'icon-image': 'dot' } },
+    { id: 'path', type: 'line', source: 'base' },
+    { id: 'peaks', type: 'symbol', source: 'base', layout: { 'text-field': '{name}' } },
+    { id: 'towns', type: 'symbol', source: 'base', layout: { 'text-field': '{name}' } },
+  ];
+  const COLOURS = ['regions-fill', 'regions-subgrade', 'regions-edge', RASTER];
+
+  it("draws under the basemap's names, with the region colour, and over its paths", async () => {
+    const map = await boot({}, { modes: true, basemap: NAMED_BASEMAP });
+    const order = map.getLayersOrder();
+    const at = order.indexOf('path');
+    expect(order.filter((id) => ['path', ...COLOURS, 'peaks', 'towns', 'regions-line'].includes(id)))
+      .toEqual(['path', ...COLOURS, 'peaks', 'towns', 'regions-line']);
+    expect(at).toBeGreaterThan(order.indexOf('scree'));
+  });
+
+  it('stays over a basemap fill drawn after its first numbers, as in IGN', async () => {
+    const basemap = [
+      { id: 'contour-heights', type: 'symbol', source: 'base', layout: { 'text-field': '{height}' } },
+      { id: 'water', type: 'fill', source: 'base' },
+      ...NAMED_BASEMAP,
+    ];
+    const map = await boot({}, { modes: true, basemap });
+    const order = map.getLayersOrder();
+    expect(order.filter((id) => ['water', ...COLOURS, 'peaks'].includes(id)))
+      .toEqual(['water', ...COLOURS, 'peaks']);
+  });
+
+  it("does not take one of the map's own labels for the basemap's", async () => {
+    const own = { id: 'route-name', type: 'symbol', source: 'routes', layout: { 'text-field': '{name}' } };
+    const map = await boot({}, { modes: true, basemap: [own] });
+    const order = map.getLayersOrder();
+    expect(order.indexOf('regions-fill')).toBeGreaterThan(order.indexOf('route-name'));
+    expect(order.indexOf('regions-line')).toBeGreaterThan(order.indexOf(RASTER));
+  });
+
+  it('is lifted back over the region colour when the regions are added again', async () => {
+    const map = await boot({}, { modes: true, basemap: NAMED_BASEMAP });
+    for (const id of COLOURS.slice(0, 3)) map.removeLayer(id);
+    document.dispatchEvent(new CustomEvent('snowdesk:regions-reinstall'));
+    const order = map.getLayersOrder();
+    expect(order.filter((id) => [...COLOURS, 'peaks'].includes(id))).toEqual([...COLOURS, 'peaks']);
   });
 });
 

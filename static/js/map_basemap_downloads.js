@@ -4845,9 +4845,9 @@ const DOWNLOAD_PROGRESS_GRID_FADE_END = -2;
  *
  * Deliberately this one named layer rather than "the style's first
  * ``symbol`` layer". That generic rule reads whatever the BASEMAP happens
- * to provide, and a basemap's own labels sit below the region tiers — so
- * it could return an anchor UNDER ``regions-fill`` and push the overlay
- * below the very layers it is supposed to cover. It also varied with how
+ * to provide, and the region colours sit directly under a basemap's own
+ * labels — so it could leave the overlay under the region outlines it is
+ * supposed to cover. It also varied with how
  * far the style had parsed when the overlay was built, which made the
  * ordering depend on timing.
  *
