@@ -54,13 +54,13 @@ Parameters (passed via {% include … with … only %}):
             {% include "includes/_panel_help_entry.html" with icon="favourite" label=name text=text covers="your-regions" only %}
         {% elif subject == "weather" %}
             {% trans "Display weather" as name %}
-            {% trans "Puts a forecast on the map at resorts and summits: the sky, the day’s high and the height it is for. It covers today and the week ahead." as text %}
+            {% trans "Display point location data - resorts, summits, etc. Tap on an icon to view 7-day forecast and hourly trends." as text %}
             {% include "includes/_panel_help_entry.html" with icon="cloud" label=name text=text covers="weather" only %}
             {% trans "Across the Alps" as name %}
             {% trans "How much snow each part of the Alps should get, day by day. A dot means none and a dash means no data." as text %}
             {% include "includes/_panel_help_entry.html" with icon="snowflake" label=name text=text covers="across-the-alps" only %}
             {% trans "Your places" as name %}
-            {% trans "The sky, high and new snow at each place you follow. A pin has no forecast of its own, so it uses the nearest forecast point, which can be at another height. Tap it to see which." as text %}
+            {% trans "Summary data for places you have saved. Tap one to view 7-day forecast and hourly trends." as text %}
             {% include "includes/_panel_help_entry.html" with icon="favourite" label=name text=text covers="your-places" only %}
         {% elif subject == "terrain" %}
             {% if terrain_filter_eligible %}
