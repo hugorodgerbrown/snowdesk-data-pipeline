@@ -175,33 +175,7 @@ describe('the trip lines at rest', () => {
   });
 });
 
-describe('the key\'s kinds', () => {
-  const DAY = '2026-12-21';
-  const lines = (...kinds) => ({
-    type: 'FeatureCollection',
-    features: kinds.map((kind) => route({ kind, role: 'line', date: DAY })),
-  });
-  const routes = (...features) => ({ type: 'FeatureCollection', features });
-
-  it('follow what is drawn at rest', () => {
-    expect(core.kindsDrawn(routes(route({ uuid: 'r' })), lines('recorded'), DAY))
-      .toEqual({ planned: false, recorded: true, other: true });
-    expect(core.kindsDrawn(null, lines('planned')))
-      .toEqual({ planned: true, recorded: false, other: false });
-  });
-
-  it('count a recording only on the day drawn (SNOW-1742)', () => {
-    expect(core.kindsDrawn(null, lines('recorded', 'planned')).recorded).toBe(false);
-    expect(core.kindsDrawn(null, lines('recorded'), null).recorded).toBe(false);
-    expect(core.kindsDrawn(null, lines('recorded'), '2026-12-20').recorded).toBe(false);
-    expect(core.kindsDrawn(null, lines('recorded', 'planned'), DAY))
-      .toEqual({ planned: true, recorded: true, other: false });
-  });
-
-  it('count no Other for a route only planned from', () => {
-    expect(core.kindsDrawn(routes(route({ uuid: 'r', planned: true })), null).other).toBe(false);
-  });
-
+describe('the module', () => {
   it('is frozen, like every core', () => {
     expect(Object.isFrozen(core)).toBe(true);
   });

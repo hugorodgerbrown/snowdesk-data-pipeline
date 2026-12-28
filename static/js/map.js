@@ -3298,12 +3298,9 @@
   };
 
   /**
-   * Show the map's line key while a line is drawn, and each of its items
-   * while a line of that kind is (public/partials/_map_line_key.html).
-   *
-   * SNOW-1742: Planned and Other show while Routes is drawn; the Your
-   * season item shows on the day's recordings alone, with their figures
-   * ("Your season · Sun 21 Dec · 22.8 km · 2,322 m ↓"), Routes on or off.
+   * Show the map's line key while the day has a recording drawn, with its
+   * figures ("Your season · Sun 21 Dec · 22.8 km · 2,322 m ↓"), Routes on
+   * or off (public/partials/_map_line_key.html; SNOW-1742).
    *
    * @returns {void}
    */
@@ -3311,26 +3308,16 @@
     const key = document.getElementById('map-line-key');
     const lines = self.pwaMapLinesCore;
     if (!key || !lines) return;
-    const day = recordedDayNow();
-    const kinds = lines.kindsDrawn(routesGeojsonCache, tripLinesCache, day);
     const figures = map.getSource(TRIP_LINES_SOURCE)
-      ? lines.recordedDayFigures(tripLinesCache, day)
+      ? lines.recordedDayFigures(tripLinesCache, recordedDayNow())
       : null;
-    const routesDrawn = layerPainted('routes-line');
-    let any = false;
-    key.querySelectorAll('[data-line-key-item]').forEach((item) => {
-      const kind = item.getAttribute('data-line-key-item');
-      const on = kind === 'season' ? !!figures : routesDrawn && !!kinds[kind];
-      item.hidden = !on;
-      any = any || on;
-    });
     const season = key.querySelector('[data-line-key-season]');
     if (season) season.textContent = figures ? seasonFigures(figures) : '';
-    key.hidden = !any;
+    key.hidden = !figures;
   };
 
   /**
-   * The Your season item's words for a day's figures, from the key's
+   * The key's words for a day's figures, from the key's
    * strings template: one message with the day (as the date row writes
    * it, map_shared.js `formatDateWeekday`), the length and the descent,
    * or its twin without the descent when that is unknown. The same two
@@ -9833,8 +9820,6 @@
           // SNOW-1077: the same reason, for the zoom control's route-slopes
           // tick — the first route landing turns its gate on.
           document.dispatchEvent(new CustomEvent('snowdesk:zoom-gates-changed'));
-          // SNOW-1731: and the key, which names the kinds drawn.
-          syncLineKey();
         }
         return true;
       })

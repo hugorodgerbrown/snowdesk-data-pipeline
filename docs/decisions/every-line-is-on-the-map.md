@@ -89,9 +89,11 @@ line, so it is a bare icon (design-system rule 5); an owned route row's
 Share is Share line ([`a-line-has-one-permanent-link.md`](a-line-has-one-permanent-link.md)).
 
 **The map carries a key** (`public/partials/_map_line_key.html`) beside the
-legend toggle, keying only the kinds on the map, and hidden while the
-overlay is off or there are no lines. The legend's route rows key the
-selected line.
+legend toggle, naming the day's recordings with their figures and hidden when
+the day has none. It named Planned and Other too until 28 December 2026, when
+Hugo removed them: "adds nothing". Saved → Routes shows each kind beside a
+sample of its line, and Help's Map key says what the colours mean. The
+legend's route rows key the selected line.
 
 ## Why
 

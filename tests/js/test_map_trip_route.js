@@ -253,9 +253,7 @@ beforeAll(async () => {
          data-default-basemap-key="swisstopo_winter"
          data-season-end="2026-05-31"></div>
     <div id="map-line-key" hidden>
-      <span data-line-key-item="season" hidden><span data-line-key-season></span></span>
-      <span data-line-key-item="planned" hidden>Planned</span>
-      <span data-line-key-item="other" hidden>Other</span>
+      <span data-line-key-season></span>
       <template id="map-line-key-strings-template">
         <span data-string="season">Your season · %(day)s · %(km)s km · %(m)s m ↓</span>
         <span data-string="season-no-descent">Your season · %(day)s · %(km)s km</span>
@@ -788,12 +786,8 @@ describe('a tap on a trip line at rest (SNOW-1731)', () => {
     }
   });
 
-  it('shows the key, keying only the kinds drawn', () => {
-    const key = document.getElementById('map-line-key');
-    const item = (kind) => key.querySelector(`[data-line-key-item="${kind}"]`);
-    expect(key.hidden).toBe(false);
-    expect(item('planned').hidden).toBe(false);
-    expect(item('season').hidden).toBe(true);
+  it('shows no key for a planned line', () => {
+    expect(document.getElementById('map-line-key').hidden).toBe(true);
   });
 
   it("opens the trip's sheet without moving the day or the camera", async () => {
@@ -991,7 +985,8 @@ const YOUR_SEASON_KEY = 'snowdesk.map.overlay.your_season';
 const ROUTES_KEY = 'snowdesk.map.overlay.routes';
 
 describe('Your season (SNOW-1742)', () => {
-  const keyItem = (kind) => document.querySelector(`[data-line-key-item="${kind}"]`);
+  const lineKey = () => document.getElementById('map-line-key');
+  const keyWords = () => document.querySelector('[data-line-key-season]').textContent.trim();
 
   beforeAll(async () => {
     window.pwaRouteRail.close();
@@ -1023,30 +1018,26 @@ describe('Your season (SNOW-1742)', () => {
 
     commitDay('2026-12-22');
     expect(recordedDrawn()).toEqual([]);
-    expect(keyItem('season').hidden).toBe(true);
+    expect(lineKey().hidden).toBe(true);
     expect(drawnBy('trip-lines-planned')).toEqual([`${LINE_TRIP}:line`]);
   });
 
-  it("names the day's figures in the key, summed, beside Planned and Other", () => {
+  it("names the day's figures in the key, summed", () => {
     commitDay(DAY);
 
-    const key = document.getElementById('map-line-key');
-    expect(key.hidden).toBe(false);
-    expect(keyItem('season').hidden).toBe(false);
+    expect(lineKey().hidden).toBe(false);
     // Each figure is kept whole: the line breaks only after a "·".
     const nb = (text) => text.replace(/ /g, '\u00a0');
-    expect(keyItem('season').textContent.trim()).toBe(
+    expect(keyWords()).toBe(
       `${nb('Your season')}\u00a0· ${nb(weekday(DAY))}\u00a0· 22.8\u00a0km\u00a0· 2,322\u00a0m\u00a0↓`,
     );
-    expect(keyItem('planned').hidden).toBe(false);
-    expect(keyItem('other').hidden).toBe(false);
   });
 
   it('leaves the descent out of the key when it is unknown', () => {
     commitDay('2026-12-20');
 
     const day = weekday('2026-12-20').replace(/ /g, '\u00a0');
-    expect(keyItem('season').textContent.trim())
+    expect(keyWords())
       .toBe(`Your\u00a0season\u00a0· ${day}\u00a0· 5.0\u00a0km`);
     commitDay(DAY);
   });
@@ -1055,7 +1046,7 @@ describe('Your season (SNOW-1742)', () => {
     conditions(false);
 
     expect(recordedDrawn()).toEqual([]);
-    expect(keyItem('season').hidden).toBe(true);
+    expect(lineKey().hidden).toBe(true);
     expect(window.pwaYourSeasonLayer.isEnabled()).toBe(true);
     expect(localStorage.getItem(YOUR_SEASON_KEY)).toBeNull();
     expect(drawnBy('trip-lines-planned')).toEqual([`${LINE_TRIP}:line`]);
@@ -1063,7 +1054,7 @@ describe('Your season (SNOW-1742)', () => {
     conditions(true);
 
     expect(drawnBy('trip-lines-recorded')).toEqual([`${SEASON_A}:line`, `${SEASON_B}:line`]);
-    expect(keyItem('season').hidden).toBe(false);
+    expect(lineKey().hidden).toBe(false);
   });
 
   it('unticked, draws none and writes its own choice alone', async () => {
@@ -1073,7 +1064,7 @@ describe('Your season (SNOW-1742)', () => {
     await settle();
 
     expect(recordedDrawn()).toEqual([]);
-    expect(keyItem('season').hidden).toBe(true);
+    expect(lineKey().hidden).toBe(true);
     expect(localStorage.getItem(YOUR_SEASON_KEY)).toBe('false');
     expect(localStorage.getItem(ROUTES_KEY)).toBe(routesBefore);
     expect(drawnBy('trip-lines-planned')).toEqual([`${LINE_TRIP}:line`]);
@@ -1380,12 +1371,8 @@ describe('Routes stored off, Your season on, at a fresh boot (SNOW-1742)', () =>
     expect(drawnBy('trip-lines-planned')).toEqual([]);
   });
 
-  it('keys the day alone: Planned and Other are not drawn', () => {
-    const key = document.getElementById('map-line-key');
-    expect(key.hidden).toBe(false);
-    expect(key.querySelector('[data-line-key-item="season"]').hidden).toBe(false);
-    expect(key.querySelector('[data-line-key-item="planned"]').hidden).toBe(true);
-    expect(key.querySelector('[data-line-key-item="other"]').hidden).toBe(true);
+  it('keys the day with no routes drawn', () => {
+    expect(document.getElementById('map-line-key').hidden).toBe(false);
   });
 
   it('unticking Your season writes its choice alone', async () => {

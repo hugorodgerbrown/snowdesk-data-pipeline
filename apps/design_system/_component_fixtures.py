@@ -2850,7 +2850,7 @@ TRIP_PANEL_ROWS_VARIANTS: tuple[dict[str, Any], ...] = (
 
 # Line sample and the map's line key (SNOW-1731) ------------------------------
 # Every line on the map at rest is Planned, Recorded or Other; the sample
-# draws a few pixels of each look, and the key names the three.
+# draws a few pixels of each look, and the key names the day's recordings.
 LINE_SAMPLE_VARIANTS: tuple[dict[str, Any], ...] = (
     {"caption": "Planned — dashed blue", "context": {"kind": "planned"}},
     {"caption": "Recorded — solid green", "context": {"kind": "recorded"}},
@@ -2859,11 +2859,7 @@ LINE_SAMPLE_VARIANTS: tuple[dict[str, Any], ...] = (
 
 MAP_LINE_KEY_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "Planned and Other on the map, no recording on the day",
-        "context": {"shown": True, "key_id": "component-library-map-line-key"},
-    },
-    {
-        # SNOW-1742: the day's recordings, summed, beside Planned and Other.
+        # SNOW-1742: the day's recordings, summed.
         "caption": "Season day — Your season with the day's figures",
         "context": {
             "shown": True,
@@ -2871,6 +2867,15 @@ MAP_LINE_KEY_VARIANTS: tuple[dict[str, Any], ...] = (
             "season_day": "Sun 21 Dec",
             "season_km": "22.8",
             "season_descent": "2,322",
+        },
+    },
+    {
+        "caption": "Season day — descent unknown",
+        "context": {
+            "shown": True,
+            "key_id": "component-library-map-line-key-no-descent",
+            "season_day": "Sun 20 Dec",
+            "season_km": "5.0",
         },
     },
 )
