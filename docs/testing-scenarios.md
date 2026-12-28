@@ -1364,7 +1364,7 @@ through resorts, and bulletin alerts on.
 | Step | Action | Expected Result |
 |------|--------|-----------------|
 | 1 | Tap **Avalanche** | The switches, **Add observation** and **Display settings**, then **Your regions** with the first three, A to Z, each with its danger tile and the resorts it is followed for |
-| 2 | Tap **Show all N regions**, then the arrow in the header | Every region under its country, with who released the bulletin and when; then the first three again. The row names the region with the highest danger |
+| 2 | Tap **Show all N regions**, then the arrow in the header | Every region under its country, with who released the bulletin and when; then the first three again. |
 | 3 | Tap a region, then **‹ Avalanche** in its sheet | The region's bulletin opens on the map's day; the pill brings the panel back |
 | 4 | Move the date row to a day with no bulletin | Each row says there is none, and its tile is a dash |
 | 5 | Tap **Add observation**, then come back and tap **Display settings** | The observation form opens. The bulletin providers and opacity open in a card titled "Display settings", with **Problem terrain** and its two choices one level in |

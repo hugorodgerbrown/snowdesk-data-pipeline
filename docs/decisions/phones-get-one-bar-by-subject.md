@@ -71,8 +71,9 @@ flag off.
   (SNOW-1766; until 28 Dec 2026 the back was as tall as its words, which moved
   the "?" by 29 to 181 px). The front comes back as it was. Back turns a
   panel to its front before it closes it. A warning that matters to a decision
-  is never only on the back, which is why "Uncoloured slopes may still be dangerous" now
-  stands under Problem terrain. Sync with bulletin's is the exception (28 Dec
+  is never only on the back, which is why "Experimental - use with caution"
+  stands under Problem terrain; that uncoloured slopes may still be dangerous
+  is on its back and in Help. Sync with bulletin's is the exception (28 Dec
   2026): it is in Help, which its entry on the back links to.
 - **Onboarding points at the panels** (SNOW-1756). The eight-card intro stays:
   it says what Snowdesk is. After it, once, comes **One map, five panels**, a
@@ -114,8 +115,8 @@ flag off.
   row for each region the reader follows, has a resort in, or crosses on a
   trip that day, where Today has a card for each place: three resorts in one
   region share one bulletin. The first three show, A to Z, then "Show all N
-  regions", which names the one with the highest danger and turns the panel
-  over to the whole list by country. A region with no level says why in
+  regions", which turns the panel over to the whole list by country. It named
+  the one with the highest danger until 28 Dec 2026 (too much detail, SNOW-1766). A region with no level says why in
   words. The panel is one fragment (`avalanche_panel.py`,
   `public:avalanche_panel_partial`), for the map's day.
 - **An alert opens Avalanche on today.** `pwaTodayPanel.open()` hands over to

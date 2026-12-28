@@ -5501,9 +5501,7 @@ def test_the_observations_help_says_how_to_add_one(signed_in: bool) -> None:
 def test_both_sides_of_a_panel_have_its_title(subject: str) -> None:
     """The lit "?" says which side is up, not a second title."""
     _front, back = _panel_sides(_subject_map(), subject)
-    title = re.search(
-        rf'id="subject-{subject}-help-title"[^>]*>\s*([^<]+?)\s*<', back
-    )
+    title = re.search(rf'id="subject-{subject}-help-title"[^>]*>\s*([^<]+?)\s*<', back)
     assert title
     assert title.group(1) == subject.capitalize()
 
@@ -5520,8 +5518,9 @@ def test_the_routes_warning_is_for_every_route(signed_in: bool) -> None:
 @pytest.mark.django_db
 def test_the_problem_terrain_warning_is_on_the_front() -> None:
     """A warning that matters to a decision is never only on the back."""
-    front, _back = _panel_sides(_subject_map(), "avalanche")
-    assert "Uncoloured slopes may still be dangerous" in front
+    front, back = _panel_sides(_subject_map(), "avalanche")
+    assert "Experimental - use with caution" in front
+    assert "Uncoloured slopes may still be dangerous." in back
 
 
 # ── How to use the map with that bar (SNOW-1756) ────────────────────────────

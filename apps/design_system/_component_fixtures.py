@@ -5033,7 +5033,7 @@ PANEL_LAYER_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "Switch row, on",
         "context": {
             "switch": "danger",
-            "label": "Danger level",
+            "label": "Region danger level",
             "icon": "danger",
             "checked": True,
         },

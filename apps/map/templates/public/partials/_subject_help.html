@@ -40,8 +40,8 @@ Parameters (passed via {% include … with … only %}):
         hidden
     >
         {% if subject == "avalanche" %}
-            {% trans "Danger level" as name %}
-            {% trans "Shows the avalanche danger rating for each region, from 1 (Low) to 5 (Very high), using the European avalanche danger scale. Adjust opacity in Display settings." as text %}
+            {% trans "Region danger level" as name %}
+            {% trans "Shows the avalanche danger rating for each region, from 1 (Low) to 5 (Very high), taken from the official bulletin services. Adjust opacity in Display settings." as text %}
             {% include "includes/_panel_help_entry.html" with icon="danger" label=name text=text covers="danger avalanche-settings" only %}
             {% if terrain_filter_eligible %}
                 {% trans "Problem terrain" as name %}

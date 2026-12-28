@@ -60,15 +60,6 @@ Context:
                     <span class="flex-none text-sm font-semibold text-accent">
                         {% blocktrans with n=regions.rows|length trimmed %}Show all {{ n }} regions{% endblocktrans %}
                     </span>
-                    {% if regions.highest %}
-                        <span class="flex min-w-0 items-center gap-2.5" data-testid="avalanche-highest">
-                            <span class="min-w-0 truncate text-sm text-text-2">
-                                {% blocktrans with name=regions.highest.label trimmed %}Highest:
-                                    {{ name }}{% endblocktrans %}
-                            </span>
-                            {% include "includes/_danger_tile.html" with day_rating=regions.highest.rating only %}
-                        </span>
-                    {% endif %}
                 </button>
             {% endif %}
         {% else %}

@@ -8,8 +8,7 @@ Covers:
   - Which regions: one row each however many places are in it, with their
     names; trips that day; no dropped pins; no other reader's places.
   - Each row's day: its danger and link, and why there is none, in words.
-  - The first three A to Z and "Show all", which names the highest danger;
-    the full list by country.
+  - The first three A to Z and "Show all"; the full list by country.
   - The day: tomorrow's bulletin on today only, and the day the server chose
     in ``HX-Trigger``.
   - Following nothing, signed in and out, and a query count that does not
@@ -33,7 +32,6 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from apps.bulletins.models import RegionDayRating
-from apps.public.avalanche_panel import build_followed_regions
 from tests.factories import (
     AccountFactory,
     FavouriteFactory,
@@ -254,8 +252,10 @@ class TestTheLists:
         assert names == ["arolla", "Bagnes", "Zermatt"]
         assert "data-panel-show-all" not in html
 
-    def test_more_than_three_name_the_highest(self, reader: Client, user: User) -> None:
-        """The row that opens the rest says where the danger is highest."""
+    def test_more_than_three_wait_behind_show_all(
+        self, reader: Client, user: User
+    ) -> None:
+        """The row counts them and says no more (SNOW-1766)."""
         for name, key in (
             ("Arolla", "low"),
             ("Bagnes", "moderate"),
@@ -266,27 +266,8 @@ class TestTheLists:
         html = _get(reader)
         assert "Davos" not in _first(html)
         assert "Show all 4 regions" in _text(html)
-        assert "Highest: Davos" in _text(html)
+        assert "Highest" not in _text(html)
         assert len(_rows(html)) == 3 + 4
-
-    @pytest.mark.parametrize(
-        ("ratings", "highest"),
-        [
-            ([("low", ""), ("moderate", "="), ("moderate", "+"), ("low", "")], "C"),
-            ([("low", ""), ("moderate", ""), ("moderate", "-"), ("low", "")], "B"),
-            ([("low", ""), ("high", "="), ("high", "="), ("low", "")], "B"),
-            ([("no_rating", ""), ("", ""), ("", ""), ("", "")], None),
-        ],
-        ids=["the sub-level counts", "none is equals", "a tie is A to Z", "none rated"],
-    )
-    def test_the_highest(
-        self, user: User, ratings: list[tuple[str, str]], highest: str | None
-    ) -> None:
-        """Level, then sub-level, then the alphabet."""
-        for name, (key, sub) in zip("ABCD", ratings, strict=True):
-            _follow(user, name, key, subdivision=sub)
-        found = build_followed_regions(user, _day(), _day()).highest
-        assert (found["label"] if found else None) == highest
 
     def test_the_full_list_is_by_country_released_first(
         self, reader: Client, user: User
