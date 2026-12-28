@@ -1444,16 +1444,18 @@ that has none.
 | 6 | Sign out and open **Trips** and **Observations** | Each says why it needs an account and offers **Sign in** |
 | 7 | Open the site in the phone's browser and open Saved | The five icon tabs are there, and no pill |
 
-### Scenario P14i: How to use the map (SNOW-1756, behind `phone_tabs`)
+### Scenario P14i: How to use the map (SNOW-1756, SNOW-1771, behind `phone_tabs`)
 
-> Manual for the app, as P14 is. The cards and the "?" menu are asserted in
-> [tests/map/test_map_page.py](../tests/map/test_map_page.py), when a card
-> opens in
+> Manual for the app, as P14 is. The walkthrough's steps, the card and the
+> "?" menu are asserted in
+> [tests/map/test_map_page.py](../tests/map/test_map_page.py), when the
+> walkthrough opens in
 > [tests/js/test_phone_guide_core.js](../tests/js/test_phone_guide_core.js) and
-> [tests/js/test_phone_guide.js](../tests/js/test_phone_guide.js).
+> [tests/js/test_phone_guide.js](../tests/js/test_phone_guide.js), and what it
+> does in [tests/js/test_map_help.js](../tests/js/test_map_help.js).
 
-**Goal**: Verify a new reader is told what the five tabs are for, once, and can
-read it again.
+**Goal**: Verify a new reader is walked through the menus once, can use the
+app on their own after it, and can walk through it again.
 
 **Preconditions**: As P14c. For steps 1 to 4, the app newly installed. A phone
 browser has its own first visit (P14j).
@@ -1461,14 +1463,17 @@ browser has its own first visit (P14j).
 | Step | Action | Expected Result |
 |------|--------|-----------------|
 | 1 | Open the app | The eight picture cards, as before |
-| 2 | Tap **Get started** | **One map, five panels**: a line for each tab, with the bar in view. "Turn on alerts?" waits for it to close |
-| 3 | Tap the **Weather** line | The card goes and the Weather panel opens |
-| 4 | Close the app and open it again | No card |
-| 5 | Tap **?** on the map | Where to start, One map, five panels, Controls on the map, Map key and Help pages. No Map tour and no Test 3D |
-| 6 | Tap **Controls on the map**, then press Back (Android) | The date, search, Layers, where you are and zoom; Back closes it |
-| 7 | **?** → **Where to start**, then **Show me** on Routes | The Routes panel opens |
-| 8 | On a device that had the first bar and has seen the pictures, open the app | **The bar has changed**, once |
-| 9 | In airplane mode, open both cards from **?** | They are there |
+| 2 | Tap **Get started** | The walkthrough: step 1 of 8 lights the tabs. "Turn on alerts?" waits for it to close |
+| 3 | Tap **Next** through every step | The panel's switches, its "?" and Display settings with the Avalanche panel open, then the date, search, Layers and Help, each lit with one line. The panel closes at the date. The map never moves |
+| 4 | On step 3, tap **Back** twice, then **×** | Back to the tabs with the panel closed; × ends it |
+| 5 | Close the app and open it again | No walkthrough |
+| 6 | Tap **?** on the map | Where to start, Walkthrough, Controls on the map, Map key and Help pages. No Map tour and no Test 3D |
+| 7 | Tap **Walkthrough** | The walkthrough alone, from step 1 |
+| 8 | Tap **Controls on the map**, then press Back (Android) | The date, search, Layers, where you are and zoom; Back closes it |
+| 9 | **?** → **Where to start**, then **Get started** | The pictures, then the walkthrough |
+| 10 | **?** → **Where to start**, then **Show me** on Routes | The Routes panel opens, and no walkthrough |
+| 11 | On a device that had the first bar and has seen the pictures, open the app | The walkthrough, once |
+| 12 | In airplane mode, open the walkthrough and the card from **?** | They are there |
 
 ### Scenario P14j: The bar in a phone browser (SNOW-1768, behind `phone_tabs_browser`)
 
@@ -1486,7 +1491,7 @@ signed in.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Open the map for the first time | **One map, five panels**, once. The five tabs stand above the browser's bar, with nothing under either |
+| 1 | Open the map for the first time | The walkthrough of the menus, once. The five tabs stand above the browser's bar, with nothing under either |
 | 2 | Look round the map | No Saved rail, no sun, no Conditions switch and no footer. The header still says Snowdesk |
 | 3 | Tap each tab, drag its panel up and down, close it | As in the installed app (P14c). No tap opens the browser's bar instead |
 | 4 | Open a panel and press Back (Android) | The panel closes and the page stays |

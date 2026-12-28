@@ -1,6 +1,7 @@
 /*
- * tests/js/test_phone_guide_core.js — which card about the phone's bar opens
- * by itself (SNOW-1756): static/js/phone_guide_core.js, a pure module.
+ * tests/js/test_phone_guide_core.js — whether the walkthrough of the phone's
+ * menus opens by itself (SNOW-1756, SNOW-1771): static/js/phone_guide_core.js,
+ * a pure module.
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -33,9 +34,9 @@ describe('isNew', () => {
 
 describe('cardFor', () => {
   it.each([
-    ['the five panels to a new reader', { state: 'due', introSeen: true }, 'panels'],
-    ['the five panels where the intro was not recorded', { state: 'due' }, 'panels'],
-    ['where things went to one who knew the first bar', { introSeen: true }, 'moved'],
+    ['the walkthrough to a new reader', { state: 'due', introSeen: true }, 'tour'],
+    ['the walkthrough where the intro was not recorded', { state: 'due' }, 'tour'],
+    ['the walkthrough to one who knew the first bar (SNOW-1771)', { introSeen: true }, 'tour'],
     ['nothing before the intro has been seen', {}, null],
     ['nothing once a card was shown', { state: 'shown', introSeen: true }, null],
   ])('opens %s', (_label, over, card) => {
@@ -43,9 +44,9 @@ describe('cardFor', () => {
   });
 
   it.each([
-    ['came straight to the map', {}, 'panels'],
-    ['saw the intro on the homepage', { introSeen: true }, 'panels'],
-    ['is owed them', { state: 'due' }, 'panels'],
+    ['came straight to the map', {}, 'tour'],
+    ['saw the intro on the homepage', { introSeen: true }, 'tour'],
+    ['is owed it', { state: 'due' }, 'tour'],
     ['was shown a card', { state: 'shown', introSeen: true }, null],
   ])('in a browser, one who %s (SNOW-1768)', (_label, over, card) => {
     expect(core.cardFor(at({ installed: false, ...over }))).toBe(card);

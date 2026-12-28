@@ -1,47 +1,24 @@
 {% load i18n %}
 {% comment %}
 public/partials/_phone_guide.html — how to use the map with the phone's bar
-by subject (SNOW-1756): one card, three contents.
+by subject (SNOW-1756): one card.
 
-  panels    "One map, five panels": a line for each tab, which opens it. Shown
-            once by itself after the first-launch intro, and from the map's "?".
   controls  the controls on the map that no panel covers, in the style of a
             panel's back. From the "?".
-  moved     for someone who knew the first bar: what each tab holds, where
-            Today and the forecast went, and where Help is. Shown once by itself, in place of ``panels``.
 
-static/js/phone_guide.js fills the sheet from one of the templates and opens
-it; phone_guide_core.js says which opens by itself, and when. Included by
-map.html behind the phone_tabs flag, so the words are in the map page and read
-offline.
+SNOW-1771 took out its other two contents, "One map, five panels" and "The
+bar has changed": what opens by itself now is the walkthrough of the menus
+(map_help.js's phone steps, #map-help-steps-phone in _map_embed.html), which
+static/js/phone_guide.js asks for.
+
+static/js/phone_guide.js fills the sheet from the template and opens it.
+Included by map.html behind the phone_tabs flag, so the words are in the map
+page and read offline.
 
 Context: ``map_3d_view`` — whether this reader has the 2D and 3D switch.
 {% endcomment %}
 {% trans "How to use the map" as guide_label %}
 {% include "includes/_overlay_sheet.html" with id="phone-guide-sheet" aria_label=guide_label scroll_body=True side="left" detents="full" initial="full" card=True %}
-<template id="phone-guide-panels-template">
-    <div data-sheet-drag>
-        {% trans "One map, five panels" as title %}
-        {% include "includes/_sheet_header.html" with title=title icon_template="includes/_icon_map.html" heading=True heading_id="phone-guide-title" close_action="dismiss" title_class="text-lg font-semibold" only %}
-    </div>
-    <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4">
-        {% trans "Avalanche" as name %}
-        {% trans "Today’s danger, problem terrain and what people saw." as text %}
-        {% include "includes/_panel_layer_row.html" with tab="avalanche" label=name detail=text icon="danger" only %}
-        {% trans "Weather" as name %}
-        {% trans "Snow across the Alps, and the forecast for your places." as text %}
-        {% include "includes/_panel_layer_row.html" with tab="weather" label=name detail=text icon="cloud" only %}
-        {% trans "Terrain" as name %}
-        {% trans "Steep slopes, and the ones the bulletin names." as text %}
-        {% include "includes/_panel_layer_row.html" with tab="terrain" label=name detail=text icon="slope" only %}
-        {% trans "Routes" as name %}
-        {% trans "Ski tours, your own lines and your recordings." as text %}
-        {% include "includes/_panel_layer_row.html" with tab="routes" label=name detail=text icon="route" only %}
-        {% trans "Saved" as name %}
-        {% trans "Your places, routes, trips and downloads." as text %}
-        {% include "includes/_panel_layer_row.html" with tab="saved" label=name detail=text icon="favourite" only %}
-    </div>
-</template>
 <template id="phone-guide-controls-template">
     <div data-sheet-drag>
         {% trans "Controls on the map" as title %}
@@ -78,31 +55,5 @@ Context: ``map_3d_view`` — whether this reader has the 2D and 3D switch.
                 class="flex-none text-text-3"
             >{% include "includes/_icon_chevron.html" with svg_class="-rotate-90" only %}</span>
         </a>
-    </div>
-</template>
-<template id="phone-guide-moved-template">
-    <div data-sheet-drag>
-        {% trans "The bar has changed" as title %}
-        {% include "includes/_sheet_header.html" with title=title icon_template="includes/_icon_map.html" heading=True heading_id="phone-guide-title" close_action="dismiss" title_class="text-lg font-semibold" only %}
-    </div>
-    <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4">
-        {% trans "Avalanche" as name %}
-        {% trans "Today’s bulletins for the regions you follow are here now." as text %}
-        {% include "includes/_panel_help_entry.html" with icon="danger" label=name text=text covers="avalanche" only %}
-        {% trans "Weather" as name %}
-        {% trans "The forecast is here, for the Alps and for your places." as text %}
-        {% include "includes/_panel_help_entry.html" with icon="cloud" label=name text=text covers="weather" only %}
-        {% trans "Terrain" as name %}
-        {% trans "Steep slopes, wildlife zones." as text %}
-        {% include "includes/_panel_help_entry.html" with icon="slope" label=name text=text covers="terrain" only %}
-        {% trans "Routes" as name %}
-        {% trans "Ski tours, your lines, your recordings." as text %}
-        {% include "includes/_panel_help_entry.html" with icon="route" label=name text=text covers="routes" only %}
-        {% trans "Saved" as name %}
-        {% trans "Places, routes, trips, downloads." as text %}
-        {% include "includes/_panel_help_entry.html" with icon="favourite" label=name text=text covers="saved" only %}
-        {% trans "Help" as name %}
-        {% trans "Tap the “?” on the map." as text %}
-        {% include "includes/_panel_help_entry.html" with icon="help" label=name text=text covers="help" only %}
     </div>
 </template>

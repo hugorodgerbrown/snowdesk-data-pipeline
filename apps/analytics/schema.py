@@ -178,7 +178,8 @@ ALLOWED_EVENTS: frozenset[str] = frozenset(
         # SNOW-1230: first-run onboarding. `help_menu.chosen` is the "?"
         # menu's item (map_help_menu.js), `choice` one of welcome /
         # help-mode / test-3d / pages (and demo until 18 Nov 2026), and
-        # panels / controls with the phone's bar by subject (SNOW-1756). The
+        # tour / controls with the phone's bar by subject (SNOW-1771; panels
+        # / controls from SNOW-1756 until then). The
         # `example.*` four are the example route walkthrough
         # (map_example_guide.js): opened,
         # each step done (`step`: intro / drag / zoom / colours), left by
@@ -193,10 +194,13 @@ ALLOWED_EVENTS: frozenset[str] = frozenset(
         # bar), `opens` (false when the tap only closes a panel), `on_map`,
         # and `bar` ("app" or "subject"). No day, place or object.
         "map.tab.tapped",
-        # SNOW-1756: the cards that say how to use the map with that bar
-        # (static/js/phone_guide.js). `shown` carries the `card` (panels /
-        # controls / moved) and the `trigger` (auto / menu); `chosen` the
-        # `choice`, the tab whose line was tapped on the five panels card.
+        # SNOW-1756: how to use the map with that bar. `shown` carries the
+        # `card` and the `trigger`: `controls` (static/js/phone_guide.js,
+        # from the "?": menu) or, since SNOW-1771, `tour`, the walkthrough
+        # of the menus (static/js/map_help.js: auto / menu / replay).
+        # `chosen` is how the walkthrough ended, `choice` done / close, and
+        # the `step` it was on. The panels and moved cards, and `chosen`'s
+        # tab choices, went with SNOW-1771.
         "map.phone_guide.shown",
         "map.phone_guide.chosen",
         "map.example.opened",

@@ -60,8 +60,24 @@
  *   - SNOW-658: the tour is a map overlay, so it registers with
  *     window.pwaMapOverlays (static/js/map_overlay_exclusivity.js) — opening
  *     it closes every other map overlay, and opening any of them closes it.
- *     Nothing in the walkthrough depends on another overlay staying open:
- *     every step points at map chrome, never at a panel's contents.
+ *     Nothing in the map walkthrough depends on another overlay staying
+ *     open: every step points at map chrome. The phone's walkthrough opens
+ *     its own panel (below), and ignores the registry's close as it does.
+ *   - SNOW-1771: WITH THE PHONE'S BAR BY SUBJECT (pwaPhoneTabsCore.inGate())
+ *     the steps come from #map-help-steps-phone instead: a walkthrough of
+ *     the menus — the tabs, a panel's switches, its "?", Display settings,
+ *     the date, search, Layers and Help. Its "show-panel" action opens the
+ *     Avalanche panel through window.pwaPhoneTabs.select, as its tab does,
+ *     and closes it the same way; consecutive steps that carry the same
+ *     action keep what it opened, turned back to its front if the reader
+ *     turned it to its help. The panel closed by anything but the tour (the
+ *     phone's Back button), or leaving the gate, closes the tour. Opening
+ *     it records the device's phone_guide_core.js KEY as shown, whatever
+ *     opened it. Nothing here moves the map's camera.
+ *     static/js/phone_guide.js opens it by itself once per device through
+ *     window.pwaMapHelp.open(trigger), and it sends map.phone_guide.shown
+ *     {card: 'tour', trigger} and map.phone_guide.chosen {choice: done |
+ *     close, step}; the map tour sends nothing.
  *
  * An IIFE with a localStorage guard.
  */
@@ -73,6 +89,9 @@
   if (!overlay) return;
 
   const stepsList = document.getElementById('map-help-steps');
+  // SNOW-1771: the phone's walkthrough of the menus, rendered with the
+  // phone's bar by subject only.
+  const phoneStepsList = document.getElementById('map-help-steps-phone');
   const chaptersList = document.getElementById('map-help-chapters');
   const ring = document.getElementById('map-help-ring');
   const progressEl = document.getElementById('map-help-progress');
@@ -110,17 +129,44 @@
   // How long an action step waits for what it opened (the region sheet's
   // slide up) before measuring it again.
   const ACTION_SETTLE_MS = 400;
-  // What each data-help-action does (SNOW-1525): the event that asks for
-  // it as the step is reached, and the one that lets it go as the step is
-  // left. map.js answers the region pair, saved_flyout.js the Saved pair.
+  // The panel the phone's walkthrough opens (SNOW-1771).
+  const SHOWN_PANEL = 'avalanche';
+
+  /**
+   * An action that asks by event: one dispatched as the step is reached,
+   * its pair as the step is left.
+   *
+   * @param {string} show
+   * @param {string} release
+   * @returns {{show: () => void, release: () => void, hold?: () => void}}
+   */
+  const byEvents = (show, release) => ({
+    show: () => document.dispatchEvent(new CustomEvent(show)),
+    release: () => document.dispatchEvent(new CustomEvent(release)),
+  });
+
+  // What each data-help-action does (SNOW-1525): what runs as the step is
+  // reached, and what lets it go as the step is left. map.js answers the
+  // region pair, saved_flyout.js the Saved pair. "show-panel" (SNOW-1771)
+  // opens the Avalanche panel as its tab does, and closes it as a second
+  // press of the tab does — never moving the map.
   const ACTIONS = Object.freeze({
-    'show-region': {
-      show: 'snowdesk:map-help-show-region',
-      release: 'snowdesk:map-help-release-region',
-    },
-    'show-saved': {
-      show: 'snowdesk:map-help-show-saved',
-      release: 'snowdesk:map-help-release-saved',
+    'show-region': byEvents('snowdesk:map-help-show-region', 'snowdesk:map-help-release-region'),
+    'show-saved': byEvents('snowdesk:map-help-show-saved', 'snowdesk:map-help-release-saved'),
+    'show-panel': {
+      show: () => {
+        const tabs = window.pwaPhoneTabs;
+        if (tabs && tabs.openTab() !== SHOWN_PANEL) tabs.select(SHOWN_PANEL);
+      },
+      release: () => {
+        const tabs = window.pwaPhoneTabs;
+        if (tabs && tabs.openTab() === SHOWN_PANEL) tabs.select(SHOWN_PANEL);
+      },
+      // Each step it holds is about the panel's front: a reader who tapped
+      // the ringed "?" on the step about it has the panel on its back.
+      hold: () => {
+        window.pwaPanelHelp?.turnToFront({ atOnce: true });
+      },
     },
   });
 
@@ -195,6 +241,16 @@
   };
 
   /**
+   * The step list this screen walks: the phone's walkthrough of the menus
+   * with its bar by subject (SNOW-1771), the map tour everywhere else.
+   *
+   * @returns {Element}
+   */
+  const activeList = () => (
+    phoneStepsList && self.pwaPhoneTabsCore?.inGate() ? phoneStepsList : stepsList
+  );
+
+  /**
    * Build the active step list from the server-rendered <li> nodes,
    * dropping any whose target is not on screen — either because the
    * selector matches nothing (the flag-gated favourite/report controls) or
@@ -207,7 +263,7 @@
    *   chapter: string, action: string, extra: Element|null}>}
    */
   const buildSteps = () => {
-    const nodes = Array.from(stepsList.querySelectorAll(':scope > li'));
+    const nodes = Array.from(activeList().querySelectorAll(':scope > li'));
     return nodes
       .map((li) => {
         const bodyNode = li.querySelector('[data-help-body]');
@@ -260,6 +316,9 @@
   let actedIndex = -1;
   let actedAction = null;
   let settleTimer = null;
+  // SNOW-1771: whether the tour on screen is the phone's walkthrough, which
+  // reports to the pipeline, and the step it was on.
+  let phoneTour = false;
   // Rings beyond the first, for a step that points at several controls.
   const extraRings = [];
 
@@ -469,7 +528,7 @@
     actedIndex = -1;
     actedAction = null;
     clearTimeout(settleTimer);
-    if (acted) document.dispatchEvent(new CustomEvent(acted.release));
+    if (acted) acted.release();
     // A region the visitor had selected themselves stays selected, but the
     // sheet the tour opened for it would cover the next steps' controls.
     if (isOpen()) {
@@ -498,7 +557,7 @@
     const focused = document.activeElement;
     acting = true;
     try {
-      document.dispatchEvent(new CustomEvent(action.show));
+      action.show();
     } finally {
       acting = false;
     }
@@ -516,13 +575,31 @@
   };
 
   /**
+   * Keep what the current step's action opened as the step needs it, on
+   * every step that carries it (SNOW-1771: the panel back on its front).
+   * The keyboard stays on the card.
+   */
+  const holdAction = () => {
+    if (actedIndex !== currentIndex || !actedAction || !actedAction.hold) return;
+    const focused = document.activeElement;
+    actedAction.hold();
+    if (focused && tooltip.contains(focused) && document.activeElement !== focused) focused.focus();
+  };
+
+  /**
    * Re-render the current step: tooltip copy, step counter, progress,
    * control state, and the ring/tooltip position.
    */
   const render = () => {
     const step = steps[currentIndex];
-    if (actedIndex !== -1 && actedIndex !== currentIndex) releaseAction();
+    if (actedIndex !== -1 && actedIndex !== currentIndex) {
+      // SNOW-1771: the next step carries the same action, so what it opened
+      // stays (the panel across its switches, its "?" and Display settings).
+      if (actedAction && actedAction === ACTIONS[step.action]) actedIndex = currentIndex;
+      else releaseAction();
+    }
     runAction(step);
+    holdAction();
     const targets = resolveTargets(step.target);
     if (step.target && targets.length === 0) {
       // Target vanished between build and render (or the action found
@@ -591,6 +668,7 @@
       return;
     }
     if (next >= steps.length) {
+      report('done');
       close(true);
       return;
     }
@@ -609,11 +687,25 @@
   };
 
   /**
+   * SNOW-1771: say how the phone's walkthrough ended — Done, or the × and
+   * Escape (`close`) — and on which step. The map tour sends nothing.
+   *
+   * @param {'done'|'close'} choice
+   */
+  const report = (choice) => {
+    if (!phoneTour || !isOpen()) return;
+    window.pwaTelemetry?.emit('map.phone_guide.chosen', { choice: choice, step: currentIndex + 1 });
+  };
+
+  /**
    * Open the overlay and render the current (or first) step.
    *
    * @param {boolean} fromStart - Reset to step 0 before rendering.
+   * @param {'auto'|'menu'|'replay'} [trigger] What opened it, which the
+   *   phone's walkthrough reports (SNOW-1771).
+   * @returns {boolean} Whether there was a step to show.
    */
-  const open = (fromStart) => {
+  const open = (fromStart, trigger = 'menu') => {
     if (fromStart) currentIndex = 0;
     direction = 1;
     lastFocused = document.activeElement;
@@ -634,7 +726,8 @@
     // visitor will actually see — on a phone, where CSS drops the scrubber
     // for good, its step is dropped here and stays dropped.
     steps = buildSteps();
-    if (steps.length === 0) return;
+    if (steps.length === 0) return false;
+    phoneTour = activeList() === phoneStepsList;
     // Clamp rather than reset: `fromStart` above owns whether the tour
     // resumes where it left off, and the list can be SHORTER than it was on
     // the previous open (a resize across the breakpoint), which would leave
@@ -644,6 +737,26 @@
     overlay.setAttribute('aria-hidden', 'false');
     render();
     tooltip.focus();
+    if (phoneTour) {
+      recordShown();
+      window.pwaTelemetry?.emit('map.phone_guide.shown', { card: 'tour', trigger: trigger });
+    }
+    return true;
+  };
+
+  /**
+   * SNOW-1771: the phone's walkthrough has been shown, whatever opened it
+   * (by itself, after "Where to start", the "?" menu's Walkthrough), so it
+   * never opens by itself again (static/js/phone_guide_core.js's KEY).
+   */
+  const recordShown = () => {
+    const guide = self.pwaPhoneGuideCore;
+    if (!guide) return;
+    try {
+      localStorage.setItem(guide.KEY, guide.SHOWN);
+    } catch (_) {
+      // Nowhere to keep it; phone_guide.js reads such storage as shown.
+    }
   };
 
   /**
@@ -687,6 +800,10 @@
   document.addEventListener('overlay:dismissed', (event) => {
     const dismissed = event.detail && event.detail.overlay;
     if (dismissed !== overlay) return;
+    // overlays.js has hidden it already: report() reads it as open.
+    if (phoneTour) {
+      window.pwaTelemetry?.emit('map.phone_guide.chosen', { choice: 'close', step: currentIndex + 1 });
+    }
     releaseAction();
     overlay.setAttribute('aria-hidden', 'true');
     document.dispatchEvent(new CustomEvent('snowdesk:map-help-close'));
@@ -725,13 +842,40 @@
     },
   });
 
+  // SNOW-1771: the panel the walkthrough holds open, closed by anything but
+  // the tour's own release — the phone's Back button, a second press of its
+  // tab — takes the steps about it with it, so the tour closes rather than
+  // skipping them. The tour's own release has let go (actedIndex -1) before
+  // this runs.
+  const shownPanelSheet = document.getElementById(`subject-${SHOWN_PANEL}-sheet`);
+  if (shownPanelSheet && typeof MutationObserver === 'function') {
+    new MutationObserver(() => {
+      if (!isOpen() || actedIndex === -1 || actedAction !== ACTIONS['show-panel']) return;
+      if (window.pwaPhoneTabs?.openTab() === SHOWN_PANEL) return;
+      close(false);
+    }).observe(shownPanelSheet, { attributes: true, attributeFilter: ['hidden'] });
+  }
+
+  // SNOW-1771: the phone's walkthrough is about the bar; turned or widened
+  // out of it, the bar and the panel are gone, so the tour goes too.
+  self.pwaPhoneTabsCore?.onGateChange?.((inGate) => {
+    if (!inGate && phoneTour && isOpen()) close(false);
+  });
+
   // SNOW-1117: help mode's tour button (map_help_mode.js) asks for the tour
   // via this event rather than reaching into this module's internals — the
-  // tour-opening logic stays in one place.
-  // Its steps are the controls and tabs of the other screens: not with the
-  // phone's bar by subject (SNOW-1756).
+  // tour-opening logic stays in one place. With the phone's bar by subject
+  // it opens the phone's walkthrough (SNOW-1771; nothing there until then).
   document.addEventListener('snowdesk:map-help-requested', () => {
-    if (!self.pwaPhoneTabsCore?.inGate()) open(true);
+    open(true);
+  });
+
+  // SNOW-1771: the way in for phone_guide.js (by itself, and after "Where to
+  // start") and the "?" menu's Walkthrough. From step 1; says whether it
+  // opened.
+  window.pwaMapHelp = Object.freeze({
+    open: (trigger) => open(true, trigger),
+    isOpen: isOpen,
   });
 
   window.addEventListener('resize', reposition);
@@ -742,6 +886,7 @@
   document.addEventListener('keydown', (e) => {
     if (!isOpen()) return;
     if (e.key === 'Escape') {
+      report('close');
       close(true);
       return;
     }

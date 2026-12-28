@@ -52,8 +52,10 @@
  *               (a shown ``[data-overlay]`` sheet with no detents — the map
  *               hold bar, the route draw sheet — or a shown sheet holding a
  *               ``form[data-sheet-fit]``), or the first-launch intro
- *               (#map-intro, SNOW-1729) or a phone_guide.js card
- *               (SNOW-1756) being open
+ *               (#map-intro, SNOW-1729), a phone_guide.js card
+ *               (SNOW-1756) or the map tour, which is the phone's
+ *               walkthrough of the menus (#map-help-overlay, SNOW-1771),
+ *               being open
  *
  * State
  * -----
@@ -71,7 +73,9 @@
  * shows "Turn on alerts?" while Notification.permission is ``default``,
  * or ``granted`` with no ``push.subscribed_before`` (a registration that
  * failed after the dialog). It waits while the first-launch intro
- * (#map-intro, map_intro.js, SNOW-1729) is open.
+ * (#map-intro, map_intro.js, SNOW-1729), a phone_guide.js card or the
+ * walkthrough that follows the intro on a phone (#map-help-overlay,
+ * SNOW-1771) is open.
  * "Turn on" is window.pwaAlertsOptin.enable() (alerts_optin.js).
  * ``first_launch_done`` is written on Skip, on success and on ``denied``;
  * an unanswered dialog or a failed registration leaves it unwritten.
@@ -239,6 +243,10 @@
     }
     if (isShown(document.getElementById('map-intro'))) return true;
     if (isShown(document.getElementById('phone-guide-sheet'))) return true;
+    if (isShown(document.getElementById('map-help-overlay'))) return true;
+    // The walkthrough is owed and opens once map_help.js has run
+    // (phone_guide.js, SNOW-1771).
+    if (document.documentElement.hasAttribute('data-map-tour-pending')) return true;
     // A form panel: an overlay sheet with no detents (a task, not an object
     // sheet), or any sheet holding a form that fits its content. Floating
     // banners and toasts hide by class (data-overlay-hide) and are not
@@ -545,25 +553,38 @@
     });
     const show = () => card.classList.remove('hidden');
     // Never over the first-launch intro (map_intro.js, which has opened it
-    // by now if it opens by itself), nor over the card that follows it on a
-    // phone (phone_guide.js, SNOW-1756): wait for them to close.
+    // by now if it opens by itself), nor over the phone guide's card
+    // (phone_guide.js, SNOW-1756) or the walkthrough that follows the intro
+    // on a phone (map_help.js, SNOW-1771): wait for them to close.
     const firsts = [
       document.getElementById('map-intro'),
       document.getElementById('phone-guide-sheet'),
+      document.getElementById('map-help-overlay'),
     ];
-    const ready = () => !firsts.some(isShown);
+    const root = document.documentElement;
+    const ready = () => !firsts.some(isShown) && !root.hasAttribute('data-map-tour-pending');
     if (ready()) {
       show();
       return;
     }
+    // Asked again a task later, not in the observer's microtask: the intro
+    // hides first and phone_guide.js opens the walkthrough from a timer
+    // queued as it closed, so the microtask saw neither up (SNOW-1771).
+    let pending = false;
     const observer = new MutationObserver(() => {
-      if (!ready()) return;
-      observer.disconnect();
-      show();
+      if (pending || !ready()) return;
+      pending = true;
+      window.setTimeout(() => {
+        pending = false;
+        if (!ready()) return;
+        observer.disconnect();
+        show();
+      }, 0);
     });
     firsts.forEach((el) => {
       if (el) observer.observe(el, { attributes: true, attributeFilter: ['hidden', 'class'] });
     });
+    observer.observe(root, { attributes: true, attributeFilter: ['data-map-tour-pending'] });
   }
 
   /**

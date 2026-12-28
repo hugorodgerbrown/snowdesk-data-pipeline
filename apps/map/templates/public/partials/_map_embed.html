@@ -1961,7 +1961,15 @@ Optional context:
     {# A step whose target is not on screen when the tour opens is dropped     #}
     {# (the flag-gated roundels; checkVisibility), except an action step,      #}
     {# whose target only appears once its action has run.                      #}
+    {# SNOW-1771: with the phone's bar, its walkthrough's two chapters     #}
+    {# come first, so its progress bar reads Panels, On the map, Help; the #}
+    {# map tour's steps carry none of them, and a chapter with no steps is #}
+    {# not drawn.                                                          #}
     <ol id="map-help-chapters" hidden>
+        {% if phone_tabs_enabled %}
+            <li data-chapter="panels">{% trans "Panels" %}</li>
+            <li data-chapter="controls">{% trans "On the map" %}</li>
+        {% endif %}
         <li data-chapter="read">{% trans "Read the map" %}</li>
         <li data-chapter="find">{% trans "Find" %}</li>
         <li data-chapter="move">{% trans "Move" %}</li>
@@ -2123,6 +2131,75 @@ Optional context:
             </p>
         </li>
     </ul>
+    {% if phone_tabs_enabled %}
+        {# SNOW-1771: with the phone's bar by subject, map_help.js walks     #}
+        {# these instead (pwaPhoneTabsCore.inGate()): how to use the menus,   #}
+        {# one control and one line a step. Steps 2 to 4 carry "show-panel", #}
+        {# which opens the Avalanche panel as its tab does and keeps it open #}
+        {# across the three; step 5 closes it. Their targets are hooks in    #}
+        {# public/partials/_subject_surfaces.html and                         #}
+        {# includes/_panel_help_button.html, scoped to that panel's sheet.   #}
+        {# Nothing in it moves the map.                                       #}
+        <ul id="map-help-steps-phone" hidden>
+            <li
+                data-help-target="[data-phone-tabbar][data-phone-tabbar-on-map]"
+                data-help-chapter="panels"
+                data-help-title='{% trans "Five panels" %}'
+            >
+                <p data-help-body>
+                    {% trans "Each tab opens a panel on one subject. A blue tab means its layers are on the map." %}
+                </p>
+            </li>
+            <li
+                data-help-target="#subject-avalanche-sheet [data-help-hook='switches']"
+                data-help-chapter="panels"
+                data-help-action="show-panel"
+                data-help-title='{% trans "Switches" %}'
+            >
+                <p data-help-body>{% trans "Turn on or off what the map draws for this subject." %}</p>
+            </li>
+            <li
+                data-help-target="#subject-avalanche-sheet [data-help-hook='panel-help']"
+                data-help-chapter="panels"
+                data-help-action="show-panel"
+                data-help-title='{% trans "How it works" %}'
+            >
+                <p data-help-body>{% trans "Turns the panel over and explains every row." %}</p>
+            </li>
+            <li
+                data-help-target="#subject-avalanche-sheet [data-help-hook='display']"
+                data-help-chapter="panels"
+                data-help-action="show-panel"
+                data-help-title='{% trans "Display settings" %}'
+            >
+                <p data-help-body>{% trans "How a layer is drawn: its colours and filters." %}</p>
+            </li>
+            <li
+                data-help-target="#map-calendar-toggle, #map-day-prev, #map-day-next"
+                data-help-chapter="controls"
+                data-help-title='{% trans "The day" %}'
+            >
+                <p data-help-body>
+                    {% trans "Danger, weather and observations are for this day. Tap the date for the calendar." %}
+                </p>
+            </li>
+            <li data-help-target="#search-toggle" data-help-chapter="controls" data-help-title='{% trans "Search" %}'>
+                <p data-help-body>{% trans "Find a region, resort or summit." %}</p>
+            </li>
+            <li data-help-target="#basemap-toggle" data-help-chapter="controls" data-help-title='{% trans "Layers" %}'>
+                <p data-help-body>{% trans "The base map, region outlines and your downloads." %}</p>
+            </li>
+            <li
+                data-help-target="#map-help-toggle | [data-app-tab='help']"
+                data-help-chapter="help"
+                data-help-title='{% trans "Help" %}'
+            >
+                <p data-help-body>
+                    {% trans "This walkthrough, the map key and the help pages, whenever you need them." %}
+                </p>
+            </li>
+        </ul>
+    {% endif %}
     {# SNOW-457 (review): aria-describedby points at the step title + body so #}
     {# a screen reader announces the *current* step alongside the dialog's   #}
     {# static aria-label when focus enters — both nodes' text changes on     #}

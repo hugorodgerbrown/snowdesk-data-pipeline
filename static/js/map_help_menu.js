@@ -9,8 +9,11 @@
  *                                    which map_intro.js answers with the
  *                                    intro, what Snowdesk does (SNOW-1729;
  *                                    "What's the plan?" before it).
- *   One map, five panels,          → window.pwaPhoneGuide's cards, with the
- *   Controls on the map              phone's bar by subject only (SNOW-1756),
+ *   Walkthrough                    → window.pwaMapHelp.open('menu'), the
+ *                                    walkthrough of the menus (SNOW-1771;
+ *                                    "One map, five panels" before it), and
+ *   Controls on the map            → window.pwaPhoneGuide's card, with the
+ *                                    phone's bar by subject only (SNOW-1756),
  *                                    where Map tour and Test 3D are not
  *                                    offered.
  *   Map tour                       → 'snowdesk:map-help-mode-requested',
@@ -108,7 +111,10 @@
     close();
     if (choice === 'welcome') {
       document.dispatchEvent(new CustomEvent('snowdesk:map-welcome-requested'));
-    } else if (choice === 'panels' || choice === 'controls') {
+    } else if (choice === 'tour') {
+      // After this click, like the card below: it has finished with the menu.
+      window.setTimeout(() => window.pwaMapHelp?.open('menu'), 0);
+    } else if (choice === 'controls') {
       // After this click, or the sheet would read it as one outside itself.
       window.setTimeout(() => window.pwaPhoneGuide?.open(choice, 'menu'), 0);
     } else if (choice === 'help-mode') {

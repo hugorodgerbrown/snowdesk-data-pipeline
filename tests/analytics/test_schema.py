@@ -10,7 +10,7 @@ SNOW-419 ``map.community_reports.*`` allowlist addition, and the SNOW-462
 principal-mismatch discards), and the SNOW-1582 ``pwa.download.failed``
 event with its property checks, the SNOW-1729 ``map.intro.*`` events, and the
 SNOW-1758 ``map.tab.tapped`` event, and the SNOW-1756 ``map.phone_guide.*``
-events.
+events with what the SNOW-1771 walkthrough of the menus sends.
 """
 
 from __future__ import annotations
@@ -400,14 +400,19 @@ class TestPhoneGuideEventsAllowlisted:
     @pytest.mark.parametrize(
         ("event", "properties"),
         [
-            ("map.phone_guide.shown", {"card": "panels", "trigger": "auto"}),
-            ("map.phone_guide.chosen", {"choice": "weather"}),
+            ("map.phone_guide.shown", {"card": "controls", "trigger": "menu"}),
+            # SNOW-1771: the walkthrough of the menus.
+            ("map.phone_guide.shown", {"card": "tour", "trigger": "auto"}),
+            ("map.phone_guide.shown", {"card": "tour", "trigger": "replay"}),
+            ("map.phone_guide.chosen", {"choice": "done", "step": 8}),
+            ("map.phone_guide.chosen", {"choice": "close", "step": 3}),
+            ("map.help_menu.chosen", {"choice": "tour"}),
         ],
     )
     def test_parse_payload_accepts_it_with_its_properties(
-        self, event: str, properties: dict[str, str]
+        self, event: str, properties: dict[str, str | int]
     ) -> None:
-        """Each event, carrying what phone_guide.js sends, parses cleanly."""
+        """Each event, carrying what phone_guide.js and map_help.js send, parses."""
         envelope = {
             "event": event,
             "timestamp": "2026-12-27T10:00:00+00:00",

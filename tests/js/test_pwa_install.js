@@ -128,6 +128,7 @@ afterEach(() => {
   delete window.pwaDb;
   delete window.pwaAlertsOptin;
   document.documentElement.removeAttribute('data-route-drawing');
+  document.documentElement.removeAttribute('data-map-tour-pending');
   window.matchMedia = () => ({ matches: false });
 });
 
@@ -289,6 +290,14 @@ describe('mid-task and offline', () => {
       card.id = 'phone-guide-sheet';
       card.setAttribute('data-detents', 'full');
       document.body.appendChild(card);
+    },
+    'the phone\'s walkthrough of the menus (SNOW-1771)': () => {
+      const tour = document.createElement('div');
+      tour.id = 'map-help-overlay';
+      document.body.appendChild(tour);
+    },
+    'a walkthrough owed but not yet open (SNOW-1771)': () => {
+      document.documentElement.setAttribute('data-map-tour-pending', '');
     },
   };
 
@@ -612,6 +621,71 @@ describe('the first-launch card', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(card().classList.contains('hidden')).toBe(true);
     document.getElementById('phone-guide-sheet').hidden = true;
+    await vi.waitFor(() => expect(card().classList.contains('hidden')).toBe(false));
+  });
+
+  it('waits for the walkthrough that follows the intro on a phone (SNOW-1771)', async () => {
+    window.pwaDb = fakeDb();
+    globalThis.Notification = { permission: 'default' };
+    await boot({
+      standalone: true,
+      extraHtml: `${CARD}<div id="map-intro"></div><div id="map-help-overlay" hidden></div>`,
+    });
+    // The walkthrough opens as the intro goes.
+    document.getElementById('map-intro').hidden = true;
+    document.getElementById('map-help-overlay').hidden = false;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(card().classList.contains('hidden')).toBe(true);
+    document.getElementById('map-help-overlay').hidden = true;
+    await vi.waitFor(() => expect(card().classList.contains('hidden')).toBe(false));
+  });
+
+  it('waits for the walkthrough phone_guide.js opens from a timer as the intro goes (SNOW-1771)', async () => {
+    window.pwaDb = fakeDb();
+    globalThis.Notification = { permission: 'default' };
+    await boot({
+      standalone: true,
+      extraHtml: `${CARD}<div id="map-intro"></div><div id="map-help-overlay" hidden></div>`,
+    });
+    // As on the first launch: the intro hides, and phone_guide.js opens the
+    // walkthrough a task later (setTimeout(openOwed, 0)), not in the same one.
+    document.getElementById('map-intro').hidden = true;
+    setTimeout(() => { document.getElementById('map-help-overlay').hidden = false; }, 0);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(card().classList.contains('hidden')).toBe(true);
+    document.getElementById('map-help-overlay').hidden = true;
+    await vi.waitFor(() => expect(card().classList.contains('hidden')).toBe(false));
+  });
+
+  it('waits while the walkthrough is owed, and for it once it opens (SNOW-1771)', async () => {
+    window.pwaDb = fakeDb();
+    globalThis.Notification = { permission: 'default' };
+    const root = document.documentElement;
+    root.setAttribute('data-map-tour-pending', '');
+    await boot({
+      standalone: true,
+      extraHtml: `${CARD}<div id="map-help-overlay" hidden></div>`,
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(card().classList.contains('hidden')).toBe(true);
+    // map_help.js has run: the walkthrough opens, then the hold goes.
+    document.getElementById('map-help-overlay').hidden = false;
+    root.removeAttribute('data-map-tour-pending');
+    await new Promise((r) => setTimeout(r, 10));
+    expect(card().classList.contains('hidden')).toBe(true);
+    document.getElementById('map-help-overlay').hidden = true;
+    await vi.waitFor(() => expect(card().classList.contains('hidden')).toBe(false));
+  });
+
+  it('shows once a walkthrough that was owed is passed over (SNOW-1771)', async () => {
+    window.pwaDb = fakeDb();
+    globalThis.Notification = { permission: 'default' };
+    const root = document.documentElement;
+    root.setAttribute('data-map-tour-pending', '');
+    await boot({ standalone: true, extraHtml: CARD });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(card().classList.contains('hidden')).toBe(true);
+    root.removeAttribute('data-map-tour-pending');
     await vi.waitFor(() => expect(card().classList.contains('hidden')).toBe(false));
   });
 

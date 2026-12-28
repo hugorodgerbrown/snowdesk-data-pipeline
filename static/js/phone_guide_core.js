@@ -1,21 +1,22 @@
 // @ts-check
 /*
- * static/js/phone_guide_core.js — which card about the phone's bar opens by
- * itself, and when (SNOW-1756). Pure: static/js/phone_guide.js reads the
- * page and the device and opens it.
+ * static/js/phone_guide_core.js — whether the walkthrough of the phone's
+ * menus opens by itself, and when (SNOW-1756, SNOW-1771). Pure:
+ * static/js/phone_guide.js reads the page and the device and asks
+ * static/js/map_help.js to open it.
  *
  * ONE KEY PER DEVICE, KEY, with two values:
  *
  *   due    the first-launch intro opened here by itself, on a phone with the
- *          bar by subject, so this reader is new: they are owed "One map,
- *          five panels".
- *   shown  a card has been shown. Nothing opens by itself again.
+ *          bar by subject, so this reader is new: they are owed the
+ *          walkthrough.
+ *   shown  the walkthrough has been shown. Nothing opens by itself again.
  *
  * No value, but the intro already seen, is in the installed app a reader who
- * knew the first bar: they get the note that says where things went. A
- * browser never had the first bar, and its intro is the homepage, which a
- * link to the map passes by. So there, no value is a reader to tell about the
- * five panels, intro or not (SNOW-1768).
+ * knew the first bar: they are owed the walkthrough too (SNOW-1771; "The bar
+ * has changed" until then). A browser never had the first bar, and its intro
+ * is the homepage, which a link to the map passes by. So there, no value is a
+ * reader to walk through the menus, intro or not (SNOW-1768).
  *
  * Exports (frozen `self.pwaPhoneGuideCore`): KEY, DUE, SHOWN, isNew(input),
  * cardFor(input).
@@ -27,7 +28,7 @@
   const DUE = 'due';
   const SHOWN = 'shown';
 
-  /** @typedef {'panels'|'controls'|'moved'} PhoneGuideCard */
+  /** @typedef {'tour'} PhoneGuideCard */
 
   /**
    * @typedef {Object} GuideInput
@@ -49,7 +50,7 @@
   }
 
   /**
-   * The card to open by itself now, or null for none.
+   * What opens by itself now: 'tour', the walkthrough, or null for nothing.
    *
    * @param {GuideInput & { linked: boolean, busy: boolean }} input `linked`:
    *   the address opened something. `busy`: something is over the map.
@@ -57,10 +58,10 @@
    */
   function cardFor(input) {
     if (!input.inGate || input.introOpen || input.linked || input.busy) return null;
-    if (input.state === DUE) return 'panels';
+    if (input.state === DUE) return 'tour';
     if (input.state !== null) return null;
-    if (!input.installed) return 'panels';
-    return input.introSeen ? 'moved' : null;
+    if (!input.installed) return 'tour';
+    return input.introSeen ? 'tour' : null;
   }
 
   self.pwaPhoneGuideCore = Object.freeze({ KEY, DUE, SHOWN, isNew, cardFor });

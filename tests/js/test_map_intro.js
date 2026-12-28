@@ -362,6 +362,87 @@ describe('Show me', () => {
     expect(heard).toEqual([['start', false]]);
     document.removeEventListener('snowdesk:map-intro-closed', hear);
   });
+
+  // SNOW-1771.
+  it('says what opened it: by itself, "Where to start" or a link', async () => {
+    const heard = [];
+    const hear = (event) => heard.push(event.detail);
+    document.addEventListener('snowdesk:map-intro-closed', hear);
+    await loadModules();
+    document.getElementById('map-intro-start').click();
+    document.dispatchEvent(new CustomEvent('snowdesk:map-welcome-requested'));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    history.replaceState(null, '', '/map/?intro');
+    localStorage.clear();
+    buildFixture();
+    await loadModules();
+    document.querySelector('[data-intro-show-me="resort"]').click();
+    expect(heard).toEqual([
+      { choice: 'start', trigger: 'auto' },
+      { choice: 'close', trigger: 'replay' },
+      { choice: 'resort', trigger: 'link' },
+    ]);
+    document.removeEventListener('snowdesk:map-intro-closed', hear);
+  });
+});
+
+describe('the phone\'s walkthrough after the intro (SNOW-1771)', () => {
+  const KEY = 'snowdesk.phone-tabs.introduced';
+
+  /**
+   * The intro and phone_guide.js, as the map page runs them with the phone's
+   * bar, map_help.js stood in for by window.pwaMapHelp.
+   */
+  async function loadWithGuide() {
+    document.body.insertAdjacentHTML('beforeend', '<div id="phone-guide-sheet" hidden></div>');
+    window.pwaPhoneTabsCore = { inGate: () => true, installed: () => true, onGateChange: () => {} };
+    window.MapSheet = { attach: () => ({ isOpen: () => false, open: () => {}, close: () => {} }) };
+    window.pwaMapHelp = { open: vi.fn(() => true), isOpen: () => false };
+    await loadModules();
+    delete window.pwaPhoneGuideCore;
+    await import('../../static/js/phone_guide_core.js');
+    await import('../../static/js/phone_guide.js');
+  }
+  const settle = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+
+  beforeEach(() => {
+    device = PHONE;
+  });
+
+  afterEach(() => {
+    ['pwaPhoneTabsCore', 'MapSheet', 'pwaMapHelp', 'pwaPhoneGuide', 'pwaPhoneGuideCore'].forEach((key) => {
+      delete window[key];
+    });
+  });
+
+  it('follows the first launch\'s Get started, once', async () => {
+    await loadWithGuide();
+    expect(isShown()).toBe(true);
+    document.getElementById('map-intro-start').click();
+    await settle();
+    expect(window.pwaMapHelp.open.mock.calls).toEqual([['auto']]);
+    expect(localStorage.getItem(KEY)).toBe('shown');
+  });
+
+  it('follows Get started after "Where to start", seen before or not', async () => {
+    localStorage.setItem(SEEN_KEY, 'seen');
+    localStorage.setItem(KEY, 'shown');
+    await loadWithGuide();
+    document.dispatchEvent(new CustomEvent('snowdesk:map-welcome-requested'));
+    document.getElementById('map-intro-start').click();
+    await settle();
+    expect(window.pwaMapHelp.open.mock.calls).toEqual([['replay']]);
+  });
+
+  it('does not follow a Show me after "Where to start"', async () => {
+    localStorage.setItem(SEEN_KEY, 'seen');
+    localStorage.setItem(KEY, 'shown');
+    await loadWithGuide();
+    document.dispatchEvent(new CustomEvent('snowdesk:map-welcome-requested'));
+    document.querySelector('[data-intro-show-me="resort"]').click();
+    await settle();
+    expect(window.pwaMapHelp.open).not.toHaveBeenCalled();
+  });
 });
 
 describe('the carousel', () => {

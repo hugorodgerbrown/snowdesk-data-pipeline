@@ -2,7 +2,7 @@
 name: telemetry-pipeline
 description: First-party telemetry — /api/telemetry, allowlist, sendBeacon, PWA_TELEMETRY_ENABLED, pwa.download.failed, map.boot_stalled, map.intro.*
 status: current
-last-reviewed: 2026-12-23
+last-reviewed: 2026-12-28
 ---
 
 # Telemetry pipeline
@@ -235,7 +235,8 @@ change the frozenset + document the property shape here.
   the plan?", SNOW-1573, and the cards before it), retired by SNOW-1729.
   `map.help_menu.chosen` with `properties.choice` (`welcome` — "Where to
   start", "Show me the panels" before SNOW-1573 — / `help-mode` / `pages`,
-  the "?" menu), and the example route
+  the "?" menu; `tour` — Walkthrough, SNOW-1771 — and `controls` with the
+  phone's bar), and the example route
   walkthrough's `map.example.opened`, `map.example.step_completed` with
   `properties.step` (`intro` / `drag` / `zoom` / `colours`),
   `map.example.exited` with the `step` it was left on,
@@ -263,11 +264,15 @@ change the frozenset + document the property shape here.
   bar was the map's; `bar` is `app`, or `subject` for that second bar. No day, place or object. A fivebar goal, and sent only while the
   reader shares usage data, so it compares tabs with each other and does
   not count users.
-- **How to use the map with that bar** (SNOW-1756): `map.phone_guide.shown`,
-  from `static/js/phone_guide.js`, with the `card` (`panels`, `controls` or
-  `moved`) and the `trigger` (`auto` when it opened by itself, `menu` from
-  the "?"), and `map.phone_guide.chosen` with the `choice`, the tab whose
-  line was tapped. In the pipeline only.
+- **How to use the map with that bar** (SNOW-1756, SNOW-1771):
+  `map.phone_guide.shown` with the `card` and the `trigger`: `tour`, the
+  walkthrough of the menus, from `static/js/map_help.js` (`auto` when it
+  opened by itself, `menu` from the "?" menu's Walkthrough, `replay` after
+  "Where to start"), or `controls` from `static/js/phone_guide.js` (`menu`).
+  `map.phone_guide.chosen` says how the walkthrough ended: `choice` `done`
+  (its last step's Done) or `close` (× or Escape), and the `step` it was on.
+  The `panels` and `moved` cards, and `chosen`'s tab choices, went with
+  SNOW-1771. In the pipeline only.
 - **Uncaught client errors** (SNOW-894 — `js.error`, deliberately its own
   namespace): every uncaught exception and unhandled rejection, from
   `static/js/error_reporting.js`. See the emitter table below for the
@@ -583,6 +588,8 @@ below the table.
 | `static/js/map_intro.js` (SNOW-1729) | `map.intro.shown` with `properties.trigger` (on each showing) / `map.intro.card` with `properties.index` and `properties.key` (each card snapped to, once a showing) / `map.intro.chosen` with `properties.choice` and `properties.index` (Get started, a Show me or Escape). It replaced `map_tour_offer.js`'s `map.welcome.chosen` |
 | `static/js/home_intro.js` (SNOW-1730) | `map.intro.shown` with `properties.trigger` `home` (once on load, below 768 px) / `map.intro.chosen` with `properties.choice` (`start`, `region`, `resort`, `example`) and `properties.index` (Get started or a Show me link on the phone homepage) |
 | `static/js/map_help_menu.js` (SNOW-1230) | `map.help_menu.chosen` with `properties.choice` — an item in the "?" menu |
+| `static/js/map_help.js` (SNOW-1771) | `map.phone_guide.shown` with `properties.card` `tour` and `properties.trigger` (`auto` / `menu` / `replay`) / `map.phone_guide.chosen` with `properties.choice` (`done` / `close`) and `properties.step` — the phone's walkthrough of the menus only; the map tour sends nothing |
+| `static/js/phone_guide.js` (SNOW-1756) | `map.phone_guide.shown` with `properties.card` `controls` and `properties.trigger` `menu` |
 | `static/js/map_example_guide.js` (SNOW-1230) | `map.example.opened` (the example's route opened with `?example=1`) / `.step_completed` with `properties.step` / `.exited` with `properties.step` / `.finished` |
 | `static/js/map_resort_guide.js` (SNOW-1231) | `map.resort_guide.opened` with `properties.offseason` / `.step_completed` with `properties.step` / `.exited` with `properties.step` / `.finished` / `.pinned` |
 | `static/js/map.js` — `window.pwaRoutesOverlay` (SNOW-687) | `map.route.overlay_toggled` with `properties.visible` — emitted by the bridge's own `show()`/`hide()`, the favourites sibling the routes set was missing at SNOW-686 |
