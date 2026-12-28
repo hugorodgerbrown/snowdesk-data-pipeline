@@ -64,16 +64,16 @@ Parameters (passed via {% include … with … only %}):
             {% include "includes/_panel_help_entry.html" with icon="favourite" label=name text=text covers="your-places" only %}
         {% elif subject == "terrain" %}
             {% if terrain_filter_eligible %}
-                {% trans "Steep terrain" as name %}
-                {% trans "Marks the slopes that match the slope, aspect and elevation you choose. It describes the ground, not the danger: a slope it leaves clear can still be hit from above. Use Display settings to change the colours." as text %}
-                {% include "includes/_panel_help_entry.html" with icon="slope" label=name text=text covers="terrain slope aspect elevation terrain-settings" only %}
+                {% trans "Display steep terrain" as name %}
+                {% trans "Highlights slopes over 30°. Use Display settings to set angle, aspect, and elevation filters." as text %}
+                {% include "includes/_panel_help_entry.html" with icon="slope" label=name text=text covers="terrain terrain-settings" only %}
                 {% trans "Sync with bulletin" as name %}
-                {% trans "Sets aspect and elevation from each region’s bulletin for the day on the map. It only marks the slopes the bulletin names. Problem terrain, in Avalanche, colours slopes by risk." as text %}
-                {% include "includes/_panel_help_entry.html" with icon="calendar" label=name text=text covers="terrain-sync" only %}
+                {% trans "Matches aspect and elevation to the current avalanche bulletin (if specified)." as text %}
+                {% include "includes/_panel_help_entry.html" with icon="calendar" label=name text=text covers="terrain-sync" more="help-terrain-filter-sync" only %}
             {% endif %}
             {% if route_drawing_enabled %}
                 {% trans "Wildlife rest zones" as name %}
-                {% trans "Ground set aside for wildlife in winter. Red is closed by law; amber is a closure you are asked to keep. Tap one for its dates." as text %}
+                {% trans "Display areas set aside for wildlife. Areas in red are closed by law. Amber areas are closed by request." as text %}
                 {% include "includes/_panel_help_entry.html" with icon="rest_zone" label=name text=text covers="rest_zones" only %}
             {% endif %}
         {% elif subject == "routes" %}

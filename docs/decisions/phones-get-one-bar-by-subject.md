@@ -27,11 +27,11 @@ flag off.
   stored preference. A row that needs its
   options (the avalanche settings, the saved list) leads to the sheet that
   already has them.
-- **Terrain shows what its filter is set to** (SNOW-1749). Under the Steep
-  terrain switch, Slope, Aspect and Elevation each show their value and lead
-  to that part of the filter's sheet, without switching the layer on.
-  **Display settings** opens the same sheet at its colour alone, one tint or
-  by slope (Hugo, 28 Dec 2026). **Sync
+- **Terrain's filter is its Display settings** (SNOW-1749; Hugo, 28 Dec
+  2026). The panel has switches only. **Display settings** opens the filter's
+  sheet, with the colour, slope angle, aspect and elevation, without switching
+  the layer on. Until that day the three filters were rows on the panel, each
+  with its value. **Sync
   with bulletin** lets the bulletin set them
   ([`sync-with-bulletin-is-the-filter-set-by-the-bulletin.md`](sync-with-bulletin-is-the-filter-set-by-the-bulletin.md)).
   It is a setting of a layer, not a layer, so it never turns the tab blue.
@@ -69,7 +69,8 @@ flag off.
   is as tall as its words, and the front comes back as it was. Back turns a
   panel to its front before it closes it. A warning that matters to a decision
   is never only on the back, which is why "No colour does not mean safe" now
-  stands under Problem terrain.
+  stands under Problem terrain. Sync with bulletin's is the exception (28 Dec
+  2026): it is in Help, which its entry on the back links to.
 - **Onboarding points at the panels** (SNOW-1756). The eight-card intro stays:
   it says what Snowdesk is. After it, once, comes **One map, five panels**, a
   line for each tab that opens it. A reader who had seen the intro under the
@@ -91,8 +92,7 @@ flag off.
   subject. The hidden rows stay in the page, because the switches press them.
   How a layer is drawn is under **Display settings** in its own panel:
   Avalanche's and Routes' open the menu at that layer's page
-  (`pwaLayersMenu.openAt(page, back)`), Terrain's opens the filter's sheet at
-  Colour. The way back is to the panel, never to the list. Problem terrain's
+  (`pwaLayersMenu.openAt(page, back)`), Terrain's opens the filter's sheet. The way back is to the panel, never to the list. Problem terrain's
   choices are a row in Avalanche's.
 - **Three marks on a tab, never colour alone.** Open is the black bar and
   `aria-expanded`. Blue (`data-layers-on`) says one of the subject's layers

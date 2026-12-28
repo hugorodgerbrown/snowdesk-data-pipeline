@@ -58,7 +58,7 @@
     'display-title': 'Display settings',
     context: 'The map changes as you change these.',
     'context-off': 'Steep terrain is off. These show on the map when you switch it on.',
-    'context-synced': 'The bulletin sets these. To use your own, switch off Sync with bulletin in Terrain.',
+    'context-synced': 'The bulletin sets aspect and elevation, on slopes of 30° and over. To use your own, switch off Sync with bulletin in Terrain.',
     'synced-summary': 'Set by the bulletin · 30°+',
     'availability-zoom-in': 'Zoom in further to see the filter.',
     'availability-out-of-coverage': 'No terrain data here — the filter covers the Alps only.',
@@ -268,13 +268,11 @@
     // SNOW-1749: whose settings these are, and whether the map shows them.
     const synced = !!b.isSynced?.();
     const controls = sheetEl.querySelector('[data-terrain-filter-controls]');
-    if (controls) controls.toggleAttribute('inert', synced);
+    // The reader's own values, which are not what the map shows then.
+    if (controls) controls.toggleAttribute('hidden', synced);
     const context = sheetEl.querySelector('[data-terrain-filter-context]');
     if (context) {
-      // The bulletin never sets the colour, so a sheet of Colour alone says
-      // only whether the map shows it.
-      const locked = synced && !!controls;
-      context.textContent = STRINGS[locked ? 'context-synced' : b.isEnabled() ? 'context' : 'context-off'];
+      context.textContent = STRINGS[synced ? 'context-synced' : b.isEnabled() ? 'context' : 'context-off'];
     }
   };
 
@@ -361,35 +359,28 @@
   /**
    * Open the sheet with a fresh body, turning the filter on if it is off.
    *
-   * From the phone's Terrain panel (SNOW-1749), which names the setting it
-   * was asked for, looking changes nothing: a filter that is off stays off.
-   * Slope, aspect and elevation come without Colour; ``colour``, the panel's
-   * "Display settings", is Colour alone under that name.
+   * From the phone's Terrain panel (SNOW-1749) it is that panel's "Display
+   * settings", with the way back to it, and looking changes nothing: a filter
+   * that is off stays off.
    *
-   * @param {{section?: 'slope'|'aspect'|'elevation'|'colour'}} [options]
+   * @param {{fromPanel?: boolean}} [options]
    * @returns {void}
    */
   const open = (options) => {
     const b = bridge();
     if (!b) return;
-    const section = options && options.section;
-    if (!section && !b.isEnabled()) b.show();
+    const fromPanel = !!(options && options.fromPanel);
+    if (!fromPanel && !b.isEnabled()) b.show();
     sheetEl.replaceChildren(template.content.cloneNode(true));
-    if (!section) sheetEl.querySelector('[data-panel-back]')?.remove();
-    if (section === 'colour') {
-      sheetEl.querySelector('[data-terrain-filter-controls]')?.remove();
+    if (fromPanel) {
       const title = sheetEl.querySelector('#map-terrain-filter-title');
       if (title) title.textContent = STRINGS['display-title'];
-    } else if (section) {
-      sheetEl.querySelector('[data-terrain-filter-colour]')?.remove();
+    } else {
+      sheetEl.querySelector('[data-panel-back]')?.remove();
     }
     bindSheet();
     sheet.open();
     renderSheet();
-    if (section) {
-      sheetEl.querySelector(`[data-terrain-filter-section="${section}"]`)
-        ?.scrollIntoView?.({ block: 'nearest' });
-    }
   };
 
   /**
@@ -443,18 +434,6 @@
   window.pwaTerrainFilterSheet = Object.freeze({
     open: open,
     isOpen: () => sheet.isOpen(),
-    /**
-     * What each setting reads, in the sheet's own words, for the phone's
-     * Terrain panel.
-     *
-     * @param {object} filter The filter.
-     * @returns {{slope: string, aspect: string, elevation: string}}
-     */
-    lines: (filter) => ({
-      slope: slopeLine(filter),
-      aspect: aspectLine(filter),
-      elevation: elevationLine(filter),
-    }),
   });
 
   renderChrome();

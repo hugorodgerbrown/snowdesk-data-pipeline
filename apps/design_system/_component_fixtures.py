@@ -5060,7 +5060,6 @@ PANEL_LAYER_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
         "context": {
             "toggle": "terrain-sync",
             "label": "Sync with bulletin",
-            "detail": "Bulletin for Sun 27 Dec",
             "icon": "calendar",
             "checked": True,
         },
@@ -5096,6 +5095,19 @@ PANEL_HELP_ENTRY_VARIANTS: tuple[dict[str, Any], ...] = (
         },
     },
     {
+        "caption": "A row with its own part of the Help page",
+        "context": {
+            "icon": "calendar",
+            "label": "Sync with bulletin",
+            "text": (
+                "Matches aspect and elevation to the current avalanche bulletin "
+                "(if specified)."
+            ),
+            "covers": "terrain-sync",
+            "more": "help-terrain-filter-sync",
+        },
+    },
+    {
         "caption": "A row and the one that adds to it",
         "context": {
             "icon": "observation",
@@ -5106,28 +5118,6 @@ PANEL_HELP_ENTRY_VARIANTS: tuple[dict[str, Any], ...] = (
             ),
             "covers": "community_reports new-observation",
         },
-    },
-)
-
-
-# ── Panel setting row (SNOW-1749) ───────────────────────────────────────────
-PANEL_SETTING_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
-    {
-        "caption": "Set by the reader",
-        "context": {"setting": "aspect", "label": "Aspect", "value": "N, NE, NW"},
-    },
-    {
-        "caption": "Locked, its value known",
-        "context": {
-            "setting": "slope",
-            "label": "Slope",
-            "value": "30° and above",
-            "locked": True,
-        },
-    },
-    {
-        "caption": "Locked, set by the bulletin",
-        "context": {"setting": "elevation", "label": "Elevation", "locked": True},
     },
 )
 

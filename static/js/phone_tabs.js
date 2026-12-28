@@ -359,7 +359,7 @@
     'routes-settings': () => window.pwaLayersMenu?.openAt('ski_touring', () => backTo('routes')),
     'terrain-settings': () => {
       window.MapSheet?.handOff?.();
-      window.pwaTerrainFilterSheet?.open({ section: 'colour' });
+      window.pwaTerrainFilterSheet?.open({ fromPanel: true });
     },
     'new-observation': () => window.pwaReportSheet?.openForm(),
     'draw-route': () => window.pwaRouteDraw?.start(),

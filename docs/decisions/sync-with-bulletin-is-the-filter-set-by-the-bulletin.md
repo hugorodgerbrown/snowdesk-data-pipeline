@@ -29,12 +29,16 @@ sync marks the slopes the bulletin names, and nothing more.
   where the day failed to load. It is the filter's no-data hatch, which readers
   already know.
 - **Clear means the bulletin does not name it**, which is not the same as safe.
-  The panel says so on the row, and Help at more length.
+  Help says so, one tap from the panel's "?" side (Read more on the Sync
+  entry). The panel said it under the switch until the product owner took the
+  line out (28 Dec 2026).
 - **Nothing is painted while the day loads.** A hatch would claim there is no
   bulletin before anyone knows.
-- **The rows lock rather than go.** Slope reads "30° and above"; Aspect and
-  Elevation say the bulletin sets them, since they differ by region and have no
-  one value to show. The filter's sheet goes inert with a line saying why.
+- **The reader's own settings are hidden, not locked.** In the filter's sheet
+  a line says the bulletin sets aspect and elevation on slopes of 30° and over,
+  and only Colour shows. Dimmed controls would show the reader's values under
+  that line, and the bulletin's differ by region, so there is no one value to
+  show instead.
 - **It holds only where its switch is drawn.** The choice is stored on the
   device, and outside the phone's bar it has no effect, so nobody meets a
   filter they have no way to switch back.

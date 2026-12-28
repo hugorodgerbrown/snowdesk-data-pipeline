@@ -7,7 +7,9 @@
  * each control to its topic (/help/#help-topic-layers), and a link that
  * scrolled to a closed panel would land on its title with the answer still
  * folded away. This opens the targeted panel — on load and when the hash
- * changes on the page — and brings it into view once open.
+ * changes on the page — and brings it into view once open. A link can also
+ * name a paragraph inside a topic: its panel opens and the paragraph is what
+ * comes into view.
  */
 
 (function helpTopicAnchorInit() {
@@ -20,9 +22,10 @@
     const target = document.getElementById(id);
     if (!target) return;
     const details = target instanceof HTMLDetailsElement ? target : target.querySelector('details');
-    if (!details) return;
-    details.open = true;
-    details.scrollIntoView({ block: 'start' });
+    const holder = details || target.closest('details');
+    if (!holder) return;
+    holder.open = true;
+    (details || target).scrollIntoView({ block: 'start' });
   };
 
   openTarget();
