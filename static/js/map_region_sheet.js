@@ -375,16 +375,25 @@
   });
 
   // SNOW-979: THE PROBLEM-TERRAIN SWITCH. A body for a region inside the
-  // terrain tiles, on a day with a bulletin, carries the "Sync with map
-  // terrain" strip (public/partials/_region_sheet_terrain.html; SNOW-1377
-  // renamed it from "Highlight problem terrain").
+  // terrain tiles, on a day with a bulletin, carries the "Highlight problem
+  // terrain" strip (public/partials/_region_sheet_terrain.html).
   // Since SNOW-1194 the layer paints every region at once from map.js, and
   // this switch writes the same state as the layers menu's row of the same
   // name — so closing the sheet or moving to another region changes nothing
   // on the map. This owns the switch and the key under it; map.js's
-  // window.pwaBulletinTerrain owns the state. The switch's second line is
-  // fixed text (SNOW-1377), so nothing here shows or hides it.
+  // window.pwaBulletinTerrain owns the state. While
+  // the bulletin is off there is nothing to highlight, so the switch is
+  // disabled and its second line says so (SNOW-1769).
   const TERRAIN_TOGGLE_ID = 'region-sheet-terrain-toggle';
+
+  /**
+   * Whether the bulletin the layer highlights is off the map.
+   *
+   * @returns {boolean}
+   */
+  const needsBulletin = () => !!(
+    window.pwaBulletinTerrain && window.pwaBulletinTerrain.needsBulletin()
+  );
 
   /**
    * Bring the switch and its key in line with the layer. A cloned or
@@ -399,6 +408,13 @@
     const bridge = window.pwaBulletinTerrain;
     const on = !!(bridge && bridge.isEnabled());
     input.checked = on;
+    const needs = needsBulletin();
+    input.disabled = needs;
+    const strip = input.closest('[data-testid="region-sheet-terrain"]');
+    const detail = strip && strip.querySelector('[data-panel-overlay-toggle-detail]');
+    const reason = strip && strip.querySelector('[data-panel-overlay-toggle-reason]');
+    if (detail) /** @type {HTMLElement} */ (detail).hidden = needs;
+    if (reason) /** @type {HTMLElement} */ (reason).hidden = !needs;
     const key = sheet.querySelector('[data-region-sheet-terrain-key]');
     if (key) key.hidden = !on;
   };
@@ -406,6 +422,11 @@
   sheet.addEventListener('change', (ev) => {
     const target = /** @type {HTMLInputElement} */ (ev.target);
     if (!target || target.id !== TERRAIN_TOGGLE_ID || !window.pwaBulletinTerrain) return;
+    // Disabled already; a change that still arrives puts the box back.
+    if (needsBulletin()) {
+      syncTerrainControls();
+      return;
+    }
     window.pwaBulletinTerrain.setEnabled(target.checked, regionId || undefined);
   });
 

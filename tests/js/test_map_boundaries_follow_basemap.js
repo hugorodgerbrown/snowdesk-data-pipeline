@@ -660,21 +660,18 @@ describe('the edge band and level label (SNOW-1375)', () => {
       && filter.some((term) => JSON.stringify(term) === JSON.stringify(SUPPORTED_ONLY));
   };
 
-  it('installs both from z10 and filters them as bulletin data', async () => {
+  it('installs the band from z8 and the label from z10, filtered as bulletin data', async () => {
     const mapStub = await boot({ providers: 'country.ch', countries: 'ch fr at it' });
 
-    for (const layerId of ['regions-edge', 'regions-level-label']) {
-      expect(mapStub.defs.get(layerId).minzoom).toBe(10);
+    for (const [layerId, from] of [['regions-edge', 8], ['regions-level-label', 10]]) {
+      expect(mapStub.defs.get(layerId).minzoom).toBe(from);
       // The provider filter, not the basemap's, and the unsupported rule.
       expect(filterCodes(mapStub, layerId)).toEqual(['CH']);
       expect(dropsUnsupported(mapStub, layerId)).toBe(true);
     }
     expect(mapStub.defs.get('regions-label').maxzoom).toBe(10);
     // A positive offset on a polygon is an inset (MapLibre's line-offset).
-    expect(mapStub.defs.get('regions-edge').paint['line-offset']).toBeGreaterThan(0);
-    // The level label hides where the region's slopes are painted.
-    expect(JSON.stringify(mapStub.getFilter('regions-level-label')))
-      .toContain(JSON.stringify(['!=', ['get', 'painted'], true]));
+    expect(mapStub.defs.get('regions-edge').paint['line-offset'].at(-1)).toBeGreaterThan(0);
   });
 
   it('follows the provider rows', async () => {
@@ -716,7 +713,7 @@ describe('the edge band and level label (SNOW-1375)', () => {
 
     window.pwaBulletinsLayer.setSuppressed('edit-resorts', false);
     expect(mapStub.layouts.get('regions-edge').visibility).toBe('visible');
-    expect(mapStub.paints.get('regions-edge')['line-opacity'][0]).toBe('case');
+    expect(mapStub.paints.get('regions-edge')['line-opacity']).toBeGreaterThan(0);
   });
 
   it('labels a region with its level once the day is painted', async () => {

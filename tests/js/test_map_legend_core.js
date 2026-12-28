@@ -72,9 +72,9 @@ describe('legendState', () => {
     expect(state.keys.routes).toBe(false);
   });
 
-  it('keeps the danger scale for problem slopes, which are painted in its colours', () => {
+  it('leaves the danger scale to the bulletin: problem slopes have their own colours', () => {
     const state = core.legendState({ bulletins: false, problemTerrain: true });
-    expect(state.keys.danger).toBe(true);
+    expect(state.keys.danger).toBe(false);
     expect(state.keys.problem_terrain).toBe(true);
   });
 

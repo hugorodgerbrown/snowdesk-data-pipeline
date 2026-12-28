@@ -233,7 +233,7 @@ the same bands behind its outline. The line keeps its legs, and its slope
 classes from z14. The band is one statement per stretch
 (`ranges` in `route_risk_core.js` joins consecutive segments of a class), and
 it is wide enough to clear the casing, which the steep-ground shadow was not.
-The marks follow the day and Conditions, not the "Sync with map terrain" row,
+The marks follow the day and Conditions, not the "Highlight problem terrain" row,
 and they are the map page's alone: a trip, a tour and a shared route have
 none. **A class per segment is allowed; a route total is not**: no metres,
 share or score of elevated or high ground is shown or computed (Hugo,

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-27 15:59+0000\n"
+"POT-Creation-Date: 2026-12-28 17:39+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -22,6 +22,12 @@ msgid "Ski resort"
 msgstr ""
 
 msgid "Avalanche region"
+msgstr ""
+
+msgid "Dropped pin"
+msgstr ""
+
+msgid "Pin · snow only"
 msgstr ""
 
 msgid "New bulletin"
@@ -51,6 +57,12 @@ msgstr ""
 msgid "Choose a time zone from the list."
 msgstr ""
 
+msgid "Up"
+msgstr ""
+
+msgid "Down"
+msgstr ""
+
 msgid "Every new bulletin"
 msgstr ""
 
@@ -72,19 +84,18 @@ msgid "Released by %(provider)s."
 msgstr ""
 
 #, python-format
-msgid "Released by %(provider)s at %(time)s Alps time"
+msgid "Released by %(provider)s at %(time)s"
 msgstr ""
 
 #, python-format
 msgid "%(provider)s released it at %(time)s."
 msgstr ""
 
-#, python-format
-msgid "Released by %(provider)s at %(time)s your time"
+msgid "no change"
 msgstr ""
 
 #, python-format
-msgid "Released by %(provider)s at %(time)s your time (%(alps)s in the Alps)"
+msgid "Danger level %(level)s"
 msgstr ""
 
 msgid "Your Snowdesk account link"
@@ -265,8 +276,14 @@ msgid ""
 "Licensed under CC BY 4.0"
 msgstr ""
 
+msgid "New snow"
+msgstr ""
+
 #, python-format
 msgid "See %(day)s's bulletins"
+msgstr ""
+
+msgid "See the forecast"
 msgstr ""
 
 msgid "You get this because bulletin alerts are on for your Snowdesk places."
@@ -283,6 +300,9 @@ msgstr ""
 
 #, python-format
 msgid "See %(day)s's bulletins:"
+msgstr ""
+
+msgid "See the forecast:"
 msgstr ""
 
 msgid "Open the bulletin:"
@@ -419,14 +439,10 @@ msgstr ""
 msgid "Bulletin alerts"
 msgstr ""
 
-msgid ""
-"One message when the next day’s bulletin for your places is out, usually "
-"around 17:00, and again if it is updated."
+msgid "Alert when the bulletin is out, or 20 cm or more of snow is forecast."
 msgstr ""
 
-msgid ""
-"A message only when the bulletin for one of your places moves: the level, or "
-"a problem added, removed or shifted."
+msgid "Alert when the bulletin changes, or 20 cm or more of snow is forecast."
 msgstr ""
 
 msgid ""
@@ -497,6 +513,48 @@ msgstr ""
 msgid "Something went wrong."
 msgstr ""
 
+msgid "Your pace"
+msgstr ""
+
+msgid "Slower"
+msgstr ""
+
+msgid "Faster"
+msgstr ""
+
+#, python-format
+msgid "≈ <span data-pace-mph>%(mph)s</span> m/h"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Save"
+msgstr ""
+
+#, python-format
+msgid "%(mph)s m/h"
+msgstr ""
+
+msgid "yours"
+msgstr ""
+
+#, python-format
+msgid "%(days)s day"
+msgid_plural "%(days)s days"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "default"
+msgstr ""
+
+#, python-format
+msgid "Use my days · M%(rate)s"
+msgstr ""
+
+msgid "Edit"
+msgstr ""
+
 msgid "Your device is in a different time zone."
 msgstr ""
 
@@ -521,7 +579,7 @@ msgstr ""
 msgid "Create your account — Snowdesk"
 msgstr ""
 
-msgid "Create a Snowdesk account to save favourites and share field reports."
+msgid "Create a Snowdesk account to save favourites and share observations."
 msgstr ""
 
 msgid "Create your account"
@@ -680,6 +738,9 @@ msgstr ""
 msgid "Ends this session on this device."
 msgstr ""
 
+msgid "Connected devices"
+msgstr ""
+
 msgid "Theme"
 msgstr ""
 
@@ -705,8 +766,8 @@ msgstr ""
 
 msgid ""
 "Permanently deletes your account and everything saved to it — pinned places "
-"and regions, routes, trips, downloaded map areas, passkeys and any field "
-"reports you have submitted. This cannot be undone."
+"and regions, routes, trips, downloaded map areas, passkeys and any "
+"observations you have submitted. This cannot be undone."
 msgstr ""
 
 msgid "Permanently delete your account and everything saved to it?"
@@ -919,9 +980,6 @@ msgstr ""
 msgid "%(day)s at %(time)s"
 msgstr ""
 
-msgid "no change"
-msgstr ""
-
 #, python-format
 msgid "up from %(level)s"
 msgstr ""
@@ -943,6 +1001,54 @@ msgid "%(day)s's avalanche bulletin"
 msgstr ""
 
 #, python-format
+msgid "%(country)s · %(day)s's bulletin"
+msgstr ""
+
+#, python-format
+msgid "%(places)s."
+msgstr ""
+
+#, python-format
+msgid "%(places)s. Released %(time)s."
+msgstr ""
+
+#, python-format
+msgid "Danger today: %(level)d"
+msgstr ""
+
+#, python-format
+msgid "Danger rising to %(level)d"
+msgstr ""
+
+#, python-format
+msgid "Danger easing to %(level)d"
+msgstr ""
+
+#, python-format
+msgid "Danger stays at %(level)d"
+msgstr ""
+
+#, python-format
+msgid "%(cm)d cm by %(day)s."
+msgstr ""
+
+#, python-format
+msgid "New snow at %(places)s"
+msgstr ""
+
+#, python-format
+msgid "Up to %(cm)d cm by %(day)s."
+msgstr ""
+
+#, python-format
+msgid "%(cm)d cm at %(place)s by %(day)s"
+msgstr ""
+
+#, python-format
+msgid "Up to %(cm)d cm by %(day)s"
+msgstr ""
+
+#, python-format
 msgid "%(title)s: %(places)s"
 msgstr ""
 
@@ -952,6 +1058,9 @@ msgstr ""
 
 #, python-format
 msgid "%(level)s in %(place)s."
+msgstr ""
+
+msgid "Unnamed pin"
 msgstr ""
 
 msgid "new snow"
@@ -1482,19 +1591,13 @@ msgstr ""
 msgid "Split a ski day into lifts, climbs, descents and stops"
 msgstr ""
 
-msgid "Climbing speed in m/h and descent speed in km/h"
+msgid "Climbing speed in m/h, descent speed in km/h, and Munter rates"
 msgstr ""
 
 msgid "Elevation profile and timeline of the day"
 msgstr ""
 
 msgid "Trim the first or last leg and download the GPX"
-msgstr ""
-
-msgid "Too many files at once. Wait a minute, then try again."
-msgstr ""
-
-msgid "Choose a GPX, FIT or KML file to see it on the map."
 msgstr ""
 
 #, python-format
@@ -1513,6 +1616,28 @@ msgid ""
 "That file isn't a GPX, FIT or KML track we can read. Choose another file."
 msgstr ""
 
+msgid "Too many files at once. Wait a minute, then try again."
+msgstr ""
+
+msgid "Choose a GPX, FIT or KML file to see it on the map."
+msgstr ""
+
+msgid ""
+"Saved in this browser. Sign in to ensure data is retained and available on "
+"all devices."
+msgstr ""
+
+msgid ""
+"Saved on this device. Sign in to ensure data is retained and available on "
+"all devices."
+msgstr ""
+
+msgid "You've reached your saved-pin limit. Delete one to save another."
+msgstr ""
+
+msgid "Today's danger, the weather and the menus need a connection."
+msgstr ""
+
 #, python-format
 msgid "Saved %(when)s"
 msgstr ""
@@ -1526,9 +1651,6 @@ msgid "%(region)s · saved %(when)s"
 msgstr ""
 
 msgid "No longer listed"
-msgstr ""
-
-msgid "Unnamed pin"
 msgstr ""
 
 msgid "Favourite name"
@@ -1570,9 +1692,6 @@ msgid "Full forecast"
 msgstr ""
 
 msgid "Avalanche problems — this location"
-msgstr ""
-
-msgid "You've reached your saved-pin limit. Delete one to save another."
 msgstr ""
 
 msgid "Applies at this altitude"
@@ -1731,6 +1850,184 @@ msgstr ""
 msgid "Send something else"
 msgstr ""
 
+msgid "Enter a whole number."
+msgstr ""
+
+#, python-format
+msgid "Enter a whole number from %(low)s to %(high)s."
+msgstr ""
+
+msgid "Enter a web address."
+msgstr ""
+
+msgid "That web address is too long."
+msgstr ""
+
+msgid "Enter a value."
+msgstr ""
+
+#, python-format
+msgid "Keep it to %(limit)s characters."
+msgstr ""
+
+msgid "Say where this comes from."
+msgstr ""
+
+#, python-format
+msgid "Keep the source to %(limit)s characters."
+msgstr ""
+
+msgid "You have already told us about this place."
+msgstr ""
+
+msgid "This fact has already been checked."
+msgstr ""
+
+msgid "You have already suggested this. Staff will check it soon."
+msgstr ""
+
+msgid "That fact cannot be suggested."
+msgstr ""
+
+msgid "This place is no longer on the map."
+msgstr ""
+
+#, python-format
+msgid ""
+"You have sent %(limit)s suggestions in the last 24 hours. Try again tomorrow."
+msgstr ""
+
+#, python-format
+msgid "Your suggestion for %(place)s was not accepted"
+msgstr ""
+
+#, python-format
+msgid ""
+"Thank you for telling us that %(place)s is not a ski village. We looked into "
+"it and are keeping it on the map for now."
+msgstr ""
+
+#, python-format
+msgid ""
+"Thank you for suggesting a fact for %(place)s: %(fact)s, %(value)s. We "
+"looked into it and did not accept it, so it no longer shows on the map."
+msgstr ""
+
+msgid "You are welcome to suggest it again with another source:"
+msgstr ""
+
+msgid "You get this because you sent a suggestion to Snowdesk."
+msgstr ""
+
+msgid "Lifts"
+msgstr ""
+
+msgid "Base lift height"
+msgstr ""
+
+msgid "Top lift height"
+msgstr ""
+
+msgid "Website"
+msgstr ""
+
+msgid "Why it matters"
+msgstr ""
+
+msgid "Not known yet"
+msgstr ""
+
+msgid "From skiers · checked"
+msgstr ""
+
+msgid "Map data"
+msgstr ""
+
+msgid "Map data · OpenStreetMap"
+msgstr ""
+
+msgid "Forecast point"
+msgstr ""
+
+msgid "Name and point"
+msgstr ""
+
+msgid "Height"
+msgstr ""
+
+msgid "Forecast from"
+msgstr ""
+
+msgid "Nearest point"
+msgstr ""
+
+msgid "Pistes"
+msgstr ""
+
+msgid "At critical height"
+msgstr ""
+
+#, python-format
+msgid "%(metres)s m above critical height"
+msgstr ""
+
+#, python-format
+msgid "%(metres)s m below critical height"
+msgstr ""
+
+#, python-format
+msgid "%(metres)s m above critical height, outside"
+msgstr ""
+
+#, python-format
+msgid "%(metres)s m below critical height, inside"
+msgstr ""
+
+#, python-format
+msgid "About %(times)s× average risk"
+msgstr ""
+
+msgid "About average risk"
+msgstr ""
+
+msgid "Less than 0.1× average risk"
+msgstr ""
+
+#, python-format
+msgid "%(degrees)s° within 40 m"
+msgstr ""
+
+#, python-format
+msgid "%(band)s slope"
+msgstr ""
+
+#, python-format
+msgid "%(aspect)s, every direction critical"
+msgstr ""
+
+#, python-format
+msgid "%(aspect)s, critical direction"
+msgstr ""
+
+#, python-format
+msgid "%(aspect)s, not a critical direction"
+msgstr ""
+
+msgid "Slight risk"
+msgstr ""
+
+msgid "Elevated risk"
+msgstr ""
+
+msgid "High risk"
+msgstr ""
+
+msgid "Sign in to suggest a fact."
+msgstr ""
+
+msgid "That is a lot at once. Wait a minute, then try again."
+msgstr ""
+
 msgid "How the map is built"
 msgstr ""
 
@@ -1843,10 +2140,7 @@ msgid ""
 "Trentino, on one map. Read the day's danger, submit field observations."
 msgstr ""
 
-msgid "Showing this trip's route."
-msgstr ""
-
-msgid "Back to the trip"
+msgid "Review places"
 msgstr ""
 
 msgid "Reload"
@@ -1861,6 +2155,15 @@ msgstr ""
 msgid "Playback in progress"
 msgstr ""
 
+msgid "Actions for this route"
+msgstr ""
+
+msgid "Plan a trip"
+msgstr ""
+
+msgid "Share line"
+msgstr ""
+
 msgid "Editors"
 msgstr ""
 
@@ -1871,6 +2174,72 @@ msgid "Locations"
 msgstr ""
 
 msgid "Close editor"
+msgstr ""
+
+msgid "Review a place"
+msgstr ""
+
+msgid "Name to list it under"
+msgstr ""
+
+msgid "Settlement"
+msgstr ""
+
+msgid "Nearest lift"
+msgstr ""
+
+msgid "Alternate names"
+msgstr ""
+
+msgid "Matched resort"
+msgstr ""
+
+msgid "No pin on the map"
+msgstr ""
+
+msgid "Approve"
+msgstr ""
+
+msgid "Drop"
+msgstr ""
+
+msgid "None"
+msgstr ""
+
+msgid "No resort matched"
+msgstr ""
+
+#, python-format
+msgid "%%(resort)s, score %%(score)s"
+msgstr ""
+
+#, python-format
+msgid ""
+"%%(to_review)s to review · %%(approved)s approved · %%(dropped)s dropped"
+msgstr ""
+
+#, python-format
+msgid "%%(name)s approved"
+msgstr ""
+
+#, python-format
+msgid "%%(name)s dropped"
+msgstr ""
+
+#, python-format
+msgid "%%(name)s is back in the queue"
+msgstr ""
+
+msgid "Undo"
+msgstr ""
+
+msgid "Give it a name."
+msgstr ""
+
+msgid "That couldn't be saved. Try again."
+msgstr ""
+
+msgid "The places to review couldn't be loaded."
 msgstr ""
 
 msgid "Loading your places…"
@@ -1888,9 +2257,6 @@ msgstr ""
 msgid "Name (optional)"
 msgstr ""
 
-msgid "Save"
-msgstr ""
-
 msgid "Pin saved!"
 msgstr ""
 
@@ -1901,9 +2267,6 @@ msgid "Saved — will sync when you're back online."
 msgstr ""
 
 msgid "Close"
-msgstr ""
-
-msgid "Sign in to save a place."
 msgstr ""
 
 msgid "That name couldn't be saved. Try again."
@@ -2125,7 +2488,8 @@ msgstr ""
 msgid "Copy report"
 msgstr ""
 
-msgid "No areas downloaded yet."
+msgid ""
+"No areas downloaded yet. Download one with + to use its map with no signal."
 msgstr ""
 
 msgid "Downloads"
@@ -2143,51 +2507,14 @@ msgstr ""
 msgid "What's in this area"
 msgstr ""
 
-msgid "Incomplete"
-msgstr ""
-
 msgid "Download failed"
 msgstr ""
 
-msgid ""
-"This area has not been fully downloaded. Choose Retry in the … menu to get "
-"the rest."
-msgstr ""
-
-msgid ""
-"This area has not been fully downloaded. Remove it and frame the area again."
-msgstr ""
-
-msgid "Part of the map is missing"
-msgstr ""
-
-msgid ""
-"This area has not been fully downloaded. Choose Sync now in the … menu to "
-"get the rest."
-msgstr ""
-
-#, python-format
-msgid "Retry downloading %%(name)s"
+msgid "View log"
 msgstr ""
 
 #, python-format
 msgid "Sync %%(name)s now"
-msgstr ""
-
-#, python-format
-msgid "%%(name)s: up to date"
-msgstr ""
-
-#, python-format
-msgid "%%(name)s: didn't finish"
-msgstr ""
-
-#, python-format
-msgid "%%(name)s: stopped"
-msgstr ""
-
-#, python-format
-msgid "%%(name)s: download it again"
 msgstr ""
 
 msgid "Saving the map"
@@ -2209,54 +2536,7 @@ msgstr ""
 msgid "%%(done)s of %%(total)s"
 msgstr ""
 
-msgid "The Swiss map"
-msgstr ""
-
-msgid "Terrain"
-msgstr ""
-
-#, python-format
-msgid "%%(part)s didn't finish: the connection dropped."
-msgstr ""
-
-#, python-format
-msgid "%%(part)s stopped part way."
-msgstr ""
-
-#, python-format
-msgid "%%(part)s would take you over your download limit."
-msgstr ""
-
-#, python-format
-msgid "%%(part)s won't fit: this phone is nearly full."
-msgstr ""
-
-#, python-format
-msgid "%%(part)s couldn't be reached."
-msgstr ""
-
-msgid "Try again"
-msgstr ""
-
-msgid "Carry on"
-msgstr ""
-
-msgid "Change limit"
-msgstr ""
-
 msgid "Works offline"
-msgstr ""
-
-msgid "Bulletins out of date"
-msgstr ""
-
-msgid "Some trips or pins missing"
-msgstr ""
-
-msgid "Terrain not saved"
-msgstr ""
-
-msgid "Map data missing"
 msgstr ""
 
 msgid "Not checked yet"
@@ -2270,6 +2550,12 @@ msgid "What's in %%(name)s"
 msgstr ""
 
 msgid "Map"
+msgstr ""
+
+msgid "Terrain"
+msgstr ""
+
+msgid "Region boundaries"
 msgstr ""
 
 msgid "Avalanche bulletin"
@@ -2290,29 +2576,17 @@ msgstr ""
 msgid "Ski resorts"
 msgstr ""
 
-msgid "Community reports"
+msgid "Community observations"
 msgstr ""
 
-msgid "Not saved"
+msgid "Missing"
 msgstr ""
 
 #, python-format
 msgid "%%(day)s %%(time)s"
 msgstr ""
 
-msgid "Needs a sync"
-msgstr ""
-
-msgid "Missing"
-msgstr ""
-
 msgid "Swiss map"
-msgstr ""
-
-msgid "Not added yet"
-msgstr ""
-
-msgid "Bulletins not saved"
 msgstr ""
 
 #, python-format
@@ -2483,6 +2757,9 @@ msgstr ""
 msgid "What Snowdesk shows"
 msgstr ""
 
+msgid "Map credits"
+msgstr ""
+
 msgid "Find a region, resort or summit"
 msgstr ""
 
@@ -2501,13 +2778,10 @@ msgstr ""
 msgid "Close map layers"
 msgstr ""
 
-msgid "Map mode"
+msgid "Highlight problem terrain"
 msgstr ""
 
-msgid "Conditions"
-msgstr ""
-
-msgid "Avalanche bulletins"
+msgid "Needs the bulletin"
 msgstr ""
 
 msgid "Basemap"
@@ -2519,22 +2793,22 @@ msgstr ""
 msgid "Regions"
 msgstr ""
 
-msgid "Sync problem terrain"
+msgid "Conditions"
 msgstr ""
 
-msgid "Your season"
+msgid "Observations"
 msgstr ""
 
-msgid "Your recording on the day"
+msgid "Your recordings"
+msgstr ""
+
+msgid "GPX recordings for the selected day"
 msgstr ""
 
 msgid "Wildlife rest zones"
 msgstr ""
 
 msgid "User data"
-msgstr ""
-
-msgid "Observations"
 msgstr ""
 
 msgid "Routes"
@@ -2549,6 +2823,12 @@ msgstr ""
 msgid "Your data"
 msgstr ""
 
+msgid "Display settings"
+msgstr ""
+
+msgid "Back to Avalanche"
+msgstr ""
+
 msgid "Providers"
 msgstr ""
 
@@ -2559,9 +2839,6 @@ msgid "MétéoFrance (FR)"
 msgstr ""
 
 msgid "ALBINA (AT, IT)"
-msgstr ""
-
-msgid "Sync with map terrain"
 msgstr ""
 
 msgid "Bulletin opacity"
@@ -2594,10 +2871,10 @@ msgstr ""
 msgid "Show unsupported regions"
 msgstr ""
 
-msgid "Tours"
+msgid "SAC ski tours"
 msgstr ""
 
-msgid "Summits"
+msgid "Summits and huts"
 msgstr ""
 
 #, python-format
@@ -2635,9 +2912,6 @@ msgstr ""
 msgid "Problem slopes"
 msgstr ""
 
-msgid "Field reports"
-msgstr ""
-
 msgid "Terrain filter"
 msgstr ""
 
@@ -2662,10 +2936,13 @@ msgstr ""
 msgid "Nothing in this view needs a key."
 msgstr ""
 
-msgid "All keys & sources"
+msgid "Show all"
 msgstr ""
 
 msgid "Back to on the map now"
+msgstr ""
+
+msgid "All keys & sources"
 msgstr ""
 
 msgid "For a day"
@@ -2687,15 +2964,6 @@ msgid "Every key, described in full"
 msgstr ""
 
 msgid "Sources"
-msgstr ""
-
-msgid "Map data"
-msgstr ""
-
-msgid "Map data · OpenStreetMap"
-msgstr ""
-
-msgid "Name and point"
 msgstr ""
 
 msgid "Avalanche data"
@@ -2728,12 +2996,6 @@ msgid "Example"
 msgstr ""
 
 msgid "Next day"
-msgstr ""
-
-msgid "Terrain: hide what changes by the day"
-msgstr ""
-
-msgid "Back to Conditions"
 msgstr ""
 
 msgid "Zoom in to see 3D"
@@ -2846,7 +3108,9 @@ msgstr ""
 msgid "Five lists of what you have saved."
 msgstr ""
 
-msgid "Sign in to keep them."
+msgid ""
+"Places and routes stay on this device until you sign in; the rest needs an "
+"account."
 msgstr ""
 
 msgid "<b>Places</b> you keep an eye on"
@@ -2888,12 +3152,20 @@ msgid ""
 "to lay the map flat again. When 3D is greyed out, tap it to see why."
 msgstr ""
 
+msgid "Full map"
+msgstr ""
+
+msgid ""
+"Hide every control and give the whole screen to the map. Tap it again to "
+"bring them back."
+msgstr ""
+
 msgid "Help is always here"
 msgstr ""
 
 msgid ""
 "Open Help any time to name every control on the map and to ask any sheet "
-"what it shows. The tour is in there too."
+"what it shows. The walkthrough is in there too."
 msgstr ""
 
 msgid "Map help"
@@ -2907,30 +3179,6 @@ msgid "Back"
 msgstr ""
 
 msgid "Next"
-msgstr ""
-
-msgid "What’s the plan?"
-msgstr ""
-
-msgid "Check the danger"
-msgstr ""
-
-msgid "Today’s bulletin for any region"
-msgstr ""
-
-msgid "Find my resort"
-msgstr ""
-
-msgid "Its danger and the week’s weather"
-msgstr ""
-
-msgid "Plan a tour"
-msgstr ""
-
-msgid "The slope under every metre"
-msgstr ""
-
-msgid "Just show me the map"
 msgstr ""
 
 msgid "3D is experimental"
@@ -2956,12 +3204,15 @@ msgid ""
 "the sky, then try again."
 msgstr ""
 
+msgid "Try again"
+msgstr ""
+
 msgid "Now showing the bulletin's slopes"
 msgstr ""
 
 msgid ""
-"Close in, the region colour gives way to the slopes the bulletin's problems "
-"describe. Zoom out to see regions again."
+"Close in, the slopes the day's bulletin points to are drawn in purple over "
+"the region's colour. Zoom out to see the regions alone."
 msgstr ""
 
 msgid "Got it"
@@ -2973,16 +3224,10 @@ msgstr ""
 msgid "Download selected area for offline use."
 msgstr ""
 
-msgid "Cancel"
-msgstr ""
-
 msgid "Download"
 msgstr ""
 
 msgid "Download the area around me"
-msgstr ""
-
-msgid "Drop"
 msgstr ""
 
 #, python-format
@@ -3026,8 +3271,8 @@ msgid "Places aren't available offline yet — view them online first."
 msgstr ""
 
 msgid ""
-"Community reports aren't available offline right now — view them online to "
-"refresh."
+"Community observations aren't available offline right now — view them online "
+"to refresh."
 msgstr ""
 
 msgid "Your routes aren't available offline yet — view them online first."
@@ -3054,15 +3299,7 @@ msgid ""
 "downloads, then try again."
 msgstr ""
 
-msgid ""
-"Offline maps aren't active on this page yet. Reload the page, then try the "
-"download again."
-msgstr ""
-
 msgid "Another download is still running. Try again when it finishes."
-msgstr ""
-
-msgid "Download failed. Check your connection and try again."
 msgstr ""
 
 msgid ""
@@ -3121,12 +3358,6 @@ msgstr ""
 
 #, python-format
 msgid "%%(count)s of %%(total)s on"
-msgstr ""
-
-msgid "Sign in to save places and show them on the map."
-msgstr ""
-
-msgid "Sign in to upload routes and show them on the map."
 msgstr ""
 
 msgid "Pin dropped"
@@ -3188,13 +3419,13 @@ msgstr ""
 msgid "Pinned resorts"
 msgstr ""
 
+msgid "Village"
+msgstr ""
+
 msgid "Summit"
 msgstr ""
 
 msgid "Hut"
-msgstr ""
-
-msgid "Summits and huts"
 msgstr ""
 
 #, python-format
@@ -3323,7 +3554,13 @@ msgstr ""
 msgid "Save route"
 msgstr ""
 
-msgid "Save tour"
+msgid "Save trip"
+msgstr ""
+
+msgid "Save a copy"
+msgstr ""
+
+msgid "Sign in to save a copy"
 msgstr ""
 
 msgid "Sign in to save this route"
@@ -3333,13 +3570,7 @@ msgstr ""
 msgid "Example route · conditions from %%(date)s, not today"
 msgstr ""
 
-msgid "That couldn't be saved. Try again."
-msgstr ""
-
 msgid "You've reached your saved-route limit. Delete one to save this."
-msgstr ""
-
-msgid "You've reached your trips limit. Delete one to save this."
 msgstr ""
 
 #, python-format
@@ -3412,13 +3643,13 @@ msgstr ""
 
 msgid ""
 "Upload a GPX and Snowdesk reads the slope under it and lays it against the "
-"day’s bulletin. The example is in the “?” menu if you want it again."
+"day’s bulletin."
+msgstr ""
+
+msgid "The example is in the “?” menu if you want it again."
 msgstr ""
 
 msgid "Upload your own GPX"
-msgstr ""
-
-msgid "Continue with email to upload"
 msgstr ""
 
 msgid "Find a resort"
@@ -3436,16 +3667,28 @@ msgstr ""
 msgid "Back to today · %%(date)s"
 msgstr ""
 
-msgid "What is everything on the map?"
-msgstr ""
-
-msgid "Name every control, then tap one to see what it does."
-msgstr ""
-
 msgid "Where to start"
 msgstr ""
 
-msgid "Check the danger, find your resort or plan a tour."
+msgid "See what Snowdesk does."
+msgstr ""
+
+msgid "One map, five panels"
+msgstr ""
+
+msgid "What each tab at the bottom is for."
+msgstr ""
+
+msgid "Controls on the map"
+msgstr ""
+
+msgid "The date, search, layers and zoom."
+msgstr ""
+
+msgid "Map tour"
+msgstr ""
+
+msgid "Explore the map surface."
 msgstr ""
 
 msgid "What the colours and marks mean."
@@ -3454,8 +3697,7 @@ msgstr ""
 msgid "Test 3D on this device"
 msgstr ""
 
-msgid ""
-"See how well this phone draws the mountains in relief. About 30 seconds."
+msgid "See if your device is 3D compatible."
 msgstr ""
 
 msgid "Tune the relief"
@@ -3464,10 +3706,17 @@ msgstr ""
 msgid "Staff only: rock and shadow past the border."
 msgstr ""
 
+msgid "Tune the overlays"
+msgstr ""
+
+msgid "Staff only: fade or strengthen each layer for a screenshot."
+msgstr ""
+
 msgid "Help pages"
 msgstr ""
 
-msgid "Reading a bulletin, routes, offline maps."
+msgid ""
+"How to read a bulletin, how routes are rendered, where the data comes from."
 msgstr ""
 
 msgid "Something missing or wrong?"
@@ -3482,7 +3731,7 @@ msgstr ""
 msgid "Tap anything to see what it does"
 msgstr ""
 
-msgid "Tour"
+msgid "Walkthrough"
 msgstr ""
 
 msgid "Map control"
@@ -3515,7 +3764,9 @@ msgid ""
 "editors."
 msgstr ""
 
-msgid "Sign in to keep your places, routes, trips and observations."
+msgid ""
+"Sign in to see your places and routes on all your devices, and to plan trips "
+"and add observations."
 msgstr ""
 
 msgid "Day shown"
@@ -3536,8 +3787,8 @@ msgid "Switch"
 msgstr ""
 
 msgid ""
-"Take the day’s danger and weather off the map, to read the ground itself. "
-"Tap the date to come back to the day’s conditions."
+"Lay the day’s danger, problem terrain, weather and observations over the "
+"terrain. Switch it off to read the ground alone."
 msgstr ""
 
 msgid "Open today"
@@ -3596,10 +3847,10 @@ msgstr ""
 msgid "Open trips"
 msgstr ""
 
-msgid "Trips you plan on a route, and the tours you skied, in Saved."
+msgid "Your trips, coming up and earlier, in Saved."
 msgstr ""
 
-msgid "Open observations"
+msgid "Add observation"
 msgstr ""
 
 msgid "Share what you see. Yours are in Saved."
@@ -3635,6 +3886,41 @@ msgid "North"
 msgstr ""
 
 msgid "The needle points north. Tap it to turn the map back to north."
+msgstr ""
+
+msgid "Avalanche"
+msgstr ""
+
+msgid "Open Avalanche"
+msgstr ""
+
+msgid ""
+"The danger in the regions you follow, with the day's danger, problem terrain "
+"and observations on the map. Blue means a layer in it is on."
+msgstr ""
+
+msgid "Open Weather"
+msgstr ""
+
+msgid ""
+"The Alpine forecast, the places you follow and weather points on the map. "
+"Blue means the points are on."
+msgstr ""
+
+msgid "Open Terrain"
+msgstr ""
+
+msgid ""
+"Steep slopes by your own filter or the bulletin’s, and wildlife rest zones. "
+"Blue means a layer in it is on."
+msgstr ""
+
+msgid "Open Routes"
+msgstr ""
+
+msgid ""
+"SAC routes, your own routes and your recordings. Blue means a layer in it is "
+"on."
 msgstr ""
 
 msgid "Show the map"
@@ -3729,10 +4015,157 @@ msgstr ""
 msgid "<b>Terrain slope</b>: how steep the ground around it is"
 msgstr ""
 
-msgid "<b>Centre on route</b>, or plan a trip, share, rename or delete it"
+msgid ""
+"<b>Zoom to route</b> or to the point, or plan a trip, share, rename or "
+"delete it"
+msgstr ""
+
+msgid "Know your line before you leave."
+msgstr ""
+
+msgid "Avalanche bulletins"
+msgstr ""
+
+msgid "Live bulletins across Switzerland, France, Austria, Italy."
+msgstr ""
+
+msgid "7-day forecasts"
+msgstr ""
+
+msgid "Precipitation, temperature, wind, freezing level, 24 hours, 7 days out."
+msgstr ""
+
+msgid "Weather map"
+msgstr ""
+
+msgid "Regional weather patterns, storm warnings, powder alerts."
+msgstr ""
+
+msgid "3D mapping, slope angle, hazardous terrain."
+msgstr ""
+
+msgid "Upload & create routes, plan trips. View terrain under foot."
+msgstr ""
+
+msgid "Daily bulletin updates, powder alerts."
+msgstr ""
+
+msgid "Offline maps"
+msgstr ""
+
+msgid "Download an area before you lose signal."
+msgstr ""
+
+msgid "Snowdesk & AI"
+msgstr ""
+
+msgid "Add Snowdesk to your AI chat and ask about conditions and routes."
+msgstr ""
+
+#, python-format
+msgid "Card %(number)s of %(total)s"
+msgstr ""
+
+msgid "Get started"
+msgstr ""
+
+msgid "Each opacity opens on the map as drawn."
+msgstr ""
+
+msgid "Base map"
+msgstr ""
+
+msgid "Fade the base map"
+msgstr ""
+
+msgid "Danger"
+msgstr ""
+
+msgid "Problem terrain"
+msgstr ""
+
+msgid "Danger fill"
+msgstr ""
+
+msgid "Region outlines"
+msgstr ""
+
+msgid "Smooth the terrain cells"
+msgstr ""
+
+msgid "Route line fades the whole route."
+msgstr ""
+
+msgid "Route line"
+msgstr ""
+
+msgid "Route casing"
+msgstr ""
+
+msgid "Route halo"
+msgstr ""
+
+msgid "Route width"
+msgstr ""
+
+msgid "Pins and labels"
+msgstr ""
+
+msgid "Labels"
+msgstr ""
+
+msgid "When they appear"
+msgstr ""
+
+msgid "The zoom scale's rows. The scale follows them."
+msgstr ""
+
+msgid "Region selector"
+msgstr ""
+
+msgid "Steep and problem terrain"
+msgstr ""
+
+msgid "Route slope angle"
+msgstr ""
+
+msgid "Labels and marks, from the zoom each first shows."
+msgstr ""
+
+msgid "Danger levels"
+msgstr ""
+
+msgid "Route numbers"
+msgstr ""
+
+msgid "Route start and finish"
+msgstr ""
+
+msgid "Resort names"
+msgstr ""
+
+msgid "Favourite names"
+msgstr ""
+
+msgid "Places to review"
+msgstr ""
+
+msgid "Staff only. Saved on this device."
 msgstr ""
 
 msgid "Back to map layers"
+msgstr ""
+
+msgid "Rate Swiss slopes by the steepest ground"
+msgstr ""
+
+msgid "Within 40 m"
+msgstr ""
+
+msgid "At the point"
+msgstr ""
+
+msgid "Include ground under 30°"
 msgstr ""
 
 msgid "Steep terrain options"
@@ -3741,7 +4174,10 @@ msgstr ""
 msgid "SLF sub-levels: dots lean to the level below or above"
 msgstr ""
 
-msgid "Same colours, on the slopes"
+msgid "A planning starting point, not a verdict. Clear is not safe."
+msgstr ""
+
+msgid "All dark where the model is not used"
 msgstr ""
 
 msgid "Described, can't be placed"
@@ -3810,10 +4246,13 @@ msgstr ""
 msgid "By slope, close in"
 msgstr ""
 
-msgid "Not yet in legs"
+msgid "Lift"
 msgstr ""
 
-msgid "Lift"
+msgid "Crosses elevated risk"
+msgstr ""
+
+msgid "Crosses high risk"
 msgstr ""
 
 msgid "Transition"
@@ -3852,10 +4291,15 @@ msgstr ""
 msgid "For another map"
 msgstr ""
 
-msgid "Select a region to pin it"
+#, python-format
+msgid "Your recordings · %(day)s · %(km)s km · %(m)s m ↓"
 msgstr ""
 
-msgid "Sign in to pin a region"
+#, python-format
+msgid "Your recordings · %(day)s · %(km)s km"
+msgstr ""
+
+msgid "Select a region to pin it"
 msgstr ""
 
 msgid "Relief past the border"
@@ -3871,9 +4315,6 @@ msgid "Shadow"
 msgstr ""
 
 msgid "Highlight"
-msgstr ""
-
-msgid "Staff only. Saved on this device."
 msgstr ""
 
 msgid "Type where you ski, or pick one of these."
@@ -3937,8 +4378,7 @@ msgstr ""
 msgid "%%(name)s is saved"
 msgstr ""
 
-#, python-format
-msgid "Continue with email to save %%(name)s"
+msgid "Back to Terrain"
 msgstr ""
 
 msgid "The map changes as you change these."
@@ -4036,6 +4476,17 @@ msgstr ""
 msgid "More about the terrain filter"
 msgstr ""
 
+msgid "Steep terrain is off. These show on the map when you switch it on."
+msgstr ""
+
+msgid ""
+"The bulletin sets aspect and elevation, on slopes of 30° and over. To use "
+"your own, switch off Sync with bulletin in Terrain."
+msgstr ""
+
+msgid "Set by the bulletin · 30°+"
+msgstr ""
+
 msgid "Zoom in further to see the filter."
 msgstr ""
 
@@ -4117,12 +4568,6 @@ msgstr ""
 msgid "Zoom level %%(zoom)s, enlarged"
 msgstr ""
 
-msgid "Region selector"
-msgstr ""
-
-msgid "Route slope angle"
-msgstr ""
-
 #, python-format
 msgid "≥%%(zoom)s"
 msgstr ""
@@ -4139,19 +4584,99 @@ msgstr ""
 msgid "Back to {name}"
 msgstr ""
 
+msgid "Today’s danger, problem terrain and what people saw."
+msgstr ""
+
+msgid "Snow across the Alps, and the forecast for your places."
+msgstr ""
+
+msgid "Steep slopes, and the ones the bulletin names."
+msgstr ""
+
+msgid "Ski tours, your own lines and your recordings."
+msgstr ""
+
+msgid "Your places, routes, trips and downloads."
+msgstr ""
+
+msgid "Date"
+msgstr ""
+
+msgid ""
+"The day the danger, the weather and the observations are for. Step a day "
+"with the arrows, or tap the date for the calendar and today."
+msgstr ""
+
+msgid "Finds a region, a resort or a place by name, and takes the map there."
+msgstr ""
+
+msgid ""
+"The map underneath, the region outlines, and your places and downloads on "
+"the map. Every other layer has its switch in the panel it belongs to."
+msgstr ""
+
+msgid "Where you are"
+msgstr ""
+
+msgid "Centres the map on you, if you let the app use your location."
+msgstr ""
+
+msgid ""
+"Pinch, or tap the number for buttons and a scale. Some layers only show once "
+"you are close enough, and the scale marks where."
+msgstr ""
+
+msgid "2D and 3D"
+msgstr ""
+
+msgid ""
+"Tilts the map to show the mountains in relief. Zoom in first: it does not "
+"work from far out, or on every phone."
+msgstr ""
+
+msgid "Read more in Help"
+msgstr ""
+
+msgid "The bar has changed"
+msgstr ""
+
+msgid "Today’s bulletins for the regions you follow are here now."
+msgstr ""
+
+msgid "The forecast is here, for the Alps and for your places."
+msgstr ""
+
+msgid "Steep slopes, wildlife zones."
+msgstr ""
+
+msgid "Ski tours, your lines, your recordings."
+msgstr ""
+
+msgid "Places, routes, trips, downloads."
+msgstr ""
+
+msgid "Tap the “?” on the map."
+msgstr ""
+
+msgid "About this place"
+msgstr ""
+
+msgid "Thanks — staff will check whether this is a ski village."
+msgstr ""
+
+msgid "Not a ski village?"
+msgstr ""
+
 msgid "Your location"
 msgstr ""
 
 msgid "Remove from saved places"
 msgstr ""
 
-msgid "Sign in to save this resort"
+msgid "Save place"
 msgstr ""
 
 msgid "Save as a pin"
-msgstr ""
-
-msgid "Sign in to save this spot"
 msgstr ""
 
 msgid "No bulletin"
@@ -4174,6 +4699,9 @@ msgstr ""
 msgid "Full forecast →"
 msgstr ""
 
+msgid "Avalanche problems"
+msgstr ""
+
 #, python-format
 msgid "%(region)s · View bulletin"
 msgstr ""
@@ -4184,7 +4712,13 @@ msgstr ""
 msgid "In problem terrain"
 msgstr ""
 
-msgid "Avalanche problems"
+msgid "Not coloured on your map: “Include ground under 30°” is switched off."
+msgstr ""
+
+msgid "Accidents happen on slight ground too."
+msgstr ""
+
+msgid "A planning starting point, not a verdict."
 msgstr ""
 
 msgid "Place"
@@ -4208,6 +4742,9 @@ msgstr ""
 msgid "This day isn't downloaded for offline use."
 msgstr ""
 
+msgid "Couldn't load this."
+msgstr ""
+
 msgid "The bulletin and weather need a connection."
 msgstr ""
 
@@ -4217,7 +4754,16 @@ msgstr ""
 msgid "Could not save this spot on this device — please try again."
 msgstr ""
 
-msgid "Show today's conditions"
+msgid "Saved."
+msgstr ""
+
+msgid "Could not save this place on this device — please try again."
+msgstr ""
+
+msgid "Thanks — staff will check it."
+msgstr ""
+
+msgid "Could not send this — please try again."
 msgstr ""
 
 #, python-format
@@ -4226,6 +4772,12 @@ msgstr ""
 
 #, python-format
 msgid "Forecast · %(d)s"
+msgstr ""
+
+msgid "Where is this from?"
+msgstr ""
+
+msgid "Source, e.g. the lift map"
 msgstr ""
 
 msgid "Resorts in this region"
@@ -4253,6 +4805,12 @@ msgid "What is problem terrain?"
 msgstr ""
 
 msgid ""
+"Highlighted terrain is rated by a risk model, from the steepness and the "
+"day's bulletin. Ground beside a steep slope is highlighted too. It is a "
+"planning starting point, not a verdict, and clear ground is not safe."
+msgstr ""
+
+msgid ""
 "Highlighted terrain is over 30° and matching the aspect and elevations "
 "described in the region's bulletin."
 msgstr ""
@@ -4260,22 +4818,16 @@ msgstr ""
 msgid "How to read it"
 msgstr ""
 
-msgid "Loading your reports…"
+msgid "Loading your observations…"
 msgstr ""
 
-msgid "New observation"
-msgstr ""
-
-msgid "Reports are shared with the community."
-msgstr ""
-
-msgid "Reports"
+msgid "Observations are shared with the community."
 msgstr ""
 
 msgid "Pick at least one thing you saw, then share."
 msgstr ""
 
-msgid "Could not save your report on this device — please try again."
+msgid "Could not save your observation on this device — please try again."
 msgstr ""
 
 msgid "Something went wrong — please try again."
@@ -4286,14 +4838,14 @@ msgid ""
 "verification link."
 msgstr ""
 
-msgid "Sign in to submit an observation."
+msgid "Observations are shared with other skiers, so they need an account."
 msgstr ""
 
-msgid "Your reports couldn't be loaded — check your connection."
+msgid "Your observations couldn't be loaded — check your connection."
 msgstr ""
 
 #, python-format
-msgid "Showing your saved reports — last updated %%(time)s."
+msgid "Showing your saved observations — last updated %%(time)s."
 msgstr ""
 
 msgid "Wildlife rest zone"
@@ -4356,9 +4908,6 @@ msgstr ""
 msgid "Snap to known ski routes"
 msgstr ""
 
-msgid "Undo"
-msgstr ""
-
 msgid "Set start location"
 msgstr ""
 
@@ -4366,9 +4915,6 @@ msgid "Route name"
 msgstr ""
 
 msgid "Name this route"
-msgstr ""
-
-msgid "Sign in to save"
 msgstr ""
 
 msgid "Ski-touring routes © swisstopo"
@@ -4459,12 +5005,6 @@ msgstr ""
 msgid "Couldn't sync"
 msgstr ""
 
-msgid "Actions for this route"
-msgstr ""
-
-msgid "Edit"
-msgstr ""
-
 msgid "Discard"
 msgstr ""
 
@@ -4477,30 +5017,28 @@ msgstr ""
 msgid "Routes are private unless you share one."
 msgstr ""
 
-msgid "Tracks"
-msgstr ""
-
 msgid "This route couldn't be saved."
 msgstr ""
 
-msgid "Tour saved!"
+msgid "Untitled route"
 msgstr ""
 
-msgid ""
-"Your file has times, so it is a tour of the day you skied. Find it under "
-"Trips."
+msgid "Trip name"
 msgstr ""
 
-msgid "Open Trips"
+msgid "Trip saved!"
+msgstr ""
+
+msgid "Your file has times, so it is a trip on the day you skied."
+msgstr ""
+
+msgid "Edit recording"
 msgstr ""
 
 msgid "Route saved!"
 msgstr ""
 
 msgid "Your route has been added to the map."
-msgstr ""
-
-msgid "Sign in to save a route."
 msgstr ""
 
 msgid "Your routes couldn't be loaded — check your connection."
@@ -4527,9 +5065,14 @@ msgstr ""
 msgid "That route couldn't be uploaded. Try again."
 msgstr ""
 
-msgid ""
-"That file has times, so it becomes a tour, and you've reached your trip "
-"limit. Delete a trip to upload it."
+msgid "That couldn't be done. Try again."
+msgstr ""
+
+msgid "On the map under Your routes."
+msgstr ""
+
+#, python-format
+msgid "On the map under Your recordings, on %%(day)s."
 msgstr ""
 
 msgid "Link copied."
@@ -4559,6 +5102,26 @@ msgstr ""
 
 #, python-format
 msgid "Discard %%(name)s? The line you drew will be lost."
+msgstr ""
+
+#, python-format
+msgid "%(value)skm"
+msgstr ""
+
+#, python-format
+msgid "%(value)sm ↑"
+msgstr ""
+
+#, python-format
+msgid "%(value)sm ↓"
+msgstr ""
+
+#, python-format
+msgid ""
+"Delete %(name)s? It is saved on this device only, so this can't be undone."
+msgstr ""
+
+msgid "That route couldn't be deleted. Try again."
 msgstr ""
 
 msgid "Danger ribbon"
@@ -4600,7 +5163,188 @@ msgstr ""
 msgid "The routes couldn't be loaded. Check your connection."
 msgstr ""
 
-msgid "Tours need signal"
+msgid "SAC ski tours need signal"
+msgstr ""
+
+msgid ""
+"Shows the avalanche danger rating for each region, from 1 (Low) to 5 (Very "
+"high), taken from the official bulletin services. Adjust opacity in Display "
+"settings."
+msgstr ""
+
+msgid ""
+"Zoom in to see slopes where avalanche risk may be higher, based on the "
+"bulletin, elevation and aspect. Dark purple is high risk, light purple "
+"elevated. Switzerland only, and it needs the bulletin on. Uncoloured slopes "
+"may still be dangerous."
+msgstr ""
+
+msgid ""
+"See conditions reported by other people in the mountains. Tap Add "
+"observation to share your own."
+msgstr ""
+
+msgid ""
+"See conditions reported by other people in the mountains. Sign in to share "
+"your own."
+msgstr ""
+
+msgid "Your regions"
+msgstr ""
+
+msgid ""
+"Check the avalanche danger in regions you follow. Tap a region to read its "
+"bulletin. A red dot on the Avalanche tab indicates a new alert."
+msgstr ""
+
+msgid "Weather points"
+msgstr ""
+
+msgid ""
+"Shows weather at specific locations, including resorts and summits. Tap an "
+"icon for a 7-day forecast and hourly trends."
+msgstr ""
+
+msgid "Across the Alps"
+msgstr ""
+
+msgid ""
+"Compare expected snowfall across the northern, inner and southern Alps. A "
+"dot means no snow. A dash means no data."
+msgstr ""
+
+msgid ""
+"Compare the day’s sky, high and new snow at your saved places. Tap a place "
+"for its 7-day forecast and hourly trends."
+msgstr ""
+
+msgid ""
+"Highlights slopes of 30° and over by default. Adjust slope angle, aspect and "
+"elevation in Display settings."
+msgstr ""
+
+msgid "Sync with bulletin"
+msgstr ""
+
+msgid ""
+"Sets aspect and elevation from the selected day’s avalanche bulletin, where "
+"available. Your own settings return when you switch it off."
+msgstr ""
+
+msgid ""
+"Shows areas set aside for wildlife. Red areas are closed by law. Amber areas "
+"are advised closures."
+msgstr ""
+
+msgid "SAC routes"
+msgstr ""
+
+msgid ""
+"Explore ski tours from the Swiss Alpine Club. Zoom in to see routes, and tap "
+"one to view its details or save it."
+msgstr ""
+
+msgid ""
+"Marks the places SAC routes go to. A black dot is a summit or a pass. A ring "
+"is a hut."
+msgstr ""
+
+msgid ""
+"Shows your saved routes on the map. Open Saved routes to rename or share "
+"one, or to plan a trip from it."
+msgstr ""
+
+msgid ""
+"Shows your saved routes on the map. They stay on this device until you sign "
+"in. Sharing one or planning a trip needs an account."
+msgstr ""
+
+msgid ""
+"Shows the track you recorded on the selected day. Change the date to revisit "
+"another day in the mountains."
+msgstr ""
+
+msgid "Tap points on the map to draw and save a route."
+msgstr ""
+
+msgid "Upload GPX"
+msgstr ""
+
+msgid ""
+"Files without timestamps become routes. Files with timestamps become trips "
+"under Your recordings."
+msgstr ""
+
+msgid ""
+"Files become routes, saved on this device. When you sign in, files with "
+"timestamps become trips."
+msgstr ""
+
+msgid ""
+"A route is no guarantee of safety. Always check the avalanche bulletin and "
+"local conditions."
+msgstr ""
+
+msgid "Show places on map"
+msgstr ""
+
+msgid ""
+"Shows the resorts and villages you follow, and the pins you drop. Switched "
+"off, they stay in your lists."
+msgstr ""
+
+msgid "The regions and resorts you follow, and the pins you drop."
+msgstr ""
+
+msgid "Routes you’ve drawn, imported or saved for future use."
+msgstr ""
+
+msgid ""
+"Days you’ve planned or recorded in the mountains. You can share trips with "
+"others."
+msgstr ""
+
+msgid "Field reports you’ve contributed. Anyone can read them."
+msgstr ""
+
+msgid "Map areas stored on this device for offline use."
+msgstr ""
+
+msgid ""
+"<strong>Saved in your account.</strong> Your places and routes are available "
+"on every device you sign in on."
+msgstr ""
+
+msgid ""
+"<strong>Saved on this device.</strong> Sign in to sync your places and "
+"routes across devices."
+msgstr ""
+
+msgid "Danger level for each region"
+msgstr ""
+
+msgid "Experimental - use with caution"
+msgstr ""
+
+msgid "Your regions could not be loaded. Check your connection and try again."
+msgstr ""
+
+msgid "Loading your regions…"
+msgstr ""
+
+msgid "The forecast could not be loaded. Check your connection and try again."
+msgstr ""
+
+msgid "Loading the forecast…"
+msgstr ""
+
+msgid "Saved routes"
+msgstr ""
+
+msgid "no bulletin here"
+msgstr ""
+
+msgid "bulletin not loaded"
 msgstr ""
 
 msgid "Loading today…"
@@ -4618,13 +5362,10 @@ msgstr ""
 msgid "Trip notes"
 msgstr ""
 
-msgid "Plan a trip"
-msgstr ""
-
 msgid "Trips you organised or joined."
 msgstr ""
 
-msgid "Upcoming, then past"
+msgid "Coming up, then earlier"
 msgstr ""
 
 msgid "Your trips couldn't be loaded — check your connection."
@@ -4636,10 +5377,7 @@ msgstr ""
 msgid "Your routes couldn't be loaded."
 msgstr ""
 
-msgid "Untitled route"
-msgstr ""
-
-msgid "Sign in to see your trips."
+msgid "A trip is a day you share with other people, so it needs an account."
 msgstr ""
 
 msgid "That trip couldn't be opened — check your connection."
@@ -4670,6 +5408,29 @@ msgstr ""
 
 #, python-format
 msgid "Weather • Open-Meteo %(updated)s"
+msgstr ""
+
+#, python-format
+msgid "Weather points cover %(first)s to %(last)s."
+msgstr ""
+
+msgid "What happened, per the model"
+msgstr ""
+
+msgid "Snowfall"
+msgstr ""
+
+msgid "There is no Alpine forecast for this day."
+msgstr ""
+
+msgid "Go to today"
+msgstr ""
+
+msgid "Full Alpine forecast"
+msgstr ""
+
+msgid ""
+"Tap a resort or a village on the map, then its star, to see its weather here."
 msgstr ""
 
 msgid "Weather detail"
@@ -4792,16 +5553,7 @@ msgstr ""
 msgid "Operator"
 msgstr ""
 
-msgid "Website"
-msgstr ""
-
-msgid "Why it matters"
-msgstr ""
-
 msgid "Terrain, access or reputation — one sentence."
-msgstr ""
-
-msgid "Lifts"
 msgstr ""
 
 msgid "Runs"
@@ -4822,9 +5574,6 @@ msgstr ""
 msgid "Season closes"
 msgstr ""
 
-msgid "OpenFreeMap"
-msgstr ""
-
 msgid "Winter map"
 msgstr ""
 
@@ -4832,6 +5581,36 @@ msgid "IGN (FR)"
 msgstr ""
 
 msgid "basemap.at (AT)"
+msgstr ""
+
+msgid "Light winds at 3,000 m"
+msgstr ""
+
+msgid "Variable winds at 3,000 m"
+msgstr ""
+
+msgid "Northerly winds at 3,000 m"
+msgstr ""
+
+msgid "Northeasterly winds at 3,000 m"
+msgstr ""
+
+msgid "Easterly winds at 3,000 m"
+msgstr ""
+
+msgid "Southeasterly winds at 3,000 m"
+msgstr ""
+
+msgid "Southerly winds at 3,000 m"
+msgstr ""
+
+msgid "Southwesterly winds at 3,000 m"
+msgstr ""
+
+msgid "Westerly winds at 3,000 m"
+msgstr ""
+
+msgid "Northwesterly winds at 3,000 m"
 msgstr ""
 
 msgid "Connect an app — Snowdesk"
@@ -4933,7 +5712,7 @@ msgstr ""
 msgid "Go to your account"
 msgstr ""
 
-msgid "You haven't reported any observations yet."
+msgid "What you report from the mountain is listed here. Add the first with +."
 msgstr ""
 
 #, python-format
@@ -4946,10 +5725,10 @@ msgid "Delete %(kind)s"
 msgstr ""
 
 #, python-format
-msgid "Delete this %(kind)s report? It can't be recovered."
+msgid "Delete this %(kind)s observation? It can't be recovered."
 msgstr ""
 
-msgid "No reports in 3 days"
+msgid "No observations in 3 days"
 msgstr ""
 
 msgid "Recent"
@@ -4959,19 +5738,13 @@ msgstr ""
 msgid "Observed on %(day)s · %(n)s"
 msgstr ""
 
-msgid "Report"
+msgid "Sign in to add an observation"
 msgstr ""
 
-msgid "Report what you see"
+msgid "Add observation on the map"
 msgstr ""
 
-msgid "Sign in to report"
-msgstr ""
-
-msgid "Report on the map"
-msgstr ""
-
-msgid "Thank you for your report!"
+msgid "Thank you for your observation!"
 msgstr ""
 
 #, python-format
@@ -5021,6 +5794,22 @@ msgstr ""
 msgid "Tomorrow · %(day)s"
 msgstr ""
 
+msgid "Tomorrow"
+msgstr ""
+
+msgid "Yesterday"
+msgstr ""
+
+msgid "No danger rating"
+msgstr ""
+
+#, python-format
+msgid "%(weekday)s's bulletin isn't out yet."
+msgstr ""
+
+msgid "No bulletin for this day."
+msgstr ""
+
 msgid "Constant avalanche danger"
 msgstr ""
 
@@ -5059,10 +5848,51 @@ msgstr ""
 msgid "No change to the problems."
 msgstr ""
 
+msgid "Season"
+msgstr ""
+
+#, python-format
+msgid "%(area)s, %(country)s"
+msgstr ""
+
+#, python-format
+msgid "%(name)s is a touring area in %(place)s"
+msgstr ""
+
+#, python-format
+msgid "%(name)s is a ski resort in %(place)s"
+msgstr ""
+
+#, python-format
+msgid "%(name)s is a touring area"
+msgstr ""
+
+#, python-format
+msgid "%(name)s is a ski resort"
+msgstr ""
+
+#, python-format
+msgid "%(sentence)s, between %(base)s and %(top)s m"
+msgstr ""
+
+#, python-format
+msgid "Avalanche danger comes from %(provider)s's %(region)s bulletin."
+msgstr ""
+
+#, python-format
+msgid "Avalanche danger comes from the %(region)s bulletin."
+msgstr ""
+
+msgid "Also called"
+msgstr ""
+
 msgid "Base"
 msgstr ""
 
 msgid "Mid"
+msgstr ""
+
+msgid "Top"
 msgstr ""
 
 msgid "Stable snowpack"
@@ -5081,9 +5911,6 @@ msgid "Do not enter avalanche terrain"
 msgstr ""
 
 msgid "No assessment for this day"
-msgstr ""
-
-msgid "New snow"
 msgstr ""
 
 msgid "Wind slab"
@@ -5523,24 +6350,6 @@ msgstr ""
 msgid "North to south-east aspects, above 2200m"
 msgstr ""
 
-msgid "Switzerland"
-msgstr ""
-
-msgid "France"
-msgstr ""
-
-msgid "Austria"
-msgstr ""
-
-msgid "Italy"
-msgstr ""
-
-msgid "Germany"
-msgstr ""
-
-msgid "Slovenia"
-msgstr ""
-
 msgid "No new snow today"
 msgstr ""
 
@@ -5735,6 +6544,139 @@ msgstr ""
 msgid "Notes"
 msgstr ""
 
+#, python-format
+msgid "A bluebird day after %(cm)s cm of new snow on %(place)s."
+msgstr ""
+
+#, python-format
+msgid "%(cm)s cm of new snow on %(place)s in the last 48 hours."
+msgstr ""
+
+#, python-format
+msgid "%(cm)s cm of snow due on %(place)s today and tomorrow."
+msgstr ""
+
+#, python-format
+msgid "%(cm)s cm"
+msgstr ""
+
+msgid "Next 48 h"
+msgstr ""
+
+msgid "Last 48 h"
+msgstr ""
+
+#, python-format
+msgid "Daily update • %(region)s"
+msgstr ""
+
+#, python-format
+msgid "%(region)s region"
+msgstr ""
+
+#, python-format
+msgid "unchanged for %(days)s days"
+msgstr ""
+
+msgid "Sunny"
+msgstr ""
+
+msgid "Sunny spells"
+msgstr ""
+
+msgid "Cloudy"
+msgstr ""
+
+#, python-format
+msgid "%(problem)s on %(aspects)s, %(band)s."
+msgstr ""
+
+#, python-format
+msgid "%(problem)s on %(aspects)s."
+msgstr ""
+
+#, python-format
+msgid "%(problem)s, %(band)s."
+msgstr ""
+
+#, python-format
+msgid "%(problem)s."
+msgstr ""
+
+#, python-format
+msgid "Gusts to %(gust)s km/h, from the %(direction)s"
+msgstr ""
+
+#, python-format
+msgid "%(base_temp)s in %(base)s and %(top_temp)s on %(top)s"
+msgstr ""
+
+#, python-format
+msgid "%(base_temp)s in %(base)s"
+msgstr ""
+
+#, python-format
+msgid "%(sky)s, %(temps)s."
+msgstr ""
+
+#, python-format
+msgid "%(temps)s."
+msgstr ""
+
+msgid "The bulletin names no avalanche problem."
+msgstr ""
+
+#, python-format
+msgid "%(hours)s h"
+msgstr ""
+
+#, python-format
+msgid "%(resort)s · %(day)s"
+msgstr ""
+
+#, python-format
+msgid "Avalanche danger in the %(region)s region: %(level)s (%(figure)s)"
+msgstr ""
+
+#, python-format
+msgid "Avalanche danger in the %(region)s region: no rating"
+msgstr ""
+
+#, python-format
+msgid "%(danger)s, %(streak)s."
+msgstr ""
+
+#, python-format
+msgid "%(danger)s."
+msgstr ""
+
+#, python-format
+msgid "Main problem: %(sentence)s"
+msgstr ""
+
+#, python-format
+msgid "Snow forecast this week: %(total)s on %(place)s."
+msgstr ""
+
+#, python-format
+msgid "Weather: %(sentence)s"
+msgstr ""
+
+#, python-format
+msgid "%(weather)s Freezing level %(height)s."
+msgstr ""
+
+msgid ""
+"Swipe for the snow this week, the avalanche problems, the weather by height "
+"and the snowpack. Plan your line on the live map: link in bio."
+msgstr ""
+
+#, python-format
+msgid ""
+"Source: %(provider)s avalanche bulletin, issued %(issued)s. Weather: Open-"
+"Meteo. Not a substitute for the full bulletin or your own judgement."
+msgstr ""
+
 msgid "Source:"
 msgstr ""
 
@@ -5753,10 +6695,6 @@ msgstr ""
 
 #, python-format
 msgid "Danger level %(level)s, %(sub)s"
-msgstr ""
-
-#, python-format
-msgid "Danger level %(level)s"
 msgstr ""
 
 msgid "See description below"
@@ -5806,6 +6744,272 @@ msgid "Avalanche bulletin for %(name)s."
 msgstr ""
 
 msgid "See this region on the map"
+msgstr ""
+
+msgid "Ask Claude about the snow · Snowdesk"
+msgstr ""
+
+msgid ""
+"Connect Snowdesk to Claude or ChatGPT and ask about avalanche danger, "
+"avalanche problems, new snow and your trips in your own words. Real example "
+"answers, the connector address and three setup steps."
+msgstr ""
+
+msgid ""
+"Claude answering “What are the conditions like in Verbier today?” from "
+"Snowdesk."
+msgstr ""
+
+msgid "Snowdesk in Claude"
+msgstr ""
+
+msgid "Ask Claude about the snow."
+msgstr ""
+
+msgid ""
+"Danger, avalanche problems, new snow, the forecast and your trips, for every "
+"region Snowdesk covers in Switzerland, Austria, Italy and France. In your "
+"own words, with the source in every answer."
+msgstr ""
+
+msgid "Free with a Snowdesk account."
+msgstr ""
+
+msgid "Set up in a minute"
+msgstr ""
+
+msgid "Is the danger rising or falling in Verbier?"
+msgstr ""
+
+msgid "SLF bulletins · Martigny–Verbier (CH-4115) · 25 Nov – 1 Dec"
+msgstr ""
+
+msgid "What you can ask"
+msgstr ""
+
+#, python-format
+msgid "Real answers from %(day)s."
+msgstr ""
+
+msgid "What should I watch for in Zermatt today?"
+msgstr ""
+
+msgid "SLF bulletin · Zermatt (CH-4222) · 1 Dec"
+msgstr ""
+
+msgid "This week"
+msgstr ""
+
+msgid "Where to go"
+msgstr ""
+
+msgid "Which Valais regions are quietest today?"
+msgstr ""
+
+msgid "SLF bulletins · Valais (CH-4) · 1 Dec"
+msgstr ""
+
+msgid "On a map"
+msgstr ""
+
+msgid "Show me the danger map for the Valais"
+msgstr ""
+
+msgid "Interactive map · SLF bulletins · Valais (CH-4) · 1 Dec"
+msgstr ""
+
+msgid "Plan a tour from Arolla on Saturday for two of us"
+msgstr ""
+
+msgid "SAC route · Snowdesk forecast · Arolla · 5 Dec · your trips"
+msgstr ""
+
+msgid "How much snow has fallen at Verbier this week?"
+msgstr ""
+
+msgid "Open-Meteo · Ruinettes, 2,177 m · 25 Nov – 1 Dec"
+msgstr ""
+
+msgid ""
+"Works in Claude on the web, desktop and phone, in ChatGPT, and in any "
+"assistant that supports MCP connectors."
+msgstr ""
+
+msgid "Your assistant"
+msgstr ""
+
+msgid "Open Claude's plugins"
+msgstr ""
+
+msgid "Paste the Snowdesk address"
+msgstr ""
+
+msgid "Approve on Snowdesk"
+msgstr ""
+
+msgid "Any other assistant that supports MCP connectors connects the same way."
+msgstr ""
+
+msgid "Open ChatGPT's plugins"
+msgstr ""
+
+msgid ""
+"Adding your own MCP server depends on your ChatGPT plan. <a "
+"class=\"underline text-text-1\" href=\"https://help.openai.com/en/"
+"articles/12584461-developer-mode-and-mcp-apps-in-chatgpt\" rel=\"noopener\" "
+"data-testid=\"chatgpt-help-link\">OpenAI lists which plans can</a>."
+msgstr ""
+
+msgid "About the answers"
+msgstr ""
+
+msgid "Every answer says where it's from"
+msgstr ""
+
+msgid "The region, the day and the bulletin, so you can check it."
+msgstr ""
+
+msgid "The bulletin is the authority"
+msgstr ""
+
+msgid ""
+"An assistant summarises it. Read the bulletin itself before you decide on "
+"the mountain."
+msgstr ""
+
+msgid "Disconnect any time"
+msgstr ""
+
+#, python-format
+msgid ""
+"Every assistant you connect is listed under Connected apps in <a "
+"class=\"underline text-text-1\" href=\"%(settings_url)s\" data-"
+"testid=\"claude-settings-link\">your settings</a>, where you can disconnect "
+"it."
+msgstr ""
+
+msgid "Copied"
+msgstr ""
+
+msgid "Copy the connector address"
+msgstr ""
+
+msgid "Copy"
+msgstr ""
+
+msgid "Here's the danger map. Tap a region to ask about it."
+msgstr ""
+
+msgid ""
+"An example of the danger map in the chat: the Swiss warning regions coloured "
+"by danger level."
+msgstr ""
+
+msgid "Picture of the map on 25 October."
+msgstr ""
+
+msgid ""
+"One problem: <strong>persistent weak layers</strong> in the old snowpack, on "
+"shady slopes (north-west round to east) above about 2,400 m. Triggering is "
+"rare, but an avalanche can be quite large and the spots are hard to "
+"recognise, so the SLF advises defensive route choice."
+msgstr ""
+
+msgid ""
+"All 27 Valais regions are at <strong>Moderate</strong> today, so the rating "
+"doesn't pick one out. The problems do: Verbier has no distinct problem up "
+"high, only gliding snow on grassy slopes lower down. Saas Fee and Leukerbad "
+"both have an old weak layer on shady slopes above 2,400 m."
+msgstr ""
+
+msgid "Martigny–Verbier"
+msgstr ""
+
+msgid "Moderate · no distinct problem up high, gliding snow lower down"
+msgstr ""
+
+msgid "Saas Fee"
+msgstr ""
+
+msgid "Moderate · old weak layer above 2,400 m"
+msgstr ""
+
+msgid "Leukerbad – Lötschental"
+msgstr ""
+
+msgid "Moderate · old weak layer, gliding snow lower down"
+msgstr ""
+
+msgid ""
+"About <strong>6 cm</strong> at Ruinettes (2,177 m), nearly all of it on "
+"Thursday 26 November. It has been dry since, with the freezing level up to "
+"3,000 m at the weekend."
+msgstr ""
+
+msgid ""
+"<strong>Falling.</strong> Martigny–Verbier dropped from "
+"<strong>Considerable</strong> to <strong>Moderate</strong> on 27 November "
+"and has stayed at Moderate for five days."
+msgstr ""
+
+msgid ""
+"The <strong>Cabane des Vignettes</strong> from Arolla has the least steep "
+"ground of the hut tours nearby: 1,196 m up, about 4 hours, and a clear, cold "
+"forecast. Saturday's bulletin isn't out yet, so check it on Friday evening. "
+"I've saved it to your trips."
+msgstr ""
+
+msgid "Cabane des Vignettes"
+msgstr ""
+
+msgid "Sat 5 Dec · ↑ 1,196 m · 4 h · 2 people"
+msgstr ""
+
+#, python-format
+msgid ""
+"%(name)s sends you to Snowdesk to sign in and approve. You need a free "
+"Snowdesk account with a confirmed email address."
+msgstr ""
+
+msgid "ChatGPT · Settings · Plugins"
+msgstr ""
+
+msgid "Add"
+msgstr ""
+
+msgid "Browse plugins"
+msgstr ""
+
+msgid "Add MCP server"
+msgstr ""
+
+msgid ""
+"In ChatGPT, open Settings, then Plugins, choose Add and then Add MCP server."
+msgstr ""
+
+msgid "Server URL · Authentication: OAuth"
+msgstr ""
+
+msgid "Name it Snowdesk, paste the address above and choose OAuth."
+msgstr ""
+
+msgid "Claude · Plugins"
+msgstr ""
+
+msgid "Add custom connector"
+msgstr ""
+
+msgid ""
+"Open <a class=\"underline text-text-1\" href=\"https://claude.ai/plugins\" "
+"data-testid=\"claude-plugins-link\">claude.ai/plugins</a>, choose Add and "
+"then Add custom connector. The link works from Claude's desktop app too, "
+"which tucks the page away."
+msgstr ""
+
+msgid "URL"
+msgstr ""
+
+msgid "Name it Snowdesk and paste the address above."
 msgstr ""
 
 msgid "Colophon"
@@ -5870,6 +7074,15 @@ msgid ""
 msgstr ""
 
 msgid ""
+"<a class=\"underline\" href=\"https://avalanche.report\" target=\"_blank\" "
+"rel=\"noopener\">Avalanche.report (ALBINA)</a> — avalanche bulletins for "
+"Austria and northern Italy, from every Austrian and northern-Italian warning "
+"service, licensed under <a class=\"underline\" href=\"https://"
+"creativecommons.org/licenses/by/4.0/\" target=\"_blank\" rel=\"noopener\">CC "
+"BY 4.0</a>"
+msgstr ""
+
+msgid ""
 "<a class=\"underline\" href=\"https://meteofrance.com/meteo-montagne\" "
 "target=\"_blank\" rel=\"noopener\">Météo-France</a> — avalanche bulletins "
 "(BRA) for the French mountain ranges, used under the <a class=\"underline\" "
@@ -5887,13 +7100,6 @@ msgid ""
 msgstr ""
 
 msgid ""
-"<a class=\"underline\" href=\"https://www.geonames.org/\" target=\"_blank\" "
-"rel=\"noopener\">GeoNames</a> — the other names a place is found by in "
-"search, licensed under <a class=\"underline\" href=\"https://creativecommons."
-"org/licenses/by/4.0/\" target=\"_blank\" rel=\"noopener\">CC BY 4.0</a>"
-msgstr ""
-
-msgid ""
 "<a class=\"underline\" href=\"https://www.sac-cas.ch/\" target=\"_blank\" "
 "rel=\"noopener\">Swiss Alpine Club SAC</a> and <a class=\"underline\" "
 "href=\"https://www.swisstopo.admin.ch/\" target=\"_blank\" "
@@ -5905,6 +7111,13 @@ msgid ""
 "free-geodata-and-geoservices\" target=\"_blank\" rel=\"noopener\">terms for "
 "free geodata</a>. A route on the map is a guide to where a tour usually "
 "goes, not a judgement of whether it is safe today"
+msgstr ""
+
+msgid ""
+"<a class=\"underline\" href=\"https://www.geonames.org/\" target=\"_blank\" "
+"rel=\"noopener\">GeoNames</a> — the other names a place is found by in "
+"search, licensed under <a class=\"underline\" href=\"https://creativecommons."
+"org/licenses/by/4.0/\" target=\"_blank\" rel=\"noopener\">CC BY 4.0</a>"
 msgstr ""
 
 msgid "— region boundaries and danger/problem iconography"
@@ -6103,6 +7316,9 @@ msgid ""
 "<strong class=\"text-text-1\">SnowSafe.</strong> Roughly seventeen regions "
 "across the Austrian LWDs, Bavaria, northern Italy, Slovenia, Slovakia, "
 "Czechia, Poland, Iceland and Norway. No Switzerland and no France."
+msgstr ""
+
+msgid "France"
 msgstr ""
 
 msgid ""
@@ -6786,16 +8002,16 @@ msgstr ""
 msgid "The timeline"
 msgstr ""
 
-msgid "Conditions and Terrain"
+msgid "The Conditions switch"
 msgstr ""
 
 msgid "Weather on the map"
 msgstr ""
 
-msgid "Problem terrain"
+msgid "Munter pace"
 msgstr ""
 
-msgid "Routes, plans and tours"
+msgid "Routes and trips"
 msgstr ""
 
 msgid "The meeting point"
@@ -6816,6 +8032,18 @@ msgstr ""
 msgid "Sync log"
 msgstr ""
 
+msgid "On a computer or a tablet."
+msgstr ""
+
+msgid "On a computer, a tablet or in a browser."
+msgstr ""
+
+msgid "On a phone."
+msgstr ""
+
+msgid "In the app on a phone."
+msgstr ""
+
 msgid ""
 "Snowdesk accounts are passwordless by default: enter your email address and "
 "follow the link that's sent to you &mdash; no password to remember. You can "
@@ -6826,17 +8054,20 @@ msgstr ""
 msgid ""
 "An account holds the things you save: the places and regions you pin, the "
 "routes you upload, the trips you plan, and the map areas you download to "
-"read offline. All of it is private to you, and everything except a field "
-"observation stays that way."
+"read offline. You can pin places and regions, save an SAC tour, draw a route "
+"and upload a file without one; they stay on that device until you sign in, "
+"and then move into your account. All of it is private to you, and everything "
+"except a field observation stays that way."
 msgstr ""
 
 #, python-format
 msgid ""
 "Snowdesk can tell you when the avalanche bulletin changes for a place you "
-"have saved: a push notification on a device you allow, with email as the "
-"fallback (or always, if you prefer). Alerts are off until you turn them on "
-"in <a class=\"underline\" href=\"%(settings_url)s\">your account settings</"
-"a>. Apart from alerts, the only email Snowdesk sends is a sign-in link, a "
+"have saved, or when 20 cm or more of snow is forecast there: a push "
+"notification on a device you allow, with email as the fallback (or always, "
+"if you prefer). Alerts are off until you turn them on in <a "
+"class=\"underline\" href=\"%(settings_url)s\">your account settings</a>. "
+"Apart from alerts, the only email Snowdesk sends is a sign-in link, a "
 "password reset, or a confirmation that you changed your address."
 msgstr ""
 
@@ -6848,65 +8079,124 @@ msgid ""
 msgstr ""
 
 msgid ""
-"&ldquo;Sync with map terrain&rdquo;, under Avalanche bulletins in the layers "
-"menu, is on to start with. It paints every region&rsquo;s ground of 30 "
-"degrees and steeper by what that region&rsquo;s own bulletin says about it "
-"that day: where a problem&rsquo;s aspects and heights take in a slope, the "
-"slope is painted in the colour of that problem&rsquo;s danger level. Where "
-"two problems overlap, the higher level wins, and a day with a morning and an "
-"afternoon bulletin shows the worse of the two. It paints from zoom 11, and "
-"where it paints, a region&rsquo;s own danger colour steps aside. The switch "
-"of the same name under a region&rsquo;s bulletin is the same setting: "
-"switching it on in either place turns it on for the whole map, and it stays "
-"on as you move from region to region."
+"Zoom in on the Swiss mountains and the map picks out, in purple, the slopes "
+"where the avalanche risk is raised that day. The region keeps its danger "
+"colour underneath."
 msgstr ""
 
 msgid ""
-"<strong>Unpainted is not &ldquo;safe&rdquo;.</strong> Steep ground that no "
-"problem describes is left clear. A bulletin&rsquo;s aspects and heights mark "
-"where a problem is most pronounced, not a line beyond which it stops, so "
-"much of the steep ground on any day falls outside them and can still slide."
+"The map around Verbier, zoomed out: every region is filled with one orange "
+"danger colour."
+msgstr ""
+
+msgid "Zoomed out"
+msgstr ""
+
+msgid "One danger colour for each region."
 msgstr ""
 
 msgid ""
-"Some problems cannot be placed slope by slope. One bounded by the treeline "
-"has no height we can test, and one whose aspects come only from the "
-"bulletin&rsquo;s text cannot be read as precisely as the structured ones. "
-"Ground such a problem may describe is painted a flat grey, &ldquo;described, "
-"can&rsquo;t be placed&rdquo;, rather than as a match or a miss."
+"The map around Mont Fort, above Verbier, zoomed in on the same day: the "
+"steep faces and the ground right beside them are dark purple with light "
+"purple edges, over the region’s pale orange."
+msgstr ""
+
+msgid "Zoomed in"
+msgstr ""
+
+msgid "The slopes themselves, on the same day."
+msgstr ""
+
+msgid "What the colours mean"
+msgstr ""
+
+msgid "<strong>Dark purple</strong> is high risk."
+msgstr ""
+
+msgid "<strong>Light purple</strong> is elevated risk."
 msgstr ""
 
 msgid ""
-"The terrain shows from zoom level 12, roughly a valley across the screen; "
-"further out the map shows each region&rsquo;s danger colour as usual, and "
-"switching it on from a region&rsquo;s panel takes the map there. Ground the "
-"terrain data has nothing for is hatched in slate."
+"<strong>Slopes that are not purple may still be dangerous.</strong> "
+"Accidents happen there too."
 msgstr ""
 
 msgid ""
-"The change happens by itself as you zoom in past level 12, and the first "
-"time it does on a device, a card on the map says what has changed and names "
-"the colours."
+"Ground beside a steep slope is coloured too. The map goes by the steepest "
+"ground within 40 metres, so a flat spot in a steep face still counts as "
+"steep."
+msgstr ""
+
+msgid ""
+"The colours come from SLABS, a published risk model. It looks at how steep "
+"the slope is, how high it is, which way it faces and the day&rsquo;s danger "
+"level, then compares it with the average point on a ski tour. We rebuilt the "
+"model from its published figures, so use it to start planning, not to decide."
+msgstr ""
+
+msgid "Some days look different"
+msgstr ""
+
+msgid ""
+"The map near Davos on a day at danger level 4: the steep slopes the bulletin "
+"describes are dark purple, over the region’s pale red."
+msgstr ""
+
+msgid ""
+"Near Davos at danger level 4, High. The slopes the bulletin describes are "
+"all dark purple."
+msgstr ""
+
+msgid ""
+"The model does not cover danger levels 4 and 5, days when wet or gliding "
+"snow is the main problem, or days when the bulletin gives no clear height. "
+"On those days the slopes the bulletin describes are all dark purple."
+msgstr ""
+
+msgid ""
+"Grey slopes may have a problem, but the bulletin does not say exactly where. "
+"Hatched ground has no terrain data."
 msgstr ""
 
 msgid "What it cannot tell you"
 msgstr ""
 
 msgid ""
-"It does not show runout zones. An avalanche released on painted ground can "
-"run far onto gentle ground below, which is never painted."
+"Where an avalanche will stop. A slide from above can run far past the purple "
+"ground."
 msgstr ""
 
 msgid ""
-"It shows where the bulletin describes its problems, not a hazard map and "
-"never a verdict on whether to ski a slope. Read the bulletin under the "
-"switch; the layer is a way of finding the slopes it is talking about."
+"Whether to ski a slope. It cannot see the snow in front of you or your "
+"group. Read the bulletin first."
 msgstr ""
 
 msgid ""
-"It covers Switzerland only, because the terrain data is swisstopo&rsquo;s "
-"swissALTI3D elevation model. A region elsewhere has no switch and keeps its "
-"danger colour."
+"Anything outside Switzerland. Regions elsewhere show their danger colour "
+"alone."
+msgstr ""
+
+msgid "Turn it on or off"
+msgstr ""
+
+msgid ""
+"The switch is Highlight problem terrain, in the Avalanche tab. It is on to "
+"start with, and goes off and on with Avalanche bulletin above it. Its "
+"choices are under Display settings in the same tab: tap Highlight problem "
+"terrain there."
+msgstr ""
+
+msgid ""
+"It is on to start with. The switch is &ldquo;Highlight problem "
+"terrain&rdquo;, under Avalanche bulletin in the layers menu, and it goes off "
+"and on with the bulletin. The one in each Swiss region&rsquo;s panel is the "
+"same switch, and either one changes the whole map."
+msgstr ""
+
+msgid ""
+"Tap its name in the layers menu for two choices. You can go by the slope at "
+"the point instead of within 40 metres, or leave ground under 30 degrees "
+"clear."
 msgstr ""
 
 msgid ""
@@ -6961,34 +8251,13 @@ msgid ""
 "outline and do nothing."
 msgstr ""
 
-msgid ""
-"You can ask Claude about conditions in your own words, such as \"What are "
-"the conditions like in Verbier today?\" or \"How has the danger moved in the "
-"Valais this week?\". Claude answers from the same bulletins and forecasts as "
-"the map, and says which region and day the answer is from."
-msgstr ""
-
-msgid ""
-"To connect, open Claude's settings, go to Connectors and add a custom "
-"connector with this address:"
-msgstr ""
-
-msgid ""
-"Claude sends you to Snowdesk to sign in and approve the connection. You need "
-"a free Snowdesk account with a confirmed email address. Any other assistant "
-"that supports MCP connectors connects the same way."
-msgstr ""
-
 #, python-format
 msgid ""
-"Every assistant you connect is listed under \"Connected apps\" in <a "
-"class=\"underline\" href=\"%(settings_url)s\">your account settings</a>, "
-"where you can disconnect it."
-msgstr ""
-
-msgid ""
-"The bulletin is still the authority. An assistant can summarise it, but "
-"check the bulletin itself before you make a decision on the mountain."
+"Connect Snowdesk to Claude, ChatGPT or another assistant that supports MCP "
+"connectors, and ask about conditions in your own words. Example answers, the "
+"address to paste and the setup steps are at <a class=\"underline break-all\" "
+"href=\"%(claude_url)s\" data-testid=\"help-claude-"
+"link\">%(SITE_BASE_URL)s%(claude_url)s</a>."
 msgstr ""
 
 msgid ""
@@ -6997,6 +8266,11 @@ msgid ""
 "where there is no signal. The framed-square button on the right of the map "
 "opens \"Downloads\": everything you have stored, the space it takes, and the "
 "way to add more."
+msgstr ""
+
+msgid ""
+"Open the Saved tab and tap Downloads, then + to frame an area. A region’s "
+"own sheet has a download button too."
 msgstr ""
 
 msgid ""
@@ -7097,24 +8371,45 @@ msgstr ""
 
 msgid ""
 "Places let you pin specific spots &mdash; a trailhead, a car park, a "
-"favourite line &mdash; directly on the map. Sign in and tap Places, the pin "
-"at the top of the roundels on the left of the map: it opens Saved on Places. "
-"Tap + to add a pin, then tap Place pin to drop it in the middle of the map. "
-"Move the map under the pin to set it exactly, with one hand, then tap Save "
-"pin to name it; the map still moves under the pin while you do."
+"favourite line &mdash; directly on the map. Tap Places, the pin at the top "
+"of the roundels on the left of the map: it opens Saved on Places. Tap + to "
+"add a pin, then tap Place pin to drop it in the middle of the map. Move the "
+"map under the pin to set it exactly, with one hand, then tap Save pin to "
+"name it; the map still moves under the pin while you do."
 msgstr ""
 
 msgid ""
 "Places lists the regions and resorts you follow, with the pins you dropped "
 "in each. Saved also holds your routes, trips, observations and the areas "
 "downloaded to this device, one tab each. The \"Show on the map\" switch at "
-"the foot draws your pins, as the Places row in the layers menu does."
+"the foot draws or hides your saved resorts and pins, as the Places row in "
+"the layers menu does."
+msgstr ""
+
+msgid ""
+"You do not need an account to save a place. Until you sign in, your places "
+"are kept on this device only, and a browser may delete them if you do not "
+"visit for a while. Signing in moves them into your account, where every "
+"device you use shows them, and lets you turn on alerts."
+msgstr ""
+
+msgid ""
+"The Saved tab opens on a switch, which shows or hides your places on the "
+"map, and five rows: Places, Routes, Trips, Observations and Downloads. Tap "
+"one to open its list, where + adds to it. The button at the top of a list "
+"goes back to the five rows, or to the panel you came from."
 msgstr ""
 
 msgid ""
 "To pin a resort, open it and press the star in its header. A pinned resort "
 "turns blue on the map, and search lists it under \"Pinned resorts\" before "
 "you type anything, beside the regions you have pinned."
+msgstr ""
+
+msgid ""
+"The Avalanche tab lists each region you follow, or that a resort you follow "
+"is in, with the danger on the map’s day. The Weather tab lists your places "
+"with their forecast. A red dot on Avalanche means a new alert."
 msgstr ""
 
 msgid ""
@@ -7131,43 +8426,41 @@ msgid ""
 "are back online."
 msgstr ""
 
-msgid ""
-"Snowdesk can be installed as an app on your phone or computer. Look for an "
-"\"Install\" or \"Add to Home Screen\" option in your browser's address bar "
-"or share menu &mdash; once installed, it opens in its own window without any "
-"browser chrome."
+msgid "Your phone"
+msgstr ""
+
+msgid "iPhone & iPad"
+msgstr ""
+
+msgid "••• then Share"
+msgstr ""
+
+msgid "Add to Home Screen"
+msgstr ""
+
+msgid "Tap ⋮"
+msgstr ""
+
+msgid "Add to home screen"
+msgstr ""
+
+msgid "Install"
 msgstr ""
 
 msgid ""
-"Pages you have already visited load instantly on repeat visits, and keep "
-"working with no connection, because both the app and the data behind those "
-"pages are kept on your device. Snowdesk always asks the network first and "
-"only falls back to what it holds."
+"Saved places or routes without an account? <strong class=\"font-semibold "
+"text-text-1\">Sign in before installing</strong>, or they stay in the "
+"browser."
 msgstr ""
 
 msgid ""
-"That means a rating you see offline is the last one this device fetched, not "
-"necessarily the one in force. The signal symbol at the top of every page "
-"tells you which it is: struck through whenever the connection is failing, or "
-"has failed often enough that Snowdesk has stopped trying and is serving "
-"stored data only. Tap it for how long ago this device last reached the "
-"server. Check that before you trust a rating, and reload once you have "
-"signal."
+"Offline, you see the <strong class=\"font-semibold text-text-1\">last rating "
+"this device fetched</strong>."
 msgstr ""
 
 msgid ""
-"You can also stop Snowdesk using the network yourself. Tap the signal symbol "
-"at the top of any page and turn on \"Offline mode\" &mdash; before you lose "
-"coverage, or to spare a metered or roaming connection &mdash; and the app "
-"runs from what it has already stored. It stays on until you turn it off "
-"again: Snowdesk will not quietly reconnect. While it is on, that symbol is "
-"struck through, much like aeroplane mode on a phone, and the same menu tells "
-"you how old the stored data is and offers the way back."
-msgstr ""
-
-msgid ""
-"The background map is the exception: it is stored only for the areas you "
-"download yourself &mdash; see \"Offline downloads\" above."
+"The map works offline only in <strong class=\"font-semibold text-"
+"text-1\">areas you download</strong>."
 msgstr ""
 
 msgid ""
@@ -7177,27 +8470,37 @@ msgid ""
 msgstr ""
 
 msgid ""
-"The switch on the right of a row says whether that layer is drawn. A row "
-"with an arrow also has options: tap its name to see them, and the back arrow "
-"to return. The line under a row's name says what its options are set to, and "
-"the count at the top of the menu says how many layers are on altogether."
+"Each layer has one switch, in the tab it belongs to: danger, problem terrain "
+"and observations in Avalanche, forecasts in Weather, steep terrain and "
+"wildlife rest zones in Terrain, SAC routes, summits and huts, your routes "
+"and your recordings in Routes, and your places in Saved. How a layer is "
+"drawn is under Display settings in the same tab. The layers menu has what "
+"belongs to no tab: the region outlines, the map underneath, and your "
+"downloads."
 msgstr ""
 
 msgid ""
-"Avalanche bulletins paints each region in its danger colour. Its options "
-"have one row per bulletin provider &mdash; SLF (CH), Météo-France (FR) and "
-"ALBINA (AT, IT) &mdash; each covering the countries that provider publishes "
-"for. Switching one off takes its bulletins off the map, which is the way to "
-"look at one country's picture on its own. Switzerland is on to start with."
+"The switch on the right of a row says whether that layer is drawn. A row "
+"with an arrow also has options: tap its name to see them, and the back arrow "
+"to return. The line under a row's name says what its options are set to."
+msgstr ""
+
+msgid ""
+"Avalanche bulletin paints each region in its danger colour. Its options have "
+"one row per bulletin provider &mdash; SLF (CH), Météo-France (FR) and ALBINA "
+"(AT, IT) &mdash; each covering the countries that provider publishes for. "
+"Switching one off takes its bulletins off the map, which is the way to look "
+"at one country's picture on its own. Switzerland is on to start with."
 msgstr ""
 
 msgid ""
 "Under the providers, \"Bulletin opacity\" sets how strongly the danger "
 "colour paints: four steps up to full, so you can read the terrain underneath "
-"without losing the bulletin altogether. Switching the bulletins off and on "
-"again brings back the strength you left them at. \"Sync with map terrain\" "
-"is there too, and on to start with: it paints the slopes the day's bulletin "
-"describes, from zoom 11, in Switzerland."
+"without losing the bulletin altogether. Switching the bulletin off and on "
+"again brings back the strength you left it at. \"Highlight problem terrain\" "
+"is on to start with: it draws the slopes the day's bulletin points to in "
+"purple, from zoom 11, in Switzerland. It needs the bulletin, so it goes off "
+"and on with it, and the opacity setting does not change it."
 msgstr ""
 
 msgid ""
@@ -7248,11 +8551,11 @@ msgstr ""
 
 msgid ""
 "Places draws your own saved places, and Routes draws your routes and your "
-"planned trips. Both need an account: tapping one while you are signed out "
+"planned trips. Routes needs an account: tapping it while you are signed out "
 "offers you the way in rather than switching on a layer with nothing in it. "
 "Each panel has its own \"Show on the map\" switch, which is the same setting "
-"as the switch here. Your recordings are not part of Routes: Your season "
-"draws them, each on its own day."
+"as the switch here. Your recordings are not part of Routes: they have their "
+"own switch, and each is drawn on its own day."
 msgstr ""
 
 msgid ""
@@ -7261,15 +8564,16 @@ msgid ""
 msgstr ""
 
 msgid ""
-"Your season, in Conditions under Observations, draws your recordings from "
-"the day the date row shows, and none while Conditions is off. It is ticked "
-"to start with, needs an account, and works whether Routes is on or off."
+"Your recordings, in Conditions under Observations, draws what you recorded "
+"on the day the date row shows, and none while Conditions is off. It is "
+"ticked to start with, needs an account, and works whether Routes is on or "
+"off."
 msgstr ""
 
 msgid ""
-"Your season, under Observations, draws your recordings from the day the date "
-"row shows. It is ticked to start with, needs an account, and works whether "
-"Routes is on or off."
+"Your recordings, under Observations, draws what you recorded on the day the "
+"date row shows. It is ticked to start with, needs an account, and works "
+"whether Routes is on or off."
 msgstr ""
 
 msgid ""
@@ -7301,14 +8605,21 @@ msgstr ""
 msgid ""
 "The map colours every region by its avalanche danger level for the date "
 "being shown, from pale green (Low) through to red (Very High). Tap a region "
-"to select it: its name and that day's rating appear in the header above the "
-"map, along with a link to the full bulletin."
+"to open its panel, with that day's rating and a link to the full bulletin."
 msgstr ""
 
 msgid ""
 "The magnifier searches regions and resorts by name and jumps straight to "
 "one. The crosshair centres the map on where you are, if you let your browser "
 "share your position."
+msgstr ""
+
+msgid ""
+"The five tabs along the bottom each open a panel over the one map: "
+"Avalanche, Weather, Terrain, Routes and Saved. A tab is blue while one of "
+"its layers is on the map, and the “?” in a panel turns it over to say how it "
+"works. The date, search, layers, the crosshair, the zoom and the 3D switch "
+"stay on the map, and the “?” there says what each one does."
 msgstr ""
 
 msgid ""
@@ -7332,7 +8643,7 @@ msgid ""
 "Tap it for zoom-out and zoom-in buttons, if you would rather not pinch or "
 "scroll, and a scale showing where you are between the widest view and the "
 "closest. Some layers only appear once you are zoomed in far enough: the "
-"terrain filter and the slope layer from level 12, and a route's slope "
+"terrain filter and the slope layer from level 11, and a route's slope "
 "colours from level 14. While one is switched on, the scale marks the level "
 "it starts at."
 msgstr ""
@@ -7343,8 +8654,8 @@ msgid ""
 msgstr ""
 
 msgid ""
-"A community-reports overlay shows anonymised, publicly-shared observations "
-"from other Snowdesk users on the map."
+"The Observations layer shows anonymised, publicly shared observations from "
+"other Snowdesk users on the map."
 msgstr ""
 
 msgid ""
@@ -7355,8 +8666,13 @@ msgstr ""
 msgid ""
 "The (i) button at the bottom left of the map opens its key. It lists only "
 "what is drawn where you are looking: pan to another valley or zoom out, and "
-"the key follows. Its \"All keys & sources\" page lists everything the map "
-"can show, and who the data is from."
+"the key follows. Its \"Show all\" link lists everything the map can show, "
+"and who the data is from."
+msgstr ""
+
+msgid ""
+"The (i) is above the bar, at the bottom left of the map. The “?” menu opens "
+"the key too."
 msgstr ""
 
 msgid ""
@@ -7367,18 +8683,22 @@ msgid ""
 msgstr ""
 
 msgid ""
-"With \"Sync with map terrain\" on, the steep ground an avalanche problem in "
-"the bulletin describes is painted in that problem's danger colour, from zoom "
-"11 in Switzerland. The colours are the danger scale's, so the key does not "
-"repeat them, and they follow the bulletin opacity setting. Steep ground no "
-"problem describes is left unpainted, which is not the same as safe; hatching "
-"is ground the terrain data does not cover."
+"With \"Highlight problem terrain\" on, steep ground and the ground right "
+"beside it are painted from zoom 11 in Switzerland, over the region's danger "
+"colour: light purple where a risk model rates them elevated, dark purple "
+"where it rates them high. On days the model does not cover, all the ground "
+"an avalanche problem describes is dark purple. The rest is left unpainted, "
+"which is not the same as safe; hatching is ground the terrain data does not "
+"cover. It is a planning starting point, not a verdict."
+msgstr ""
+
+msgid "Field observations"
 msgstr ""
 
 msgid ""
-"Reports from people out on the snow, one pin each, by what they saw: warning "
-"signs, the snow surface, or the trail. A filled pin was reported on the "
-"map's day; a ring, in the three days before."
+"Observations from people out on the snow, one pin each, by what they saw: "
+"warning signs, the snow surface, or the trail. A filled pin was recorded on "
+"the map's day; a ring, in the three days before."
 msgstr ""
 
 msgid ""
@@ -7407,13 +8727,37 @@ msgid ""
 "another day."
 msgstr ""
 
+msgid "Your trips and routes"
+msgstr ""
+
 msgid ""
-"A saved route is drawn as its legs, each running between two transitions and "
-"numbered along the track: dashed where it climbs, solid where it descends. A "
-"route whose legs are not worked out yet is one plain line. Close in, from "
-"zoom 14, the line is coloured by the slope of the ground under it instead. A "
-"dot marks the start and a chequered flag the finish. Press a leg on the "
-"route's profile to highlight it, or tap the line to read one point."
+"Your planned trips and routes are on the map while Routes is on: a planned "
+"trip is dashed blue, any other route magenta. A recorded trip is solid "
+"green, its lift rides thin, dashed and grey, and it is drawn only on its own "
+"day, through Your recordings."
+msgstr ""
+
+msgid ""
+"With Conditions on, while the day the map shows has a recording, the key "
+"beside the (i) button reads Your recordings with that day, its distance and "
+"its descent, added together on a day you recorded more than once."
+msgstr ""
+
+msgid ""
+"While the day the map shows has a recording, the key beside the (i) button "
+"reads Your recordings with that day, its distance and its descent, added "
+"together on a day you recorded more than once."
+msgstr ""
+
+msgid ""
+"The line you open is drawn as its legs, each running between two transitions "
+"and numbered along the track: dashed where it climbs, solid where it "
+"descends. Close in, from zoom 14, it is coloured by the slope of the ground "
+"under it instead. A dot marks the start and a chequered flag the finish. In "
+"Switzerland, a light purple band behind the line marks where it crosses "
+"elevated-risk ground on the day shown, and a wider dark purple band where it "
+"crosses high-risk ground; the route's profile has the same bands. No band is "
+"not the same as safe. Tap the line or its profile to read one point."
 msgstr ""
 
 msgid ""
@@ -7442,74 +8786,125 @@ msgid ""
 msgstr ""
 
 msgid ""
-"Snowdesk has two maps. Conditions shows the mountains on a day: avalanche "
-"danger, the weather and what people have seen. It shows today unless you "
-"pick another date. Terrain shows the mountains themselves: how steep they "
-"are, where the tours go and where wildlife needs space. Use it to plan."
+"The map always shows the mountains themselves: how steep they are, where the "
+"tours go and where wildlife needs space. The Conditions switch lays a day "
+"over them: avalanche danger, problem terrain, the weather and what people "
+"have seen."
 msgstr ""
 
 msgid ""
-"Switch with the toggle by the date, or with the tabs at the top of the "
-"layers menu. The menu lists the map's own layers first, in a tinted block, "
-"then the ones both maps share: resorts, regions, the basemap and user data, "
-"field observations included."
+"There is no Conditions switch. The map always shows the day in the date row, "
+"and that day’s layers are in the Avalanche and Weather tabs, each with a "
+"switch of its own."
 msgstr ""
 
 msgid ""
-"Each map keeps its layers as you set them. Turning one on or off changes "
-"that layer alone, and neither map switches anything on for you. In Terrain a "
-"tap on a region does nothing, because regions are about the day's "
-"conditions. Tap a resort or a pin instead: its sheet shows one Today row "
-"with the avalanche level and the weather."
+"The switch sits beside the date, and the same switch heads the Conditions "
+"group at the top of the layers menu. Its ticks choose which of the day's "
+"layers it draws."
 msgstr ""
 
 msgid ""
-"In Terrain the date shrinks to a calendar icon. Tap it to go back to "
-"Conditions on the day you left. The Today row in a resort's or a pin's sheet "
-"goes to Conditions on today instead, with the sheet still open. Picking a "
-"region from search also goes to Conditions on today. The map remembers which "
-"one you were on, and a link you share opens on the same one."
+"Switched off, the date greys out, the timeline goes and the map shows the "
+"terrain alone. The switch changes only the map: a region's, a resort's or a "
+"pin's sheet shows the same bulletin and weather either way. Your layer "
+"settings are kept either way, and the map remembers the switch."
 msgstr ""
 
 msgid "To get back to today, open the calendar and press Today."
 msgstr ""
 
 msgid ""
-"Observations are quick reports of what the ground is like, from anyone who "
-"has been out on it. Tick whatever is true &mdash; warning signs such as "
+"Munter is the unit mountain guides use to plan how long a day will take, "
+"named after the Swiss guide Werner Munter. One unit is a kilometre along the "
+"ground, or 100 metres up or down. Divide a route&rsquo;s units by a rate, in "
+"units an hour, and you have its time."
+msgstr ""
+
+msgid ""
+"The textbook rates on skis are 4 going up, flat stretches included, and 10 "
+"coming down. On foot they are 4 up and 6 on the flat or down. A climb of "
+"1,320 metres over 5.2 kilometres is 5.2 + 13.2 = 18.4 units: 4h36m at 4, and "
+"5h00m at 3.7."
+msgstr ""
+
+msgid ""
+"The GPX Explorer reads a rate from a recording. Each climb and descent is "
+"timed from its start to its end, so breathers and short pauses count, as "
+"they do on a real day. Stops of ten minutes or more and lift rides do not: "
+"add your transitions and breaks to a plan yourself. A rate beside the speed, "
+"such as &ldquo;M4.2&rdquo;, is that leg&rsquo;s units an hour; in the "
+"day&rsquo;s summary it is every climb, or every descent, together."
+msgstr ""
+
+msgid ""
+"Settings shows your own pace, up and down, read the same way from the tours "
+"you record: your latest ten touring days, once two days and 500 metres hold "
+"it. Days with lift rides count for going up only. Until then it shows the "
+"textbook rates, and you can set your own at any time; a rate you set wins "
+"until you choose &ldquo;Use my days&rdquo;. With a pace of your own, an SAC "
+"tour shows your time beside SAC&rsquo;s, and a planned trip with no "
+"recording shows how long it would take you."
+msgstr ""
+
+msgid ""
+"Munter knows distance and height, not snow. Breaking trail, crust, a slow "
+"group, route finding and the weather all change a day. A rate from a lift-"
+"served day&rsquo;s short climbs is quicker than you will hold on a long "
+"tour. Treat a time as an estimate, and set a turn-around time as well."
+msgstr ""
+
+msgid ""
+"Observations are quick notes of what the ground is like, from anyone who has "
+"been out on it. Tick whatever is true &mdash; warning signs such as "
 "whumpfing or shooting cracks, the snow surface (powder, crust, icy) or the "
 "trail (busy, quiet, a skin track in) &mdash; and share it. That, with where "
-"and when you saw it, is the whole report. You see everyone else's; they see "
-"yours."
+"and when you saw it, is the whole observation. You see everyone else's; they "
+"see yours."
 msgstr ""
 
 msgid ""
-"Sign in with a verified email address, then tap the binoculars on the right "
-"of the map to open your observations, in Saved, and tap + to start a report. "
-"The list's \"Show on the map\" switch draws the community's reports, as the "
-"\"Observations\" row in the layers menu does."
+"Observations, in the Avalanche tab, shows what everyone has seen. Add "
+"observation, under it, adds yours, and your past ones are in Saved, under "
+"Observations. Adding one needs an account with a verified email address."
 msgstr ""
 
 msgid ""
-"You place the report where you saw it, in two steps. Move the map to the "
-"spot and tap Place pin to drop the pin there; then move the map under the "
-"pin to set it exactly, and tap Add observation to fill in the report. The "
-"pin stays on the map above the report, and moving the map still sets it. "
-"Your device's position is never used for you. You can also hold the map, or "
-"right-click it, to drop the pin where you pressed."
+"Sign in with a verified email address, then tap the binoculars among the "
+"roundels on the left of the map to add a new observation, wherever the map "
+"is. No route or trip is needed. Your past observations are in Saved, under "
+"Observations, and its + adds one too. The list's \"Show on the map\" switch "
+"draws the community's observations, as the \"Observations\" row in the "
+"layers menu does."
 msgstr ""
 
 msgid ""
-"Unlike your pins and routes, reports are shared. They appear to other users "
-"on the community-reports overlay and on the Observations page &mdash; "
-"without your name, but with the place and time you recorded. Only report "
-"what you are content to make public."
+"You place the observation where you saw it, in two steps. Move the map to "
+"the spot and tap Place pin to drop the pin there; then move the map under "
+"the pin to set it exactly, and tap Add observation to fill it in. The pin "
+"stays on the map above the form, and moving the map still sets it. Your "
+"device's position is never used for you. You can also hold the map, or right-"
+"click it, to drop the pin where you pressed."
 msgstr ""
 
 msgid ""
-"A report made with no connection is held on your device and sent as soon as "
-"you have one, which is the point &mdash; the ground you are reporting on "
+"Unlike your pins and routes, observations are shared. They appear to other "
+"users on the map's Observations layer and on the Observations page &mdash; "
+"without your name, but with the place and time you recorded. Only share what "
+"you are content to make public."
+msgstr ""
+
+msgid ""
+"An observation made with no connection is held on your device and sent as "
+"soon as you have one, which is the point &mdash; the ground you are out on "
 "rarely has signal."
+msgstr ""
+
+msgid ""
+"Snowdesk brings together official avalanche bulletins from three providers "
+"&mdash; SLF (Switzerland), ALBINA (Austria and northern Italy), and Météo-"
+"France &mdash; onto a single interactive map, with a consistent layout for "
+"every region and every day."
 msgstr ""
 
 msgid ""
@@ -7554,6 +8949,58 @@ msgid ""
 msgstr ""
 
 msgid ""
+"A route on the Snowdesk map: the Verbier Backside line off Mont Fort "
+"coloured by slope angle over the day’s problem terrain, with its elevation "
+"profile."
+msgstr ""
+
+msgid "A route is a line"
+msgstr ""
+
+msgid "Where you could go, with the slope under every metre of it."
+msgstr ""
+
+msgid ""
+"A shared Snowdesk trip: its notes, the day, the meeting time and point, and "
+"the forecast for the day."
+msgstr ""
+
+msgid "A trip is a day"
+msgstr ""
+
+msgid ""
+"The route, the day and a meeting point, with that day’s forecast. Send the "
+"link and anyone can save it."
+msgstr ""
+
+msgid ""
+"A route is a line: where you could go, with no day and no times attached. "
+"Draw one on the map, save one from the SAC ski tours layer, or upload a .gpx "
+"file with no times. Your routes are under Saved &rsaquo; Routes."
+msgstr ""
+
+msgid ""
+"You do not need an account to save an SAC tour, draw a route or upload a "
+"file. Until you sign in, your routes are kept on this device only, and a "
+"browser may delete them if you do not visit for a while. Signing in moves "
+"them into your account. A file with times is a route until then, and becomes "
+"your trip on that day when you sign in. Sharing a line and planning a trip "
+"need an account."
+msgstr ""
+
+msgid ""
+"A trip is a day: when you go, or went. It keeps its own copy of the line, so "
+"changing a route later never changes a trip. Your trips are under Saved "
+"&rsaquo; Trips, Coming up and then Earlier. A .gpx with times records a day "
+"you skied, so uploading one from Saved &rsaquo; Routes makes a trip on that "
+"day, named by the nearest place and the date, such as \"Verbier &middot; Fri "
+"13 Mar\"; a file with no times becomes a route. If you already have a trip "
+"that day with no recorded line, Add to puts the recording on it instead. "
+"Upload GPX on a trip, on any day, swaps its line for the track you skied, "
+"times and all."
+msgstr ""
+
+msgid ""
 "Tap a trip in Saved &rsaquo; Trips, or its line on the map, and its panel "
 "opens on the map. Add observation places a pin on the trip&apos;s line and "
 "files what you saw against the trip; anyone on the trip can add one. Trip "
@@ -7565,6 +9012,19 @@ msgid ""
 "the trip, Plan a trip, Share line (not on a recorded day), Share trip, Edit "
 "route, or Edit recording on a recorded line. Plan a trip works from any "
 "route or trip and copies the line without its times, so you can go again."
+msgstr ""
+
+msgid ""
+"Edit recording, in the &hellip; menu of a recorded route or trip, lists the "
+"day&apos;s climbs, descents and lifts in order. Tap legs, or the line on the "
+"map, to select neighbouring ones. Lift marks a lift the recording missed, so "
+"its climb is left out of your figures; on a lift, Run turns it back into "
+"climbs and descents. Combine joins two runs where you stopped halfway. Hide "
+"takes legs off the map and out of the totals; they stay in the list, faint, "
+"and Show brings them back. Drag either end of the line to trim the day. "
+"Nothing is written until you tap Save; Undo puts back your last save, and "
+"Restore original puts back the whole day. A file without heights offers it "
+"once its heights have been looked up."
 msgstr ""
 
 msgid "A recording and a line"
@@ -7583,32 +9043,9 @@ msgid ""
 msgstr ""
 
 msgid ""
-"A route is a line: where you could go, with no day attached. Draw one on the "
-"map, save one from the SAC library, or upload a .gpx file. Your routes are "
-"under Saved &rsaquo; Routes."
-msgstr ""
-
-msgid ""
-"A trip is a route on a day, with its own copy of the line, so changing the "
-"route later never changes a trip. Your trips are under Saved &rsaquo; Trips, "
-"as Plans and Tours. A plan has not happened yet, and its line never has "
-"times. A tour happened, and can have the times you recorded. A plan becomes "
-"a tour when you upload a GPX with times to it, or write its trip notes and "
-"Submit, on any day: fill a trip in early or catch up weeks later. The same "
-"trip can start as a smoothed SAC route and end as the track you skied. A ."
-"gpx with times uploaded from Saved &rsaquo; Routes becomes a tour straight "
-"away, dated the day it was recorded; a file with no times becomes a route."
-msgstr ""
-
-msgid ""
-"Tap a trip in Saved &rsaquo; Trips, or its line on the map, and its panel "
-"opens on the map. Add observation places a pin on the trip&apos;s line and "
-"files what you saw against the trip; anyone on the trip can add one. Trip "
-"notes, for how the day went, and Upload GPX, to swap the planned line for "
-"the track you recorded, are the organiser&apos;s. The panel&apos;s &hellip; "
-"menu has Centre on route, Open the trip, Plan a trip, Share and Edit route. "
-"Plan a trip works from any route or tour and copies the line without its "
-"times, so you can do the same tour again."
+"Observations are what people saw on the snow, one pin each, shared with the "
+"community. One added from a trip&apos;s panel is filed against that trip, "
+"and the trip lists it with its notes."
 msgstr ""
 
 #, python-format
@@ -7617,39 +9054,105 @@ msgid ""
 "look at a .gpx before you upload it, open it in <a "
 "href=\"%(explorer_href)s\" target=\"_blank\" rel=\"noopener\" class=\"text-"
 "status-info-text underline\">GPX Explorer ↗</a>: it draws the track and its "
-"profile on the same map, needs no account, and keeps nothing."
+"profile on the same map, needs no account, and never keeps your file."
 msgstr ""
 
 msgid ""
-"The Routes panel lists your routes, each row with its distance and, where "
-"the file recorded them, its ascent and its descent. The button at the end of "
-"a row opens the things you can do with it &mdash; plan a trip, share it, "
-"rename it or remove it. The \"Show on the map\" switch at the foot of the "
-"panel, or the Routes row in the layers menu &mdash; one setting, two places "
-"&mdash; draws them all as lines."
+"The Routes tab holds all of this. Its switches put the SAC ski touring "
+"routes, the SAC summits and huts, your own routes and your recordings on the "
+"map. Under them, Saved routes opens your list, Draw a route starts a line, "
+"and Upload GPX adds a file. After an upload the map shows the new line, and "
+"the card says which switch it is under."
 msgstr ""
 
 msgid ""
-"Tapping a line on the map opens the route's own popup: its name, the same "
+"The Routes panel lists every line you have under Planned, Recorded and "
+"Other: your trips, then your routes. Each row starts with a sample of its "
+"line and gives its distance and climb. Pressing a row opens its line on the "
+"map; a recorded day opens on its own day. The button at the end of a "
+"route&apos;s row opens the things you can do with it &mdash; plan a trip, "
+"share its line (a recording has none: save a part of it as a line and share "
+"that), rename it or remove it. The \"Show on the map\" switch at the foot of "
+"the panel, or the Routes row in the layers menu &mdash; one setting, two "
+"places &mdash; draws your planned trips and your routes as lines. It is on "
+"until you turn it off. Your recordings are not drawn with them: each shows "
+"on its own day, as Recordings below explains."
+msgstr ""
+
+msgid "Recordings"
+msgstr ""
+
+msgid ""
+"A recording is the whole day as your watch kept it: where you went, when, "
+"and every lift you rode. It is a trip&apos;s recorded line, listed under "
+"Recorded in Saved &rsaquo; Routes, and it includes the trips you joined that "
+"someone else recorded."
+msgstr ""
+
+msgid ""
+"The map shows a recording only on its own day, with the calendar on. Switch "
+"Conditions on, and the Your recordings row in Layers &rsaquo; Conditions, "
+"under Observations, draws your recordings from the day the date row shows. "
+"Change the day with &lsaquo; &rsaquo;, the calendar or &#9654; and the "
+"recording changes with it; a day you did not record draws none. It is ticked "
+"to start with, and the map remembers if you untick it."
+msgstr ""
+
+msgid ""
+"The map shows a recording only on its own day. The Your recordings row in "
+"the layers menu, under Observations, draws your recordings from the day the "
+"date row shows. Change the day with &lsaquo; &rsaquo;, the calendar or "
+"&#9654; and the recording changes with it; a day you did not record draws "
+"none. It is ticked to start with, and the map remembers if you untick it."
+msgstr ""
+
+msgid ""
+"While a day&apos;s recording shows, the key beside the (i) button names it "
+"with the day, its distance and its descent, added together on a day you "
+"recorded more than once. Tap the line to open its panel: it stays on the map "
+"until you close it, even if you change the day, and closing it keeps the day "
+"you moved to. Opening a recorded day from Saved, from its trip page or from "
+"its link moves the date row to its day."
+msgstr ""
+
+msgid ""
+"Tapping a line on the map opens the route's own panel: its name, the same "
 "figures, and an elevation profile of the whole track. The profile is drawn "
 "from the heights in your file, so a track recorded without them shows none "
-"rather than a flat line. The time shown is elapsed &mdash; start to finish, "
-"including every stop &mdash; not moving time, and a file with no timestamps "
-"in it shows none."
+"rather than a flat line. A route never shows times or stops; a trip&apos;s "
+"panel shows its total and moving time and where you stopped."
 msgstr ""
 
 msgid ""
 "Routes are private. They are visible only to you, they are never shown to "
-"other users, and they play no part in the community-reports overlay."
+"other users, and they play no part in the observations layer."
+msgstr ""
+
+msgid ""
+"Nothing is published, but you can send a line to someone else. Share line, "
+"on a line&apos;s panel, its row or its trip, sends its link: each line has "
+"one, and it never changes. Whoever opens it sees the line on the map with "
+"Save a copy, signed in or not. A trip&apos;s line also shows its date and, "
+"if a recording is added after you share it, its times and who recorded it, "
+"never its notes or people. Anyone on a trip can share its line. A recording "
+"has no Share line: save all or part of it with Save as line, and share that."
+msgstr ""
+
+msgid ""
+"Saving takes a copy. Their copy is theirs to rename or remove and yours is "
+"untouched, so the two never affect each other afterwards. The link works "
+"until you choose Stop sharing, or delete the line; sharing again turns the "
+"same link back on. A link to a recording sent before keeps working until you "
+"choose Stop sharing, and then cannot be turned back on."
 msgstr ""
 
 msgid ""
 "Uploading needs a connection, as do renaming and removing &mdash; those "
 "actions are not queued for later the way a field observation is. There is a "
-"limit on the size of a single file and on how many routes one account can "
-"keep; the panel says so when you reach either. A very long track is thinned "
-"before it is stored, which keeps it quick to draw and leaves its shape, "
-"distance and profile intact."
+"limit on the size of a single file and on how many routes you can keep; the "
+"panel says so when you reach either. A very long track is thinned before it "
+"is stored, which keeps it quick to draw and leaves its shape, distance and "
+"profile intact."
 msgstr ""
 
 msgid ""
@@ -7664,6 +9167,11 @@ msgid ""
 "recommends, the same one you will have seen on Swiss maps: 30&ndash;35&deg;, "
 "35&ndash;40&deg;, 40&ndash;45&deg;, 45&ndash;50&deg; and over 50&deg;. "
 "Ground under 30&deg; is left unshaded."
+msgstr ""
+
+msgid ""
+"Switch on Steep terrain in the Terrain tab, then tap Display settings under "
+"it and choose “By slope”."
 msgstr ""
 
 msgid ""
@@ -7683,13 +9191,13 @@ msgid ""
 msgstr ""
 
 msgid ""
-"A saved route&rsquo;s steepness is read on the map: zoom in close and the "
-"route line itself is coloured in the same classes, one colour for each "
-"stretch of the same class; on a trip&rsquo;s page the line is coloured the "
-"same way. Either way the colour is the steepness of the GROUND, never of the "
-"track: a skin track zigzagging up a steep face climbs gently along its own "
-"length, and colouring it by its own gradient would make a serious slope look "
-"easy. Where the line is grey and dashed, the terrain data does not cover it "
+"A saved route&rsquo;s steepness is read on the map: open it, zoom in close, "
+"and its line is coloured in the same classes, one colour for each stretch of "
+"the same class; on a trip&rsquo;s page the line is coloured the same way. "
+"Either way the colour is the steepness of the GROUND, never of the track: a "
+"skin track zigzagging up a steep face climbs gently along its own length, "
+"and colouring it by its own gradient would make a serious slope look easy. "
+"Where the line is grey and dashed, the terrain data does not cover it "
 "&mdash; that is the same coverage limit described below, and it never means "
 "the ground is gentle."
 msgstr ""
@@ -7802,6 +9310,11 @@ msgid ""
 msgstr ""
 
 msgid ""
+"Switch on Steep terrain in the Terrain tab. Display settings, in the same "
+"tab, sets the slope angle, aspect, elevation and colour."
+msgstr ""
+
+msgid ""
 "The panel has two ways to colour what matches. &ldquo;One tint&rdquo; tints "
 "it blue; &ldquo;By slope&rdquo; colours it by how steep it is, in the same "
 "bands as the Swiss slope maps &mdash; that is the map&rsquo;s slope layer, "
@@ -7819,6 +9332,18 @@ msgid ""
 "the ground is hatched in grey, so an untinted slope always means &ldquo;does "
 "not match&rdquo; and never &ldquo;not surveyed&rdquo;. Level ground, such as "
 "a lake, faces no direction and never matches."
+msgstr ""
+
+msgid ""
+"<strong>Sync with bulletin</strong>, in the phone&rsquo;s Terrain tab, lets "
+"the bulletin set the aspects and heights for you. Each region then follows "
+"its own bulletin for the day on the map, on ground of 30 degrees and over, "
+"and your own settings come back when you switch it off. Steep ground is "
+"hatched where there is no bulletin that day, or where the bulletin describes "
+"it in words the map cannot place. Clear ground is ground the bulletin does "
+"not name, which does not make it safe. Problem terrain, in the Avalanche "
+"tab, is a layer of its own: it marks the slopes the day's bulletin points "
+"to, over the danger colour."
 msgstr ""
 
 msgid ""
@@ -7908,6 +9433,11 @@ msgid ""
 msgstr ""
 
 msgid ""
+"Switch on Weather points in the Weather tab. The same tab has the snow "
+"forecast across the Alps, and the forecast for each place you follow."
+msgstr ""
+
+msgid ""
 "The Weather row under \"Conditions\" in the layers menu puts a condition "
 "symbol on the map at every place Snowdesk holds &mdash; resort villages, mid-"
 "stations and summits, plus a point at the centre of each avalanche region. "
@@ -7973,9 +9503,6 @@ msgstr ""
 msgid "Stay avi-savvy"
 msgstr ""
 
-msgid "Know your line before you leave."
-msgstr ""
-
 msgid ""
 "The Snowdesk map: Swiss warning regions coloured by danger level, with the "
 "Martigny–Verbier bulletin open on its wind slab problem."
@@ -8029,9 +9556,6 @@ msgid ""
 "hour by hour with temperature and freezing level."
 msgstr ""
 
-msgid "7-day forecasts"
-msgstr ""
-
 msgid ""
 "Snowfall, wind and freezing level at base, mid and summit, seven days ahead, "
 "hour by hour for the next two days."
@@ -8083,9 +9607,6 @@ msgid ""
 "mobile coverage."
 msgstr ""
 
-msgid "The bulletin is the authority"
-msgstr ""
-
 msgid ""
 "Snowdesk does not write avalanche forecasts. Every danger level comes from "
 "the warning service that issued it, shown as they wrote it. The route "
@@ -8093,6 +9614,11 @@ msgid ""
 "the ground — neither is a verdict, and a route with nothing marked is not a "
 "safe route. None of it replaces avalanche training, a transceiver you can "
 "use, and partners who can use theirs."
+msgstr ""
+
+msgid ""
+"Avalanche bulletins from SLF (Switzerland), Météo-France (French Alps) and "
+"ALBINA (Austria and northern Italy). Weather forecasts from Open-Meteo."
 msgstr ""
 
 msgid "Open the map"
@@ -8105,6 +9631,18 @@ msgid ""
 msgstr ""
 
 msgid "How to read the avalanche bulletin"
+msgstr ""
+
+msgid ""
+"Snowdesk shows bulletins from three services: the WSL Institute for Snow and "
+"Avalanche Research (SLF) for Switzerland, ALBINA (avalanche.report) for "
+"Austria and northern Italy, and Météo-France for the French massifs. A "
+"bulletin is an informed forecast — not a guarantee — and cannot replace an "
+"on-site assessment. This guide follows the same structure as the bulletin "
+"page itself: Day Risk Profile, Avalanche Problems, and Snowpack &amp; "
+"Weather. The examples are drawn from SLF bulletins; all three providers use "
+"the same European danger scale and problem types, and the section on what "
+"differs by provider covers the rest."
 msgstr ""
 
 msgid "Day Risk Profile"
@@ -8609,6 +10147,16 @@ msgstr ""
 msgid "Delete locally cached app data. Does not log you out."
 msgstr ""
 
+msgid "Tomorrow's bulletin is out"
+msgstr ""
+
+msgid ""
+"Tap a region or a resort on the map, then its star, to see its danger here."
+msgstr ""
+
+msgid "Sign in for alerts about your regions"
+msgstr ""
+
 msgid "Across the Alps today"
 msgstr ""
 
@@ -8619,13 +10167,14 @@ msgstr ""
 msgid "Highest danger level today: %(level)s"
 msgstr ""
 
-msgid "Show the last 14 days"
-msgstr ""
-
-msgid "Avalanche danger · 7 days"
+#, python-format
+msgid "Show the last 14 days in %(country)s"
 msgstr ""
 
 msgid "Avalanche danger · 14 days"
+msgstr ""
+
+msgid "Avalanche danger · 7 days"
 msgstr ""
 
 #, python-format
@@ -8656,9 +10205,6 @@ msgid "Open the map in 3D"
 msgstr ""
 
 msgid "Download here"
-msgstr ""
-
-msgid "Retry"
 msgstr ""
 
 msgid "Sync now"
@@ -8733,6 +10279,9 @@ msgstr ""
 msgid "The snowpack is stable. Conditions are favourable."
 msgstr ""
 
+msgid "Key message"
+msgstr ""
+
 msgid "Avalanche Activity"
 msgstr ""
 
@@ -8754,11 +10303,21 @@ msgstr ""
 msgid "Off-schedule"
 msgstr ""
 
+msgid "Breadcrumb"
+msgstr ""
+
 #, python-format
 msgid "Avalanche bulletin • %(source)s"
 msgstr ""
 
 msgid "View bulletin history →"
+msgstr ""
+
+#, python-format
+msgid "Suggest %(fact)s"
+msgstr ""
+
+msgid "Sign in to suggest this"
 msgstr ""
 
 msgid "About this resort"
@@ -8817,6 +10376,33 @@ msgstr ""
 msgid "View hourly forecast →"
 msgstr ""
 
+msgid "At a glance"
+msgstr ""
+
+msgid "On the map"
+msgstr ""
+
+#, python-format
+msgid "%(name)s on the map"
+msgstr ""
+
+#, python-format
+msgid "Danger, weather points, slopes and routes around %(name)s"
+msgstr ""
+
+msgid "Open the map →"
+msgstr ""
+
+msgid "Resorts nearby"
+msgstr ""
+
+#, python-format
+msgid "%(km)s km"
+msgstr ""
+
+msgid "Snow depth"
+msgstr ""
+
 msgid "Add a why-it-matters line"
 msgstr ""
 
@@ -8863,6 +10449,13 @@ msgstr ""
 msgid "Avalanche danger • %(region)s region"
 msgstr ""
 
+msgid "not yet available"
+msgstr ""
+
+#, python-format
+msgid "%(provider)s · released %(time)s"
+msgstr ""
+
 msgid "Your places, on one page"
 msgstr ""
 
@@ -8883,6 +10476,10 @@ msgid "Find a place on the map"
 msgstr ""
 
 msgid "Alert settings"
+msgstr ""
+
+#, python-format
+msgid "%(word)s %(date)s, choose the day"
 msgstr ""
 
 #, python-format
@@ -8907,8 +10504,8 @@ msgid ""
 msgstr ""
 
 msgid ""
-"Snowdesk &middot; snowdesk.info &middot; Effective 21 November 2026 &middot; "
-"Version 1.6"
+"Snowdesk &middot; snowdesk.info &middot; Effective 24 December 2026 &middot; "
+"Version 1.9"
 msgstr ""
 
 msgid "The short version:"
@@ -8923,6 +10520,15 @@ msgid ""
 msgstr ""
 
 msgid "1. Who we are"
+msgstr ""
+
+msgid ""
+"Snowdesk is operated by Hugo Rodger-Brown, an individual based in London, "
+"UK. Snowdesk is a free service that displays avalanche bulletins published "
+"by the WSL Institute for Snow and Avalanche Research (SLF) for Switzerland, "
+"by ALBINA (avalanche.report) for Austria and northern Italy, and by Météo-"
+"France for the French mountain ranges. There are no employees; all "
+"operations are carried out by the sole operator."
 msgstr ""
 
 msgid ""
@@ -8964,24 +10570,24 @@ msgid ""
 "The map can use your browser's geolocation to centre on where you are. That "
 "position is used in the browser and is not sent to us. Location does reach "
 "us in three other ways, each because you asked for something that needs it: "
-"a field observation carries the GPS fix taken when you tapped \"Report\"; a "
+"a field observation carries the GPS fix taken when you submitted it; a "
 "favourite carries the coordinates of the pin you placed; and an uploaded "
 "route carries its track. We also derive an approximate location — country, "
 "region and city — from your IP address at a few specific moments, described "
 "in section 2e."
 msgstr ""
 
-msgid "2d. Field observation reports"
+msgid "2d. Field observations"
 msgstr ""
 
 msgid ""
 "When you submit a field observation, we ask your browser for a GPS fix. Your "
-"latitude, longitude and optional accuracy radius are stored with the report "
-"so we can match it to an avalanche warning region. Location is captured only "
-"at the moment you tap \"Report\" — we never track your position in the "
-"background or between sessions. Reports appear publicly as anonymous "
-"aggregate counts (for example \"3 people reported whumpfing\"); your "
-"identity and exact coordinates are never shown."
+"latitude, longitude and optional accuracy radius are stored with the "
+"observation so we can match it to an avalanche warning region. Location is "
+"captured only at the moment you submit it — we never track your position in "
+"the background or between sessions. Observations appear publicly as "
+"anonymous aggregate counts (for example \"3 people reported whumpfing\"); "
+"your identity and exact coordinates are never shown."
 msgstr ""
 
 msgid "2e. Request records"
@@ -9030,6 +10636,17 @@ msgid ""
 "same cookieless way as the rest of Snowdesk."
 msgstr ""
 
+msgid "2i. Shared lines"
+msgstr ""
+
+msgid ""
+"If you share a line, anyone with the link sees it on the map with its name. "
+"A trip&apos;s line also shows its date and, once recorded, its times and the "
+"organiser&apos;s display name. Trip notes, observations, the meeting point, "
+"the people on the trip and your email address are never shared. The link "
+"works until you stop sharing it or delete the line."
+msgstr ""
+
 msgid "3. Why we use your data"
 msgstr ""
 
@@ -9049,14 +10666,14 @@ msgstr ""
 
 msgid ""
 "<strong>Field observations</strong> — consent. Submitting one is a "
-"deliberate act, and you can ask us to remove a report you made."
+"deliberate act, and you can ask us to remove an observation you made."
 msgstr ""
 
 msgid ""
-"<strong>Push notifications and bulletin alerts</strong> — consent. Alerts "
-"are off until you turn them on in Settings, your browser asks you before a "
-"subscription is created, and turning either off stops them. Alert emails "
-"carry a one-click unsubscribe link."
+"<strong>Push notifications and alerts</strong> — consent. Bulletin and snow "
+"alerts are off until you turn them on in Settings, your browser asks you "
+"before a subscription is created, and turning either off stops them. Alert "
+"emails carry a one-click unsubscribe link."
 msgstr ""
 
 msgid ""
@@ -9144,6 +10761,11 @@ msgstr ""
 msgid ""
 "<strong>SLF / WSL</strong> — provides the avalanche bulletin data for "
 "Switzerland. No personal data is shared with them."
+msgstr ""
+
+msgid ""
+"<strong>ALBINA</strong> (avalanche.report) — provides the avalanche bulletin "
+"data for Austria and northern Italy. No personal data is shared with them."
 msgstr ""
 
 msgid ""
@@ -9313,25 +10935,34 @@ msgid "%(name)s conditions — weather & avalanche bulletin · Snowdesk"
 msgstr ""
 
 #, python-format
-msgid ""
-"%(name)s weather forecast for each of its locations, the resort's facts, and "
-"the %(region)s avalanche bulletin it sits under."
-msgstr ""
-
-#, python-format
 msgid "%(name)s resort & avalanche bulletin · Snowdesk"
 msgstr ""
 
+msgid "Link copied"
+msgstr ""
+
+msgid "Couldn't share this page. Copy the address from your browser."
+msgstr ""
+
 #, python-format
-msgid ""
-"%(name)s: the resort's facts, and the %(region)s avalanche bulletin it sits "
-"under, issued daily."
+msgid "About %(name)s"
+msgstr ""
+
+#, python-format
+msgid "Conditions · %(day)s"
+msgstr ""
+
+msgid "Data:"
+msgstr ""
+
+msgid "(map)"
+msgstr ""
+
+#, python-format
+msgid "All resorts in %(area)s"
 msgstr ""
 
 msgid "All resorts"
-msgstr ""
-
-msgid "See on the map"
 msgstr ""
 
 msgid "Ski resorts — avalanche conditions today · Snowdesk"
@@ -9353,6 +10984,87 @@ msgid "All ski resorts by country and area"
 msgstr ""
 
 msgid "Touring areas"
+msgstr ""
+
+msgid "Sunshine"
+msgstr ""
+
+#, python-format
+msgid "Snow by %(day)s"
+msgstr ""
+
+#, python-format
+msgid "%(provider)s bulletin · Open-Meteo"
+msgstr ""
+
+msgid "The avalanche picture"
+msgstr ""
+
+#, python-format
+msgid "Source: %(provider)s bulletin, issued %(issued)s, valid until %(valid)s"
+msgstr ""
+
+msgid "Snow this week"
+msgstr ""
+
+#, python-format
+msgid "Source: Open-Meteo forecast, updated %(updated)s"
+msgstr ""
+
+msgid "Source: Open-Meteo forecast"
+msgstr ""
+
+msgid "No snowfall forecast is available for this week."
+msgstr ""
+
+msgid "The snowpack"
+msgstr ""
+
+msgid "Plan your line on the map"
+msgstr ""
+
+msgid "Danger, terrain and weather, together"
+msgstr ""
+
+msgid "Not a substitute for the full bulletin or your own judgement."
+msgstr ""
+
+msgid "Weather by height"
+msgstr ""
+
+#, python-format
+msgid "%(sky)s in %(place)s. Sunshine %(hours)s."
+msgstr ""
+
+msgid "Freezing level"
+msgstr ""
+
+msgid "Source: Open-Meteo, daily high / low"
+msgstr ""
+
+#, python-format
+msgid "Briefing · %(resort)s · %(day)s"
+msgstr ""
+
+msgid "Social briefing"
+msgstr ""
+
+#, python-format
+msgid "Slide %(n)s · open at 1080 × 1350"
+msgstr ""
+
+msgid "Caption"
+msgstr ""
+
+msgid "No bulletin for this day"
+msgstr ""
+
+#, python-format
+msgid "%(resort)s briefing, %(day)s, slide %(number)s"
+msgstr ""
+
+#, python-format
+msgid "Snowdesk's daily briefing for %(resort)s on %(day)s."
 msgstr ""
 
 msgid "Terms of Service"
@@ -9381,6 +11093,16 @@ msgstr ""
 msgid "1. About Snowdesk"
 msgstr ""
 
+msgid ""
+"Snowdesk is operated by Hugo Rodger-Brown (\"I\", \"me\", \"my\"), an "
+"individual based in London, UK. Snowdesk displays avalanche bulletins "
+"published by the WSL Institute for Snow and Avalanche Research (SLF) for "
+"Switzerland, by ALBINA (avalanche.report) for Austria and northern Italy, "
+"and by Météo-France for the French mountain ranges. It publishes no "
+"avalanche forecast of its own. There are no employees; the service is run "
+"entirely by the sole operator."
+msgstr ""
+
 msgid "2. Acceptance of terms"
 msgstr ""
 
@@ -9393,6 +11115,11 @@ msgid "3. The service"
 msgstr ""
 
 msgid "Snowdesk provides:"
+msgstr ""
+
+msgid ""
+"A viewer for avalanche bulletins published by SLF (Switzerland), ALBINA "
+"(Austria and northern Italy) and Météo-France (the French ranges)"
 msgstr ""
 
 msgid "An interactive map showing current avalanche danger ratings by region"
@@ -9466,6 +11193,26 @@ msgid ""
 "use. You may not reproduce, redistribute, or republish it without permission."
 msgstr ""
 
+#, python-format
+msgid ""
+"The avalanche bulletin data displayed on Snowdesk is published by the "
+"avalanche warning services — the <a class=\"underline\" href=\"https://www."
+"slf.ch\" target=\"_blank\" rel=\"noopener\">WSL Institute for Snow and "
+"Avalanche Research SLF</a>, every Austrian and northern-Italian warning "
+"service, through <a class=\"underline\" href=\"https://avalanche.report\" "
+"target=\"_blank\" rel=\"noopener\">ALBINA</a>, and <a class=\"underline\" "
+"href=\"https://meteofrance.com/meteo-montagne\" target=\"_blank\" "
+"rel=\"noopener\">Météo-France</a>. The SLF bulletins and those of every "
+"Austrian and northern-Italian service are licensed under <a "
+"class=\"underline\" href=\"https://creativecommons.org/licenses/by/4.0/\" "
+"target=\"_blank\" rel=\"noopener\">CC BY 4.0</a>; the Météo-France BRA is "
+"used under the <a class=\"underline\" href=\"https://portail-api.meteofrance."
+"fr/web/en/DonneesPubliquesBRA/license\" target=\"_blank\" "
+"rel=\"noopener\">Météo-France open-data licence</a>. Each service retains "
+"the intellectual property in its own data. Full attribution details are in "
+"the <a class=\"underline\" href=\"%(colophon_url)s\">colophon</a>."
+msgstr ""
+
 msgid "6. Provider disclaimers"
 msgstr ""
 
@@ -9485,6 +11232,14 @@ msgid ""
 msgstr ""
 
 msgid ""
+"ALBINA publishes the bulletins of every Austrian and northern-Italian "
+"warning service under CC BY 4.0. See <a class=\"underline\" href=\"https://"
+"avalanche.report/more/open-data\" target=\"_blank\" "
+"rel=\"noopener\">avalanche.report's open-data page</a> for the terms that "
+"apply to its data."
+msgstr ""
+
+msgid ""
 "Météo-France publishes the BRA under its <a class=\"underline\" "
 "href=\"https://portail-api.meteofrance.fr/web/en/DonneesPubliquesBRA/"
 "license\" target=\"_blank\" rel=\"noopener\">open-data licence</a>, which "
@@ -9496,6 +11251,12 @@ msgid "7. Acceptable use"
 msgstr ""
 
 msgid "You agree not to:"
+msgstr ""
+
+msgid ""
+"Scrape or republish bulletin data commercially without the issuing service's "
+"permission — each of SLF, the Austrian and northern-Italian services and "
+"Météo-France licenses its own data and retains the rights in it"
 msgstr ""
 
 msgid "Attempt to gain unauthorised access to Snowdesk's systems or data"
@@ -9599,13 +11360,6 @@ msgid "NW"
 msgstr ""
 
 #, python-format
-msgid "%(weekday)s's bulletin isn't out yet."
-msgstr ""
-
-msgid "No bulletin for this day."
-msgstr ""
-
-#, python-format
 msgid "%(provider)s · released %(released)s · valid to %(until)s"
 msgstr ""
 
@@ -9650,6 +11404,13 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "Ski resorts — avalanche conditions today"
+msgstr ""
+
+#, python-format
+msgid "%(provider)s (avalanche bulletin)"
+msgstr ""
+
+msgid "Open-Meteo (weather)"
 msgstr ""
 
 msgid "Weather station"
@@ -9731,6 +11492,18 @@ msgid "Zurich"
 msgstr ""
 
 #, python-format
+msgid "Imported the first of %(count)s track"
+msgid_plural "Imported the first of %(count)s tracks"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-format
+msgid "Imported track %(position)s of %(count)s"
+msgid_plural "Imported track %(position)s of %(count)s"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-format
 msgid "%(legs)s · %(place)s"
 msgstr ""
 
@@ -9748,30 +11521,6 @@ msgstr ""
 #, python-format
 msgid "%(km)skm · %(descent)sm ↓"
 msgstr ""
-
-#, python-format
-msgid "%(hours)sh%(minutes)sm"
-msgstr ""
-
-#, python-format
-msgid "%(figures)s · %(duration)s"
-msgstr ""
-
-#, python-format
-msgid "%(day)s · %(figures)s"
-msgstr ""
-
-#, python-format
-msgid "Imported the first of %(count)s track"
-msgid_plural "Imported the first of %(count)s tracks"
-msgstr[0] ""
-msgstr[1] ""
-
-#, python-format
-msgid "Imported track %(position)s of %(count)s"
-msgid_plural "Imported track %(position)s of %(count)s"
-msgstr[0] ""
-msgstr[1] ""
 
 #, python-format
 msgid "Example route · %(meta)s"
@@ -9795,6 +11544,16 @@ msgstr ""
 msgid "Explore an example route"
 msgstr ""
 
+msgid "Planned"
+msgstr ""
+
+msgid "Recorded"
+msgstr ""
+
+#, python-format
+msgid "Share the line of %(name)s"
+msgstr ""
+
 #, python-format
 msgid "Delete %(name)s? You'll need the .gpx file again to put it back."
 msgstr ""
@@ -9810,10 +11569,253 @@ msgstr ""
 msgid "Download GPX"
 msgstr ""
 
+#, python-format
+msgid "Send %(name)s to Suunto"
+msgstr ""
+
+msgid "Send to Suunto"
+msgstr ""
+
+msgid "Connect Suunto"
+msgstr ""
+
+#, python-format
+msgid "Edit recording of %(name)s"
+msgstr ""
+
+#, python-format
+msgid "%(day)s · %(time)s"
+msgstr ""
+
+#, python-format
+msgid "%(when)s · %(km)skm"
+msgstr ""
+
+#, python-format
+msgid "%(meta)s · %(ascent)sm ↑"
+msgstr ""
+
+#, python-format
+msgid "%(meta)s · %(hours)sh%(minutes)sm"
+msgstr ""
+
+#, python-format
+msgid "Open %(name)s"
+msgstr ""
+
+#, python-format
+msgid ""
+"Saved on this device as a route. When you sign in, it becomes your trip on "
+"%(day)s."
+msgstr ""
+
+msgid "Staff"
+msgstr ""
+
+msgid "prepared"
+msgstr ""
+
+msgid "slides rendered"
+msgstr ""
+
+msgid "posted unless held"
+msgstr ""
+
+msgid "retries"
+msgstr ""
+
+msgid "Swiss time. Instagram first, then the Facebook Page."
+msgstr ""
+
+msgid "No briefings yet. The first is prepared at 07:05 Swiss time."
+msgstr ""
+
+msgid "No resort"
+msgstr ""
+
+msgid "Held"
+msgstr ""
+
+msgid "Working…"
+msgstr ""
+
+msgid "Hold"
+msgstr ""
+
+msgid "Release"
+msgstr ""
+
+msgid "Re-render"
+msgstr ""
+
+msgid "Publish now"
+msgstr ""
+
+msgid "Retry Facebook"
+msgstr ""
+
+msgid "Retry"
+msgstr ""
+
+msgid "Posted to Instagram only"
+msgstr ""
+
+msgid "Render failed; the next render run retries"
+msgstr ""
+
+#, python-format
+msgid "Failed at %(stage)s"
+msgstr ""
+
+#, python-format
+msgid "Slide %(n)s: %(label)s"
+msgstr ""
+
+msgid "No slides: there is no bulletin for this day."
+msgstr ""
+
+msgid "No slides: no resort qualified this day."
+msgstr ""
+
+msgid "On Instagram"
+msgstr ""
+
+msgid "On Facebook"
+msgstr ""
+
+msgid "Cover"
+msgstr ""
+
+msgid "Snow"
+msgstr ""
+
+msgid "Ski touring"
+msgstr ""
+
+msgid "Splitboarding"
+msgstr ""
+
+msgid "Snowshoeing"
+msgstr ""
+
+msgid "Backcountry skiing"
+msgstr ""
+
+msgid "Downhill skiing"
+msgstr ""
+
+msgid "Import old trips"
+msgstr ""
+
+msgid "Choose older snow workouts from Suunto to bring in as trips."
+msgstr ""
+
+msgid ""
+"Snow workouts from Suunto, newest first. Tick the ones to bring in; each "
+"arrives as a trip of its own."
+msgstr ""
+
+msgid "Suunto didn't answer. Try again in a minute."
+msgstr ""
+
+msgid "Import"
+msgstr ""
+
+#, python-format
+msgid "%%(count)s chosen"
+msgstr ""
+
+#, python-format
+msgid "Import %%(count)s"
+msgstr ""
+
+msgid "Loading route…"
+msgstr ""
+
+msgid "The map couldn't be loaded."
+msgstr ""
+
+msgid "Connected"
+msgstr ""
+
+msgid "Not connected"
+msgstr ""
+
+msgid "Disconnect Suunto? Routes already on your watch stay there."
+msgstr ""
+
+msgid "Disconnect Suunto"
+msgstr ""
+
+msgid "Connect"
+msgstr ""
+
+msgid "Import new trips"
+msgstr ""
+
+#, python-format
+msgid "Last: %(when)s"
+msgstr ""
+
+msgid "No trips yet"
+msgstr ""
+
+msgid "Choose →"
+msgstr ""
+
+#, python-format
+msgid "No snow trips from %(since)s to %(until)s"
+msgstr ""
+
+msgid "Show older"
+msgstr ""
+
+msgid "Map of the workout's route"
+msgstr ""
+
+msgid "No route recorded"
+msgstr ""
+
+msgid "✓ In Snowdesk"
+msgstr ""
+
+#, python-format
+msgid "Route on %(day)s"
+msgstr ""
+
+msgid "Sent to Suunto"
+msgstr ""
+
+msgid "Not sent. Connect Suunto again."
+msgstr ""
+
+msgid "Not sent. Try again."
+msgstr ""
+
+#, python-format
+msgid "%(metres)sm ↑"
+msgstr ""
+
+#, python-format
+msgid "%(hours)sh%(minutes)sm"
+msgstr ""
+
 msgid "e.g. Bring skins and a transceiver. We'll take the 08:15 lift."
 msgstr ""
 
 msgid "Pick today or a day after it."
+msgstr ""
+
+#, python-format
+msgid "Planned trip · %(date)s"
+msgstr ""
+
+#, python-format
+msgid "Trip · %(date)s"
+msgstr ""
+
+#, python-format
+msgid "%(minutes)sm"
 msgstr ""
 
 msgid "north"
@@ -9866,11 +11868,33 @@ msgstr ""
 msgid "%(level)s in %(region)s"
 msgstr ""
 
-#, python-format
-msgid "Tour · %(day)s"
+msgid "Trip"
 msgstr ""
 
-msgid "Saved as a tour under Trips."
+#, python-format
+msgid "%(place)s · %(date)s"
+msgstr ""
+
+#, python-format
+msgid "Trip · %(day)s"
+msgstr ""
+
+#, python-format
+msgid "Added to %(name)s."
+msgstr ""
+
+msgid "Open trip"
+msgstr ""
+
+msgid "Edit route"
+msgstr ""
+
+#, python-format
+msgid "Add to %(name)s · %(day)s"
+msgstr ""
+
+#, python-format
+msgid "Add to %(name)s"
 msgstr ""
 
 msgid "Untitled trip"
@@ -9902,37 +11926,19 @@ msgstr ""
 msgid "Read the bulletin →"
 msgstr ""
 
-#, python-format
-msgid ""
-"This removes the trip for you and the %(counter)s other person who has "
-"joined it. The link stops working."
-msgid_plural ""
-"This removes the trip for you and the %(counter)s other people who have "
-"joined it. The link stops working."
-msgstr[0] ""
-msgstr[1] ""
-
-msgid ""
-"Nobody else has joined this trip yet. Deleting it removes it and stops its "
-"link working."
-msgstr ""
-
-msgid "Delete trip"
-msgstr ""
-
 msgid "Meeting at"
 msgstr ""
 
-msgid "Meeting point"
+msgid "Meeting place"
+msgstr ""
+
+msgid "The route"
 msgstr ""
 
 msgid "When"
 msgstr ""
 
 msgid "Where you meet"
-msgstr ""
-
-msgid "Trip name"
 msgstr ""
 
 msgid "Note for the group"
@@ -9950,23 +11956,14 @@ msgstr ""
 msgid "Your trips"
 msgstr ""
 
-msgid "Your trip"
+msgid "More actions for this trip"
 msgstr ""
 
 #, python-format
 msgid "%(name)s's trip"
 msgstr ""
 
-msgid "Shared trip · anyone with the link can save it"
-msgstr ""
-
 msgid "Map of the trip route and meeting point"
-msgstr ""
-
-msgid "Your chosen map has no detail for this area."
-msgstr ""
-
-msgid "Switch to the standard map"
 msgstr ""
 
 msgid "View on the map"
@@ -9975,7 +11972,13 @@ msgstr ""
 msgid "What the colours and marks mean"
 msgstr ""
 
+msgid "Meeting point"
+msgstr ""
+
 msgid "The map couldn't be loaded. The route details above are unaffected."
+msgstr ""
+
+msgid "Meeting note"
 msgstr ""
 
 msgid "Move the map to put the pin where the group meets."
@@ -9996,13 +11999,6 @@ msgstr ""
 msgid "The address is added when you save"
 msgstr ""
 
-msgid "Your notes"
-msgstr ""
-
-#, python-format
-msgid "Notes from %(name)s"
-msgstr ""
-
 msgid "How did the day go?"
 msgstr ""
 
@@ -10012,21 +12008,33 @@ msgstr ""
 msgid "GPX"
 msgstr ""
 
-msgid "Submit"
+msgid "Plan again"
 msgstr ""
 
 #, python-format
-msgid "%(day)s · %(time)s"
+msgid "Delete %(name)s? It is deleted for everyone on it."
 msgstr ""
 
-msgid "Plans"
+msgid "Add notes"
+msgstr ""
+
+#, python-format
+msgid "Observations · %(counter)s"
+msgid_plural "Observations · %(counter)s"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Coming up"
 msgstr ""
 
 msgid "No trips yet. Plan one from a route with +."
 msgstr ""
 
 #, python-format
-msgid "%(km)skm · %(metres)sm"
+msgid "near %(place)s"
+msgstr ""
+
+msgid "Conditions that day"
 msgstr ""
 
 msgid "Your route"
@@ -10052,10 +12060,7 @@ msgid "Edit route of %(name)s"
 msgstr ""
 
 #, python-format
-msgid "Delete %(name)s? It is deleted for everyone on it."
-msgstr ""
-
-msgid "Add observation"
+msgid "View %(name)s on the map"
 msgstr ""
 
 msgid "Edit trip notes"
@@ -10064,13 +12069,14 @@ msgstr ""
 msgid "Add trip notes"
 msgstr ""
 
-msgid "Edit route"
+msgid "Share trip"
 msgstr ""
 
 msgid "Join this trip"
 msgstr ""
 
-msgid "Sign in to join. It goes in your trips with the route and meeting point."
+msgid ""
+"Sign in to join. It goes in your trips with the route and meeting point."
 msgstr ""
 
 msgid "It goes in your trips with the route and meeting point."
@@ -10085,24 +12091,28 @@ msgstr ""
 msgid "Open it in your trips"
 msgstr ""
 
-msgid "Share this trip"
+msgid "Shared line"
+msgstr ""
+
+msgid "Stop sharing the line"
 msgstr ""
 
 msgid "Stop sharing"
 msgstr ""
 
-#, python-format
-msgid ""
-"This trip has a live link, working until %(until)s. Sharing again replaces "
-"it, and the link you already sent stops working."
+msgid "Shared trip"
 msgstr ""
 
-msgid ""
-"Anyone with the link can see this trip and join it. Sharing again later "
-"replaces the link."
+msgid "Stop sharing the trip"
 msgstr ""
 
-msgid "The link couldn't be revoked. Try again."
+msgid "Trip no longer shared."
+msgstr ""
+
+msgid "Line no longer shared."
+msgstr ""
+
+msgid "Couldn't stop sharing. Try again."
 msgstr ""
 
 msgid "Distance"
@@ -10119,9 +12129,6 @@ msgid "Descent"
 msgstr ""
 
 msgid "Time"
-msgstr ""
-
-msgid "Upload GPX"
 msgstr ""
 
 #, python-format
@@ -10151,16 +12158,15 @@ msgstr ""
 msgid "Meeting time"
 msgstr ""
 
-msgid "Trip"
+#, python-format
+msgid "%(page_name)s · %(day)s, %(at)s"
+msgstr ""
+
+#, python-format
+msgid "A trip on Snowdesk: %(km)s km on %(day)s, meeting at %(at)s."
 msgstr ""
 
 msgid "A trip planned on Snowdesk — the day, the meeting point and the route."
-msgstr ""
-
-msgid "Edit this trip"
-msgstr ""
-
-msgid "Delete this trip"
 msgstr ""
 
 msgid ""
@@ -10176,11 +12182,15 @@ msgid ""
 "panel, or open a link somebody sent you."
 msgstr ""
 
-msgid "Coming up"
-msgstr ""
-
 msgid "Trip created."
 msgstr ""
+
+#, python-format
+msgid "Importing %(n)s trip. It appears in Your trips in a minute or two."
+msgid_plural ""
+"Importing %(n)s trips. They appear in Your trips in a minute or two."
+msgstr[0] ""
+msgstr[1] ""
 
 msgid ""
 "Plan a trip from one of your saved routes — pick the day, the meeting time "
@@ -10188,23 +12198,15 @@ msgid ""
 msgstr ""
 
 #, python-format
-msgid "%(page_name)s · %(day)s, %(at)s"
+msgid "~%(total)s"
 msgstr ""
 
 #, python-format
-msgid "A trip on Snowdesk: %(km)s km on %(day)s, meeting at %(at)s."
+msgid "~%(total)s, %(moving)s moving"
 msgstr ""
 
 #, python-format
-msgid "Tour · %(date)s"
-msgstr ""
-
-#, python-format
-msgid "Plan · %(date)s"
-msgstr ""
-
-#, python-format
-msgid "%(total)s total · %(moving)s moving"
+msgid "~%(total)s at your pace"
 msgstr ""
 
 #, python-format
@@ -10230,6 +12232,12 @@ msgstr ""
 msgid "%(speed)s km/h · gusts %(gust)s"
 msgstr ""
 
+msgid "No forecast yet"
+msgstr ""
+
+msgid "Snowdesk Weather"
+msgstr ""
+
 msgid "Django site admin"
 msgstr ""
 
@@ -10249,6 +12257,9 @@ msgid "Updating Snowdesk"
 msgstr ""
 
 msgid "Applying the new version — the page will reload in a moment."
+msgstr ""
+
+msgid "Home"
 msgstr ""
 
 #, python-format
@@ -10388,10 +12399,6 @@ msgstr ""
 msgid "Start again"
 msgstr ""
 
-#, python-format
-msgid "%(km)s km"
-msgstr ""
-
 msgid "Show the day's breakdown"
 msgstr ""
 
@@ -10483,6 +12490,25 @@ msgstr ""
 msgid "Delete subsequent legs"
 msgstr ""
 
+#, python-format
+msgid "M%(rate)s"
+msgstr ""
+
+msgid ""
+"Munter is the standard unit for moving in the mountains. One unit is 1 km "
+"along, or 100 m up or down. Your rate is units an hour: textbook 4 up and 10 "
+"down on skis."
+msgstr ""
+
+msgid "How Munter works"
+msgstr ""
+
+msgid "Download trimmed GPX"
+msgstr ""
+
+msgid "Open in Snowdesk"
+msgstr ""
+
 msgid "Map of your GPX route"
 msgstr ""
 
@@ -10506,9 +12532,6 @@ msgid_plural "Skip %(stops)s stops"
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "Staff"
-msgstr ""
-
 msgid "Smallest leg"
 msgstr ""
 
@@ -10527,17 +12550,26 @@ msgstr[1] ""
 msgid "Recalculating…"
 msgstr ""
 
-msgid "Download trimmed GPX"
-msgstr ""
-
-msgid "Open in Snowdesk"
-msgstr ""
-
 msgid "Stop"
 msgstr ""
 
 #, python-format
 msgid "%(started)s to %(ended)s"
+msgstr ""
+
+msgid "This track is no longer shared"
+msgstr ""
+
+msgid "The person who shared this track has turned the link off."
+msgstr ""
+
+msgid "This track is no longer shared."
+msgstr ""
+
+msgid "The person who shared it has turned the link off."
+msgstr ""
+
+msgid "Open GPX Explorer"
 msgstr ""
 
 #, python-format
@@ -10592,8 +12624,22 @@ msgstr ""
 msgid "slope faces %%(aspect)s"
 msgstr ""
 
-#, python-format
-msgid "%(level)s problem"
+msgid "Question:"
+msgstr ""
+
+msgid "Used Snowdesk"
+msgstr ""
+
+msgid "Your chosen map has no detail for this area."
+msgstr ""
+
+msgid "Switch to the standard map"
+msgstr ""
+
+msgid "Described in the bulletin"
+msgstr ""
+
+msgid "Network status"
 msgstr ""
 
 msgid "Online"
@@ -10608,7 +12654,22 @@ msgstr ""
 msgid "Try reconnecting"
 msgstr ""
 
-msgid "No danger rating"
+msgid "Offline report"
+msgstr ""
+
+msgid "View"
+msgstr ""
+
+msgid "Debug log"
+msgstr ""
+
+msgid "Switzerland"
+msgstr ""
+
+msgid "Austria"
+msgstr ""
+
+msgid "Italy"
 msgstr ""
 
 msgid "Temperature"
@@ -10617,13 +12678,7 @@ msgstr ""
 msgid "high / low"
 msgstr ""
 
-msgid "Freezing level"
-msgstr ""
-
 msgid "the day's highest"
-msgstr ""
-
-msgid "Snow"
 msgstr ""
 
 msgid "none forecast"
@@ -10651,6 +12706,9 @@ msgstr ""
 msgid "per 3 h"
 msgstr ""
 
+msgid "Resize debug log"
+msgstr ""
+
 msgid "Record"
 msgstr ""
 
@@ -10658,9 +12716,6 @@ msgid "Filter by source"
 msgstr ""
 
 msgid "all"
-msgstr ""
-
-msgid "Copy"
 msgstr ""
 
 msgid "Clear"
@@ -10716,6 +12771,14 @@ msgstr ""
 
 #, python-format
 msgid "Forecast for %(place)s, %(km)s km from the resort."
+msgstr ""
+
+#, python-format
+msgid "Forecast for %(place)s (%(height)s m), %(km)s km from this place."
+msgstr ""
+
+#, python-format
+msgid "Forecast for %(place)s, %(km)s km from this place."
 msgstr ""
 
 #, python-format
@@ -10868,9 +12931,6 @@ msgstr ""
 msgid "Danger ratings"
 msgstr ""
 
-msgid "Region outlines"
-msgstr ""
-
 #, python-format
 msgid "%%(name)s"
 msgstr ""
@@ -10886,6 +12946,9 @@ msgid "Region details for downloaded days"
 msgstr ""
 
 msgid "Your saved places"
+msgstr ""
+
+msgid "OpenFreeMap"
 msgstr ""
 
 msgid "Swisstopo light (CH)"
@@ -10964,7 +13027,7 @@ msgstr ""
 msgid "none of your routes has been loaded on this device"
 msgstr ""
 
-msgid "community reports have not been loaded on this device"
+msgid "community observations have not been loaded on this device"
 msgstr ""
 
 msgid "the weather overlay has not been opened on this device"
@@ -10976,7 +13039,7 @@ msgstr ""
 msgid "you have not uploaded any routes yet"
 msgstr ""
 
-msgid "there are no community reports in what has been loaded here"
+msgid "there are no community observations in what has been loaded here"
 msgstr ""
 
 msgid "the weather that was loaded here holds nothing to draw"
@@ -11240,7 +13303,105 @@ msgid ""
 "like."
 msgstr ""
 
+msgid "Last download"
+msgstr ""
+
+msgid "Earlier downloads"
+msgstr ""
+
+#, python-format
+msgid "%%(outcome)s · %%(kind)s · %%(when)s"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+msgid "Stopped by the device"
+msgstr ""
+
+msgid "Running"
+msgstr ""
+
+msgid "Area"
+msgstr ""
+
+msgid "Planning"
+msgstr ""
+
+msgid "Map documents"
+msgstr ""
+
+msgid "List of bulletins, weather and your things"
+msgstr ""
+
+msgid "Saving"
+msgstr ""
+
+msgid "Checking"
+msgstr ""
+
+msgid "Recording the download"
+msgstr ""
+
+#, python-format
+msgid "%%(ok)s of %%(planned)s"
+msgstr ""
+
+#, python-format
+msgid "%%(count)s failed"
+msgstr ""
+
+msgid "No connection"
+msgstr ""
+
+#, python-format
+msgid "Server error %%(status)s"
+msgstr ""
+
+msgid "Not found on the server"
+msgstr ""
+
+msgid "Storage full"
+msgstr ""
+
+msgid "Download stopped by the device"
+msgstr ""
+
+#, python-format
+msgid "Other error %%(status)s"
+msgstr ""
+
 msgid "Resize panel"
+msgstr ""
+
+msgid "How this panel works"
+msgstr ""
+
+msgid "Read more"
+msgstr ""
+
+msgid "new alert"
+msgstr ""
+
+msgid "layers on"
+msgstr ""
+
+msgid "Located"
+msgstr ""
+
+msgid "Described"
+msgstr ""
+
+msgid "Curated resort"
+msgstr ""
+
+msgid "reached"
+msgstr ""
+
+msgid "No forecast"
 msgstr ""
 
 msgid "Turn on alerts?"
@@ -11269,46 +13430,40 @@ msgstr ""
 msgid "Install Snowdesk"
 msgstr ""
 
-msgid "The whole screen for the map, and Map, Today and Saved one tap apart."
-msgstr ""
-
-msgid "Install"
-msgstr ""
-
-msgid "Your area is ready offline"
+msgid "Downloads need the installed app."
 msgstr ""
 
 msgid ""
-"Install the app to open it with one tap and hear when its bulletin changes."
-msgstr ""
-
-msgid "Snowdesk tells you when the bulletin changes for your places."
-msgstr ""
-
-#, python-format
-msgid "%%(area)s is ready offline"
-msgstr ""
-
-msgid "Alerts on iPhone need the app"
-msgstr ""
-
-msgid "Get told when its bulletin changes."
-msgstr ""
-
-msgid "Install the app."
-msgstr ""
-
-msgid "Add Snowdesk to your Home Screen"
+"Downloads need the installed app and a free account. Sign in or create one "
+"to download."
 msgstr ""
 
 msgid ""
-"Tap the Share icon, then choose <b>Add to Home Screen</b>. Open Snowdesk "
-"from there."
+"Your saves stay in this browser. Sign in before installing to keep them in "
+"your account."
+msgstr ""
+
+msgid "Push alerts direct to your phone"
+msgstr ""
+
+msgid "Download map data before heading out"
+msgstr ""
+
+msgid "On your Home Screen"
+msgstr ""
+
+msgid "App shortcut installed"
+msgstr ""
+
+msgid "Tap"
+msgstr ""
+
+msgid "then <b class=\"text-text-1\">Add to Home Screen</b>"
 msgstr ""
 
 msgid ""
-"Open your browser’s menu and choose <b>Install app</b> or <b>Add to Home "
-"screen</b>."
+"Open your browser’s menu and choose <b class=\"text-text-1\">Install app</b> "
+"or <b class=\"text-text-1\">Add to Home screen</b>."
 msgstr ""
 
 msgid ""
@@ -11330,6 +13485,113 @@ msgid "Reload now"
 msgstr ""
 
 msgid "Save as line"
+msgstr ""
+
+msgid "Cancel editing the recording"
+msgstr ""
+
+#, python-format
+msgid "%(n)s selected"
+msgstr ""
+
+msgid "Clear the selection"
+msgstr ""
+
+msgid "Run"
+msgstr ""
+
+msgid "Combine"
+msgstr ""
+
+msgid "Hide"
+msgstr ""
+
+msgid "Show"
+msgstr ""
+
+#, python-format
+msgid "Climb %%(n)s"
+msgstr ""
+
+#, python-format
+msgid "Descent %%(n)s"
+msgstr ""
+
+msgid "1 run"
+msgstr ""
+
+#, python-format
+msgid "%%(n)s runs"
+msgstr ""
+
+msgid "1 leg"
+msgstr ""
+
+#, python-format
+msgid "%%(n)s legs"
+msgstr ""
+
+#, python-format
+msgid "%%(n)s hidden"
+msgstr ""
+
+#, python-format
+msgid "%%(n)s selected"
+msgstr ""
+
+msgid "Recording saved"
+msgstr ""
+
+msgid "Finding legs…"
+msgstr ""
+
+msgid "Heights not ready yet. Try again soon."
+msgstr ""
+
+msgid "No legs found."
+msgstr ""
+
+msgid "Legs couldn't be loaded."
+msgstr ""
+
+msgid "The recording couldn't be saved. Try again."
+msgstr ""
+
+#, python-format
+msgid "%%(value)skm"
+msgstr ""
+
+#, python-format
+msgid "%%(value)sm"
+msgstr ""
+
+#, python-format
+msgid "%%(value)sm ↑"
+msgstr ""
+
+#, python-format
+msgid "%%(value)sm ↓"
+msgstr ""
+
+#, python-format
+msgid "%%(first)s – %%(last)s"
+msgstr ""
+
+msgid "Line saved"
+msgstr ""
+
+msgid "The line couldn't be saved. Try again."
+msgstr ""
+
+msgid "The line couldn't be opened yet. Try again."
+msgstr ""
+
+msgid ""
+"Open the line and leave Edit recording? Changes not saved here will be lost."
+msgstr ""
+
+#, python-format
+msgid "Danger %(level)s %(sub)s"
 msgstr ""
 
 msgid "Storage details unavailable on this device."
@@ -11434,31 +13696,6 @@ msgid "Elevation profile of %%(name)s"
 msgstr ""
 
 #, python-format
-msgid "%%(value)skm"
-msgstr ""
-
-#, python-format
-msgid "%%(value)sm"
-msgstr ""
-
-#, python-format
-msgid "%%(first)s – %%(last)s"
-msgstr ""
-
-msgid "Line saved"
-msgstr ""
-
-msgid "The line couldn't be saved. Try again."
-msgstr ""
-
-msgid "The line couldn't be opened yet. Try again."
-msgstr ""
-
-msgid ""
-"Open the line and leave Edit recording? Changes not saved here will be lost."
-msgstr ""
-
-#, python-format
 msgid "Remove %%(km)s km"
 msgstr ""
 
@@ -11478,6 +13715,10 @@ msgid "Original route restored"
 msgstr ""
 
 msgid "That edit couldn't be saved. Try again."
+msgstr ""
+
+#, python-format
+msgid "%(figures)s · %(duration)s"
 msgstr ""
 
 msgid "Clear the point"
@@ -11696,33 +13937,49 @@ msgstr ""
 msgid "%(figures)s · %(grade)s"
 msgstr ""
 
+#, python-format
+msgctxt "where a route came from"
+msgid "Route · Skied %(day)s"
+msgstr ""
+
+msgctxt "where a route came from"
+msgid "Route · Uploaded"
+msgstr ""
+
+msgctxt "where a route came from"
+msgid "Route · SAC"
+msgstr ""
+
+msgctxt "where a route came from"
+msgid "Route · Drawn"
+msgstr ""
+
 msgctxt "where a route came from"
 msgid "Route · Part of a recording"
 msgstr ""
 
-msgctxt "where a route came from"
-msgid "Recorded"
+#, python-format
+msgid "Skied on %(day)s"
 msgstr ""
 
 #, python-format
-msgctxt "where a route came from"
-msgid "Recorded · %(creator)s"
-msgstr ""
-
-msgctxt "where a route came from"
-msgid "Uploaded · Planned"
-msgstr ""
-
-msgctxt "where a route came from"
-msgid "SAC route · Planned"
-msgstr ""
-
-msgctxt "where a route came from"
-msgid "Drawn · Planned"
+msgid "%(total)s total · %(moving)s moving"
 msgstr ""
 
 #, python-format
 msgid "≈%(estimate)s estimated"
+msgstr ""
+
+#, python-format
+msgid "%(time)s SAC"
+msgstr ""
+
+#, python-format
+msgid "%(sac)s · %(you)s at %(munter)s"
+msgstr ""
+
+#, python-format
+msgid "%(you)s at %(munter)s"
 msgstr ""
 
 #, python-format
@@ -11731,7 +13988,12 @@ msgid ""
 "                back."
 msgstr ""
 
-msgid "That route couldn't be deleted. Try again."
+#, python-format
+msgid "%(start)s–%(finish)s"
+msgstr ""
+
+#, python-format
+msgid "%(times)s · Recorded by %(name)s"
 msgstr ""
 
 #, python-format
@@ -11750,7 +14012,10 @@ msgstr ""
 msgid "%%(compass)s · %%(value)s°"
 msgstr ""
 
-msgid "Centre on route"
+msgid "Zoom to route"
+msgstr ""
+
+msgid "Zoom to point"
 msgstr ""
 
 msgid "Open the trip"
@@ -11761,6 +14026,76 @@ msgstr ""
 
 msgctxt "route time line label"
 msgid "Time"
+msgstr ""
+
+msgid "No snowfall figures yet"
+msgstr ""
+
+msgid "No new snow this week"
+msgstr ""
+
+msgid "0 cm last 48 h"
+msgstr ""
+
+#, python-format
+msgid "+%(cm)s cm last 48 h"
+msgstr ""
+
+#, python-format
+msgid "%(cm)s cm over %(known)s of the last %(days)s days"
+msgstr ""
+
+#, python-format
+msgid "%(cm)s cm last 7 days"
+msgstr ""
+
+msgid "forecast"
+msgstr ""
+
+msgid "no figure"
+msgstr ""
+
+#, python-format
+msgid "%(cm)s cm, off the scale"
+msgstr ""
+
+msgid "today"
+msgstr ""
+
+msgid "Snow this week · forecast"
+msgstr ""
+
+msgid "Hourly forecast"
+msgstr ""
+
+msgid "No snow forecast this week"
+msgstr ""
+
+msgid "At least"
+msgstr ""
+
+#, python-format
+msgid "on %(place)s by %(day)s"
+msgstr ""
+
+#, python-format
+msgid "%(known)s of %(days)s days forecast"
+msgstr ""
+
+msgid "cm"
+msgstr ""
+
+msgid "rain"
+msgstr ""
+
+msgid "yesterday"
+msgstr ""
+
+#, python-format
+msgid "%(cm)s cm this week."
+msgstr ""
+
+msgid "no snow"
 msgstr ""
 
 msgid ""
@@ -11795,7 +14130,17 @@ msgstr ""
 msgid "A route drawn offline under another account was discarded."
 msgstr ""
 
+#, python-format
+msgid "Open %(place)s on the map"
+msgstr ""
+
 msgid "Show on the map"
+msgstr ""
+
+msgid "You · unchecked"
+msgstr ""
+
+msgid "From a skier · unchecked"
 msgstr ""
 
 #, python-format
@@ -11829,13 +14174,6 @@ msgstr ""
 msgid "Weather point"
 msgstr ""
 
-msgid "Snowfall"
-msgstr ""
-
-#, python-format
-msgid "%(cm)s cm"
-msgstr ""
-
 #, python-format
 msgid "%(m)s m"
 msgstr ""
@@ -11856,9 +14194,6 @@ msgstr ""
 
 #, python-format
 msgid "Open-Meteo &middot; updated %(updated)s"
-msgstr ""
-
-msgid "Snowdesk, now in 3D"
 msgstr ""
 
 msgid "Share bulletin"
@@ -11898,511 +14233,260 @@ msgstr ""
 msgid "Edit resorts"
 msgstr ""
 
+msgid "Social posts"
+msgstr ""
+
 msgid "Django admin"
 msgstr ""
 
-msgid "Base lift height"
-msgstr ""
-
-msgid "Top lift height"
-msgstr ""
-
-msgid "From skiers · checked"
-msgstr ""
-
-msgid "Enter a whole number."
-msgstr ""
-
-msgid "Enter a web address."
-msgstr ""
-
-msgid "That web address is too long."
-msgstr ""
-
-msgid "Enter a value."
-msgstr ""
-
-msgid "Say where this comes from."
-msgstr ""
-
-msgid "That fact cannot be suggested."
-msgstr ""
-
-msgid "This place is no longer on the map."
-msgstr ""
-
-msgid "You have already told us about this place."
-msgstr ""
-
-msgid "This fact has already been checked."
-msgstr ""
-
-msgid "You have already suggested this. Staff will check it soon."
-msgstr ""
-
-msgid "Sign in to suggest a fact."
-msgstr ""
-
-msgid "That is a lot at once. Wait a minute, then try again."
-msgstr ""
-
-msgid "You · unchecked"
-msgstr ""
-
-msgid "From a skier · unchecked"
-msgstr ""
-
-msgid "Where is this from?"
-msgstr ""
-
-msgid "Source, e.g. the lift map"
-msgstr ""
-
-msgid "Add"
-msgstr ""
-
-msgid "Sign in to suggest this"
-msgstr ""
-
-msgid "Thanks — staff will check whether this is a ski village."
-msgstr ""
-
-msgid "Not a ski village?"
-msgstr ""
-
-msgid "Thanks — staff will check it."
-msgstr ""
-
-msgid "Could not send this — please try again."
-msgstr ""
-
-msgid "You are welcome to suggest it again with another source:"
-msgstr ""
-
-msgid "You get this because you sent a suggestion to Snowdesk."
+#, python-format
+msgid "%(point)s wind %(speed)s km/h at 3,000 m, where it snows"
 msgstr ""
 
 #, python-format
-msgid "Enter a whole number from %(low)s to %(high)s."
+msgid "%(point)s wind %(speed)s km/h at 3,000 m, across the Alps"
+msgstr ""
+
+msgid "New snow in 24 hours at 2,000–2,500 m"
+msgstr ""
+
+msgid ""
+"One dot per grid point. At rest: the shown day, 00:00–24:00 UTC. During "
+"Play: the 24 hours up to the hour shown."
+msgstr ""
+
+msgid "0–1 cm"
+msgstr ""
+
+msgid "Ring: rain at the point's height"
+msgstr ""
+
+msgid "Air at 1,500 m vs this time yesterday"
+msgstr ""
+
+msgid "Warmer"
+msgstr ""
+
+msgid "Colder"
+msgstr ""
+
+msgid "Snow alert day"
+msgstr ""
+
+msgid "Climate regions"
+msgstr ""
+
+msgid "EAWS regions"
+msgstr ""
+
+msgid "Alpine regions"
+msgstr ""
+
+msgid ""
+"Particles follow the 3,000 m wind, faster and brighter where it is stronger"
+msgstr ""
+
+msgid "Wind off"
+msgstr ""
+
+msgid "Wind not available"
+msgstr ""
+
+msgid "Air at 1,500 m, against the same hour yesterday"
+msgstr ""
+
+msgid "Warmer or colder air not available"
+msgstr ""
+
+msgid "Warmer or colder air"
+msgstr ""
+
+msgid "faded"
+msgstr ""
+
+msgid "strong"
+msgstr ""
+
+msgid "Strength of the wind particles"
+msgstr ""
+
+msgid "Strength of the climate regions"
+msgstr ""
+
+msgid "Strength of the map"
+msgstr ""
+
+msgid "Close point"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "Wind @ 3,000 m"
 msgstr ""
 
 #, python-format
-msgid "Keep it to %(limit)s characters."
+msgid "%%(day)s, %%(hour)s UTC"
 msgstr ""
 
 #, python-format
-msgid "Keep the source to %(limit)s characters."
+msgid "%%(lat)s, %%(lon)s"
 msgstr ""
 
 #, python-format
-msgid ""
-"You have sent %(limit)s suggestions in the last 24 hours. Try again "
-"tomorrow."
+msgid "%%(value)s° N"
 msgstr ""
 
 #, python-format
-msgid "Your suggestion for %(place)s was not accepted"
+msgid "%%(value)s° S"
 msgstr ""
 
 #, python-format
-msgid "Suggest %(fact)s"
+msgid "%%(value)s° E"
 msgstr ""
 
 #, python-format
-msgid ""
-"Thank you for telling us that %(place)s is not a ski village. We looked "
-"into it and are keeping it on the map for now."
+msgid "%%(value)s° W"
 msgstr ""
 
 #, python-format
-msgid ""
-"Thank you for suggesting a fact for %(place)s: %(fact)s, %(value)s. We "
-"looked into it and did not accept it, so it no longer shows on the map."
-msgstr ""
-
-msgid "Connected devices"
-msgstr ""
-
-msgid "Not connected"
-msgstr ""
-
-msgid "Connected"
-msgstr ""
-
-msgid "Disconnect Suunto? Routes already on your watch stay there."
-msgstr ""
-
-msgid "Disconnect Suunto"
-msgstr ""
-
-msgid "Connect"
-msgstr ""
-
-msgid "Sent to Suunto"
-msgstr ""
-
-msgid "Not sent. Connect Suunto again."
-msgstr ""
-
-msgid "Not sent. Try again."
+msgid "%%(cm)s cm / 24 h"
 msgstr ""
 
 #, python-format
-msgid "Send %(name)s to Suunto"
-msgstr ""
-
-msgid "Send to Suunto"
-msgstr ""
-
-msgid "Connect Suunto"
-msgstr ""
-
-msgid "Import new trips"
+msgid "%%(direction)s %%(kmh)s km/h"
 msgstr ""
 
 #, python-format
-msgid "Last: %(when)s"
+msgid "%%(value)s °C"
 msgstr ""
 
-msgid "No trips yet"
+msgctxt "compass point"
+msgid "NNE"
 msgstr ""
 
-#, python-format
-msgid "%(place)s · %(date)s"
+msgctxt "compass point"
+msgid "ENE"
 msgstr ""
 
-#, python-format
-msgid "Add to %(name)s"
+msgctxt "compass point"
+msgid "ESE"
 msgstr ""
 
-#, python-format
-msgid "near %(place)s"
+msgctxt "compass point"
+msgid "SSE"
 msgstr ""
 
-#, python-format
-msgid "%(metres)sm ↑"
+msgctxt "compass point"
+msgid "SSW"
 msgstr ""
 
-msgid ""
-"<a class=\"underline\" href=\"https://avalanche.report\" target=\"_blank\" "
-"rel=\"noopener\">Avalanche.report (ALBINA)</a> — avalanche bulletins for "
-"Austria and northern Italy, from every Austrian and northern-Italian warning "
-"service, licensed under <a class=\"underline\" href=\"https://"
-"creativecommons.org/licenses/by/4.0/\" target=\"_blank\" rel=\"noopener\">CC "
-"BY 4.0</a>"
+msgctxt "compass point"
+msgid "WSW"
 msgstr ""
 
-msgid ""
-"Snowdesk brings together official avalanche bulletins from three providers "
-"&mdash; SLF (Switzerland), ALBINA (Austria and northern Italy), and Météo-"
-"France &mdash; onto a single interactive map, with a consistent layout for "
-"every region and every day."
+msgctxt "compass point"
+msgid "WNW"
 msgstr ""
 
-msgid ""
-"Avalanche bulletins from SLF (Switzerland), Météo-France (French Alps) and "
-"ALBINA (Austria and northern Italy). Weather forecasts from Open-Meteo."
+msgctxt "compass point"
+msgid "NNW"
 msgstr ""
 
-msgid ""
-"Snowdesk shows bulletins from three services: the WSL Institute for Snow and "
-"Avalanche Research (SLF) for Switzerland, ALBINA (avalanche.report) for "
-"Austria and northern Italy, and Météo-France for the French massifs. A "
-"bulletin is an informed forecast — not a guarantee — and cannot replace an "
-"on-site assessment. This guide follows the same structure as the bulletin "
-"page itself: Day Risk Profile, Avalanche Problems, and Snowpack &amp; "
-"Weather. The examples are drawn from SLF bulletins; all three providers use "
-"the same European danger scale and problem types, and the section on what "
-"differs by provider covers the rest."
+msgid "Light snow"
 msgstr ""
 
-msgid ""
-"Snowdesk is operated by Hugo Rodger-Brown, an individual based in London, "
-"UK. Snowdesk is a free service that displays avalanche bulletins published "
-"by the WSL Institute for Snow and Avalanche Research (SLF) for Switzerland, "
-"by ALBINA (avalanche.report) for Austria and northern Italy, and by Météo-"
-"France for the French mountain ranges. There are no employees; all "
-"operations are carried out by the sole operator."
+msgid "Moderate snow"
 msgstr ""
 
-msgid ""
-"<strong>ALBINA</strong> (avalanche.report) — provides the avalanche bulletin "
-"data for Austria and northern Italy. No personal data is shared with them."
+msgid "Heavy snow"
 msgstr ""
 
-msgid ""
-"Snowdesk is operated by Hugo Rodger-Brown (\"I\", \"me\", \"my\"), an "
-"individual based in London, UK. Snowdesk displays avalanche bulletins "
-"published by the WSL Institute for Snow and Avalanche Research (SLF) for "
-"Switzerland, by ALBINA (avalanche.report) for Austria and northern Italy, "
-"and by Météo-France for the French mountain ranges. It publishes no "
-"avalanche forecast of its own. There are no employees; the service is run "
-"entirely by the sole operator."
+msgid "Heavy"
 msgstr ""
 
-msgid ""
-"A viewer for avalanche bulletins published by SLF (Switzerland), ALBINA "
-"(Austria and northern Italy) and Météo-France (the French ranges)"
+msgid "Snowfall by day"
+msgstr ""
+
+msgid "Snow alert"
 msgstr ""
 
 #, python-format
-msgid ""
-"The avalanche bulletin data displayed on Snowdesk is published by the "
-"avalanche warning services — the <a class=\"underline\" href=\"https://www."
-"slf.ch\" target=\"_blank\" rel=\"noopener\">WSL Institute for Snow and "
-"Avalanche Research SLF</a>, every Austrian and northern-Italian warning "
-"service, through <a class=\"underline\" href=\"https://avalanche.report\" "
-"target=\"_blank\" rel=\"noopener\">ALBINA</a>, and <a class=\"underline\" "
-"href=\"https://meteofrance.com/meteo-montagne\" target=\"_blank\" "
-"rel=\"noopener\">Météo-France</a>. The SLF bulletins and those of every "
-"Austrian and northern-Italian service are licensed under <a "
-"class=\"underline\" href=\"https://creativecommons.org/licenses/by/4.0/\" "
-"target=\"_blank\" rel=\"noopener\">CC BY 4.0</a>; the Météo-France BRA is "
-"used under the <a class=\"underline\" href=\"https://portail-api.meteofrance."
-"fr/web/en/DonneesPubliquesBRA/license\" target=\"_blank\" "
-"rel=\"noopener\">Météo-France open-data licence</a>. Each service retains "
-"the intellectual property in its own data. Full attribution details are in "
-"the <a class=\"underline\" href=\"%(colophon_url)s\">colophon</a>."
-msgstr ""
-
-msgid ""
-"ALBINA publishes the bulletins of every Austrian and northern-Italian "
-"warning service under CC BY 4.0. See <a class=\"underline\" href=\"https://"
-"avalanche.report/more/open-data\" target=\"_blank\" "
-"rel=\"noopener\">avalanche.report's open-data page</a> for the terms that "
-"apply to its data."
-msgstr ""
-
-msgid ""
-"Scrape or republish bulletin data commercially without the issuing service's "
-"permission — each of SLF, the Austrian and northern-Italian services and "
-"Météo-France licenses its own data and retains the rights in it"
-msgstr ""
-
-msgid "Key message"
-msgstr ""
-
-msgid "Ski touring"
-msgstr ""
-
-msgid "Splitboarding"
-msgstr ""
-
-msgid "Snowshoeing"
-msgstr ""
-
-msgid "Backcountry skiing"
-msgstr ""
-
-msgid "Downhill skiing"
-msgstr ""
-
-msgid "Import old trips"
-msgstr ""
-
-msgid "Choose →"
-msgstr ""
-
-msgid "Choose older snow workouts from Suunto to bring in as trips."
-msgstr ""
-
-msgid ""
-"Snow workouts from Suunto, newest first. Tick the ones to bring in; each "
-"arrives as a trip of its own."
-msgstr ""
-
-msgid "Suunto didn't answer. Try again in a minute."
-msgstr ""
-
-msgid "Import"
+msgid "Light (%(low)s–%(high)s cm)"
 msgstr ""
 
 #, python-format
-msgid "%%(count)s chosen"
+msgid "Moderate (%(low)s–%(high)s cm)"
 msgstr ""
 
 #, python-format
-msgid "Import %%(count)s"
+msgid "Heavy (%(low)s cm or more)"
+msgstr ""
+
+msgid "snow alert day"
 msgstr ""
 
 #, python-format
-msgid "No snow trips from %(since)s to %(until)s"
+msgid "New snow at every grid point on %(day)s"
 msgstr ""
 
-msgid "Show older"
+msgid "Show the whole grid"
 msgstr ""
 
-msgid "✓ In Snowdesk"
+msgid "Close layers"
 msgstr ""
 
-#, python-format
-msgid "Importing %(n)s trip. It appears in Your trips in a minute or two."
-msgid_plural ""
-"Importing %(n)s trips. They appear in Your trips in a minute or two."
-msgstr[0] ""
-msgstr[1] ""
-
-msgid "Save a copy"
-msgstr ""
-
-msgid "Sign in to save a copy"
-msgstr ""
-
-msgid ""
-"Tap a trip in Saved &rsaquo; Trips, or its line on the map, and its panel "
-"opens on the map. Add observation places a pin on the trip&apos;s line and "
-"files what you saw against the trip; anyone on the trip can add one. Trip "
-"notes, for how the day went, and Upload GPX, to swap the planned line for "
-"the track you recorded, are the organiser&apos;s. Trip notes are saved with "
-"Save, like any other change; nothing closes a trip, so you can add notes, "
-"observations or a GPX on any day, before or after it. The panel&apos;s "
-"&hellip; menu has Zoom to route, Zoom to point while a point is placed, Open "
-"the trip, Plan a trip, Share line, Share trip, Edit route and Choose runs. "
-"Plan a trip works from any route or trip and copies the line without its "
-"times, so you can go again."
-msgstr ""
-
-msgid ""
-"Nothing is published, but you can send a line to someone else. Share line, "
-"on a line&apos;s panel, its row or its trip, sends its link: each line has "
-"one, and it never changes. Whoever opens it sees the line on the map with "
-"Save a copy, signed in or not. A trip&apos;s line also shows its date and, "
-"if a recording is added after you share it, its times and who recorded it, "
-"never its notes or people. Anyone on a trip can share its line. A recording "
-"has no Share line: save all or part of it with Save as line, and share that."
-msgstr ""
-
-msgid ""
-"Saving takes a copy. Their copy is theirs to rename or remove and yours is "
-"untouched, so the two never affect each other afterwards. The link works "
-"until you choose Stop sharing, or delete the line; sharing again turns the "
-"same link back on. A link to a recording sent before keeps working until you "
-"choose Stop sharing, and then cannot be turned back on."
-msgstr ""
-
-msgid ""
-"Snowdesk &middot; snowdesk.info &middot; Effective 24 December 2026 &middot; "
-"Version 1.9"
-msgstr ""
-
-msgid "2i. Shared lines"
-msgstr ""
-
-msgid "Recorded"
+msgid "Weather at this point"
 msgstr ""
 
 #, python-format
-msgid "Share the line of %(name)s"
+msgid "%%(day)s"
 msgstr ""
 
-msgid "Share line"
+msgid "Hours not available"
+msgstr ""
+
+msgid "Hours are not kept for past days."
+msgstr ""
+
+msgid "Days"
+msgstr ""
+
+msgid "Day and hour of the forecast"
+msgstr ""
+
+msgid ""
+"A map of the Alps with a dot for each place snow is forecast, coloured from "
+"light blue for a few centimetres to violet for 30 cm or more"
+msgstr ""
+
+msgid "7-day forecast · Snowdesk Weather"
+msgstr ""
+
+msgid ""
+"Snow, wind, and temperature for the next 7 days, across the Alps. Updated "
+"every morning from the latest forecast run."
+msgstr ""
+
+msgid "No forecast has landed yet."
 msgstr ""
 
 #, python-format
-msgid "Planned trip · %(date)s"
+msgid "Weather forecast, %(start)s–%(end)s"
 msgstr ""
 
 #, python-format
-msgid "Trip · %(date)s"
+msgid "Weather forecast, %(start)s – %(end)s"
 msgstr ""
 
-#, python-format
-msgid "%(minutes)sm"
+msgid "Forecasts"
 msgstr ""
 
-msgid "Share trip"
+msgid "Staff:"
 msgstr ""
 
-msgid "Shared line"
+msgid "Earlier forecast"
 msgstr ""
 
-msgid "Stop sharing the line"
-msgstr ""
-
-msgid "Line no longer shared."
-msgstr ""
-
-#, python-format
-msgid "%(start)s–%(finish)s"
-msgstr ""
-
-#, python-format
-msgid "%(times)s · Recorded by %(name)s"
-msgstr ""
-
-#, python-format
-msgid "Your season · %(day)s · %(km)s km · %(m)s m ↓"
-msgstr ""
-
-#, python-format
-msgid "Your season · %(day)s · %(km)s km"
-msgstr ""
-
-msgid ""
-"Your planned trips and routes are on the map while Routes is on: a planned "
-"trip is dashed blue, any other route magenta. A recorded trip is solid "
-"green, its lift rides thin, dashed and grey, and it is drawn only on its own "
-"day, through Your season. A small key beside the (i) button names them."
-msgstr ""
-
-msgid ""
-"With Conditions on, while the day the map shows has a recording, the key "
-"reads Your season with that day, its distance and its descent, added "
-"together on a day you recorded more than once."
-msgstr ""
-
-msgid ""
-"While the day the map shows has a recording, the key reads Your season with "
-"that day, its distance and its descent, added together on a day you recorded "
-"more than once."
-msgstr ""
-
-msgid ""
-"The Routes panel lists every line you have under Planned, Recorded and "
-"Other: your trips, then your routes. Each row starts with a sample of its "
-"line and gives its distance and climb. Pressing a row opens its line on the "
-"map; a recorded day opens on its own day. The button at the end of a "
-"route&apos;s row opens the things you can do with it &mdash; plan a trip, "
-"share its line (a recording has none: save a part of it as a line and share "
-"that), rename it or remove it. The \"Show on the map\" switch at the foot of "
-"the panel, or the Routes row in the layers menu &mdash; one setting, two "
-"places &mdash; draws your planned trips and your routes as lines. It is on "
-"until you turn it off. Your recordings are not drawn with them: each shows "
-"on its own day, as Recordings and Your season below explains."
-msgstr ""
-
-msgid "Recordings and Your season"
-msgstr ""
-
-msgid ""
-"A recording is the whole day as your watch kept it: where you went, when, "
-"and every lift you rode. It is a trip&apos;s recorded line, listed under "
-"Recorded in Saved &rsaquo; Routes, and it includes the trips you joined that "
-"someone else recorded."
-msgstr ""
-
-msgid ""
-"The map shows a recording only on its own day, with the calendar on. Switch "
-"Conditions on, and the Your season row in Layers &rsaquo; Conditions, under "
-"Observations, draws your recordings from the day the date row shows. Change "
-"the day with &lsaquo; &rsaquo;, the calendar or &#9654; and the recording "
-"changes with it; a day you did not record draws none. Your season is ticked "
-"to start with, and the map remembers if you untick it."
-msgstr ""
-
-msgid ""
-"The map shows a recording only on its own day. The Your season row in the "
-"layers menu, under Observations, draws your recordings from the day the date "
-"row shows. Change the day with &lsaquo; &rsaquo;, the calendar or &#9654; "
-"and the recording changes with it; a day you did not record draws none. Your "
-"season is ticked to start with, and the map remembers if you untick it."
-msgstr ""
-
-msgid ""
-"While a day&apos;s recording shows, the key beside the (i) button names it "
-"with the day, its distance and its descent, added together on a day you "
-"recorded more than once. Tap the line to open its panel: it stays on the map "
-"until you close it, even if you change the day, and closing it keeps the day "
-"you moved to. Opening a recorded day from Saved, from its trip page or from "
-"its link moves the date row to its day."
+msgid "Later forecast"
 msgstr ""

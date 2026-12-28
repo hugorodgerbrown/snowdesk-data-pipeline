@@ -411,15 +411,23 @@ describe('palette', () => {
   });
 });
 
-describe('rasterOpacity', () => {
-  it('is the Bulletin opacity step', () => {
-    for (const step of [0, 0.25, 0.5, 0.75, 1]) expect(core.rasterOpacity(step)).toBe(step);
+describe('RASTER_OPACITY (SNOW-1769)', () => {
+  it('is one strength, over the region colour and short of hiding the relief', () => {
+    expect(core.RASTER_OPACITY).toBe(0.75);
+  });
+});
+
+describe('the two purples (SNOW-1769)', () => {
+  const entry = (id) => core.PALETTE.find((e) => e.id === id);
+
+  it('paints every described level the high class\'s colour', () => {
+    for (const id of ['low', 'moderate', 'considerable', 'high', 'very_high']) {
+      expect(entry(id).hex, id).toBe(entry('slabs-high').hex);
+      expect(entry(id).token, id).toBe('--color-slabs-high');
+    }
   });
 
-  it('clamps to 0–1, and reads junk as off', () => {
-    expect(core.rasterOpacity(1.5)).toBe(1);
-    expect(core.rasterOpacity(-1)).toBe(0);
-    expect(core.rasterOpacity(undefined)).toBe(0);
-    expect(core.rasterOpacity(Number.NaN)).toBe(0);
+  it('keeps elevated and high apart', () => {
+    expect(entry('slabs-elevated').hex).not.toBe(entry('slabs-high').hex);
   });
 });

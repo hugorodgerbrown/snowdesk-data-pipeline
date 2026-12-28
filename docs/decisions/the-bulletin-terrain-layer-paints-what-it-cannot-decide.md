@@ -1,8 +1,8 @@
 ---
 name: the-bulletin-terrain-layer-paints-what-it-cannot-decide
-description: Problem terrain states, undescribed ground clear, Bulletin opacity step; Sync with map terrain, Steep terrain first; /api/problem-terrain/
+description: Problem terrain states, purple over the danger colour; Highlight problem terrain needs the bulletin; /api/problem-terrain/
 status: current
-last-reviewed: 2026-12-21
+last-reviewed: 2026-12-28
 ---
 
 # The problem-terrain layer paints what it cannot decide
@@ -14,14 +14,37 @@ last-reviewed: 2026-12-21
 > The four states below still paint every other region, and the layer's switch,
 > zoom, opacity and clipping are as described here.
 
-**Decision.** The layers menu has a "Sync with map terrain" row under
-Avalanche bulletins (one line since SNOW-1410: its "From zoom 12,
-Switzerland" second line repeated the page's context), and the
-region sheet a switch of the same name below the bulletin that writes the
-same state (SNOW-1377, 2 Nov 2026; "Highlight problem terrain" from Hugo's
-23 Oct 2026 split, and until then the terrain filter's third colour, "By
-bulletin", SNOW-1194). It is on by default, for every reader wherever the
-terrain tiles are, and gives way to Steep terrain while that is on.
+> **Amended, 28 Dec 2026 (SNOW-1769, Hugo).** Problem terrain and the danger
+> colour are drawn together. Where a dated bullet below says otherwise, this
+> note and the table win:
+>
+> - **It is an overlay on the bulletin, not an alternative to it.** The
+>   region keeps its danger colour, lighter closer in
+>   ([the-region-colour-gives-way-by-zoom.md](the-region-colour-gives-way-by-zoom.md)),
+>   and the slopes are drawn over it. The fill drop-out, and the failed-tile
+>   path that undid it, are gone.
+> - **Two purples, on no danger scale.** A slope in an EAWS colour over a
+>   region in another reads as a second rating. Described ground, at any
+>   level, is the dark purple the SLABS model's "high" has, because the region
+>   under it already says the level.
+> - **One strength** (`RASTER_OPACITY`, 0.75). It does not follow the Bulletin
+>   opacity step: at half strength the dark purple reads as the light one. A
+>   strength control for the slopes was considered and turned down for the
+>   same reason.
+> - **The switches are linked.** The row is "Highlight problem terrain". With
+>   the bulletin off the layer is not drawn, and both switches are disabled
+>   and say "Needs the bulletin". The stored choice is not written, so the
+>   bulletin coming back on restores it.
+
+**Decision.** The layers menu has a "Highlight problem terrain" row under
+Avalanche bulletin (one line since SNOW-1410: its "From zoom 12,
+Switzerland" second line repeated the page's context), and the region sheet
+a switch of the same name below the bulletin that writes the same state. The
+name is Hugo's from the 23 Oct 2026 split, "Sync with map terrain" from
+SNOW-1377 and back since SNOW-1769; until the split it was the terrain
+filter's third colour, "By bulletin" (SNOW-1194). It is on by default, for
+every reader wherever the terrain tiles are, and without the `map_modes` flag
+gives way to Steep terrain while that is on.
 Switched on, every region's ground of 30° and over is painted on the device
 from the terrain filter's class tiles, by rules read from that region's
 bulletin for the day (`apps/ingest/normalise/problem_terrain.py`, the
@@ -31,7 +54,7 @@ states:
 
 | State | When | Painted |
 |---|---|---|
-| described | a problem's aspects and heights take the pixel in | that problem's EAWS colour; the highest level wins |
+| described | a problem's aspects and heights take the pixel in | the high purple, `--color-slabs-high`, whatever the level |
 | undecided | only a problem the pixel test cannot place takes it in (a treeline band; a prose-only trait) | flat grey, `--color-bulletin-terrain-undecided` |
 | undescribed | steep, and no problem describes it | nothing (a warm-grey `\` hatch until 14 Nov 2026, below) |
 | no data | the tiles have nothing | the terrain filter's slate `/` hatch |
@@ -39,11 +62,9 @@ states:
 Ground under 30°, level ground and everything outside a painted region is
 left transparent. Morning and afternoon issues are flattened and the worse
 drawn — the peak rule of `docs/compressed-views-rating-rule.md`. An empty
-aspect list matches every aspect. From z11, where Steep terrain starts on
-the same tiles, each painted region's choropleth fill drops out
-(`feature-state` `terrain`), so a moderate problem's yellow is not read
-through a considerable region's orange; below z11 nothing paints and the
-choropleth shows as ever (z12 until 15 Nov 2026, below).
+aspect list matches every aspect. The layer draws from z11, where Steep
+terrain starts on the same tiles; below it the choropleth shows alone (z12
+until 15 Nov 2026, below).
 
 **Why.**
 
@@ -58,7 +79,8 @@ choropleth shows as ever (z12 until 15 Nov 2026, below).
   reason is still known, and the help topic's first warning says clear
   steep ground is not safe. This reverses the bullet above for the paint,
   not for the warning.
-- **The Bulletin opacity step sets its strength (Hugo, 14 Nov 2026).** The
+- **The Bulletin opacity step set its strength (Hugo, 14 Nov 2026, until
+  SNOW-1769).** The
   described colours were a fixed two-thirds in the tile and ignored the
   step. They are opaque in the tile now (`FILL_ALPHA` 255) and the layer's
   `raster-opacity` is the effective step (`rasterOpacity`), written by
@@ -148,12 +170,13 @@ choropleth shows as ever (z12 until 15 Nov 2026, below).
 
 **Consequences.**
 
-- The layer sits ABOVE the choropleth, unlike the terrain filter, which
-  sits under it: here the layer is the danger for the regions it paints.
+- The layer sits ABOVE the choropleth, its sub-level dots and its edge band,
+  so no slope is tinted by them, and under the region outlines. The terrain
+  filter sits under the choropleth.
 - Switching on from a region's sheet below z11 takes the camera to the
   region's middle at z11, where the layer starts.
-- A failed tile gives the regions in it their danger fill back rather than
-  leave them blank; a failed feed paints nothing and hides no fill.
+- A failed tile or feed paints nothing, and the region colour is still
+  there.
 - **Offline** the feed is not precached: the browser's HTTP cache holds a
   day already viewed, and nothing else. Adding it to the service worker is
   a follow-up.

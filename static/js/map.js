@@ -126,7 +126,7 @@
   const TERRAIN_MSA_TILE_URL = mapEl.dataset.terrainMsaTileUrl || null;
   const TERRAIN_FILTER_ELIGIBLE =
     mapEl.dataset.terrainFilterEligible === 'true' && !!TERRAIN_CLASS_TILE_URL;
-  // The problem-terrain layer ("Sync with map terrain"). SNOW-1374 put it
+  // The problem-terrain layer ("Highlight problem terrain"). SNOW-1374 put it
   // behind a waffle flag; SNOW-1377 took the flag off, so it is offered
   // wherever the terrain tiles are (data-problem-terrain-enabled follows
   // terrain_filter_eligible).
@@ -553,8 +553,8 @@
     // map with it on would greet a visitor who came to read the ratings
     // with terrain. window.pwaTerrainFilter is its one writer.
     terrain_filter: false,
-    // "Sync with map terrain": ON by default (SNOW-1377, seeded below) — it
-    // is the bulletin drawn on the ground, not a second colour scheme the
+    // "Highlight problem terrain": ON by default (SNOW-1377, seeded below) —
+    // it is the bulletin drawn on the ground, not a second colour scheme the
     // reader chose. window.pwaBulletinTerrain is its one writer.
     problem_terrain: false,
     // SNOW-1185: regions no provider has ever rated stay off the map unless
@@ -704,7 +704,7 @@
   // SNOW-1384: the wildlife rest zones, off unless switched on.
   overlayState.rest_zones = SKI_ROUTES_ELIGIBLE && readBoolStorage(OVERLAY_STORAGE_KEY.rest_zones, false);
   // 2026-10-23: "By bulletin" left the terrain filter for a row of its own,
-  // now "Sync with map terrain". A device that left the filter switched on
+  // now "Highlight problem terrain". A device that left the filter switched on
   // in that colour comes back with problem terrain on and the filter off,
   // and the stored filter's mode becomes 'match' so this runs once. Before
   // the menu rows are seeded below, so they open on the carried-over state.
@@ -817,10 +817,12 @@
         checked = overlayState.terrain_filter;
       } else if (key === 'problem_terrain') {
         // SNOW-1377: the row says what is drawn — the bulletinTerrainShown()
-        // rule, which is declared further down. Off the map_modes flag
+        // rule, which is declared further down. SNOW-1769: nothing without
+        // the bulletin it highlights. Off the map_modes flag
         // Steep terrain's colours replace the bulletin's slopes while it is
         // drawn; behind it (SNOW-1586) the two draw together.
         checked = overlayDrawn('problem_terrain')
+          && BULLETINS_CORE.isEffective(bulletinsVisibility)
           && (MAP_MODES_ENABLED || !overlayDrawn('terrain_filter'));
       } else {
         checked = overlayState[key];
@@ -1485,10 +1487,8 @@
 
   /**
    * ``fill-opacity`` for the choropleth at a given resting opacity: that
-   * value, stepped up for a selected or previewed region, fading from z8.5
-   * to a faint trace at z10 (SNOW-1375), and 0 where the problem-terrain
-   * layer paints the region's slopes (SNOW-979: the region's flat tint under
-   * a problem's own EAWS colour would mix into it). The expression lives in
+   * value, stepped up for a selected or previewed region, lightening from z8
+   * to z11 and holding there (SNOW-1769). The expression lives in
    * choropleth_core.js, where it is tested.
    *
    * A plain 0 when the resting value is 0 — at the off step there is
@@ -1542,10 +1542,10 @@
 
   /**
    * The edge band's ``line-opacity`` and start zoom for the live view:
-   * stronger, and from z9 rather than z10, in 3-D (SNOW-1452).
+   * stronger, and from z9 rather than z8, in 3-D (SNOW-1452).
    *
    * @param {number} resting The effective resting opacity, 0–1.
-   * @returns {{opacity: Array|number, minzoom: number}}
+   * @returns {{opacity: number, minzoom: number}}
    */
   const regionEdgePaint = (resting) => {
     const options = { threeD: liveView() === '3d' };
@@ -1912,12 +1912,12 @@
       BASE_LAYER_FILTERS['regions-subgrade'] = null;
     }
 
-    // SNOW-1375: from z10, a band of the region's colour just inside its
-    // edge, where the fill has faded to a trace. Same colours as the fill,
-    // scaled by the same opacity step, and 0 where the region's slopes are
-    // painted. A positive offset on a polygon is an inset (MapLibre's
-    // line-offset), and the regions payload serves one consistent winding
-    // (RFC 7946) so every region's band lands on its own side.
+    // SNOW-1375: a band of the region's colour just inside its edge, from
+    // z8, where the fill begins to lighten (SNOW-1769). Same colours as the
+    // fill, scaled by the same opacity step. Problem terrain draws over it.
+    // A positive offset on a polygon is an inset (MapLibre's line-offset),
+    // and the regions payload serves one consistent winding (RFC 7946) so
+    // every region's band lands on its own side.
     const edgePaint = regionEdgePaint(fillLayout.opacity);
     edgeMinZoom = edgePaint.minzoom;
     map.addLayer({
@@ -1931,8 +1931,8 @@
       },
       paint: {
         'line-color': fillColours,
-        'line-width': self.pwaChoroplethCore.EDGE_WIDTH_PX,
-        'line-offset': self.pwaChoroplethCore.EDGE_OFFSET_PX,
+        'line-width': self.pwaChoroplethCore.EDGE_WIDTH,
+        'line-offset': self.pwaChoroplethCore.EDGE_OFFSET,
         'line-opacity': edgePaint.opacity,
       },
     });
@@ -2155,7 +2155,7 @@
       source: 'regions',
       minzoom: 8.5,
       // SNOW-1375: from z10 the level label below carries the name.
-      maxzoom: self.pwaChoroplethCore.EDGE_MIN_ZOOM,
+      maxzoom: self.pwaChoroplethCore.LEVEL_LABEL_MIN_ZOOM,
       layout: {
         visibility: overlayDrawn('l4') ? 'visible' : 'none',
         'text-field': ['get', 'name'],
@@ -2173,8 +2173,7 @@
 
     // SNOW-1375: the level label, "3 · Martigny-Verbier", from z10. Its own
     // point source because text-field cannot read feature-state, where the
-    // rating lives; refreshRegionLabels rebuilds it when a day is painted
-    // and when the painted-slopes set changes.
+    // rating lives; refreshRegionLabels rebuilds it when a day is painted.
     lastRegionLabelKey = null;
     map.addSource('region-labels', {
       type: 'geojson',
@@ -2184,8 +2183,7 @@
       id: 'regions-level-label',
       type: 'symbol',
       source: 'region-labels',
-      minzoom: self.pwaChoroplethCore.EDGE_MIN_ZOOM,
-      filter: ['!=', ['get', 'painted'], true],
+      minzoom: self.pwaChoroplethCore.LEVEL_LABEL_MIN_ZOOM,
       layout: {
         visibility: fillLayout.opacity > 0 ? 'visible' : 'none',
         'text-field': ['get', 'text'],
@@ -6500,8 +6498,8 @@
     syncTerrainFilterRaster();
     refreshBulletinTerrainDay();
     // SNOW-1377: the bulletin's slopes give way to the filter while it is
-    // on, and come back when it goes off — the raster, the regions'
-    // `terrain` state (so the edge band shows) and the switches' state.
+    // on, and come back when it goes off — the raster and the switches'
+    // state.
     // The stored problem-terrain choice is not written.
     if (BULLETIN_TERRAIN_ELIGIBLE) {
       syncBulletinTerrain();
@@ -6635,8 +6633,8 @@
   // SNOW-979, SNOW-1194: problem terrain — every region's steep ground
   // painted by what its own bulletin says about it.
   //
-  // Its own layers-menu row, "Sync with map terrain" (SNOW-1377; it was
-  // "Highlight problem terrain"), under Avalanche bulletins
+  // Its own layers-menu row, "Highlight problem terrain" (SNOW-1769; "Sync
+  // with map terrain" from SNOW-1377), under Avalanche bulletin
   // (2026-10-23; SNOW-1194 had made it the terrain filter's third colour,
   // "By bulletin", and Hugo found it hidden there: it is the bulletin drawn
   // another way, not a filter the reader sets). It is still the filter's
@@ -6662,17 +6660,17 @@
   //
   // SNOW-1377: Steep terrain takes precedence, off the map_modes flag.
   // While the terrain filter is on, the reader's own colours replace the
-  // bulletin's slopes: this layer is not drawn and no region's fill drops
-  // out for it, but its stored state is left alone, so turning the filter
-  // off brings the slopes back. Turning this layer on turns the filter off.
+  // bulletin's slopes: this layer is not drawn, but its stored state is left
+  // alone, so turning the filter off brings the slopes back. Turning this
+  // layer on turns the filter off.
   // SNOW-1586: behind the flag the two draw together, this one on top
   // (keepBulletinTerrainAboveFilter), because problem terrain is the day's
   // subset of steep terrain.
   //
-  // The tiles exist from z12, so below it nothing paints and the choropleth
-  // shows as ever. From z12 each painted region's danger fill drops out
-  // (feature-state `terrain`, read by regionFillOpacity), because the layer IS
-  // its danger there.
+  // The tiles exist from z12, so further out the choropleth shows alone.
+  // SNOW-1769: closer in, the two show together. The region keeps its danger
+  // colour, lighter, and the slopes are drawn over it in two purples; the
+  // layer needs the bulletin, so it is not drawn while that is off.
   // docs/decisions/the-bulletin-terrain-layer-paints-what-it-cannot-decide.md
   const BULLETIN_TERRAIN_CORE = self.pwaBulletinTerrainCore;
   const BULLETIN_TERRAIN_SOURCE_ID = 'bulletin-terrain';
@@ -6690,7 +6688,6 @@
    *
    * @typedef {object} BulletinTerrainRegion
    * @property {string} regionId e.g. "CH-4115".
-   * @property {number} featureId Its id in the 'regions' source.
    * @property {Array} rings Its lng/lat rings.
    * @property {Array<number>} bbox Its lng/lat box.
    * @property {Array<object>} rules Its bulletin's rules, for the terrain
@@ -6794,13 +6791,13 @@
   let bulletinTerrainProtocolRegistered = false;
   let bulletinTerrainFetch = null;
   let bulletinTerrainDayTimer = null;
-  // Feature ids whose danger fill is dropped right now, and whether the
-  // camera was at the tiles' zoom when that was last decided.
-  let bulletinTerrainHidden = new Set();
+  // Whether the layer was drawn when it was last synced; null before that.
+  // applyBulletinsVisibility syncs it again when the answer has moved.
+  let bulletinTerrainDrawn = null;
 
   /**
-   * Rebuild the level labels' source from the painted ratings and the
-   * regions whose slopes are painted (SNOW-1375).
+   * Rebuild the level labels' source from the painted ratings
+   * (SNOW-1375).
    *
    * @returns {void}
    */
@@ -6815,7 +6812,7 @@
     const subgrades = map.getSource('region-subgrades');
     if (subgrades && typeof subgrades.setData === 'function') {
       const dotted = self.pwaChoroplethCore.subgradeFeatures(
-        features, REGION_RATINGS, subById, bulletinTerrainHidden,
+        features, REGION_RATINGS, subById,
       );
       // Every rating paint lands here, a frame at a time in playback; the
       // geometry is only re-sent when the dotted set actually changed.
@@ -6828,7 +6825,7 @@
     const source = map.getSource('region-labels');
     if (!source || typeof source.setData !== 'function') return;
     const labels = self.pwaChoroplethCore.regionLabelFeatures(
-      features, REGION_RATINGS, bulletinTerrainHidden, subById,
+      features, REGION_RATINGS, subById,
     );
     const labelKey = JSON.stringify(labels.features);
     if (labelKey === lastRegionLabelKey) return;
@@ -6836,15 +6833,14 @@
     source.setData(labels);
   };
   refreshRegionLabelsHook = refreshRegionLabels;
-  let bulletinTerrainAtZoom = false;
   const bulletinTerrainMasks = BULLETIN_TERRAIN_ELIGIBLE
     ? TERRAIN_CORE.createTileCache(BULLETIN_TERRAIN_MASK_TILES)
     : null;
 
   /**
-   * Whether the layer should be drawn: its row switched on and Conditions
-   * on. Off the map_modes flag the terrain filter, while drawn, takes
-   * precedence (SNOW-1377). Behind the flag (SNOW-1586) it does not: the
+   * Whether the layer should be drawn: its row switched on, the bulletin it
+   * highlights drawn (SNOW-1769), and Conditions on. Off the map_modes flag
+   * the terrain filter, while drawn, takes precedence (SNOW-1377). Behind the flag (SNOW-1586) it does not: the
    * map is always the terrain, and problem terrain, the day's subset of
    * steep terrain, draws over it (keepBulletinTerrainAboveFilter).
    *
@@ -6855,18 +6851,8 @@
     && (MAP_MODES_ENABLED || !terrainFilterRasterShown())
     // SNOW-1394: and Conditions off is not holding it. The stored choice is
     // untouched either way (pwaMapModeCore.problemTerrainShown).
-    && !modeSuppressed('problem_terrain');
-
-  /**
-   * The layer's ``raster-opacity``: the effective Bulletin opacity step,
-   * so the slopes are as strong as the region fill beside them and the 0
-   * step (or a suppression such as resort-edit mode) takes them off too.
-   *
-   * @returns {number}
-   */
-  const bulletinTerrainOpacity = () => BULLETIN_TERRAIN_CORE.rasterOpacity(
-    BULLETINS_CORE.effectiveOpacity(bulletinsVisibility),
-  );
+    && !modeSuppressed('problem_terrain')
+    && BULLETINS_CORE.isEffective(bulletinsVisibility);
 
   /**
    * Tell the menu row, the region sheet's switch and the legend key that
@@ -6940,16 +6926,6 @@
             }),
             BULLETIN_TERRAIN_CORE.PALETTE, tile,
           );
-        } else if (bulletinTerrainDay === day && map.getSource('regions')) {
-          // A failed tile (offline and uncached, an outage) paints nothing,
-          // so give the regions in it their danger fill back rather than
-          // leave them blank. The next day, toggle or z12 crossing hides
-          // them again and the tiles retry.
-          hits.forEach((r, k) => {
-            if (!masks[k] || !bulletinTerrainHidden.has(r.featureId)) return;
-            bulletinTerrainHidden.delete(r.featureId);
-            map.setFeatureState({ source: 'regions', id: r.featureId }, { terrain: false });
-          });
         }
       }
     }
@@ -6981,9 +6957,8 @@
       // updateMapAttribution's exact-string union shows it once.
       attribution: TERRAIN_CLASS_ATTRIBUTION,
     });
-    // ABOVE the choropleth, unlike the terrain filter: this layer IS the
-    // danger for the regions it paints (whose own fill drops out, see
-    // regionFillOpacity), and the region outlines stay on top of it.
+    // ABOVE the choropleth, its sub-level dots and its edge band, so a slope
+    // is never tinted by them, and under the region outlines (SNOW-1769).
     const beforeId = map.getLayer('regions-line') ? 'regions-line' : undefined;
     map.addLayer(
       {
@@ -6992,15 +6967,12 @@
         source: BULLETIN_TERRAIN_SOURCE_ID,
         // The source's minzoom does not gate drawing: its tiles are 256 px,
         // so MapLibre asks for z12 tiles from about map zoom 10.5. The layer
-        // starts at z11 with Steep terrain (the same tiles), and so does the
-        // regions' fill drop-out (syncBulletinTerrainFill), so the danger
-        // fill and the slopes never both draw.
+        // starts at z11 with Steep terrain (the same tiles).
         minzoom: TERRAIN_CORE.DRAW_MIN_ZOOM,
         layout: { visibility: bulletinTerrainShown() ? 'visible' : 'none' },
         paint: {
-          // The Bulletin opacity step, as the region fill (14 Nov 2026);
-          // applyBulletinsVisibility repaints it when the step moves.
-          'raster-opacity': bulletinTerrainOpacity(),
+          // Fixed: the Bulletin opacity step fades the region colour alone.
+          'raster-opacity': BULLETIN_TERRAIN_CORE.RASTER_OPACITY,
           // Categorical pixels, as the terrain filter's: never interpolate.
           'raster-resampling': 'nearest',
           'raster-fade-duration': 0,
@@ -7021,36 +6993,6 @@
    * @returns {number}
    */
   const bulletinTerrainFrom = () => gateZoom('problem_terrain', TERRAIN_CORE.DRAW_MIN_ZOOM);
-
-  /**
-   * Drop the danger fill of every painted region while the layer shows and
-   * the camera is at the layer's zoom (z11), and bring back every other. Written
-   * as a difference, so a call that changes nothing writes nothing.
-   *
-   * @param {boolean} [reset] The regions source was rebuilt (a basemap
-   *   swap), so no state survives: write every wanted one again.
-   * @returns {void}
-   */
-  const syncBulletinTerrainFill = (reset = false) => {
-    if (!map.getSource('regions')) return;
-    if (reset) bulletinTerrainHidden = new Set();
-    bulletinTerrainAtZoom = map.getZoom() >= bulletinTerrainFrom();
-    const want = new Set();
-    if (bulletinTerrainShown() && bulletinTerrainAtZoom && bulletinTerrainDay) {
-      for (const r of bulletinTerrainDay.regions) want.add(r.featureId);
-    }
-    for (const id of bulletinTerrainHidden) {
-      if (!want.has(id)) map.setFeatureState({ source: 'regions', id }, { terrain: false });
-    }
-    for (const id of want) {
-      if (!bulletinTerrainHidden.has(id)) map.setFeatureState({ source: 'regions', id }, { terrain: true });
-    }
-    const changed = want.size !== bulletinTerrainHidden.size
-      || [...want].some((id) => !bulletinTerrainHidden.has(id));
-    bulletinTerrainHidden = want;
-    // SNOW-1375: a region whose slopes are painted carries no level label.
-    if (changed) refreshRegionLabels();
-  };
 
   /**
    * Read a day's payload into the regions it paints. A region not loaded on
@@ -7081,7 +7023,6 @@
       if (!bbox) continue;
       regions.push({
         regionId,
-        featureId: feature.id,
         rings,
         bbox,
         rules: day.bulletins.get(bulletinId),
@@ -7097,9 +7038,8 @@
   /**
    * Fetch the day the map shows, if the layer shows, a saved route wants
    * its risk marks, the bulletin sets the terrain filter or its panel is
-   * open (SNOW-1749), and another day is held.
-   * A failed fetch paints nothing and leaves every danger fill in place;
-   * the next day or toggle tries again.
+   * open (SNOW-1749), and another day is held. A failed fetch paints
+   * nothing; the next day or toggle tries again.
    *
    * @returns {void}
    */
@@ -7169,7 +7109,7 @@
   };
 
   /**
-   * Paint another day (or none): new tiles, and the fills to match.
+   * Paint another day (or none): new tiles.
    *
    * @param {?{date: string, hash: string, regions: Array<BulletinTerrainRegion>}} day
    * @returns {void}
@@ -7177,7 +7117,6 @@
   const setBulletinTerrainDay = (day) => {
     bulletinTerrainDay = day;
     repaintBulletinTerrain();
-    syncBulletinTerrainFill();
     syncRouteRisk();
     map.triggerRepaint();
     // SNOW-1195: the row says when the day has no bulletin to paint by, so
@@ -7187,7 +7126,7 @@
   };
 
   /**
-   * Bring the layer, the fills and the day in line with the row's state.
+   * Bring the layer and the day in line with the row's state.
    *
    * @returns {void}
    */
@@ -7195,10 +7134,10 @@
     if (!BULLETIN_TERRAIN_ELIGIBLE) return;
     installBulletinTerrainLayer();
     const shown = bulletinTerrainShown();
+    bulletinTerrainDrawn = shown;
     if (map.getLayer(BULLETIN_TERRAIN_LAYER_ID)) {
       map.setLayoutProperty(BULLETIN_TERRAIN_LAYER_ID, 'visibility', shown ? 'visible' : 'none');
     }
-    syncBulletinTerrainFill();
     syncRouteRisk();
     refreshBulletinTerrainDay();
   };
@@ -7208,7 +7147,7 @@
   // Where a saved route crosses ground the SLABS model rates elevated or
   // high on the day shown, the line and its profile are marked
   // (route_risk_core.js). The day is the one above; the marks do not follow
-  // the "Sync with map terrain" row, only Conditions, which holds the day.
+  // the "Highlight problem terrain" row, only Conditions, which holds the day.
   const ROUTE_RISK_SOURCE_ID = 'routes-risk';
   // The class per segment of each marked route, by uuid.
   let routeRiskClasses = new Map();
@@ -7363,12 +7302,6 @@
   };
 
   if (BULLETIN_TERRAIN_ELIGIBLE) {
-    // The fills drop out only from the layer's zoom, so a zoom across z11 is a
-    // sync. A zoom inside one side of it writes nothing.
-    map.on('zoomend', () => {
-      if ((map.getZoom() >= bulletinTerrainFrom()) !== bulletinTerrainAtZoom) syncBulletinTerrainFill();
-    });
-
     // SNOW-1749: a country's regions can land after the day did. Read the
     // day again, or its regions would stand unpainted, and be hatched as
     // having no bulletin, until the next day.
@@ -7420,13 +7353,20 @@
     };
 
     // The layer's one owner of state. Two controls write it — the layers
-    // menu's "Sync with map terrain" row (map_basemap_picker.js) and the
+    // menu's "Highlight problem terrain" row (map_basemap_picker.js) and the
     // region sheet's switch (SNOW-1377 took the Steep terrain sheet's out)
     // — and each reads it back from snowdesk:problem-terrain-changed, so
     // they cannot disagree. isEnabled() is what is DRAWN: false while the
-    // terrain filter is on, whatever the stored choice.
+    // bulletin or Conditions is off, whatever the stored choice.
     window.pwaBulletinTerrain = Object.freeze({
       isEnabled: bulletinTerrainShown,
+      /**
+       * SNOW-1769: whether the layer has no bulletin to highlight, so its
+       * switches are disabled and say so.
+       *
+       * @returns {boolean}
+       */
+      needsBulletin: () => !BULLETINS_CORE.isEffective(bulletinsVisibility),
       show: () => setProblemTerrainEnabled(true),
       hide: () => setProblemTerrainEnabled(false),
       /**
@@ -9021,11 +8961,6 @@
         'bulletin-groupings-line', 'visibility', effective ? 'visible' : 'none',
       );
     }
-    // Problem terrain is the bulletin drawn on the slopes, so it follows the
-    // same step (Hugo, 14 Nov 2026).
-    if (BULLETIN_TERRAIN_ELIGIBLE && map.getLayer(BULLETIN_TERRAIN_LAYER_ID)) {
-      map.setPaintProperty(BULLETIN_TERRAIN_LAYER_ID, 'raster-opacity', bulletinTerrainOpacity());
-    }
     // Mirror the EFFECTIVE step onto the control's five segments by direct
     // DOM write — the control
     // is wired in a sibling IIFE and IS its own state. Effective, not
@@ -9040,6 +8975,15 @@
     for (const seg of document.querySelectorAll('[data-bulletins-step]')) {
       const step = Number(seg.dataset.bulletinsStep);
       seg.setAttribute('aria-checked', step === shown ? 'true' : 'false');
+    }
+    // SNOW-1769: problem terrain highlights the bulletin, so it goes and
+    // comes back with it. Its stored choice is not written. After the
+    // segments, which the menu reads the bulletin's state from.
+    if (BULLETIN_TERRAIN_ELIGIBLE) {
+      if (bulletinTerrainDrawn !== null && bulletinTerrainDrawn !== bulletinTerrainShown()) {
+        syncBulletinTerrain();
+      }
+      announceProblemTerrain();
     }
   };
 
@@ -10363,8 +10307,7 @@
     /**
      * Move gates for the staff "Tune the overlays" panel
      * (map_layer_tuning.js): a key's number is its zoom, null its own
-     * again. The danger fill's drop-out under problem terrain is synced,
-     * and the zoom control and the layers menu redraw on
+     * again. The zoom control and the layers menu redraw on
      * snowdesk:zoom-gates-changed.
      *
      * @param {Record<string, ?number>} zooms
@@ -10375,7 +10318,6 @@
         if (typeof zoom === 'number' && Number.isFinite(zoom)) zoomGateOverrides.set(key, zoom);
         else zoomGateOverrides.delete(key);
       }
-      if (BULLETIN_TERRAIN_ELIGIBLE) syncBulletinTerrainFill();
       document.dispatchEvent(new CustomEvent('snowdesk:zoom-gates-changed'));
     },
   });
@@ -11264,7 +11206,7 @@
     installTerrainFilterLayer();
     installRegionsLayers(geojson);
     // SNOW-979: after the regions — it sits above the choropleth. A reader
-    // who has "Sync with map terrain" on gets the day now.
+    // who has "Highlight problem terrain" on gets the day now.
     installBulletinTerrainLayer();
     if (BULLETIN_TERRAIN_ELIGIBLE) syncBulletinTerrain();
     // The downloaded-areas overlay is a persisted preference now, so a
@@ -15113,11 +15055,8 @@
       // own `beforeId` against 'regions-fill', so it slots underneath either
       // way and neither call site has to know the other's order.
       installTerrainFilterLayer();
-      // SNOW-979: the problem-terrain layer now; the painted regions'
-      // feature state went with the regions source, and a state written
-      // before the new source has loaded is dropped, so that waits for idle.
+      // SNOW-979: and the problem-terrain layer, over the regions' colour.
       installBulletinTerrainLayer();
-      if (BULLETIN_TERRAIN_ELIGIBLE) map.once('idle', () => syncBulletinTerrainFill(true));
       // SNOW-59: overlays got wiped with the rest of the style. Re-add
       // them and let the install function re-apply the persisted
       // visibility from overlayState.

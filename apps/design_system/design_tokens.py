@@ -1188,13 +1188,13 @@ FOUNDATION_CATEGORIES: tuple[FoundationCategory, ...] = (
         description=(
             "The region sheet's problem-terrain layer (SNOW-979): the "
             "selected region's ground of 30° and over, painted by the day's "
-            "bulletin. Ground a problem describes takes that problem's EAWS "
-            "colour (the danger tokens — the colour is the rating), at the "
-            "Bulletin opacity step. Undecided ground (a treeline band or a "
-            "prose-only problem) is this flat grey; steep ground no problem "
-            "describes is left clear. Where the SLABS model rates the ground "
-            "(SNOW-1720) it takes one of the model's two classes instead, a "
-            "pair of its own. Theme-invariant. Painted on "
+            "bulletin, over the region's danger colour (SNOW-1769). Where the "
+            "SLABS model rates the ground (SNOW-1720) it takes one of two "
+            "purples, light for elevated and dark for high; elsewhere all the "
+            "ground a problem describes takes the dark one. Undecided ground "
+            "(a treeline band or a prose-only problem) is this flat grey; "
+            "steep ground no problem describes is left clear. "
+            "Theme-invariant. Painted on "
             "the device by static/js/bulletin_terrain_core.js, which "
             "carries these as literals; a Vitest test holds them equal."
         ),
@@ -1207,8 +1207,8 @@ FOUNDATION_CATEGORIES: tuple[FoundationCategory, ...] = (
                 "#78716c",
                 None,
             ),
-            Token("--color-slabs-elevated", "Elevated risk", "#c2570c", None),
-            Token("--color-slabs-high", "High risk", "#9b0f4f", None),
+            Token("--color-slabs-elevated", "Elevated risk", "#8d5aa6", None),
+            Token("--color-slabs-high", "High risk", "#47145f", None),
         ),
     ),
     FoundationCategory(
@@ -3610,7 +3610,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         description=(
             "'Alerts for this region' at the foot of a region's bulletin "
             "(SNOW-1498), on the bulletin page and in the map's region "
-            "sheet, where it sits directly above 'Sync with map terrain'. "
+            "sheet, where it sits directly above 'Highlight problem terrain'. "
             "The map overlay toggle's grey strip, posting itself over htmx "
             "and swapping in its new state. A line under it says when the "
             "account's alerts are off, since the switch never changes them."

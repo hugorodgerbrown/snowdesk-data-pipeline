@@ -34,21 +34,21 @@
  *   repaintDateForStyleSwap(committed, urlParam)
  *   SELECTED_OUTLINE_ROUTE_OPACITY
  *   selectedOutlinePaint(routeOpen)
- *   FILL_FADE_START_ZOOM / FILL_FADE_END_ZOOM / FILL_TRACE_OPACITY /
- *   EDGE_MIN_ZOOM / EDGE_WIDTH_PX / EDGE_OFFSET_PX
+ *   FILL_FADE / EDGE_MIN_ZOOM / EDGE_WIDTH / EDGE_OFFSET / LEVEL_LABEL_MIN_ZOOM
  *   FILL_WASH_RATIO_3D / EDGE_OPACITY_RATIO_3D / EDGE_MIN_ZOOM_3D
  *   regionFillOpacityExpr(resting, emphasisRatio, options)
  *   regionEdgeOpacityExpr(resting, options)
  *   regionEdgeMinZoom(options)
- *   regionLabelFeatures(features, ratingById, paintedIds, subById)
+ *   regionLabelFeatures(features, ratingById, subById)
  *   SUBGRADE_IMAGE_PREFIX / subgradeImageId(level)
- *   subgradeFeatures(features, ratingById, subById, paintedIds)
+ *   subgradeFeatures(features, ratingById, subById)
  *
- * SNOW-1375 (Hugo, 2 Nov 2026): the region colour gives way by zoom. The
- * fill fades from its resting strength at z8.5 to a faint trace at z10, and
- * from z10 a band of the region's colour runs just inside its edge, with a
- * label giving its level and name. A region whose slopes the problem-terrain
- * layer paints (feature-state ``terrain``) draws none of the three. See
+ * SNOW-1769 (Hugo, 28 Dec 2026): the region colour stays at every zoom. The
+ * fill lightens from its resting strength at z8 to under half of it at z11
+ * and holds there, a band of the region's colour runs just inside its edge
+ * from z8, and from z10 a label gives its level and name. Problem terrain is
+ * drawn over all three in its own purples, so nothing drops out for it, as
+ * SNOW-1375 had it do. See
  * docs/decisions/the-region-colour-gives-way-by-zoom.md.
  *
  * SNOW-1529: SLF's sub-levels. A region rated "3-" or "3+" also carries
@@ -275,21 +275,29 @@
     };
   }
 
-  // SNOW-1375: the zooms and sizes of the hand-over from fill to edge.
-  const FILL_FADE_START_ZOOM = 8.5;
-  const FILL_FADE_END_ZOOM = 10;
-  const FILL_TRACE_OPACITY = 0.08;
-  const EDGE_MIN_ZOOM = 10;
-  const EDGE_WIDTH_PX = 8;
-  // Positive: for polygon features MapLibre's line-offset is an INSET when
-  // positive and an outset when negative (the style spec's line-offset). That
-  // holds for rings in one consistent winding, so /api/regions.geojson serves
-  // RFC 7946 winding — outer rings counter-clockwise, holes clockwise,
+  // SNOW-1769: how the fill lightens as the reader closes in, as [zoom, share
+  // of the resting strength]. At the default 0.5 step it is 0.5, 0.42, 0.32
+  // and 0.22: the terrain reads through it, and the level is still there.
+  const FILL_FADE = Object.freeze([
+    Object.freeze([8, 1]),
+    Object.freeze([9, 0.84]),
+    Object.freeze([10, 0.64]),
+    Object.freeze([11, 0.44]),
+  ]);
+  /** The zoom from which a region's label leads with its level. */
+  const LEVEL_LABEL_MIN_ZOOM = 10;
+  const EDGE_MIN_ZOOM = 8;
+  const EDGE_WIDTH = Object.freeze(['interpolate', ['linear'], ['zoom'], 8, 1.5, 11, 4]);
+  // Half the width, so the band's outer side is the edge itself. Positive:
+  // for polygon features MapLibre's line-offset is an INSET when positive and
+  // an outset when negative (the style spec's line-offset). That holds for
+  // rings in one consistent winding, so /api/regions.geojson serves RFC 7946
+  // winding — outer rings counter-clockwise, holes clockwise,
   // apps/regions/services/geometry.py — and every region gets its band on its
   // own side of the edge.
-  const EDGE_OFFSET_PX = 4;
-  // The band at the default 0.5 resting strength reads at about 0.55.
-  const EDGE_OPACITY_RATIO = 1.1;
+  const EDGE_OFFSET = Object.freeze(['interpolate', ['linear'], ['zoom'], 8, 0.75, 11, 2]);
+  // The band at the default 0.5 resting strength reads at 0.6.
+  const EDGE_OPACITY_RATIO = 1.2;
   const EDGE_OPACITY_MAX = 0.9;
 
   // SNOW-1452: in the 3-D view the fill is a light wash at every zoom, so
@@ -300,8 +308,6 @@
   const EDGE_OPACITY_RATIO_3D = 1.6;
   const EDGE_MIN_ZOOM_3D = 9;
 
-  /** Feature-state: the region's slopes are being painted (SNOW-979). */
-  const SLOPES_PAINTED = ['boolean', ['feature-state', 'terrain'], false];
   /** Feature-state: the region is selected or previewed from its sheet. */
   const EMPHASISED = [
     'any',
@@ -310,8 +316,8 @@
   ];
 
   /**
-   * One stop's per-feature fill opacity: 0 where slopes are painted, the
-   * emphasised strength for a selected region, else the value.
+   * One stop's per-feature fill opacity: the emphasised strength for a
+   * selected region, else the value.
    *
    * @param {number} value The resting opacity at this stop.
    * @param {number} emphasisRatio How much stronger a selected region is.
@@ -319,12 +325,12 @@
    */
   function fillStop(value, emphasisRatio) {
     const emphasised = Math.min(1, +(value * emphasisRatio).toFixed(3));
-    return ['case', SLOPES_PAINTED, 0, EMPHASISED, emphasised, value];
+    return ['case', EMPHASISED, emphasised, value];
   }
 
   /**
-   * The choropleth's ``fill-opacity``: the resting strength up to z8.5,
-   * fading to a faint trace by z10 and holding there.
+   * The choropleth's ``fill-opacity``: the resting strength up to z8,
+   * lightening by FILL_FADE to z11 and holding there (SNOW-1769).
    *
    * MapLibre accepts ``['zoom']`` only at the top of a paint expression, so
    * the zoom ``interpolate`` is outermost and each stop carries its own
@@ -344,33 +350,32 @@
     if (options && options.threeD) {
       return fillStop(+(resting * FILL_WASH_RATIO_3D).toFixed(3), emphasisRatio);
     }
-    const trace = Math.min(resting, FILL_TRACE_OPACITY);
     return [
       'interpolate', ['linear'], ['zoom'],
-      FILL_FADE_START_ZOOM, fillStop(resting, emphasisRatio),
-      FILL_FADE_END_ZOOM, fillStop(trace, emphasisRatio),
+      ...FILL_FADE.flatMap(([zoom, share]) => [
+        zoom, fillStop(+(resting * share).toFixed(4), emphasisRatio),
+      ]),
     ];
   }
 
   /**
-   * The edge band's ``line-opacity``: scaled from the resting strength, 0
-   * where slopes are painted, 0 altogether when the layer is off. Stronger
+   * The edge band's ``line-opacity``: scaled from the resting strength,
+   * 0 when the layer is off. Stronger
    * in 3-D (SNOW-1452), where it is the outline the wash leans on.
    *
    * @param {number} resting The user's resting opacity, 0–1.
    * @param {{threeD?: boolean}} [options]
-   * @returns {Array<*>|number}
+   * @returns {number}
    */
   function regionEdgeOpacityExpr(resting, options) {
     if (!(resting > 0)) return 0;
     const ratio = options && options.threeD ? EDGE_OPACITY_RATIO_3D : EDGE_OPACITY_RATIO;
-    const value = Math.min(EDGE_OPACITY_MAX, +(resting * ratio).toFixed(3));
-    return ['case', SLOPES_PAINTED, 0, value];
+    return Math.min(EDGE_OPACITY_MAX, +(resting * ratio).toFixed(3));
   }
 
   /**
-   * The zoom the edge band starts at: z10 flat, z9 in 3-D (SNOW-1452), so
-   * a 3-D map at its floor still has an outline over the wash.
+   * The zoom the edge band starts at: z8 flat, where the fill begins to
+   * lighten, and z9 in 3-D, which starts there (SNOW-1452).
    *
    * @param {{threeD?: boolean}} [options]
    * @returns {number}
@@ -404,12 +409,11 @@
    * @param {Array<{id: number, properties: Object<string, *>}>} features
    *   The loaded region features (``FEATURE_BY_REGION_ID``'s values).
    * @param {Map<number, string>} ratingById Each feature id's painted rating.
-   * @param {Set<number>} paintedIds Feature ids whose slopes are painted.
    * @param {Map<number, string>} [subById] Each feature id's sub-level
    *   suffix for the painted day, as the feed sends it.
    * @returns {{type: string, features: Array<Object>}}
    */
-  function regionLabelFeatures(features, ratingById, paintedIds, subById) {
+  function regionLabelFeatures(features, ratingById, subById) {
     const out = [];
     for (const f of features) {
       const props = (f && f.properties) || {};
@@ -427,7 +431,6 @@
           name: String(props.name || ''),
           country: props.country,
           covered: props.covered,
-          painted: paintedIds.has(f.id),
         },
       });
     }
@@ -456,21 +459,18 @@
    * ``fill-pattern`` cannot read feature-state either, so this is a source
    * of its own, rebuilt with the labels. "=" and a blank suffix give no
    * feature — the region stays its flat colour. A lean off the scale (a
-   * "1-" or a "5+") has no neighbour to draw, so it gives none too. A
-   * region whose slopes are painted is left out, as its fill is.
+   * "1-" or a "5+") has no neighbour to draw, so it gives none too.
    *
    * @param {Array<{id: number, geometry: *, properties: Object<string, *>}>} features
    *   The loaded region features (``FEATURE_BY_REGION_ID``'s values).
    * @param {Map<number, string>} ratingById Each feature id's painted rating.
    * @param {Map<number, string>} subById Each feature id's sub-level suffix.
-   * @param {Set<number>} [paintedIds] Feature ids whose slopes are painted.
    * @returns {{type: string, features: Array<Object>}}
    */
-  function subgradeFeatures(features, ratingById, subById, paintedIds) {
+  function subgradeFeatures(features, ratingById, subById) {
     const out = [];
     for (const f of features) {
       if (!f || !f.geometry) continue;
-      if (paintedIds && paintedIds.has(f.id)) continue;
       const level = Number(LEVEL_DIGIT[ratingById.get(f.id) || ''] || 0);
       if (!level) continue;
       const suffix = subById.get(f.id);
@@ -501,12 +501,11 @@
     repaintDateForStyleSwap: repaintDateForStyleSwap,
     SELECTED_OUTLINE_ROUTE_OPACITY: SELECTED_OUTLINE_ROUTE_OPACITY,
     selectedOutlinePaint: selectedOutlinePaint,
-    FILL_FADE_START_ZOOM: FILL_FADE_START_ZOOM,
-    FILL_FADE_END_ZOOM: FILL_FADE_END_ZOOM,
-    FILL_TRACE_OPACITY: FILL_TRACE_OPACITY,
+    FILL_FADE: FILL_FADE,
+    LEVEL_LABEL_MIN_ZOOM: LEVEL_LABEL_MIN_ZOOM,
     EDGE_MIN_ZOOM: EDGE_MIN_ZOOM,
-    EDGE_WIDTH_PX: EDGE_WIDTH_PX,
-    EDGE_OFFSET_PX: EDGE_OFFSET_PX,
+    EDGE_WIDTH: EDGE_WIDTH,
+    EDGE_OFFSET: EDGE_OFFSET,
     FILL_WASH_RATIO_3D: FILL_WASH_RATIO_3D,
     EDGE_OPACITY_RATIO_3D: EDGE_OPACITY_RATIO_3D,
     EDGE_MIN_ZOOM_3D: EDGE_MIN_ZOOM_3D,

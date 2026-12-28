@@ -1,7 +1,7 @@
 /*
  * tests/js/test_map_problem_terrain_bridge.js — window.pwaBulletinTerrain
- * and the layers menu's "Sync with map terrain" row (SNOW-1377; it was
- * "Highlight problem terrain", its own row since 2026-10-23).
+ * and the layers menu's "Highlight problem terrain" row (SNOW-1769; "Sync with
+ * map terrain" from SNOW-1377, its own row since 2026-10-23).
  *
  * SNOW-1377 made the layer on by default for everyone and gave Steep
  * terrain precedence over it. What is pinned, because each is the way this
@@ -9,10 +9,12 @@
  *   - a device that never touched the switch gets the layer on; one that
  *     switched it off keeps it off;
  *   - while Steep terrain (the terrain filter) is on, the bulletin's raster
- *     is hidden and no region's `terrain` feature state is set, so the
- *     choropleth's edge band shows — WITHOUT the stored switch being
- *     rewritten, so turning Steep terrain off brings both back;
- *   - switching "Sync with map terrain" on turns Steep terrain off — but
+ *     is hidden WITHOUT the stored switch being rewritten, so turning Steep
+ *     terrain off brings it back;
+ *   - it highlights the bulletin (SNOW-1769): bulletins off takes it off,
+ *     disables its row and writes nothing, and bulletins back on restores
+ *     the reader's last choice; the opacity step never moves its strength;
+ *   - switching "Highlight problem terrain" on turns Steep terrain off — but
  *     not with the map_modes flag (SNOW-1421), where a Steep terrain
  *     setting is never written from it, and the row carries a z11 zoom
  *     gate;
@@ -41,6 +43,7 @@ const SWITCH_KEY = 'snowdesk.map.overlay.problem_terrain';
 const TILE_URL = 'https://tiles.example.invalid/terrain-class/v1/{z}/{x}/{y}.png';
 const DAY = '2026-03-15';
 const RASTER = 'bulletin-terrain-raster';
+const BULLETINS_KEY = 'snowdesk.map.overlay.bulletins';
 const REGIONS_GEOJSON = {
   type: 'FeatureCollection',
   features: [{
@@ -74,6 +77,7 @@ function stubMapLibre() {
   const layouts = new Map();
   const sources = new Map();
   const featureState = new Map();
+  const paints = [];
   // The draw order, bottom first, as MapLibre keeps it: `beforeId` inserts
   // under that layer, and moveLayer moves one under another (or to the top).
   const order = [];
@@ -130,7 +134,8 @@ function stubMapLibre() {
       layout[prop] = value;
       layouts.set(id, layout);
     },
-    setPaintProperty: () => {},
+    setPaintProperty: (id, prop, value) => { paints.push([id, prop, value]); },
+    paints,
     setFilter: () => {},
     setFeatureState: (target, state) => {
       if (target.source !== 'regions') return;
@@ -209,7 +214,12 @@ function buildFixture(modes = false, msaUrl = '') {
             class="basemap-menu-item basemap-menu-item--overlay basemap-menu-layer-row group"
             data-overlay-key="problem_terrain"
             aria-checked="false"
-          ><span data-row-label>Sync with map terrain</span></button>
+          ><span data-row-label>Highlight problem terrain</span></button>
+          <span data-row-reason hidden>Needs the bulletin</span>
+        </li>
+        <li role="none" class="map-fill-steps">
+          ${[0, 0.25, 0.5, 0.75, 1].map((step) => `
+            <button type="button" role="menuitemradio" data-bulletins-step="${step}" aria-checked="false"></button>`).join('')}
         </li>
         <li role="none">
           <button
@@ -293,8 +303,8 @@ async function boot(stored, options = {}) {
   return map;
 }
 
-/** Whether the day's region has its danger fill dropped for the slopes. */
-const regionPainted = (map) => !!map.getFeatureState({ source: 'regions', id: 0 }).terrain;
+/** Whether the day's payload was asked for, which only a drawn layer does. */
+const dayAsked = () => fetch.mock.calls.some(([url]) => String(url).startsWith('/api/problem-terrain/'));
 const rasterVisibility = (map) => map.getLayoutProperty(RASTER, 'visibility');
 
 // ---- the tiles (SNOW-1728) ----
@@ -349,6 +359,10 @@ async function paint(url) {
   const at = (128 * 256 + 128) * 4;
   const rgba = [...data.data.slice(at, at + 4)];
   const entry = self.pwaBulletinTerrainCore.PALETTE.find((p) => String(p.rgba) === String(rgba));
+  // The described levels share the high class's purple; these cases paint by
+  // the model, so the class is the one meant.
+  const slabs = self.pwaBulletinTerrainCore.PALETTE.find((p) => p.id === 'slabs-high');
+  if (rgba[3] && String(slabs.rgba) === String(rgba)) return slabs.id;
   return entry && rgba[3] ? entry.id : 'clear';
 }
 
@@ -384,13 +398,83 @@ afterAll(() => {
   delete window.pwaDb;
 });
 
+// First in the file: every boot leaves its bundle listening on the document,
+// and each of them answers a step, so these cases slow down with every boot
+// before them.
+describe('it highlights the bulletin (SNOW-1769)', () => {
+  const step = (value) => document.querySelector(`[data-bulletins-step="${value}"]`);
+  const disabled = () => row().getAttribute('aria-disabled') === 'true';
+  const reason = () => document.querySelector('[data-row-reason]');
+
+  it('goes off with the bulletin and comes back with it, writing nothing', async () => {
+    const map = await boot({}, { modes: true });
+    const writes = watchSwitchWrites();
+    expect(window.pwaBulletinTerrain.needsBulletin()).toBe(false);
+    expect(disabled()).toBe(false);
+
+    step(0).click();
+    expect(rasterVisibility(map)).toBe('none');
+    expect(window.pwaBulletinTerrain.isEnabled()).toBe(false);
+    expect(window.pwaBulletinTerrain.needsBulletin()).toBe(true);
+    expect(row().getAttribute('aria-checked')).toBe('false');
+    expect(disabled()).toBe(true);
+    expect(reason().hidden).toBe(false);
+
+    step(0.5).click();
+    expect(rasterVisibility(map)).toBe('visible');
+    expect(row().getAttribute('aria-checked')).toBe('true');
+    expect(disabled()).toBe(false);
+    expect(reason().hidden).toBe(true);
+    expect(writes).toEqual([]);
+  });
+
+  it('stays off when the bulletin comes back, on a device that had it off', async () => {
+    const map = await boot({ [SWITCH_KEY]: 'false' }, { modes: true });
+    step(0).click();
+    step(1).click();
+    expect(rasterVisibility(map)).toBe('none');
+    expect(row().getAttribute('aria-checked')).toBe('false');
+    expect(disabled()).toBe(false);
+  });
+
+  it('opens off, disabled and unwritten on a device that left the bulletin off', async () => {
+    const map = await boot({ [BULLETINS_KEY]: '0' }, { modes: true });
+    expect(rasterVisibility(map)).toBe('none');
+    expect(row().getAttribute('aria-checked')).toBe('false');
+    row().click();
+    expect(localStorage.getItem(SWITCH_KEY)).toBe(null);
+    expect(window.pwaBulletinTerrain.isEnabled()).toBe(false);
+  });
+
+  it('is told apart from the opacity step, which fades the region colour alone', async () => {
+    const map = await boot({}, { modes: true });
+    const strength = self.pwaBulletinTerrainCore.RASTER_OPACITY;
+    expect(map.layerDef(RASTER).paint['raster-opacity']).toBe(strength);
+    map.paints.length = 0;
+    for (const value of [0.25, 1, 0, 0.75]) step(value).click();
+    expect(map.paints.some(([id]) => id === 'regions-fill')).toBe(true);
+    expect(map.paints.filter(([id]) => id === RASTER)).toEqual([]);
+  });
+
+  it('draws over the region colour, its dots and its band, and under the outlines', async () => {
+    const map = await boot({}, { modes: true });
+    const order = map.getLayersOrder();
+    const at = order.indexOf(RASTER);
+    for (const under of ['regions-fill', 'regions-subgrade', 'regions-edge']) {
+      expect(order.indexOf(under), under).toBeGreaterThan(-1);
+      expect(order.indexOf(under), under).toBeLessThan(at);
+    }
+    expect(order.indexOf('regions-line')).toBeGreaterThan(at);
+  });
+});
+
 describe('on by default', () => {
   it('is on with nothing stored, and paints the day', async () => {
     const map = await boot({});
     expect(window.pwaBulletinTerrain.isEnabled()).toBe(true);
     expect(row().getAttribute('aria-checked')).toBe('true');
     expect(rasterVisibility(map)).toBe('visible');
-    expect(regionPainted(map)).toBe(true);
+    expect(dayAsked()).toBe(true);
   });
 
   it('stays off on a device that switched it off', async () => {
@@ -398,7 +482,7 @@ describe('on by default', () => {
     expect(window.pwaBulletinTerrain.isEnabled()).toBe(false);
     expect(row().getAttribute('aria-checked')).toBe('false');
     expect(rasterVisibility(map)).toBe('none');
-    expect(regionPainted(map)).toBe(false);
+    expect(dayAsked()).toBe(false);
   });
 });
 
@@ -422,7 +506,7 @@ describe('the SLABS paint (SNOW-1720)', () => {
       },
     };
     const map = await boot({}, { bulletinTerrainCore: spied });
-    expect(regionPainted(map)).toBe(true);
+    expect(dayAsked()).toBe(true);
     expect(asked).toEqual([{ level: 3, aspects: [], elevation: 2000, above: true }]);
   });
 });
@@ -514,14 +598,12 @@ describe('Steep terrain takes precedence', () => {
 
     window.pwaTerrainFilter.show();
     expect(rasterVisibility(map)).toBe('none');
-    expect(regionPainted(map)).toBe(false);
     expect(window.pwaBulletinTerrain.isEnabled()).toBe(false);
     expect(row().getAttribute('aria-checked')).toBe('false');
     expect(localStorage.getItem(SWITCH_KEY)).toBe(null);
 
     window.pwaTerrainFilter.hide();
     expect(rasterVisibility(map)).toBe('visible');
-    expect(regionPainted(map)).toBe(true);
     expect(window.pwaBulletinTerrain.isEnabled()).toBe(true);
     expect(row().getAttribute('aria-checked')).toBe('true');
     expect(writes).toEqual([]);
@@ -533,10 +615,10 @@ describe('Steep terrain takes precedence', () => {
     expect(window.pwaBulletinTerrain.isEnabled()).toBe(false);
     expect(row().getAttribute('aria-checked')).toBe('false');
     expect(rasterVisibility(map)).toBe('none');
-    expect(regionPainted(map)).toBe(false);
+    expect(dayAsked()).toBe(false);
   });
 
-  it('turns Steep terrain off when "Sync with map terrain" is switched on', async () => {
+  it('turns Steep terrain off when "Highlight problem terrain" is switched on', async () => {
     const map = await boot({ [FILTER_SWITCH_KEY]: 'true' });
     row().click();
     expect(window.pwaTerrainFilter.isEnabled()).toBe(false);
@@ -548,7 +630,7 @@ describe('Steep terrain takes precedence', () => {
     expect(rasterVisibility(map)).toBe('visible');
     // The day was never fetched while the slopes were hidden; it is now.
     await settle();
-    expect(regionPainted(map)).toBe(true);
+    expect(dayAsked()).toBe(true);
   });
 
   it('leaves Steep terrain alone when the layer is switched off', async () => {
@@ -575,7 +657,7 @@ describe('with the map_modes flag, Conditions on (SNOW-1421, SNOW-1586)', () => 
     expect(window.pwaBulletinTerrain.isEnabled()).toBe(true);
     expect(row().getAttribute('aria-checked')).toBe('true');
     expect(rasterVisibility(map)).toBe('visible');
-    expect(regionPainted(map)).toBe(true);
+    expect(dayAsked()).toBe(true);
   });
 
   it('keeps problem terrain shown when Steep terrain is switched on, writing nothing', async () => {
@@ -618,7 +700,7 @@ describe('with the map_modes flag, Conditions on (SNOW-1421, SNOW-1586)', () => 
     expect(slopesOnTop(map)).toBe(true);
   });
 
-  it('leaves Steep terrain switched on when "Problem terrain" is switched on', async () => {
+  it('leaves Steep terrain switched on when "Highlight problem terrain" is switched on', async () => {
     await boot({ [FILTER_SWITCH_KEY]: 'true', [SWITCH_KEY]: 'false' }, { modes: true });
     row().click();
     expect(localStorage.getItem(SWITCH_KEY)).toBe('true');
@@ -660,31 +742,16 @@ describe('the zoom the slopes draw from', () => {
     expect(map.layerDef(RASTER).minzoom).toBe(11);
   });
 
-  it('drops the painted region\'s fill from z11, where the slopes start', async () => {
-    cameraZoom = 11;
-    const map = await boot({});
-    expect(regionPainted(map)).toBe(true);
-  });
-
-  it('keeps the region\'s fill below z11, where nothing paints', async () => {
-    cameraZoom = 10.9;
-    const map = await boot({});
-    expect(regionPainted(map)).toBe(false);
-  });
-
-  it('moves the gate and the fill\'s drop-out with the staff tuning, and back', async () => {
-    cameraZoom = 12;
-    const map = await boot({}, { modes: true });
+  it('moves the gate with the staff tuning, and back', async () => {
+    await boot({}, { modes: true });
     const changed = vi.fn();
     document.addEventListener('snowdesk:zoom-gates-changed', changed);
     window.pwaZoomGates.tune({ problem_terrain: 13, region_select: 8 });
     expect(window.pwaZoomGates.list()).toContainEqual({ key: 'problem_terrain', zoom: 13, upTo: false });
     expect(window.pwaZoomGates.list()).toContainEqual({ key: 'region_select', zoom: 8, upTo: true });
-    expect(regionPainted(map)).toBe(false);
     expect(changed).toHaveBeenCalledTimes(1);
     window.pwaZoomGates.tune({ problem_terrain: null, region_select: null });
     expect(window.pwaZoomGates.list()).toContainEqual({ key: 'problem_terrain', zoom: 11, upTo: false });
-    expect(regionPainted(map)).toBe(true);
     document.removeEventListener('snowdesk:zoom-gates-changed', changed);
   });
 });

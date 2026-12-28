@@ -116,7 +116,7 @@ function buildFixture({
       </button>
       <ul class="basemap-menu-group basemap-menu-conditions-items" role="group" aria-label="Conditions">
         ${optionsRow('bulletins', 'Avalanche bulletins', true)}
-        ${switchRow('problem_terrain', 'Problem terrain', true)}
+        ${switchRow('problem_terrain', 'Highlight problem terrain', true)}
         ${switchRow('weather', 'Weather', true)}
         ${switchRow('community_reports', 'Observations', true)}
       </ul>
@@ -748,6 +748,12 @@ describe('the Conditions group (SNOW-1586)', () => {
 
 describe('problem terrain on level one (SNOW-1421)', () => {
   const syncItem = () => rowFor('problem_terrain').closest('li');
+  /** Without the flag the row is on the bulletins' own page. */
+  const onBulletinsPage = () => document.getElementById('basemap-menu-group-bulletins').insertAdjacentHTML(
+    'afterend',
+    '<li role="none"><button type="button" class="basemap-menu-item basemap-menu-item--overlay" '
+      + 'data-overlay-key="problem_terrain" aria-checked="false">Highlight problem terrain</button></li>',
+  );
 
   beforeEach(() => {
     window.pwaBulletinTerrain = { show: vi.fn(), hide: vi.fn(), isEnabled: vi.fn(() => true) };
@@ -771,16 +777,32 @@ describe('problem terrain on level one (SNOW-1421)', () => {
     expect(syncItem().hasAttribute('data-bulletins-off')).toBe(false);
   });
 
-  it('keeps its switch live and its state while dimmed', async () => {
-    buildFixture({ modes: true });
-    // map.js seeds the row from the bridge before the picker runs.
-    rowFor('problem_terrain').setAttribute('aria-checked', 'true');
-    await loadPicker();
+  it('is disabled and says why while the bulletin is off, on either page', async () => {
+    for (const modes of [true, false]) {
+      buildFixture({ modes, step: 'none' });
+      if (!modes) onBulletinsPage();
+      const item = syncItem();
+      item.insertAdjacentHTML('beforeend', '<span data-row-reason hidden>Needs the bulletin</span>');
+      await loadPicker();
 
-    expect(syncItem().hasAttribute('data-bulletins-off')).toBe(true);
-    expect(rowFor('problem_terrain').getAttribute('aria-checked')).toBe('true');
-    rowFor('problem_terrain').click();
-    expect(window.pwaBulletinTerrain.hide).toHaveBeenCalledTimes(1);
+      expect(item.hasAttribute('data-bulletins-off'), `modes ${modes}`).toBe(true);
+      expect(rowFor('problem_terrain').getAttribute('aria-disabled')).toBe('true');
+      expect(item.querySelector('[data-row-reason]').hidden).toBe(false);
+      rowFor('problem_terrain').click();
+      expect(window.pwaBulletinTerrain.show).not.toHaveBeenCalled();
+      expect(window.pwaBulletinTerrain.hide).not.toHaveBeenCalled();
+    }
+  });
+
+  it('is enabled, with no reason shown, once the bulletin is on', async () => {
+    buildFixture({ modes: true });
+    syncItem().insertAdjacentHTML('beforeend', '<span data-row-reason hidden>Needs the bulletin</span>');
+    await loadPicker();
+    document.querySelector('[data-bulletins-step="0.5"]').setAttribute('aria-checked', 'true');
+    document.dispatchEvent(new CustomEvent('snowdesk:overlay-visibility-changed'));
+
+    expect(rowFor('problem_terrain').hasAttribute('aria-disabled')).toBe(false);
+    expect(syncItem().querySelector('[data-row-reason]').hidden).toBe(true);
   });
 
   it('follows the bulletins switch', async () => {
@@ -793,18 +815,6 @@ describe('problem terrain on level one (SNOW-1421)', () => {
     document.dispatchEvent(new CustomEvent('snowdesk:overlay-visibility-changed'));
 
     expect(syncItem().hasAttribute('data-bulletins-off')).toBe(true);
-  });
-
-  it('leaves the row on the bulletins page alone off the flag', async () => {
-    buildFixture({ step: 'none' });
-    document.getElementById('basemap-menu-group-bulletins').insertAdjacentHTML(
-      'afterend',
-      '<li role="none"><button type="button" class="basemap-menu-item basemap-menu-item--overlay" '
-        + 'data-overlay-key="problem_terrain" aria-checked="false">Sync with map terrain</button></li>',
-    );
-    await loadPicker();
-
-    expect(syncItem().hasAttribute('data-bulletins-off')).toBe(false);
   });
 });
 

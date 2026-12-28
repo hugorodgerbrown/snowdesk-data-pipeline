@@ -130,12 +130,12 @@
     // SNOW-1109: the terrain filter's row is a checkbox now, not an action
     // row, so it toggles through its bridge like the four above.
     terrain: () => window.pwaTerrainFilter,
-    // "Sync with map terrain" (SNOW-1377; "Highlight problem terrain" from
-    // 2026-10-23): the bulletins' own terrain, a switch row under Avalanche
+    // "Highlight problem terrain" (SNOW-1769; "Sync with map terrain" from
+    // SNOW-1377): the bulletins' own terrain, a switch row under Avalanche
     // bulletins rather than a colour of the filter. isEnabled() is what is
-    // drawn, so the row reads off while Steep terrain is drawn. SNOW-1421:
+    // drawn, so the row reads off while the bulletin is. SNOW-1421:
     // with the map_modes flag it is a first-level row of Conditions' own,
-    // and since SNOW-1586 "Problem terrain", a tick in the Conditions group
+    // and since SNOW-1586 a tick in the Conditions group
     // that Steep terrain no longer turns off.
     problem_terrain: () => window.pwaBulletinTerrain,
     // SNOW-1185: "Show unsupported regions" — a re-filter of the micro
@@ -244,15 +244,23 @@
       const group = document.getElementById(`basemap-menu-group-${summary.dataset.pageSummary}`);
       if (group) summary.textContent = summaryFor(group);
     }
-    // SNOW-1421: with the map_modes flag, problem terrain is a
-    // first-level row beside Avalanche bulletins (a tick in the Conditions
-    // group since SNOW-1586), and there is nothing to sync while the
-    // bulletins are off. Its row dims as a zoom-gated one
-    // does (map.css), and its switch stays live and keeps its state. Off
-    // the flag the row is on the bulletins' own page, and nothing changes.
-    const syncRow = menu.querySelector('[data-layers-page="main"] [data-overlay-key="problem_terrain"]');
-    const syncItem = syncRow && syncRow.closest('li');
-    if (syncItem) syncItem.toggleAttribute('data-bulletins-off', !bulletinsOn());
+    // SNOW-1769: problem terrain highlights the bulletin, so while the
+    // bulletin is off its row is disabled, dims and says what it needs —
+    // wherever it stands: a tick in the Conditions group, or a row on the
+    // bulletins' own page without the map_modes flag. The stored choice is
+    // map.js's and stays.
+    const needsBulletin = !bulletinsOn();
+    for (const row of menu.querySelectorAll('[data-overlay-key="problem_terrain"]')) {
+      if (needsBulletin) row.setAttribute('aria-disabled', 'true');
+      else row.removeAttribute('aria-disabled');
+      const item = row.closest('li');
+      if (!item) continue;
+      item.toggleAttribute('data-bulletins-off', needsBulletin);
+      const reason = item.querySelector('[data-row-reason]');
+      if (reason) reason.hidden = !needsBulletin;
+      const summary = item.querySelector('[data-page-summary]');
+      if (summary) summary.hidden = needsBulletin && !!reason;
+    }
   };
 
   // SNOW-658: this menu's name in the shared map-overlay registry — the

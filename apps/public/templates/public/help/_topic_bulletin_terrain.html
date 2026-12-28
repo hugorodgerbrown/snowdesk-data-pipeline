@@ -15,7 +15,7 @@ here. Keep it beside the colours.
 
 The pictures are the live map with its controls hidden, for 12 December
 2026: Mont Fort at level 3, where the risk model paints, and Davos at level
-4, where the danger colours do. Retake them when the paint changes. They
+4, where every slope the bulletin describes takes the dark purple. Retake them when the paint changes. They
 are content, so they carry real alt text. They show both slope choices at
 their defaults (SNOW-1728). The swatches are the paint's own
 tokens at the paint's own strength; /help/ does not load map.css, so they
@@ -25,8 +25,8 @@ cannot be the legend's.
 <div class="text-sm leading-prose text-text-2">
     <p class="mb-3" data-testid="help-bulletin-terrain-what">
         {% blocktrans trimmed %}
-            Zoom in on the Swiss mountains and the map stops colouring whole regions. It colours the slopes where the
-            avalanche risk is raised that day.
+            Zoom in on the Swiss mountains and the map picks out, in purple, the slopes where the avalanche risk is
+            raised that day. The region keeps its danger colour underneath.
         {% endblocktrans %}
     </p>
     <div class="grid gap-4 sm:grid-cols-2 mb-5" data-testid="help-bulletin-terrain-pictures">
@@ -51,7 +51,7 @@ cannot be the legend's.
                 height="900"
                 loading="lazy"
                 class="block w-full h-auto rounded-card border border-border"
-                alt="{% trans 'The map around Mont Fort, above Verbier, zoomed in on the same day: the steep faces and the ground right beside them are crimson with burnt orange edges, and the flatter ground between them has no colour.' %}"
+                alt="{% trans 'The map around Mont Fort, above Verbier, zoomed in on the same day: the steep faces and the ground right beside them are dark purple with light purple edges, over the region’s pale orange.' %}"
             >
             <figcaption class="mt-2">
                 <span class="block font-semibold text-text-1">{% trans "Zoomed in" %}</span>
@@ -64,12 +64,12 @@ cannot be the legend's.
     <h3 class="text-summary font-semibold text-text-1 mt-4 mb-2">{% trans "What the colours mean" %}</h3>
     <ul class="mb-3 space-y-1" data-testid="help-bulletin-terrain-colours">
         <li>
-            <span class="inline-block size-3 rounded-sm bg-slabs-high/50 align-middle" aria-hidden="true"></span>
-            {% blocktrans trimmed %}<strong>Crimson</strong> is high risk.{% endblocktrans %}
+            <span class="inline-block size-3 rounded-sm bg-slabs-high/75 align-middle" aria-hidden="true"></span>
+            {% blocktrans trimmed %}<strong>Dark purple</strong> is high risk.{% endblocktrans %}
         </li>
         <li>
-            <span class="inline-block size-3 rounded-sm bg-slabs-elevated/50 align-middle" aria-hidden="true"></span>
-            {% blocktrans trimmed %}<strong>Burnt orange</strong> is elevated risk.{% endblocktrans %}
+            <span class="inline-block size-3 rounded-sm bg-slabs-elevated/75 align-middle" aria-hidden="true"></span>
+            {% blocktrans trimmed %}<strong>Light purple</strong> is elevated risk.{% endblocktrans %}
         </li>
         <li data-testid="help-bulletin-terrain-undescribed">
             <span
@@ -77,7 +77,7 @@ cannot be the legend's.
                 aria-hidden="true"
             ></span>
             {% blocktrans trimmed %}
-                <strong>Uncoloured slopes may still be dangerous.</strong> Accidents happen there too.
+                <strong>Slopes that are not purple may still be dangerous.</strong> Accidents happen there too.
             {% endblocktrans %}
         </li>
     </ul>
@@ -103,18 +103,18 @@ cannot be the legend's.
                 height="900"
                 loading="lazy"
                 class="block w-full h-auto rounded-card border border-border"
-                alt="{% trans 'The map near Davos on a day at danger level 4: the steep slopes the bulletin describes are red, and the rest has no colour.' %}"
+                alt="{% trans 'The map near Davos on a day at danger level 4: the steep slopes the bulletin describes are dark purple, over the region’s pale red.' %}"
             >
             <figcaption class="mt-2 text-caption text-text-3">
-                {% trans "Near Davos at danger level 4, High. The slopes the bulletin describes are red." %}
+                {% trans "Near Davos at danger level 4, High. The slopes the bulletin describes are all dark purple." %}
             </figcaption>
         </figure>
         <div>
             <p class="mb-3" data-testid="help-bulletin-terrain-rules">
                 {% blocktrans trimmed %}
                     The model does not cover danger levels 4 and 5, days when wet or gliding snow is the main problem,
-                    or days when the bulletin gives no clear height. On those days the slopes the bulletin describes
-                    take its danger colour instead.
+                    or days when the bulletin gives no clear height. On those days the slopes the bulletin describes are
+                    all dark purple.
                 {% endblocktrans %}
             </p>
             <p class="mb-3" data-testid="help-bulletin-terrain-undecided">
@@ -129,7 +129,7 @@ cannot be the legend's.
     <ul class="mb-3 list-disc space-y-1 pl-5">
         <li data-testid="help-bulletin-terrain-runout">
             {% blocktrans trimmed %}
-                Where an avalanche will stop. A slide from above can run far past the coloured ground.
+                Where an avalanche will stop. A slide from above can run far past the purple ground.
             {% endblocktrans %}
         </li>
         <li data-testid="help-bulletin-terrain-not-a-verdict">
@@ -139,19 +139,19 @@ cannot be the legend's.
         </li>
         <li data-testid="help-bulletin-terrain-coverage">
             {% blocktrans trimmed %}
-                Anything outside Switzerland. Regions elsewhere keep their danger colour.
+                Anything outside Switzerland. Regions elsewhere show their danger colour alone.
             {% endblocktrans %}
         </li>
     </ul>
     <h3 class="text-summary font-semibold text-text-1 mt-4 mb-2">{% trans "Turn it on or off" %}</h3>
-    {% trans "The switch is Problem terrain, in the Avalanche tab. It is on to start with. Its choices are under Display settings in the same tab: tap Problem terrain there." as on_a_phone %}
+    {% trans "The switch is Highlight problem terrain, in the Avalanche tab. It is on to start with, and goes off and on with Avalanche bulletin above it. Its choices are under Display settings in the same tab: tap Highlight problem terrain there." as on_a_phone %}
     {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-bulletin-terrain-phone" %}
     <p class="mb-3 last:mb-0" data-testid="help-bulletin-terrain-switch">
         {% include "public/help/_on_a_phone.html" with other=True %}
         {% blocktrans trimmed %}
-            It is on to start with. The switch is &ldquo;Problem terrain&rdquo;, under Conditions in the layers menu.
-            &ldquo;Sync with map terrain&rdquo; in each Swiss region&rsquo;s panel is the same switch, and either one
-            changes the whole map.
+            It is on to start with. The switch is &ldquo;Highlight problem terrain&rdquo;, under Avalanche bulletin in
+            the layers menu, and it goes off and on with the bulletin. The one in each Swiss region&rsquo;s panel is the
+            same switch, and either one changes the whole map.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-bulletin-terrain-choices">

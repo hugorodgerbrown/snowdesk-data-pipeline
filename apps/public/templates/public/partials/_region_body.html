@@ -33,7 +33,7 @@ Context:
   alert_switch — the "Alerts for this region" switch's state, or None
                  (``build_bulletin_body``; SNOW-1498).
   alerts_switch_in_sheet — the map's sheet only: it draws the switch
-                 itself, above "Sync with map terrain".
+                 itself, above "Highlight problem terrain".
 {% endcomment %}
 {# ── On the ground (SNOW-1291) ───────────────────────────────── #}
 {# What people found in this region: first, because it is what a   #}
@@ -487,7 +487,7 @@ Context:
 {% comment %}
        SNOW-1498: the body ends with the reader's "Alerts for this region"
        switch (signed in, bulletin_alerts flag on). The map's region sheet
-       draws it itself, above "Sync with map terrain", so the sheet sets
+       draws it itself, above "Highlight problem terrain", so the sheet sets
        ``alerts_switch_in_sheet`` and the body leaves it out.
 {% endcomment %}
 {% if alert_switch and not alerts_switch_in_sheet %}

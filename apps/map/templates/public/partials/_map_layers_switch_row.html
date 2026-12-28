@@ -35,6 +35,9 @@ Parameters (passed via {% include … with … only %}):
   hint    (string, optional) — SNOW-1742: a translated second line under
           the name, saying what the layer draws ("Your recording on the
           day" under Your recordings).
+  reason    (string, optional) — SNOW-1769: a translated second line saying
+            why the row is disabled, hidden until map_basemap_picker.js
+            disables it. Problem terrain's "Needs the bulletin".
   phone_gate (string, optional) — "out" hides the row in the phone's bar by
             subject, where a panel has the switch and presses this row.
   checked (bool, optional) — SNOW-1742: render the row on. For previews
@@ -70,6 +73,7 @@ Parameters (passed via {% include … with … only %}):
                 <span class="basemap-menu-item-detail" data-weather-window-summary hidden></span>
             {% endif %}
             {% if hint %}<span class="basemap-menu-item-detail" data-row-hint>{{ hint }}</span>{% endif %}
+            {% if reason %}<span class="basemap-menu-item-detail" data-row-reason hidden>{{ reason }}</span>{% endif %}
         </span>
         {% if sync %}
             <span class="sync-dot" data-sync-state="unknown" aria-hidden="true"></span>

@@ -210,7 +210,7 @@
   /**
    * @typedef {Object} ProblemTerrainInput
    * @property {boolean} available The page carries the layer at all.
-   * @property {boolean} problemTerrain The reader's "Sync with map terrain".
+   * @property {boolean} problemTerrain The reader's "Highlight problem terrain".
    * @property {boolean} [steepTerrain] The reader's Steep terrain switch,
    *   which no longer decides anything (SNOW-1586).
    * @property {string} mode

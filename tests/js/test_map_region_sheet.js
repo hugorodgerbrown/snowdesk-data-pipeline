@@ -463,13 +463,15 @@ describe('the problem-terrain switch', () => {
       <input type="checkbox" id="region-sheet-terrain-toggle">
       <div data-region-sheet-terrain-key hidden></div>
       <span data-panel-overlay-toggle-detail>From zoom 11, Switzerland</span>
+      <span data-panel-overlay-toggle-reason hidden>Needs the bulletin</span>
     </div>`;
 
   /** A bridge whose state the test drives, as map.js's would. */
   function bridge(on, where = 'ok') {
-    const state = { on, where };
+    const state = { on, where, needs: false };
     window.pwaBulletinTerrain = {
       isEnabled: () => state.on,
+      needsBulletin: () => state.needs,
       availability: () => state.where,
       setEnabled: vi.fn((next) => { state.on = next; }),
     };
@@ -509,6 +511,31 @@ describe('the problem-terrain switch', () => {
     }));
     expect(input.checked).toBe(false);
     expect(sheet.querySelector('[data-region-sheet-terrain-key]').hidden).toBe(true);
+  });
+
+  it('is disabled and says why while the bulletin is off, and comes back (SNOW-1769)', async () => {
+    const state = bridge(false);
+    state.needs = true;
+    fetchMock.mockImplementation(() => Promise.resolve({ ok: true, text: () => Promise.resolve(TERRAIN_BODY) }));
+    select('CH-4115', 'tap');
+    await settle();
+    const input = /** @type {HTMLInputElement} */ (sheet.querySelector('#region-sheet-terrain-toggle'));
+    const detail = sheet.querySelector('[data-panel-overlay-toggle-detail]');
+    const reason = sheet.querySelector('[data-panel-overlay-toggle-reason]');
+    expect(input.disabled).toBe(true);
+    expect([detail.hidden, reason.hidden]).toEqual([true, false]);
+    // A change that still arrives writes nothing and puts the box back.
+    input.checked = true;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(window.pwaBulletinTerrain.setEnabled).not.toHaveBeenCalled();
+    expect(input.checked).toBe(false);
+
+    state.needs = false;
+    state.on = true;
+    document.dispatchEvent(new CustomEvent('snowdesk:problem-terrain-changed', { detail: { enabled: true } }));
+    expect(input.disabled).toBe(false);
+    expect(input.checked).toBe(true);
+    expect([detail.hidden, reason.hidden]).toEqual([false, true]);
   });
 
   it('reads off while the layer is not drawn, as Steep terrain going on makes it', async () => {

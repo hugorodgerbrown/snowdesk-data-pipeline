@@ -307,18 +307,7 @@ describe('the step control paints regions-fill', () => {
     clickStep(0.5);
     const expr = restingStop(mapStub.getPaintProperty('regions-fill', 'fill-opacity'));
     expect(expr[0]).toBe('case');
-    // expr[1..2] is SNOW-979's arm (below); the emphasis is the next pair.
-    expect(expr[4]).toBeGreaterThan(expr[expr.length - 1]);
-  });
-
-  it('drops the fill of a region the problem-terrain layer paints', () => {
-    // SNOW-979: the layer paints each problem's ground in its own EAWS
-    // colour, so the region's flat tint under it must not mix in. First
-    // arm, so it beats the selection's emphasis.
-    clickStep(0.5);
-    const expr = restingStop(mapStub.getPaintProperty('regions-fill', 'fill-opacity'));
-    expect(expr[1]).toEqual(['boolean', ['feature-state', 'terrain'], false]);
-    expect(expr[2]).toBe(0);
+    expect(expr[2]).toBeGreaterThan(expr[expr.length - 1]);
   });
 
   it('persists the step, not merely on/off', () => {
@@ -542,8 +531,8 @@ describe('the 3D view repaints the danger fill as a wash (SNOW-1452)', () => {
     liveView = 'flat';
     await reboot();
     expect(fillState(mapStub).opacity).toBe(0.5);
-    expect(edgeOpacity()).toBeCloseTo(0.55);
-    expect(mapStub.getMinZoomOf('regions-edge')).toBe(10);
+    expect(edgeOpacity()).toBeCloseTo(0.6);
+    expect(mapStub.getMinZoomOf('regions-edge')).toBe(8);
 
     changeView('3d');
     const wash = mapStub.getPaintProperty('regions-fill', 'fill-opacity');
@@ -560,8 +549,8 @@ describe('the 3D view repaints the danger fill as a wash (SNOW-1452)', () => {
     changeView('flat');
     expect(fillState(mapStub).opacity).toBe(0.5);
     expect(mapStub.getPaintProperty('regions-fill', 'fill-opacity')[0]).toBe('interpolate');
-    expect(edgeOpacity()).toBeCloseTo(0.55);
-    expect(mapStub.getMinZoomOf('regions-edge')).toBe(10);
+    expect(edgeOpacity()).toBeCloseTo(0.6);
+    expect(mapStub.getMinZoomOf('regions-edge')).toBe(8);
   });
 
   it('gives the sub-level dots the fill\'s 3D wash, with no zoom fade (SNOW-1529)', async () => {

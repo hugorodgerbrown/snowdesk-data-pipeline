@@ -501,7 +501,7 @@ Step 9a needs a second, non-superuser account with `map_3d` on for it and
 | 9 | Tilt the flat map with two fingers (or ctrl-drag) | The map enters 3-D again |
 | 9a | SNOW-1451: signed in as a non-superuser with `map_3d` on and `map_modes` off, open http://localhost:8000/map/?view=3d at Verbier | The map tilts into relief in Conditions; there is no Terrain toggle, and the 3D \| 2D switch shows under the layers roundel. The nav's wordmark is the plain text wordmark and opens the flat `/map/` |
 | 10 | In 3D, switch to Conditions | The map stays in 3D with no line; the danger colour is a light wash with a stronger coloured edge, from z9, and the rock hachures show through it |
-| 11 | Turn on "Sync with map terrain" and zoom to Saas-Fee (z12.6) | Problem terrain is painted on the slopes of the relief; at a steep pitch, check whether distant ground shows neither fill nor slopes |
+| 11 | Turn on "Highlight problem terrain" and zoom to Saas-Fee (z12.6) | Problem terrain is painted in two purples on the slopes of the relief, over the danger wash, near and far |
 | 12 | Tap a region on the tilted map | Its sheet opens; weather symbols stand upright over the relief |
 | 13 | Step a day forward | The colours change, the map stays in 3D and the address bar keeps `view=3d` |
 | 14 | On a desktop, play the timelapse | It plays in 3D without stopping or going flat |
@@ -1367,7 +1367,9 @@ through resorts, and bulletin alerts on.
 | 2 | Scroll to the last region, then tap **Your regions** twice | Every region is there, under its country when there are several, with who released the bulletin and when. The first tap hides the list and the second shows it |
 | 3 | Tap a region, then **‹ Avalanche** in its sheet | The region's bulletin opens on the map's day; the pill brings the panel back |
 | 4 | Move the date row to a day with no bulletin | Each row says there is none, and its tile is a dash |
-| 5 | Tap **Add observation**, then come back and tap **Display settings** | The observation form opens. The bulletin providers and opacity open in a card titled "Display settings", with **Problem terrain** and its two choices one level in |
+| 5 | Tap **Add observation**, then come back and tap **Display settings** | The observation form opens. The bulletin providers and opacity open in a card titled "Display settings", with **Highlight problem terrain** and its two choices one level in |
+| 5a | Back on the panel, switch **Avalanche bulletin** off, then on again (SNOW-1769) | Off: the danger colour and the purple slopes go together, and **Highlight problem terrain** is greyed and says "Needs the bulletin". On: both come back; if the highlight was switched off first, it stays off |
+| 5b | With both on in Switzerland, look at z9, z11 and z13 | The region's danger colour is there at all three, lighter closer in. From z11 the described slopes are purple over it, light for elevated and dark for high |
 | 6 | With the app open on the map on another day, tap a bulletin alert | The Avalanche panel opens scrolled to **Your regions** and the date row moves to today. The red dot on the tab goes |
 | 7 | Close the app and tap an alert | The map opens with the Avalanche panel up on today |
 | 8 | On today, once tomorrow's bulletin is out, tap **Tomorrow's bulletin is out** | The date row and the rows move to tomorrow |

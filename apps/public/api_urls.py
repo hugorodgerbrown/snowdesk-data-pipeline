@@ -63,7 +63,7 @@ urlpatterns = [
     # protected, rate limited per IP, stored with no user, session or IP.
     path("map-3d-test/", map_api.map_3d_test_receive, name="map_3d_test"),
     # SNOW-1194: every region's problem-terrain rules for a day — the
-    # "Sync with map terrain" layer paints the whole map from it.
+    # "Highlight problem terrain" layer paints the whole map from it.
     path("problem-terrain/", problem_terrain.problem_terrain, name="problem_terrain"),
     path("resorts-by-region/", map_api.resorts_by_region, name="resorts_by_region"),
     path("resorts.geojson", map_api.resorts_geojson, name="resorts_geojson"),

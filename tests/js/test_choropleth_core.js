@@ -286,38 +286,42 @@ describe('selectedOutlinePaint (2026-10-19)', () => {
   });
 });
 
-describe('the fill gives way to the edge by zoom (SNOW-1375)', () => {
-  it('fades from the resting strength at z8.5 to the trace at z10', () => {
+describe('the region colour stays, lighter closer in (SNOW-1375, SNOW-1769)', () => {
+  it('lightens from the resting strength at z8 and holds from z11', () => {
     const expr = core.regionFillOpacityExpr(0.5, 0.85 / 0.55);
     expect(expr.slice(0, 3)).toEqual(['interpolate', ['linear'], ['zoom']]);
-    expect(expr[3]).toBe(core.FILL_FADE_START_ZOOM);
-    expect(expr[5]).toBe(core.FILL_FADE_END_ZOOM);
-    // Each stop: painted slopes → 0, emphasised → stronger, else the value.
-    expect(expr[4][2]).toBe(0);
-    expect(expr[4].at(-1)).toBe(0.5);
-    expect(expr[6][2]).toBe(0);
-    expect(expr[6].at(-1)).toBe(core.FILL_TRACE_OPACITY);
+    const stops = [];
+    for (let i = 3; i < expr.length; i += 2) stops.push([expr[i], expr[i + 1].at(-1)]);
+    expect(stops).toEqual([[8, 0.5], [9, 0.42], [10, 0.32], [11, 0.22]]);
+    // Each stop: emphasised → stronger, else the value. Nothing else.
+    for (let i = 4; i < expr.length; i += 2) {
+      expect(expr[i]).toHaveLength(4);
+      expect(expr[i][2]).toBeGreaterThan(expr[i][3]);
+    }
   });
 
-  it('never makes the trace stronger than a weak resting step', () => {
-    const expr = core.regionFillOpacityExpr(0.05, 1.5);
-    expect(expr[6].at(-1)).toBe(0.05);
+  it('never reads which slopes are painted: problem terrain draws over the colour', () => {
+    for (const threeD of [false, true]) {
+      expect(JSON.stringify(core.regionFillOpacityExpr(0.5, 1.5, { threeD }))).not.toContain('terrain');
+    }
   });
 
-  it('is off at the off step', () => {
+  it('follows the step at every zoom, and is off at the off step', () => {
+    const weak = core.regionFillOpacityExpr(0.25, 1.5);
+    expect(weak[4].at(-1)).toBe(0.25);
+    expect(weak.at(-1).at(-1)).toBeCloseTo(0.11);
     expect(core.regionFillOpacityExpr(0, 1.5)).toBe(0);
     expect(core.regionEdgeOpacityExpr(0)).toBe(0);
   });
 
-  it('draws the band inside, from z10, scaled by the step and 0 where slopes are painted', () => {
-    // MapLibre: a positive line-offset on a polygon is an inset.
-    expect(core.EDGE_OFFSET_PX).toBeGreaterThan(0);
-    expect(core.EDGE_MIN_ZOOM).toBe(core.FILL_FADE_END_ZOOM);
-    const expr = core.regionEdgeOpacityExpr(0.5);
-    expect(expr[0]).toBe('case');
-    expect(expr[2]).toBe(0);
-    expect(expr[3]).toBeCloseTo(0.55);
-    expect(core.regionEdgeOpacityExpr(1)[3]).toBeLessThanOrEqual(0.9);
+  it('draws the band inside the edge from z8, widening to z11, scaled by the step', () => {
+    expect(core.EDGE_MIN_ZOOM).toBe(8);
+    expect(core.EDGE_WIDTH.slice(3)).toEqual([8, 1.5, 11, 4]);
+    // MapLibre: a positive line-offset on a polygon is an inset. Half the
+    // width, so the band's outer side is the edge.
+    expect(core.EDGE_OFFSET.slice(3)).toEqual([8, 0.75, 11, 2]);
+    expect(core.regionEdgeOpacityExpr(0.5)).toBeCloseTo(0.6);
+    expect(core.regionEdgeOpacityExpr(1)).toBe(0.9);
   });
 
   it('is a light wash in 3D, with no fade by zoom (SNOW-1452)', () => {
@@ -326,26 +330,22 @@ describe('the fill gives way to the edge by zoom (SNOW-1375)', () => {
     // One per-feature case, no zoom interpolate: the wash holds at every zoom.
     expect(expr[0]).toBe('case');
     expect(JSON.stringify(expr)).not.toContain('zoom');
-    // Painted slopes → 0, emphasised → stronger but capped, else the wash.
-    expect(expr[2]).toBe(0);
+    // Emphasised → stronger but capped, else the wash.
     expect(expr.at(-1)).toBeCloseTo(0.15);
-    expect(expr[4]).toBeCloseTo(0.15 * (0.85 / 0.55));
-    expect(core.regionFillOpacityExpr(1, 10, threeD)[4]).toBe(1);
+    expect(expr[2]).toBeCloseTo(0.15 * (0.85 / 0.55));
+    expect(core.regionFillOpacityExpr(1, 10, threeD)[2]).toBe(1);
     expect(core.regionFillOpacityExpr(1, 1, threeD).at(-1)).toBeCloseTo(core.FILL_WASH_RATIO_3D);
     expect(core.regionFillOpacityExpr(0, 1.5, threeD)).toBe(0);
   });
 
   it('draws a stronger band from z9 in 3D, capped, and none at the off step (SNOW-1452)', () => {
     const threeD = { threeD: true };
-    const expr = core.regionEdgeOpacityExpr(0.5, threeD);
-    expect(expr[0]).toBe('case');
-    expect(expr[2]).toBe(0);
-    expect(expr[3]).toBeCloseTo(0.8);
-    expect(core.regionEdgeOpacityExpr(1, threeD)[3]).toBe(0.9);
+    expect(core.regionEdgeOpacityExpr(0.5, threeD)).toBeCloseTo(0.8);
+    expect(core.regionEdgeOpacityExpr(1, threeD)).toBe(0.9);
     expect(core.regionEdgeOpacityExpr(0, threeD)).toBe(0);
     expect(core.regionEdgeMinZoom(threeD)).toBe(9);
     expect(core.regionEdgeMinZoom()).toBe(core.EDGE_MIN_ZOOM);
-    expect(core.regionEdgeMinZoom({ threeD: false })).toBe(10);
+    expect(core.regionEdgeMinZoom({ threeD: false })).toBe(8);
   });
 
   it('builds one label point per positioned region, level first', () => {
@@ -355,14 +355,14 @@ describe('the fill gives way to the edge by zoom (SNOW-1375)', () => {
       { id: 3, properties: { name: 'No point', country: 'CH', covered: true } },
     ];
     const ratings = new Map([[1, 'considerable']]);
-    const out = core.regionLabelFeatures(features, ratings, new Set([2]));
+    const out = core.regionLabelFeatures(features, ratings);
     expect(out.type).toBe('FeatureCollection');
     expect(out.features).toHaveLength(2);
     const [first, second] = out.features;
     expect(first.geometry).toEqual({ type: 'Point', coordinates: [7.2, 46.1] });
-    expect(first.properties).toMatchObject({ text: '3 · Martigny-Verbier', name: 'Martigny-Verbier', country: 'CH', painted: false });
-    // No rating painted: the name alone. Slopes painted: flagged for the filter.
-    expect(second.properties).toMatchObject({ text: 'Val de Bagnes', painted: true });
+    expect(first.properties).toMatchObject({ text: '3 · Martigny-Verbier', name: 'Martigny-Verbier', country: 'CH' });
+    // No rating painted: the name alone.
+    expect(second.properties).toMatchObject({ text: 'Val de Bagnes' });
   });
 
   it('leads the label with the sub-level suffix exactly as stored (SNOW-1529)', () => {
@@ -373,12 +373,12 @@ describe('the fill gives way to the edge by zoom (SNOW-1375)', () => {
     const ratings = new Map([[1, 'considerable'], [2, 'considerable'], [3, 'considerable'], [4, 'considerable']]);
     // 5 has a suffix but no painted level: there is nothing to refine.
     const subs = new Map([[1, '+'], [2, '-'], [3, '='], [5, '+']]);
-    const text = core.regionLabelFeatures(features, ratings, new Set(), subs)
+    const text = core.regionLabelFeatures(features, ratings, subs)
       .features.map((f) => f.properties.text);
     // "=" is kept and blank stays blank: the two say different things.
     expect(text).toEqual(['3+ · R1', '3- · R2', '3= · R3', '3 · R4', 'R5']);
     // Without the argument the label is the level alone, as before.
-    expect(core.regionLabelFeatures(features, ratings, new Set()).features[0].properties.text)
+    expect(core.regionLabelFeatures(features, ratings).features[0].properties.text)
       .toBe('3 · R1');
   });
 });
@@ -413,14 +413,6 @@ describe('subgradeFeatures (SNOW-1529)', () => {
     const subs = new Map([[1, '-'], [2, '+'], [3, '-']]);
     expect(core.subgradeFeatures(features, ratings, subs).features.map((f) => f.properties.pattern))
       .toEqual(['subgrade-4']);
-  });
-
-  it('leaves out a region whose slopes are painted, as its fill drops out', () => {
-    const features = [region(1), region(2)];
-    const ratings = new Map([[1, 'high'], [2, 'high']]);
-    const subs = new Map([[1, '-'], [2, '-']]);
-    const out = core.subgradeFeatures(features, ratings, subs, new Set([1]));
-    expect(out.features.map((f) => f.id)).toEqual([2]);
   });
 
   it('names one image per neighbouring level', () => {

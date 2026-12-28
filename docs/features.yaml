@@ -34,7 +34,7 @@ groups:
       - {name: Region bulletins, status: live, what: "SLF for Switzerland, Météo-France for France, ALBINA for Austria and Italy, in full"}
       - {name: Danger map, status: live, what: "Each region coloured by today's level, with SLF's 3−, 3= and 3+ as dots"}
       - {name: Avalanche problems, status: live, what: "Aspects and heights per problem, with EAWS terms explained on tap"}
-      - {name: Problem terrain, status: live, what: "The bulletin's aspects and heights painted onto the slopes they mean"}
+      - {name: Problem terrain, status: live, what: "The bulletin's aspects and heights drawn in purple on the slopes they mean, over the region's danger colour"}
       - {name: Since yesterday, status: live, what: "What came, changed or went since the last bulletin, at the top of a region"}
       - {name: Any past day, status: live, what: "Season calendar and a scrubber to replay the map day by day"}
       - {name: Resort pages, status: live, what: "Today's danger and forecast for a resort, plus an index of every resort"}

@@ -118,8 +118,11 @@ with the flags off.
   subject. The hidden rows stay in the page, because the switches press them.
   How a layer is drawn is under **Display settings** in its own panel:
   Avalanche's opens the menu at that layer's page
-  (`pwaLayersMenu.openAt(page, back)`), Terrain's opens the filter's sheet. The way back is to the panel, never to the list. Problem terrain's
-  choices are a row in Avalanche's.
+  (`pwaLayersMenu.openAt(page, back)`), Terrain's opens the filter's sheet.
+  The way back is to the panel, never to the list. Problem terrain's choices
+  are a row in Avalanche's; its switch stays on the panel (SNOW-1769, Hugo),
+  because it adds a layer people want off quickly, and while the bulletin is
+  off it is disabled and says "Needs the bulletin".
 - **Three marks on a tab, never colour alone.** Open is the black bar and
   `aria-expanded`. Blue (`data-layers-on`) says one of the subject's layers
   is drawn, and hidden words say the same to a screen reader. The red dot

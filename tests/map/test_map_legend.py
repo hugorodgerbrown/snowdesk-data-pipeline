@@ -281,7 +281,7 @@ class TestFirstTier:
         assert found == KEYS
 
     def test_the_danger_scale_is_shown_once(self) -> None:
-        """The strip is the scale; problem slopes say "same colours"."""
+        """The strip is the scale; problem slopes have their own two purples."""
         now = _panel(_map(), "now")
         assert now.count("map-legend-strip ") + now.count('map-legend-strip"') == 1
         for level in (
@@ -297,7 +297,7 @@ class TestFirstTier:
         problem = problem[: problem.index("</section>")]
         assert "map-legend-swatch--terrain-" in problem
         assert "map-legend-swatch--terrain-very_high" not in problem
-        assert "Danger colours where the model is not used" in problem
+        assert "All dark where the model is not used" in problem
         # SNOW-1720: the SLABS model's own pair, and what it is.
         assert "map-legend-swatch--terrain-slabs-high" in problem
         assert "map-legend-swatch--terrain-slabs-elevated" in problem

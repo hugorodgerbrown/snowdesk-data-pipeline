@@ -40,12 +40,12 @@ Parameters (passed via {% include … with … only %}):
         hidden
     >
         {% if subject == "avalanche" %}
-            {% trans "Region danger level" as name %}
+            {% trans "Avalanche bulletin" as name %}
             {% trans "Shows the avalanche danger rating for each region, from 1 (Low) to 5 (Very high), taken from the official bulletin services. Adjust opacity in Display settings." as text %}
             {% include "includes/_panel_help_entry.html" with icon="danger" label=name text=text covers="danger avalanche-settings" only %}
             {% if terrain_filter_eligible %}
-                {% trans "Problem terrain" as name %}
-                {% trans "Zoom in to see slopes where avalanche risk may be higher, based on the bulletin, elevation and aspect. In Switzerland, this shading replaces the regional danger colours where there is data. Uncoloured slopes may still be dangerous." as text %}
+                {% trans "Highlight problem terrain" as name %}
+                {% trans "Zoom in to see slopes where avalanche risk may be higher, based on the bulletin, elevation and aspect. Dark purple is high risk, light purple elevated. Switzerland only, and it needs the bulletin on. Uncoloured slopes may still be dangerous." as text %}
                 {% include "includes/_panel_help_entry.html" with icon="slope" label=name text=text covers="problem_terrain" only %}
             {% endif %}
             {% trans "Observations" as name %}

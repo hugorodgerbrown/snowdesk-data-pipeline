@@ -43,10 +43,11 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
         {% include "includes/_sheet_header.html" with title=avalanche_title icon_template="includes/_icon_danger.html" actions_template="includes/_panel_help_button.html" close_action="dismiss" title_class="text-lg font-semibold" only %}
     </div>
     <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4" data-panel-side="front" data-panel-scroll>
-        {% trans "Region danger level" as row_danger %}
-        {% include "includes/_panel_layer_row.html" with switch="danger" label=row_danger icon="danger" only %}
+        {% trans "Avalanche bulletin" as row_danger %}
+        {% trans "Danger level for each region" as row_danger_detail %}
+        {% include "includes/_panel_layer_row.html" with switch="danger" label=row_danger detail=row_danger_detail icon="danger" only %}
         {% if terrain_filter_eligible %}
-            {% trans "Problem terrain" as row_problem_terrain %}
+            {% trans "Highlight problem terrain" as row_problem_terrain %}
             {% trans "Experimental - use with caution" as row_problem_terrain_detail %}
             {% include "includes/_panel_layer_row.html" with switch="problem_terrain" label=row_problem_terrain detail=row_problem_terrain_detail icon="slope" only %}
         {% endif %}

@@ -387,7 +387,7 @@
 
   /**
    * Show each switch in `root` as its Layers row is: on or off, disabled
-   * offline, and with the row's "zoom in" hint while the map is outside the
+   * offline or for want of the bulletin, and with the row's "zoom in" hint while the map is outside the
    * layer's range.
    *
    * @param {ParentNode} root
@@ -402,8 +402,17 @@
       else control.removeAttribute('aria-disabled');
       const hint = /** @type {HTMLElement|null} */ (control.querySelector('[data-panel-switch-hint]'));
       const said = phoneTabs.hintFor(control.dataset.panelSwitch || '');
+      // SNOW-1769: a row that says why it is disabled ("Needs the bulletin")
+      // says so here in place of the control's own second line, and there is
+      // no point in a zoom hint beside it.
+      const why = disabled ? source?.closest('li')?.querySelector('[data-row-reason]:not([hidden])') : null;
+      const detail = /** @type {HTMLElement|null} */ (control.querySelector('[data-panel-detail]'));
+      if (detail) {
+        if (detail.dataset.panelDetail === '') detail.dataset.panelDetail = detail.textContent || '';
+        detail.textContent = why ? why.textContent : detail.dataset.panelDetail || '';
+      }
       if (hint) {
-        hint.textContent = said && !said.hidden ? said.textContent : '';
+        hint.textContent = !why && said && !said.hidden ? said.textContent : '';
         hint.hidden = !hint.textContent;
       }
     });
