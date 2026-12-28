@@ -108,6 +108,7 @@ afterEach(() => {
   ]) delete window[key];
   document.documentElement.removeAttribute('data-phone-tabs');
   document.documentElement.removeAttribute('data-app-bar');
+  document.documentElement.removeAttribute('data-map-tour-pending');
   delete document.readyState;
   window.history.replaceState(null, '', '/');
 });
@@ -203,6 +204,31 @@ describe('the hand-off to map_help.js', () => {
       },
     });
     expect(tours()).toEqual(['auto']);
+  });
+
+  it('holds the install prompts while the walkthrough is owed, and lets go once it opens', async () => {
+    const pending = () => document.documentElement.hasAttribute('data-map-tour-pending');
+    await load({ bar: 'browser', prepare: running });
+    expect(pending()).toBe(true);
+    loaded();
+    expect(tours()).toEqual(['auto']);
+    expect(pending()).toBe(false);
+  });
+
+  it('lets go of the install prompts where map_help.js never came', async () => {
+    localStorage.setItem(SEEN, '1');
+    await load({ prepare: running });
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    delete document.readyState;
+    expect(document.documentElement.hasAttribute('data-map-tour-pending')).toBe(false);
+  });
+
+  it('holds nothing where no walkthrough is owed', async () => {
+    localStorage.setItem(KEY, 'shown');
+    await load({ prepare: running });
+    expect(document.documentElement.hasAttribute('data-map-tour-pending')).toBe(false);
+    loaded();
+    expect(tours()).toEqual([]);
   });
 
   it('records nothing where map_help.js never came', async () => {

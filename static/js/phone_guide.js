@@ -42,6 +42,9 @@
   /** @typedef {'controls'} PhoneGuideCard */
 
   // Anything here on screen is a tour or a guide under way.
+  // On <html> while the walkthrough is owed but map_help.js has not run.
+  const PENDING = 'data-map-tour-pending';
+
   const GUIDES = [
     'map-help-overlay', 'map-help-mode', 'map-example-guide', 'map-example-pill',
     'map-example-finish', 'map-resort-guide-bar', 'map-resort-guide-pill',
@@ -190,13 +193,24 @@
    * the page is ready; record it only once it has opened.
    */
   function openOwed() {
-    whenPageReady(function () {
+    const root = document.documentElement;
+    const owed = function () {
       const arrival = self.pwaMapIntroCore.ARRIVAL;
-      const card = guide.cardFor(Object.assign(reading(), {
+      return guide.cardFor(Object.assign(reading(), {
         linked: self.pwaMapIntroCore.isDeepLink(arrival.search, arrival.hash),
         busy: busy(),
-      }));
-      if (card === 'tour' && openTour('auto')) writeState(guide.SHOWN);
+      })) === 'tour';
+    };
+    // pwa_install.js runs between this script and map_help.js, and asks for
+    // its cards then: PENDING holds them until the walkthrough has opened
+    // or been passed over (SNOW-1771).
+    if (owed()) root.setAttribute(PENDING, '');
+    whenPageReady(function () {
+      try {
+        if (owed() && openTour('auto')) writeState(guide.SHOWN);
+      } finally {
+        root.removeAttribute(PENDING);
+      }
     });
   }
 

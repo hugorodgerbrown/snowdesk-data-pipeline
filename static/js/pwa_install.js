@@ -244,6 +244,9 @@
     if (isShown(document.getElementById('map-intro'))) return true;
     if (isShown(document.getElementById('phone-guide-sheet'))) return true;
     if (isShown(document.getElementById('map-help-overlay'))) return true;
+    // The walkthrough is owed and opens once map_help.js has run
+    // (phone_guide.js, SNOW-1771).
+    if (document.documentElement.hasAttribute('data-map-tour-pending')) return true;
     // A form panel: an overlay sheet with no detents (a task, not an object
     // sheet), or any sheet holding a form that fits its content. Floating
     // banners and toasts hide by class (data-overlay-hide) and are not
@@ -558,7 +561,8 @@
       document.getElementById('phone-guide-sheet'),
       document.getElementById('map-help-overlay'),
     ];
-    const ready = () => !firsts.some(isShown);
+    const root = document.documentElement;
+    const ready = () => !firsts.some(isShown) && !root.hasAttribute('data-map-tour-pending');
     if (ready()) {
       show();
       return;
@@ -580,6 +584,7 @@
     firsts.forEach((el) => {
       if (el) observer.observe(el, { attributes: true, attributeFilter: ['hidden', 'class'] });
     });
+    observer.observe(root, { attributes: true, attributeFilter: ['data-map-tour-pending'] });
   }
 
   /**
