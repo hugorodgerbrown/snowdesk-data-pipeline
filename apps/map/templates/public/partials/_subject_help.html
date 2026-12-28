@@ -114,7 +114,7 @@ Parameters (passed via {% include … with … only %}):
                 {% trans "The regions and resorts you follow, and the pins you drop. Kept on this device until you sign in." as text %}
             {% endif %}
             {% include "includes/_panel_help_entry.html" with icon="pin" label=name text=text covers="saved-places" only %}
-            {% trans "Saved routes" as name %}
+            {% trans "Routes" as name %}
             {% if user.is_authenticated %}
                 {% trans "Lines with no date. Kept in your account." as text %}
             {% else %}

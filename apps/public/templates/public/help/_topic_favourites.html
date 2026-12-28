@@ -38,7 +38,7 @@ a panel of pins alone.
         {% endblocktrans %}
     </p>
     {# SNOW-1752: the phone app's Saved tab, behind phone_tabs. #}
-    {% trans "The Saved tab opens on five rows: Places, Saved routes, Trips, Observations and Downloads. Tap one to open its list, where + adds to it. The button at the top of a list goes back to the five rows, or to the panel you came from." as on_a_phone %}
+    {% trans "The Saved tab opens on five rows: Places, Routes, Trips, Observations and Downloads. Tap one to open its list, where + adds to it. The button at the top of a list goes back to the five rows, or to the panel you came from." as on_a_phone %}
     {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-saved-tab" %}
     <p class="mb-3 last:mb-0" data-testid="help-favourites-resorts">
         {% blocktrans trimmed %}
