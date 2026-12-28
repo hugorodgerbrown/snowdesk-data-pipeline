@@ -5060,7 +5060,6 @@ PANEL_LAYER_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
         "context": {
             "toggle": "terrain-sync",
             "label": "Sync with bulletin",
-            "detail": "Bulletin for Sun 27 Dec",
             "icon": "calendar",
             "checked": True,
         },

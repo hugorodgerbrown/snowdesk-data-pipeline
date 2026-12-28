@@ -123,11 +123,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
             {% trans "Elevation" as row_elevation %}
             {% include "includes/_panel_setting_row.html" with setting="elevation" label=row_elevation only %}
             {% trans "Sync with bulletin" as row_sync %}
-            {% trans "The bulletin for the map’s day" as row_sync_detail %}
-            {% include "includes/_panel_layer_row.html" with toggle="terrain-sync" label=row_sync detail=row_sync_detail icon="calendar" only %}
-            <p class="mb-1 border-b border-border px-2 pb-3 text-meta text-text-3">
-                {% trans "Sets aspect and elevation from the daily avalanche bulletin. Clear ground is not safe ground." %}
-            </p>
+            {% include "includes/_panel_layer_row.html" with toggle="terrain-sync" label=row_sync icon="calendar" only %}
         {% endif %}
         {% if route_drawing_enabled %}
             {% trans "Wildlife rest zones" as row_rest_zones %}
@@ -211,7 +207,6 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
 {# The words terrain_panel.js assembles. #}
 <template id="terrain-panel-strings-template">
     <span data-string="slope-synced">{% trans "30° and above" %}</span>
-    <span data-string="bulletin">{% blocktrans %}Bulletin for %(day)s{% endblocktrans %}</span>
-    <span data-string="bulletin-none">{% blocktrans %}No bulletin here for %(day)s{% endblocktrans %}</span>
-    <span data-string="bulletin-failed">{% trans "The bulletin could not be loaded" %}</span>
+    <span data-string="bulletin-none">{% trans "no bulletin here" %}</span>
+    <span data-string="bulletin-failed">{% trans "bulletin not loaded" %}</span>
 </template>

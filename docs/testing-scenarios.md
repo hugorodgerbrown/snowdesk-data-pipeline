@@ -1391,9 +1391,9 @@ over Swiss mountains.
 |------|--------|-----------------|
 | 1 | Tap **Terrain** | **Display steep terrain** with **Slope angle**, **Aspect** and **Elevation** under it, each with its value, then **Sync with bulletin**, **Wildlife rest zones** and **Display settings** |
 | 2 | With Steep terrain off, tap **Aspect** and pick the north sectors | The filter's sheet opens at Aspect and says the layer is off; the map does not change. Back in the panel the row reads the new value |
-| 3 | Switch **Display steep terrain** on, then **Sync with bulletin** | The rows lock, Slope angle at "30° and above"; the map marks the aspects and heights of each region's bulletin; the date line names the day |
+| 3 | Switch **Display steep terrain** on, then **Sync with bulletin** | The rows lock, Slope angle at "30° and above"; the map marks the aspects and heights of each region's bulletin; the day stands after Sync with bulletin's name |
 | 4 | Move the date row | The old day's ground clears at once and the new day's is drawn |
-| 5 | Pan to a region with no bulletin | Its steep ground is hatched and the panel says there is no bulletin here for the day |
+| 5 | Pan to a region with no bulletin | Its steep ground is hatched and the row says "no bulletin here" in place of the day |
 | 6 | Switch **Sync with bulletin** off | The rows and the map go back to your own settings |
 | 7 | Tap **Display settings** and pick **By slope**, with sync on and off | A card with the two colours alone. Steep terrain is shaded by its slope classes, and stays off if it was off |
 | 8 | Open the site in the phone's browser with sync left on | The map shows your own filter, and Layers has no sync |

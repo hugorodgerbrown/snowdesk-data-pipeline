@@ -9,7 +9,8 @@ of these. The whole row is the control, 48px tall for a thumb.
 A SWITCH ROW owns no setting. static/js/phone_tabs.js presses the layer's
 own row in the Layers menu and copies its state here: `aria-checked`,
 `aria-disabled` while the layer cannot be changed offline, and the "zoom
-in" hint while the map is outside the layer's range. It renders off, since
+in" hint while the map is outside the layer's range. A `toggle` row has the
+same hint after its name, for its own script to fill. It renders off, since
 it stands in a <template> until then.
 
 Parameters (passed via {% include … with … only %}):
@@ -57,7 +58,7 @@ Parameters (passed via {% include … with … only %}):
     </span>
     <span class="min-w-0 flex-1">
         <span class="text-sm text-text-1">{{ label }}</span>
-        {% if switch %}<span class="text-xs text-text-3" data-panel-switch-hint hidden></span>{% endif %}
+        {% if switch or toggle %}<span class="text-xs text-text-3" data-panel-switch-hint hidden></span>{% endif %}
         {% if detail %}<span class="block text-xs text-text-3" data-panel-detail>{{ detail }}</span>{% endif %}
     </span>
     {% if switch or toggle %}

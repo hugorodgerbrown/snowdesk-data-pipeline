@@ -1,7 +1,7 @@
 /*
  * tests/js/test_terrain_panel.js — the phone's Terrain panel
  * (static/js/terrain_panel.js, SNOW-1749): the three settings, Sync with
- * bulletin and its date line. The filter's bridge (map.js) and its sheet
+ * bulletin and the map's day after its name. The filter's bridge (map.js) and its sheet
  * are stubbed.
  */
 
@@ -17,12 +17,15 @@ const ROW = (key) => `
 const PANEL = `
   ${['slope', 'aspect', 'elevation'].map(ROW).join('')}
   <button role="switch" aria-checked="false" data-panel-toggle="terrain-sync">
-    Sync with bulletin <span data-panel-detail></span></button>`;
+    Sync with bulletin <span data-panel-switch-hint hidden></span></button>`;
 
 const sheet = () => document.getElementById('subject-terrain-sheet');
 const row = (key) => sheet().querySelector(`[data-panel-setting="${key}"]`);
 const toggle = () => sheet().querySelector('[data-panel-toggle]');
-const line = () => sheet().querySelector('[data-panel-detail]').textContent;
+const line = () => {
+  const hint = sheet().querySelector('[data-panel-switch-hint]');
+  return hint.hidden ? null : hint.textContent;
+};
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const shown = (key) => {
   const value = row(key).querySelector('[data-panel-setting-value]');
@@ -108,12 +111,12 @@ it('opened by the address before the map has booted, it fills in once it has', (
   expect(bridge.watchDay).toHaveBeenCalledWith(true);
 });
 
-describe('the date line', () => {
+describe('the day after the name', () => {
   it.each([
-    ['loading', null, 'Bulletin for <2026-12-27>'],
-    ['ready', true, 'Bulletin for <2026-12-27>'],
-    ['ready', false, 'No bulletin here for <2026-12-27>'],
-    ['failed', null, 'The bulletin could not be loaded'],
+    ['loading', null, '· <2026-12-27>'],
+    ['ready', true, '· <2026-12-27>'],
+    ['ready', false, '· no bulletin here'],
+    ['failed', null, '· bulletin not loaded'],
   ])('%s, here %s: "%s", with sync on or off', (status, here, words) => {
     state.sync = { date: '2026-12-27', status, here };
     open();
@@ -126,7 +129,7 @@ describe('the date line', () => {
     open();
     state.sync = { date: '2026-12-28', status: 'loading', here: null };
     say();
-    expect(line()).toBe('Bulletin for <2026-12-28>');
+    expect(line()).toBe('· <2026-12-28>');
   });
 
   it('holds the day only while this panel is open', async () => {

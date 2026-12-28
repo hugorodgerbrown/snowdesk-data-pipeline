@@ -29,7 +29,9 @@ sync marks the slopes the bulletin names, and nothing more.
   where the day failed to load. It is the filter's no-data hatch, which readers
   already know.
 - **Clear means the bulletin does not name it**, which is not the same as safe.
-  The panel says so on the row, and Help at more length.
+  Help says so, one tap from the panel's "?" side (Read more on the Sync
+  entry). The panel said it under the switch until the product owner took the
+  line out (28 Dec 2026).
 - **Nothing is painted while the day loads.** A hatch would claim there is no
   bulletin before anyone knows.
 - **The rows lock rather than go.** Slope reads "30° and above"; Aspect and

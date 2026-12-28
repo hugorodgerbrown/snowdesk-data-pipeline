@@ -11,10 +11,11 @@
  *     sets the aspects and heights: the rows lock, Slope says the fixed
  *     slope, and the other two show a padlock, since each region has its
  *     own. The reader's settings come back as it goes off.
- *   - THE DATE LINE IS ALWAYS THERE, sync on or off, so nothing moves: the
- *     map's day, or that the ground in the middle of the map has no
- *     bulletin that day, or that it could not be loaded. The day is held
- *     while the panel is open so that it can say so.
+ *   - THE MAP'S DAY STANDS AFTER ITS NAME, sync on or off: "· Mon 28 Dec".
+ *     Where the ground in the middle of the map has no bulletin that day, or
+ *     it could not be loaded, those words stand there instead, since a date
+ *     alone would claim one. The day is held while the panel is open so that
+ *     it can say so.
  *
  * It talks to window.pwaTerrainFilter (map.js), which owns the state, and
  * repaints on its snowdesk:terrain-filter-changed.
@@ -28,24 +29,23 @@
 
   const STRINGS = self.pwaStrings.read('terrain-panel-strings-template', {
     'slope-synced': '30° and above',
-    bulletin: 'Bulletin for %(day)s',
-    'bulletin-none': 'No bulletin here for %(day)s',
-    'bulletin-failed': 'The bulletin could not be loaded',
+    'bulletin-none': 'no bulletin here',
+    'bulletin-failed': 'bulletin not loaded',
   });
 
   /** The bridge, read when used: map.js publishes it after this runs. */
   const filter = () => window.pwaTerrainFilter;
 
   /**
-   * The line under Sync with bulletin.
+   * What stands after Sync with bulletin's name.
    *
    * @returns {string}
    */
-  function dateLine() {
+  function dayHint() {
     const { date, status, here } = filter().syncState();
     if (status === 'failed' || !date) return STRINGS['bulletin-failed'];
-    const day = formatDateWeekday(date, readTodayDateParam());
-    return self.pwaStrings.interpolate(STRINGS[here === false ? 'bulletin-none' : 'bulletin'], { day: day });
+    if (here === false) return STRINGS['bulletin-none'];
+    return formatDateWeekday(date, readTodayDateParam());
   }
 
   /**
@@ -58,8 +58,11 @@
     if (!toggle || !filter()) return;
     const synced = filter().isSynced();
     toggle.setAttribute('aria-checked', synced ? 'true' : 'false');
-    const line = toggle.querySelector('[data-panel-detail]');
-    if (line) line.textContent = dateLine();
+    const hint = /** @type {HTMLElement|null} */ (toggle.querySelector('[data-panel-switch-hint]'));
+    if (hint) {
+      hint.textContent = `· ${dayHint()}`;
+      hint.hidden = false;
+    }
 
     /** @type {Record<string, string>} */
     const lines = synced
@@ -78,7 +81,7 @@
     });
   }
 
-  /** Hold the map's day for the date line, while the panel is open. */
+  /** Hold the map's day for the row to name, while the panel is open. */
   function follow() {
     if (sheet.hidden) return;
     filter()?.watchDay(true);

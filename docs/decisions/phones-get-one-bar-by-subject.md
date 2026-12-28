@@ -69,7 +69,8 @@ flag off.
   is as tall as its words, and the front comes back as it was. Back turns a
   panel to its front before it closes it. A warning that matters to a decision
   is never only on the back, which is why "No colour does not mean safe" now
-  stands under Problem terrain.
+  stands under Problem terrain. Sync with bulletin's is the exception (28 Dec
+  2026): it is in Help, which its entry on the back links to.
 - **Onboarding points at the panels** (SNOW-1756). The eight-card intro stays:
   it says what Snowdesk is. After it, once, comes **One map, five panels**, a
   line for each tab that opens it. A reader who had seen the intro under the
