@@ -73,7 +73,7 @@ Parameters (passed via {% include … with … only %}):
             {% endif %}
             {% if route_drawing_enabled %}
                 {% trans "Wildlife rest zones" as name %}
-                {% trans "Ground set aside for wildlife in winter. Red is closed by law; amber is a closure you are asked to keep. Tap one for its dates." as text %}
+                {% trans "Display areas set aside for wildlife. Areas in red are closed by law. Amber areas are closed by request." as text %}
                 {% include "includes/_panel_help_entry.html" with icon="rest_zone" label=name text=text covers="rest_zones" only %}
             {% endif %}
         {% elif subject == "routes" %}
