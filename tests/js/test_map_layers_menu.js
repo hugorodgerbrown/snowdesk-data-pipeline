@@ -99,7 +99,7 @@ function buildFixture({
     </li>`;
   const page = (slug, body) => `
     <ul id="basemap-menu-page-${slug}" class="basemap-menu-list" role="menu"
-        data-layers-page="${slug}" hidden>
+        data-layers-page="${slug}"${slug === 'bulletins' ? ' data-layers-panel-title="Display settings"' : ''} hidden>
       <li role="none" class="basemap-menu-page-header">
         <button type="button" role="menuitem" class="basemap-menu-back" data-layers-back></button>
       </li>
@@ -148,7 +148,7 @@ function buildFixture({
       <div id="basemap-menu" hidden>
         <div class="basemap-menu-header">
           <div data-testid="layers-header-row">
-            <span>Layers</span>
+            <span id="layers-menu-title">Layers</span>
             <button type="button" data-action="layers-close" aria-label="Close"></button>
           </div>
         </div>
@@ -459,6 +459,30 @@ describe('the boundaries switch', () => {
     master('boundaries').click();
 
     expect(rowFor('unsupported').getAttribute('aria-checked')).toBe('false');
+  });
+});
+
+describe('opened by a phone panel on one layer', () => {
+  const title = () => document.getElementById('layers-menu-title').textContent;
+
+  it('takes the name of the row that led to it, until it goes back a level', async () => {
+    await loadPicker();
+    window.pwaLayersMenu.openAt('bulletins');
+    expect(document.getElementById('basemap-menu').hidden).toBe(false);
+    expect(title()).toBe('Display settings');
+
+    document.querySelector('[data-layers-page="bulletins"] [data-layers-back]').click();
+    expect(title()).toBe('Layers');
+  });
+
+  it('is Layers again the next time its own button opens it', async () => {
+    await loadPicker();
+    window.pwaLayersMenu.openAt('bulletins');
+    document.querySelector('[data-action="layers-close"]').click();
+    openMenu();
+    expect(title()).toBe('Layers');
+    document.querySelector('[data-layers-open="bulletins"]').click();
+    expect(title()).toBe('Layers');
   });
 });
 

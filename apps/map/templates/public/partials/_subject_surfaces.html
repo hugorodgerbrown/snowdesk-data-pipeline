@@ -50,7 +50,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
     </div>
     <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4" data-panel-side="front" data-panel-scroll>
         <div data-panel-view="first">
-            {% trans "Danger" as row_danger %}
+            {% trans "Danger level (EAWS)" as row_danger %}
             {% include "includes/_panel_layer_row.html" with switch="danger" label=row_danger icon="danger" only %}
             {% if terrain_filter_eligible %}
                 {% trans "Problem terrain" as row_problem_terrain %}
@@ -92,7 +92,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
     </div>
     <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4" data-panel-side="front" data-panel-scroll>
         <div data-panel-view="first">
-            {% trans "Weather points" as row_weather_points %}
+            {% trans "Display weather" as row_weather_points %}
             {% include "includes/_panel_layer_row.html" with switch="weather" label=row_weather_points icon="cloud" only %}
         </div>
         <div
@@ -104,7 +104,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
             <p class="px-2 py-3 text-sm text-text-2" data-sheet-loading>{% trans "Loading the forecast…" %}</p>
         </div>
     </div>
-    {% trans "How Weather works" as weather_help_title %}
+    {% trans "Weather display options" as weather_help_title %}
     {% include "public/partials/_subject_help.html" with subject="weather" title=weather_help_title icon_template="includes/_icon_cloud.html" topic="weather" only %}
 </template>
 {% include "includes/_overlay_sheet.html" with id="subject-terrain-sheet" aria_label=terrain_title scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}

@@ -5552,3 +5552,12 @@ def test_the_help_menu_offers_the_cards_in_the_tours_place() -> None:
     assert order.index("controls") < order.index("key") < order.index("pages")
     assert 'data-help-menu="panels"' not in without
     assert 'data-phone-gate="in"' not in without
+
+
+@pytest.mark.django_db
+def test_display_settings_names_the_card_it_opens(client: Client) -> None:
+    """The Avalanche panel's settings row and the Layers title it sets agree."""
+    html = client.get(reverse("public:map")).content.decode()
+
+    assert 'id="layers-menu-title"' in html
+    assert 'data-layers-panel-title="Display settings"' in html

@@ -53,7 +53,7 @@ Parameters (passed via {% include … with … only %}):
             {% trans "The danger level in each region you follow. Tap one to read its bulletin. A red dot on the tab means a new alert." as text %}
             {% include "includes/_panel_help_entry.html" with icon="favourite" label=name text=text covers="your-regions" only %}
         {% elif subject == "weather" %}
-            {% trans "Weather points" as name %}
+            {% trans "Display weather" as name %}
             {% trans "Puts a forecast on the map at resorts and summits: the sky, the day’s high and the height it is for. It covers today and the week ahead." as text %}
             {% include "includes/_panel_help_entry.html" with icon="cloud" label=name text=text covers="weather" only %}
             {% trans "Across the Alps" as name %}

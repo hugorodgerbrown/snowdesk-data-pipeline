@@ -5012,7 +5012,7 @@ PANEL_LAYER_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "Switch row, on",
         "context": {
             "switch": "danger",
-            "label": "Danger",
+            "label": "Danger level (EAWS)",
             "icon": "danger",
             "checked": True,
         },
@@ -5066,10 +5066,10 @@ PANEL_HELP_ENTRY_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "One row",
         "context": {
             "icon": "danger",
-            "label": "Danger",
+            "label": "Danger level",
             "text": (
-                "Colours each region by its danger level for the day on the map, "
-                "from 1 Low to 5 Very High."
+                "Colours the map according to the daily bulletin (levels 1–5). "
+                "Use Display settings to change opacity."
             ),
             "covers": "danger",
         },

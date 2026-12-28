@@ -1337,7 +1337,7 @@ pin.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Tap **Weather** | **Weather points** and its switch; **Across the Alps** shut, with the wind in one line; **Your places** with the first three, A to Z, each with its height, sky, high and new snow |
+| 1 | Tap **Weather** | **Display weather** and its switch; **Across the Alps** shut, with the wind in one line; **Your places** with the first three, A to Z, each with its height, sky, high and new snow |
 | 2 | Tap **Across the Alps** | It opens in place: four days of snowfall for the Northern, Inner and Southern Alps, the map's day tinted |
 | 3 | Move the date row a day on | The table and every place follow it; Across the Alps stays open |
 | 4 | Tap **Show all N places**, then the arrow in the header | The panel lists every place, then returns to the first three |
@@ -1367,7 +1367,7 @@ through resorts, and bulletin alerts on.
 | 2 | Tap **Show all N regions**, then the arrow in the header | Every region under its country, with who released the bulletin and when; then the first three again. The row names the region with the highest danger |
 | 3 | Tap a region, then **‹ Avalanche** in its sheet | The region's bulletin opens on the map's day; the pill brings the panel back |
 | 4 | Move the date row to a day with no bulletin | Each row says there is none, and its tile is a dash |
-| 5 | Tap **New observation** | The observation form opens |
+| 5 | Tap **New observation**, then come back and tap **Display settings** | The observation form opens. The bulletin providers and opacity open in a card titled "Display settings" |
 | 6 | With the app open on the map on another day, tap a bulletin alert | The Avalanche panel opens scrolled to **Your regions** and the date row moves to today. The red dot on the tab goes |
 | 7 | Close the app and tap an alert | The map opens with the Avalanche panel up on today |
 | 8 | On today, once tomorrow's bulletin is out, tap **Tomorrow's bulletin is out** | The date row and the rows move to tomorrow |
