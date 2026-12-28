@@ -170,7 +170,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
             {% endif %}
         </div>
     </div>
-    {% trans "How Routes works" as routes_help_title %}
+    {% trans "Routes" as routes_help_title %}
     {% include "public/partials/_subject_help.html" with subject="routes" title=routes_help_title icon_template="includes/_icon_route.html" topic="routes" route_drawing_enabled=route_drawing_enabled routes_upload_eligible=routes_upload_eligible only %}
 </template>
 {% include "includes/_overlay_sheet.html" with id="subject-saved-sheet" aria_label=saved_panel_title scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
@@ -195,7 +195,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
         {% trans "Downloads" as row_downloads %}
         {% include "includes/_panel_layer_row.html" with open="saved-downloads" label=row_downloads icon="downloads" only %}
     </div>
-    {% trans "How Saved works" as saved_help_title %}
+    {% trans "Saved items" as saved_help_title %}
     {% include "public/partials/_subject_help.html" with subject="saved" title=saved_help_title icon_template="includes/_icon_favourite.html" topic="favourites" only %}
 </template>
 {# The words terrain_panel.js assembles. #}
