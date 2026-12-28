@@ -629,7 +629,7 @@ Optional context:
                     {% include "public/partials/_map_layers_options_row.html" with page="basemap" label=layer_basemap icon="map" only %}
                     {# What the reader made. #}
                     <li role="presentation" class="basemap-menu-group-label">{% trans "User data" %}</li>
-                    {% include "public/partials/_map_layers_switch_row.html" with key="favourites" label=_("Places") icon="favourite" sync=True only %}
+                    {% include "public/partials/_map_layers_switch_row.html" with key="favourites" label=_("Places") icon="favourite" sync=True phone_gate="out" only %}
                     {% include "public/partials/_map_layers_switch_row.html" with key="routes" label=_("Routes") icon="route" sync=True phone_gate="out" only %}
                     {% include "public/partials/_map_layers_downloads_row.html" only %}
                 </ul>
@@ -684,7 +684,7 @@ Optional context:
                     {# routes hand an anonymous visitor to sign-in. Field            #}
                     {# observations moved to the bulletins page as "On the ground"   #}
                     {# (SNOW-1290): everyone's reports, read beside the bulletin.    #}
-                    {% include "public/partials/_map_layers_switch_row.html" with key="favourites" label=_("Places") icon="favourite" sync=True only %}
+                    {% include "public/partials/_map_layers_switch_row.html" with key="favourites" label=_("Places") icon="favourite" sync=True phone_gate="out" only %}
                     {% include "public/partials/_map_layers_switch_row.html" with key="routes" label=_("Routes") icon="route" sync=True phone_gate="out" only %}
                     {# Downloaded areas: no sync dot (the list is local-only), and  #}
                     {# aria-checked is NOT server-renderable — SNOW-857's tri-state #}
@@ -947,14 +947,12 @@ Optional context:
                     role="menu"
                     aria-label="{{ layer_ski_touring }}"
                     data-layers-page="ski_touring"
-                    data-layers-panel-title="{% trans 'Display settings' %}"
-                    data-layers-panel-back="{% trans 'Back to Routes' %}"
                     hidden
                 >
                     {% include "public/partials/_map_layers_page_header.html" with title=layer_ski_touring only %}
                     <li role="none">
                         <ul id="basemap-menu-group-ski_touring" class="basemap-menu-group" role="group">
-                            {# "out": the phone's Routes panel has this switch. #}
+                            {# "out": the phone's Routes panel has both switches. #}
                             <li role="none" data-phone-gate="out">
                                 <button
                                     type="button"
@@ -967,7 +965,7 @@ Optional context:
                                     {% trans "SAC ski tours" %}
                                 </button>
                             </li>
-                            <li role="none">
+                            <li role="none" data-phone-gate="out">
                                 <button
                                     type="button"
                                     role="menuitemcheckbox"
@@ -975,7 +973,7 @@ Optional context:
                                     data-overlay-key="ski_summits"
                                     aria-checked="false"
                                 >
-                                    {% trans "Summits" %}
+                                    {% trans "Summits and huts" %}
                                 </button>
                             </li>
                         </ul>
@@ -1601,7 +1599,7 @@ Optional context:
         >
             {% include "includes/_icon_info.html" with size=16 only %}
         </button>
-        {# SNOW-1731: the three kinds of line, beside the (i) roundel. #}
+        {# SNOW-1731: the day's recordings, beside the (i) roundel.   #}
         {% include "public/partials/_map_line_key.html" %}
         {% comment %}
         The stack's bottom line: the date, and the season scrubber beside it.

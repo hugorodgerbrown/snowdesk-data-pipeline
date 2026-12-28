@@ -51,12 +51,15 @@
 
   /**
    * The zoom gate of a layer whose own Layers row does not say it. SAC's
-   * routes are one tick on the SAC ski touring page (SNOW-1753), and the
-   * row that opens that page carries the "zoom in" hint for both.
+   * routes and its summits are two ticks on the SAC ski touring page
+   * (SNOW-1753), and the row that opens it carries the "zoom in" hint.
    *
    * @type {Readonly<Record<string, string>>}
    */
-  const HINT_GATES = Object.freeze({ ski_tours: 'ski_routes' });
+  const HINT_GATES = Object.freeze({
+    ski_tours: 'ski_routes',
+    ski_summits: 'ski_routes',
+  });
 
   /**
    * @param {unknown} value

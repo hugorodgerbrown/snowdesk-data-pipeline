@@ -54,8 +54,6 @@
  *                                   (SNOW-1742)
  *   tripLineFilters(layers, tripUuid, day)
  *                                 — `[layer id, filter]` per trip-lines layer
- *   kindsDrawn(routes, tripLines, day)
- *                                 — which kinds have a line, for the key
  *   recordedDayFigures(tripLines, day)
  *                                 — the day's recorded length and descent,
  *                                   for the key (SNOW-1742)
@@ -276,31 +274,6 @@
       ]);
     }
     return out;
-  }
-
-  /**
-   * Which kinds have a line on the map at rest, for the key: Planned and
-   * Recorded from the trip lines, Other from every route not hidden (a
-   * pending share included).
-   *
-   * SNOW-1742: Recorded counts only the lines of `day`, the one day whose
-   * recordings draw; none when it is null.
-   *
-   * @param {?FeatureCollection} routes The routes payload.
-   * @param {?FeatureCollection} tripLines The trip lines payload.
-   * @param {?string} [day] The day whose recordings draw (`recordedDay`).
-   * @returns {{planned: boolean, recorded: boolean, other: boolean}}
-   */
-  function kindsDrawn(routes, tripLines, day) {
-    const trips = (tripLines && tripLines.features) || [];
-    /** @param {string} kind */
-    const has = (kind) => trips.some((f) => !!(f && f.properties && f.properties.kind === kind
-      && (kind !== 'recorded' || (!!day && f.properties.date === day))));
-    return {
-      planned: has('planned'),
-      recorded: has('recorded'),
-      other: restCollection(routes).features.length > 0,
-    };
   }
 
   /**
@@ -535,7 +508,6 @@
     routeFilters: routeFilters,
     recordedDay: recordedDay,
     tripLineFilters: tripLineFilters,
-    kindsDrawn: kindsDrawn,
     recordedDayFigures: recordedDayFigures,
     keepFiguresWhole: keepFiguresWhole,
     tripLineBounds: tripLineBounds,

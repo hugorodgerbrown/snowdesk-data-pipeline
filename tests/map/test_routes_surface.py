@@ -227,14 +227,14 @@ class TestEveryLineOnTheMap:
         """A visitor has no trips, and the feed would answer 403."""
         assert "data-trip-lines-url=" not in self._map_tag(_home(client))
 
-    def test_the_key_names_the_three_kinds_hidden_until_drawn(
+    def test_the_key_names_the_recorded_day_hidden_until_drawn(
         self, client: Client
     ) -> None:
-        """Your season, Planned and Other, each beside its line's sample.
+        """Your season alone, beside the recorded line's sample.
 
-        SNOW-1742: the Recorded item became Your season, sampled in the
-        recorded line's look, whose words map.js writes from the key's
-        strings template; it renders hidden, with no day's figures.
+        SNOW-1742: map.js writes its words from the key's strings
+        template; it renders hidden, with no day's figures. Planned and
+        Other are not named here (removed 28 Dec 2026).
         """
         client.force_login(UserFactory.create())
 
@@ -244,17 +244,9 @@ class TestEveryLineOnTheMap:
         assert key is not None
         markup = key.group(0)
         assert re.search(r'id="map-line-key"[^>]*\bhidden\b', markup, re.S)
-        for kind, sample, word in (
-            ("season", "recorded", None),
-            ("planned", "planned", "Planned"),
-            ("other", "other", "Other"),
-        ):
-            assert f'data-line-key-item="{kind}"' in markup
-            assert f'data-line-sample="{sample}"' in markup
-            if word:
-                assert word in markup
-        assert 'data-line-key-item="recorded"' not in markup
-        assert re.search(r'data-line-key-item="season"\s+hidden', markup)
+        assert re.findall(r'data-line-sample="(\w+)"', markup) == ["recorded"]
+        assert "Planned" not in markup
+        assert "Other" not in markup
         assert "data-line-key-season" in markup
         strings = re.search(
             r'<template id="map-line-key-strings-template">(.*?)</template>',
@@ -268,12 +260,6 @@ class TestEveryLineOnTheMap:
             ("season-no-descent", "Your season · %(day)s · %(km)s km"),
         ):
             assert f'data-string="{name}">{text}</span>' in strings.group(1)
-        # The Your season item may wrap between its figures; Planned and
-        # Other never break.
-        for kind, nowrap in (("season", False), ("planned", True), ("other", True)):
-            tag = re.search(rf'<span[^>]*data-line-key-item="{kind}"[^>]*>', markup)
-            assert tag is not None
-            assert ("whitespace-nowrap" in tag.group(0)) is nowrap
 
     def test_a_saved_routes_row_carries_its_lines_kind(self, client: Client) -> None:
         """SNOW-1742: a recorded day's row opens on its day, so it says so."""

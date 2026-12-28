@@ -1670,8 +1670,7 @@ class TestRecordingsAndYourSeason:
             f"Sun{nbsp}21{nbsp}Dec{nbsp}· 22.8{nbsp}km{nbsp}· 2,322{nbsp}m{nbsp}↓"
             in key
         )
-        assert 'data-line-key-item="planned"' in key
-        assert 'data-line-key-item="other"' in key
+        assert "Planned" not in key
 
     def test_the_live_ids_are_absent(self, client: Client) -> None:
         """Nothing on /help/ answers to the map's own key or its strings."""
@@ -1696,5 +1695,6 @@ class TestRecordingsAndYourSeason:
         assert "Every trip and route you have is on the map" not in lines
         assert "drawn only on its own day, through Your season" in lines
         key = _paragraph(body, "help-map-key-your-season")
-        assert "the key reads Your season" in key
+        assert "the key beside the (i) button reads Your season" in key
+        assert "names them" not in lines
         assert "Conditions" not in key

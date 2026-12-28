@@ -222,7 +222,7 @@ class TestComponentLibraryPanel:
         assert 'href="/account/settings/#devices"' in toasts
 
     def test_the_line_key_shows_a_season_day(self, htmx_staff_client: Client) -> None:
-        """SNOW-1742: the day's figures beside Planned and Other, no live id."""
+        """SNOW-1742: the day's figures, no live id."""
         response = htmx_staff_client.get(_panel_url("map-line-key"))
 
         assert response.status_code == 200

@@ -31,13 +31,14 @@ Observations in the older menu and still draws the day.
 
 **Trips the reader joined count**, as Recorded lines did (Hugo, 2026-12-24).
 
-**The key gives the day's figures beside Planned and Other** (Hugo,
+**The key gives the day's figures** (Hugo,
 2026-12-24): "Your season · Sun 21 Dec · 22.8 km · 2,322 m ↓". A day with
 two recordings adds them together; an unknown descent on any of them leaves
 the descent out (`recordedDayFigures`). The descent is the render's, as the
 trip's sheet shows ([`route-heights-come-from-the-terrain-model.md`](route-heights-come-from-the-terrain-model.md)).
-Planned and Other show only while Routes is drawn; the key is hidden when
-nothing in it shows. It wraps on a phone.
+The key is hidden when the day has no recording drawn. It wraps on a phone.
+Planned and Other shared it until 28 December 2026
+([why they left](every-line-is-on-the-map.md)).
 
 **An open recording stays until its sheet closes** (Hugo, 2026-12-24). The
 `trip-route-*` layers are not filtered by day, so changing the day,

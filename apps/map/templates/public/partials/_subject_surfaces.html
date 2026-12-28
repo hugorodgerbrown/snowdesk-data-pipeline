@@ -1,8 +1,9 @@
 {% load i18n %}
 {% comment %}
 public/partials/_subject_surfaces.html — the phone's five subject panels:
-Avalanche, Weather, Terrain, Routes and Saved (SNOW-1754). Saved is five
-rows (SNOW-1752), each opening one of the Saved sheets every screen has.
+Avalanche, Weather, Terrain, Routes and Saved (SNOW-1754). Saved is a switch
+for the places on the map, then five rows (SNOW-1752), each opening one of the
+Saved sheets every screen has.
 
 Rendered by map.html while the phone_tabs flag is on. The bar's tabs open
 them (static/js/phone_tabs.js), and the bar is drawn only in the installed
@@ -125,6 +126,8 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
         {% if route_drawing_enabled %}
             {% trans "SAC routes" as row_sac_routes %}
             {% include "includes/_panel_layer_row.html" with switch="ski_tours" label=row_sac_routes icon="compass" only %}
+            {% trans "Summits and huts" as row_summits %}
+            {% include "includes/_panel_layer_row.html" with switch="ski_summits" label=row_summits icon="map" only %}
         {% endif %}
         {% trans "Your routes" as row_your_routes %}
         {% include "includes/_panel_layer_row.html" with switch="routes" label=row_your_routes icon="route" only %}
@@ -142,10 +145,6 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
             {% endif %}
             {% trans "Upload GPX" as row_upload_gpx %}
             {% include "includes/_panel_layer_row.html" with lead="upload-route" label=row_upload_gpx icon="plus" only %}
-            {% if route_drawing_enabled %}
-                {% trans "Display settings" as row_routes_settings %}
-                {% include "includes/_panel_layer_row.html" with lead="routes-settings" label=row_routes_settings icon="layers" only %}
-            {% endif %}
         </div>
     </div>
     {% include "public/partials/_subject_help.html" with subject="routes" title=routes_title icon_template="includes/_icon_route.html" topic="routes" route_drawing_enabled=route_drawing_enabled routes_upload_eligible=routes_upload_eligible only %}
@@ -161,16 +160,20 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
         data-panel-key="saved-panel:now"
         data-panel-label="{{ saved_panel_title }}"
     >
-        {% trans "Places" as row_places %}
-        {% include "includes/_panel_layer_row.html" with open="saved-places" label=row_places icon="pin" only %}
-        {% trans "Routes" as row_routes %}
-        {% include "includes/_panel_layer_row.html" with open="saved-routes" label=row_routes icon="route" only %}
-        {% trans "Trips" as row_trips %}
-        {% include "includes/_panel_layer_row.html" with open="saved-trips" label=row_trips icon="trip" only %}
-        {% trans "Observations" as row_observations %}
-        {% include "includes/_panel_layer_row.html" with open="saved-observations" label=row_observations icon="observation" only %}
-        {% trans "Downloads" as row_downloads %}
-        {% include "includes/_panel_layer_row.html" with open="saved-downloads" label=row_downloads icon="downloads" only %}
+        {% trans "Show places on map" as row_show_places %}
+        {% include "includes/_panel_layer_row.html" with switch="favourites" label=row_show_places icon="eye" only %}
+        <div class="mt-1 border-t border-border pt-1">
+            {% trans "Places" as row_places %}
+            {% include "includes/_panel_layer_row.html" with open="saved-places" label=row_places icon="pin" only %}
+            {% trans "Routes" as row_routes %}
+            {% include "includes/_panel_layer_row.html" with open="saved-routes" label=row_routes icon="route" only %}
+            {% trans "Trips" as row_trips %}
+            {% include "includes/_panel_layer_row.html" with open="saved-trips" label=row_trips icon="trip" only %}
+            {% trans "Observations" as row_observations %}
+            {% include "includes/_panel_layer_row.html" with open="saved-observations" label=row_observations icon="observation" only %}
+            {% trans "Downloads" as row_downloads %}
+            {% include "includes/_panel_layer_row.html" with open="saved-downloads" label=row_downloads icon="downloads" only %}
+        </div>
     </div>
     {% include "public/partials/_subject_help.html" with subject="saved" title=saved_panel_title icon_template="includes/_icon_favourite.html" topic="favourites" user=user only %}
 </template>

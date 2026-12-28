@@ -1949,16 +1949,13 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="map-line-key",
         label="Map line key",
         description=(
-            "Names the map's lines (SNOW-1731; SNOW-1742): Your season, "
-            "solid green, the reader's recordings on the date row's day with "
-            "the day's figures summed ('Your season · Sun 21 Dec · 22.8 km · "
-            "2,322 m ↓'); Planned, dashed blue; Other, a route with no plan, "
-            "in the route colour. Each beside a sample of its look "
-            "(includes/_line_sample.html). Beside the (i) roundel in the "
-            "map's bottom-left stack; static/js/map.js shows Planned and "
-            "Other while Routes draws a line of their kind, and Your season "
-            "while the day has a recording drawn. It wraps between items on "
-            "a phone. Static here."
+            "Names the recordings on the date row's day (SNOW-1742): Your "
+            "season, beside a sample of the solid green line "
+            "(includes/_line_sample.html), with the day's figures summed "
+            "('Your season · Sun 21 Dec · 22.8 km · 2,322 m ↓'). Beside the "
+            "(i) roundel in the map's bottom-left stack; static/js/map.js "
+            "shows it while the day has a recording drawn. It wraps between "
+            "figures on a phone. Static here."
         ),
         kind="components",
         partial="public/partials/_map_line_key.html",

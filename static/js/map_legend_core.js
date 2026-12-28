@@ -66,7 +66,7 @@
     rest_zones: Object.freeze(['rest-zones-fill']),
     // SNOW-1731: the route keys describe the SELECTED line, a saved
     // route's or a trip's (trip-route-*): every line at rest is drawn flat
-    // by kind, which the map's own line key names.
+    // by kind, which Help's Map key names.
     routes: Object.freeze([
       'routes-leg-climb', 'routes-leg-descent',
       'trip-route-leg-climb', 'trip-route-leg-descent',

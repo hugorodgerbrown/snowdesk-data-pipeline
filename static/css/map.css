@@ -1994,7 +1994,7 @@ html[data-route-drawing] #map-slopes-notice {
     pointer-events: none;
 }
 
-/* SNOW-1731: the key naming the three kinds of line
+/* SNOW-1731: the key naming the day's recordings
    (public/partials/_map_line_key.html). It lives in the bottom-left stack
    but out of its flow, BESIDE the stack's lowest roundel rather than
    above it, so showing it moves no roundel: level with the (i) roundel
@@ -2009,11 +2009,9 @@ html[data-route-drawing] #map-slopes-notice {
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
     pointer-events: none;
-    /* SNOW-1742: no `white-space: nowrap` here any more. Planned and Other
-       keep to one line (`whitespace-nowrap` on each) and the key wraps
-       between its items; the Your season item may break too, but only
-       between its figures, each kept whole by no-break spaces
-       (`keepFiguresWhole`), so the key fits a 320px phone. */
+    /* No `white-space: nowrap`: it may break, but only between its figures,
+       each kept whole by no-break spaces (`keepFiguresWhole`), so the key
+       fits a 320px phone (SNOW-1742). */
 }
 .map-line-key[hidden] {
     display: none;
@@ -2877,7 +2875,7 @@ html[data-route-drawing] #map-slopes-notice {
 
 /* route_drawing_core.js: the slope classes the selected line is coloured
    in from ROUTE_SLOPE_MINZOOM. (SNOW-1731 dropped the flat line's row:
-   a line at rest is keyed by kind, public/partials/_map_line_key.html.) */
+   a line at rest is drawn flat by kind, which Help's Map key names.) */
 .map-legend-line--route-slope {
     background: linear-gradient(
         90deg,

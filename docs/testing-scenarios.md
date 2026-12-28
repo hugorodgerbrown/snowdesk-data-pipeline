@@ -372,7 +372,7 @@ Prerequisite: sign in as `admin@snowdesk.dev`, with the ski tours synced
 | 1 | Open the routes panel and click "Find a route" | The panel closes; a dark hint says "Zoom in, then tap a summit or a route" (or "Tap a summit or a route" from z9) |
 | 1a | Zoom to z9–z11 over the Silvretta | SAC's tours as thin blue lines and a dot per summit (named from z10); tapping either works as below. No other ski-touring lines are drawn |
 | 2 | Zoom to the Silvretta (z12+) | SAC's tours in bold blue, a labelled dot per summit and a ring per hut |
-| 2a | Open the layers menu, then "SAC ski touring" | Two switches, Tours and Summits, both on; switching one off hides only it; the master switch turns both off and back on |
+| 2a | Open the layers menu, then "SAC ski touring" | Two switches, SAC ski tours and Summits and huts, both on; switching one off hides only it; the master switch turns both off and back on |
 | 3 | Tap the Signalhorn's dot | A sheet "Signalhorn (GR) · 3207 m", "4 SAC routes · 2 up, 2 down", the ways up and the ways down apart; the four lines light up as a saved route's legs do — the ways up dashed grey, the ways down solid fuchsia — each with a green dot at its far end, and every other route dims; each row's swatch matches |
 | 4 | Tap a line just outside the Silvrettahütte, where several meet | A sheet "N routes pass here", each row titled by its summit |
 | 5 | Tap a row | The route panel opens on the tour and the map does not move: the tour is lit and every other tour and saved route dims. The panel's "…" has **Zoom to route**, which frames the whole tour beside the panel, and, once a point is placed, **Zoom to point**. The panel shows the tour's title and one row of figures ending in SAC's guide time and grade, e.g. "2.3km · 351m ↑ · 49m ↓ · 3h30m SAC · PD+", with none of SAC's height figures; below the buttons only "SAC ski tours © swisstopo". Its line, profile and distance stop at the top, as SAC's does. The profile follows within seconds the first time any reader opens it |
@@ -595,7 +595,7 @@ pages redirect into the map's sheets.
 | 1 | While signed in, open a resort (e.g. Adelboden) and press the star in its sheet | It fills, and the resort's dot on the map turns blue. The Favourites panel does NOT list it — that panel lists dropped pins |
 | 2 | Open search and leave the field empty | The resort is listed under "Pinned resorts", above "Pinned regions", as a resort row with the gondola tile and "in <region>" |
 | 3 | Press it | The map flies to the resort and its sheet opens |
-| 4 | Turn the Favourites panel's "Show on the map" off, reload, and open search with the field empty | The resort is still listed under "Pinned resorts" |
+| 4 | Turn the Favourites panel's "Show on the map" off, reload, and open search with the field empty | The resort is still listed under "Pinned resorts", and its dot is not on the map. Starring another resort turns the switch on again |
 | 5 | Unstar the resort and open search again | It is no longer listed, and its dot is black again |
 
 ### Scenario 12b: Find a dropped pin from search
@@ -1309,7 +1309,7 @@ for you.
 | 1 | Open the app on the map | The bar shows **Avalanche**, **Weather**, **Terrain**, **Routes** and **Saved**. "?" and (i) are on the map; there is no sun, no Conditions switch, and Layers holds only **Regions**, **Basemap**, **Places** and **Downloads**, and no Today in the avatar menu |
 | 2 | Tap each tab in turn, then the last one again | Each card takes the last one's place at half the screen; a black bar marks the open tab; the last tap closes it |
 | 3 | In **Avalanche**, switch **Danger colours** off and on | The map's colours go and come back. The Avalanche icon is blue while any of its layers is drawn |
-| 4 | In **Avalanche** and **Routes**, tap **Display settings**, then its back arrow | A card titled "Display settings" with that layer's options; the arrow brings the panel back. In **Terrain**, the **‹ Terrain** pill does |
+| 4 | In **Avalanche**, tap **Display settings**, then its back arrow | A card titled "Display settings" with that layer's options; the arrow brings the panel back. In **Terrain**, the **‹ Terrain** pill does |
 | 5 | Sign out, open **Routes** and switch **Your routes** on | The sign-in prompt opens and the switch stays off |
 | 6 | Open `/help/` and tap **Weather** | The map opens with the Weather panel up |
 | 7 | Tap a region, then **Terrain**, then **Terrain** again | The region's sheet comes back and the map does not move. The same for a resort, a pin and a weather point, and after ×, a drag down and a swap of tabs |
@@ -1412,8 +1412,8 @@ that has none.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Tap **Routes** | **SAC routes**, **Your routes** and **Your season**, then **Saved routes**, **Draw a route**, **Upload GPX** and **Display settings** |
-| 2 | Switch **SAC routes** on and tap **Display settings** | **Summits** is as it was, and there is no second switch for the tours |
+| 1 | Tap **Routes** | **SAC routes**, **Summits and huts**, **Your routes** and **Your season**, then **Saved routes**, **Draw a route** and **Upload GPX** |
+| 2 | Zoom in over Swiss mountains, then switch **SAC routes** and **Summits and huts** off and on | Each hides and shows its own: the lines, and the black dots and rings |
 | 3 | Tap **Upload GPX** and pick the file with no times | "Route saved!", with "On the map under Your routes."; the map frames the line |
 | 4 | Upload the file with times | "Trip saved!", with "On the map under Your season" and the day; the date row is on that day and the recording is drawn |
 | 5 | Tap **Upload GPX**, then cancel the picker | The Routes panel is still open |
@@ -1434,7 +1434,7 @@ that has none.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Tap **Saved** | **Places**, **Routes**, **Trips**, **Observations** and **Downloads**, each with its name |
+| 1 | Tap **Saved**, then switch **Show places on map** off and on | Under the switch, **Places**, **Routes**, **Trips**, **Observations** and **Downloads**, each with its name. Your saved resorts and pins leave the map and come back; the Saved icon is blue while they are drawn |
 | 2 | Tap each row in turn, then its **‹ Saved** | The list opens with its + and no icon tabs; the pill brings the five rows back at the same height |
 | 3 | Open **Trips** | Each day under Earlier says Recorded or Planned |
 | 4 | Tap **Routes**, then **Saved routes** | The same list as Saved's, with **‹ Routes** |

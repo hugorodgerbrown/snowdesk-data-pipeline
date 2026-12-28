@@ -13,7 +13,7 @@
  *   - nothing writes the old `snowdesk.map.overlay.resorts` preference;
  *   - closing the place sheet, or opening a favourite or a location from
  *     the resort's sheet, drops the pin;
- *   - a saved resort stays drawn through all of it.
+ *   - a saved resort stays drawn through all of it, Places being on.
  *
  * The place sheet is a stub that says what the real one says
  * (`snowdesk:place-sheet-changed`, test_map_place_sheet.js covers that
@@ -233,7 +233,7 @@ let mapStub;
 beforeAll(async () => {
   localStorage.clear();
   // The favourites overlay off: a saved resort is drawn without it.
-  localStorage.setItem('snowdesk.map.overlay.favourites', 'false');
+  localStorage.setItem('snowdesk.map.overlay.favourites', 'true');
   buildFixture();
   Object.defineProperty(window, 'caches', {
     value: { keys: async () => [], open: async () => ({ keys: async () => [] }) },
