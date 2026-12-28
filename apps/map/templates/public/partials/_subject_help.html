@@ -85,8 +85,11 @@ Parameters (passed via {% include … with … only %}):
         {% elif subject == "routes" %}
             {% if route_drawing_enabled %}
                 {% trans "SAC routes" as name %}
-                {% trans "Explore ski tours from the Swiss Alpine Club. Zoom in to see routes, and tap one to view its details or save it. Show or hide summits in Display settings." as text %}
-                {% include "includes/_panel_help_entry.html" with icon="compass" label=name text=text covers="ski_tours routes-settings" only %}
+                {% trans "Explore ski tours from the Swiss Alpine Club. Zoom in to see routes, and tap one to view its details or save it." as text %}
+                {% include "includes/_panel_help_entry.html" with icon="compass" label=name text=text covers="ski_tours" only %}
+                {% trans "Summits and huts" as name %}
+                {% trans "Marks the places SAC routes go to. A black dot is a summit or a pass. A ring is a hut." as text %}
+                {% include "includes/_panel_help_entry.html" with icon="map" label=name text=text covers="ski_summits" only %}
             {% endif %}
             {% trans "Your routes" as name %}
             {% if routes_upload_eligible %}
@@ -115,7 +118,21 @@ Parameters (passed via {% include … with … only %}):
             <p class="px-2 py-3 text-sm text-text-1" data-panel-help-note>
                 {% trans "A route is no guarantee of safety. Always check the avalanche bulletin and local conditions." %}
             </p>
+            {% if route_drawing_enabled %}
+                <p class="px-2 pb-3 text-meta text-text-3" data-testid="routes-panel-credit">
+                    {% blocktrans trimmed with sac_url="https://www.sac-cas.ch/en/huts-and-tours/sac-route-portal/" %}
+                        Tours and summits from the <a
+                            href="{{ sac_url }}"
+                            target="_blank"
+                            rel="noopener"
+                            class="underline">SAC route portal</a>, published by swisstopo.
+                    {% endblocktrans %}
+                </p>
+            {% endif %}
         {% elif subject == "saved" %}
+            {% trans "Show places on map" as name %}
+            {% trans "Shows the resorts and villages you follow, and the pins you drop. Switched off, they stay in your lists." as text %}
+            {% include "includes/_panel_help_entry.html" with icon="eye" label=name text=text covers="favourites" only %}
             {% trans "Places" as name %}
             {% trans "The regions and resorts you follow, and the pins you drop." as text %}
             {% include "includes/_panel_help_entry.html" with icon="pin" label=name text=text covers="saved-places" only %}

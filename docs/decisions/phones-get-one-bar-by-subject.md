@@ -36,23 +36,26 @@ flag off.
   ([`sync-with-bulletin-is-the-filter-set-by-the-bulletin.md`](sync-with-bulletin-is-the-filter-set-by-the-bulletin.md)).
   It is a setting of a layer, not a layer, so it never turns the tab blue.
 - **Routes is what the map draws, then what you can do** (SNOW-1753). The
-  switches come first, then Saved routes, Draw a route and Upload GPX. The SAC
-  switch presses the routes' own tick, not the ski touring master: summits
-  are under the panel's Display settings, and never turn the tab blue. Drawing and
+  switches come first, then Saved routes, Draw a route and Upload GPX. SAC
+  routes and **Summits and huts** are a switch each, so the dots never look
+  like strays with the routes off (Hugo, 28 Dec 2026; until then the summits
+  were under a Display settings row). SAC's credit is on the help side. Drawing and
   uploading are for guests too (SNOW-1761, 1762).
 - **An upload shows its line and names its switch.** A file with no times
   becomes a route under Your routes. A recording becomes a trip under Your
   season, which draws one day only, so the date row moves to the trip's day
   and stays there. Saved › Routes opened from the panel has a "‹ Routes" pill
   back to it (`map_panel_trail.js`).
-- **Saved is five rows, then a list** (SNOW-1752). Places, Saved routes,
+- **Saved is a switch and five rows, then a list** (SNOW-1752). **Show places
+  on map** is the Layers menu's Places row, and draws or hides saved resorts
+  and pins alike (Hugo, 28 Dec 2026). Under it, Places, Saved routes,
   Trips, Observations and Downloads, by name, each opening the sheet every
   other screen has. The five icon tabs those sheets carry are hidden inside
   the gate, and a "‹ Saved" pill stands in their place, or the name of the
   panel whose row opened the list. So moving between two lists takes one more
   tap than the icons did, which buys names people can read. The tab always
-  opens on the rows, never on the list last used. Nothing in it is a layer,
-  so it never turns blue.
+  opens on the rows, never on the list last used. Its icon is blue while the
+  places are drawn.
 - **Closing a panel puts you back** (SNOW-1759). A panel opened over a region,
   place or weather point covers it. Closed by its tab, ×, Escape, a drag or
   the phone's Back button, it brings that object back on the map's day, and
@@ -91,11 +94,11 @@ flag off.
   topic whose control moved (`help/_on_a_phone.html`).
 - **One home for each layer** (Hugo, 28 Dec 2026). A layer with a switch in a
   panel leaves the Layers list in the gate: steep terrain, SAC ski touring,
-  the rest zones and routes, by `data-phone-gate="out"`. Layers keeps the
-  basemap, the region outlines, places and downloads, which belong to no
+  the rest zones, routes and places, by `data-phone-gate="out"`. Layers keeps the
+  basemap, the region outlines and downloads, which belong to no
   subject. The hidden rows stay in the page, because the switches press them.
   How a layer is drawn is under **Display settings** in its own panel:
-  Avalanche's and Routes' open the menu at that layer's page
+  Avalanche's opens the menu at that layer's page
   (`pwaLayersMenu.openAt(page, back)`), Terrain's opens the filter's sheet. The way back is to the panel, never to the list. Problem terrain's
   choices are a row in Avalanche's.
 - **Three marks on a tab, never colour alone.** Open is the black bar and

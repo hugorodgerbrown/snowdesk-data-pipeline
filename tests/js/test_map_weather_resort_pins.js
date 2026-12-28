@@ -115,7 +115,8 @@ function stubMapLibre() {
     loaded: () => true,
     areTilesLoaded: () => true,
     listImages: () => [],
-    hasImage: () => false,
+    // The favourites star is drawn on a canvas this stub does not have.
+    hasImage: (id) => id === 'favourite-star',
     addImage: () => {},
     triggerRepaint: () => {},
     fitBounds: () => {},
@@ -286,9 +287,8 @@ function body(url) {
 beforeAll(async () => {
   localStorage.clear();
   localStorage.setItem('snowdesk.map.overlay.weather', 'true');
-  // The favourites overlay off: the boot still reads the feed for the
-  // saved resort's dot (SNOW-1504), which is the path under test.
-  localStorage.setItem('snowdesk.map.overlay.favourites', 'false');
+  // Places on, which is what draws the saved resort's dot.
+  localStorage.setItem('snowdesk.map.overlay.favourites', 'true');
   buildFixture();
   // The place sheet a picked resort opens; map.js draws its pin only once
   // the sheet has taken it.

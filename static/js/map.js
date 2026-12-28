@@ -2424,7 +2424,7 @@
   // Slugs of the resorts the current user has favourited — "pinned
   // resorts". SNOW-1229 reversed SNOW-499's drawing of them: a pinned resort
   // was hidden from the resorts layers and drawn as a favourite star; it is
-  // now its own resort dot in the favourites blue, always drawn
+  // now its own resort dot in the favourites blue, while Places is on
   // (applyResortPinFilter, SNOW-1504), and the favourites layer draws
   // dropped pins only. Recomputed from the favourites FeatureCollection
   // whenever it changes (installFavouritesLayer, the
@@ -2503,16 +2503,17 @@
     map.getLayoutProperty(layerId, 'visibility') !== 'none';
 
   /**
-   * The slugs of the resorts drawn on the map: the saved ones, and the one
-   * the reader asked for (SNOW-1504).
+   * The slugs of the resorts drawn on the map: the saved ones while Places
+   * is on, and the one the reader asked for (SNOW-1504).
    *
    * @returns {string[]}
    */
-  const resortsDrawnIds = () => (
-    selectedResortSlug && !favouritedResortIds.includes(selectedResortSlug)
-      ? favouritedResortIds.concat([selectedResortSlug])
-      : favouritedResortIds.slice()
-  );
+  const resortsDrawnIds = () => {
+    const saved = overlayState.favourites ? favouritedResortIds : [];
+    return selectedResortSlug && !saved.includes(selectedResortSlug)
+      ? saved.concat([selectedResortSlug])
+      : saved.slice();
+  };
 
   /**
    * Which resort dots and names draw: the saved resorts and the one asked
@@ -2552,8 +2553,8 @@
    * Sets ``resortsDrawnFilter`` on both resort layers and a data-driven
    * ``circle-color`` on resorts-pin, both rebuilt from
    * ``favouritedResortIds`` and ``selectedResortSlug`` whenever either
-   * changes. Independent of the favourites overlay: the Favourites panel's
-   * "Show on the map" governs the dropped pins it lists and nothing else.
+   * changes, and whenever the favourites overlay is switched: Places draws
+   * or hides every saved place, resorts and pins alike (Hugo, 28 Dec 2026).
    *
    * @returns {void}
    */
@@ -9679,9 +9680,8 @@
   // the lazy-load dispatch directly, because being INSIDE this IIFE they also
   // announce visibility to the roundels' overlay state — an effect the picker
   // cannot reach across the boundary, and which a row that only wrote
-  // localStorage would silently drop. (They recomputed SNOW-499's
-  // favourited-resort exclusion too, until SNOW-1229 drew a pinned resort as
-  // a blue resort dot, which no favourites toggle touches.)
+  // localStorage would silently drop. (They also redraw the
+  // saved resorts' dots, which are on the resorts layer.)
   //
   // All four preferences persist, downloads included since SNOW-857 — though
   // that one is a TRI-STATE read raw at :490, where an untouched key means
@@ -9701,6 +9701,7 @@
     // paints (SNOW-493), so a write after the dispatch would be read too late.
     writeStorage(OVERLAY_STORAGE_KEY[key], 'true');
     overlayState[key] = true;
+    if (key === 'favourites') applyResortPinFilter();
     document.dispatchEvent(new CustomEvent('snowdesk:overlay-load', {
       detail: { key },
     }));
@@ -9724,6 +9725,7 @@
   const hidePanelOverlay = (key) => {
     writeStorage(OVERLAY_STORAGE_KEY[key], 'false');
     overlayState[key] = false;
+    if (key === 'favourites') applyResortPinFilter();
     for (const layerId of OVERLAY_LAYERS[key]) {
       if (map.getLayer(layerId)) {
         map.setLayoutProperty(layerId, 'visibility', 'none');
@@ -10041,6 +10043,9 @@
         applyResortPinFilter();
         ensureResortsFeed();
       }
+      // As a saved pin does (favourites.js, SNOW-886): a star that draws
+      // nothing reads as a save that failed.
+      if (!overlayState.favourites) showPanelOverlay('favourites');
       announceFavouritedResorts();
       return;
     }
@@ -11464,9 +11469,8 @@
     if (FAVOURITES_URL && overlayState.favourites) {
       restoreOverlay('favourites');
     } else if (FAVOURITES_URL) {
-      // SNOW-1504: a saved resort is drawn with no switch, so its dot needs
-      // the feed even with the favourites overlay off. Reading it loads the
-      // resorts feed when there is one (syncFavouritedResortIds).
+      // Nothing is drawn, but search's lists and a resort's star read the
+      // feed whatever the switch says.
       loadFavouritesFeed();
     }
 

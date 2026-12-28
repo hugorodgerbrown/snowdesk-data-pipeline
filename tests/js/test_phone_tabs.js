@@ -38,7 +38,7 @@ const PANELS = {
   avalanche: ['danger', 'problem_terrain', 'community_reports'],
   weather: ['weather'],
   terrain: ['terrain', 'rest_zones'],
-  routes: ['ski_tours', 'routes', 'your_season'],
+  routes: ['ski_tours', 'ski_summits', 'routes', 'your_season'],
 };
 
 const MASTERS = { danger: 'bulletins' };
@@ -60,7 +60,7 @@ const panelMarkup = (tab) => `
     ${tab === 'avalanche' ? '<div data-subject-body data-subject-url="/avalanche/"></div>' : ''}
     ${tab === 'avalanche' ? '<button data-panel-lead="new-observation"></button><button data-panel-lead="avalanche-settings"></button>' : ''}
     ${tab === 'terrain' ? '<button role="switch" aria-checked="true" data-panel-toggle="terrain-sync"></button><button data-panel-lead="terrain-settings"></button>' : ''}
-    ${tab === 'routes' ? '<button data-panel-lead="draw-route"></button><button data-panel-lead="upload-route"></button><button data-panel-lead="routes-settings"></button>' : ''}
+    ${tab === 'routes' ? '<button data-panel-lead="draw-route"></button><button data-panel-lead="upload-route"></button>' : ''}
   </template>`;
 
 const MARKUP = `
@@ -391,24 +391,21 @@ describe("SAC routes' zoom hint (SNOW-1753)", () => {
     hint.hidden = false;
     tab('routes').click();
     await tick();
-    expect(control('ski_tours').querySelector('[data-panel-switch-hint]').textContent).toBe('· zoom in');
+    for (const key of ['ski_tours', 'ski_summits']) {
+      expect(control(key).querySelector('[data-panel-switch-hint]').textContent).toBe('· zoom in');
+    }
     expect(control('routes').querySelector('[data-panel-switch-hint]').textContent).toBe('');
   });
 });
 
-describe('SAC summits (SNOW-1753)', () => {
-  it('keep their own tick, and never turn Routes blue', async () => {
-    $('basemap-menu').querySelector('ul').insertAdjacentHTML(
-      'beforeend',
-      '<li><button data-overlay-key="ski_summits" role="menuitemcheckbox" aria-checked="true"></button></li>',
-    );
+describe("SAC's summits and huts", () => {
+  it('have a switch of their own', async () => {
     await load();
-    expect(blue()).not.toContain('routes');
     tab('routes').click();
-    control('ski_tours').click();
-    expect(presses).toEqual([row('ski_tours')]);
-    expect(row('ski_summits').getAttribute('aria-checked')).toBe('true');
+    control('ski_summits').click();
+    expect(presses).toEqual([row('ski_summits')]);
     await tick();
+    expect(control('ski_tours').getAttribute('aria-checked')).toBe('false');
     expect(blue()).toContain('routes');
   });
 });
@@ -417,7 +414,6 @@ describe('the rows that lead on', () => {
   it.each([
     ['avalanche', 'new-observation', () => window.pwaReportSheet.openForm, []],
     ['avalanche', 'avalanche-settings', () => window.pwaLayersMenu.openAt, ['bulletins', expect.any(Function)]],
-    ['routes', 'routes-settings', () => window.pwaLayersMenu.openAt, ['ski_touring', expect.any(Function)]],
     ['terrain', 'terrain-settings', () => window.pwaTerrainFilterSheet.open, [{ fromPanel: true }]],
     ['routes', 'draw-route', () => window.pwaRouteDraw.start, []],
     ['routes', 'upload-route', () => window.pwaRoutesSheet.upload, []],
@@ -432,7 +428,7 @@ describe('the rows that lead on', () => {
 });
 
 describe('back from the settings a panel led to', () => {
-  it.each([['avalanche', 'avalanche-settings'], ['routes', 'routes-settings']])(
+  it.each([['avalanche', 'avalanche-settings']])(
     'opens %s again', async (name, lead) => {
       await load();
       tab(name).click();

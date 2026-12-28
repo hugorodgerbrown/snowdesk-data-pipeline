@@ -5223,12 +5223,12 @@ def test_each_subject_panel_carries_its_rows() -> None:
         "terrain": ["terrain", "rest_zones", "terrain-settings"],
         "routes": [
             "ski_tours",
+            "ski_summits",
             "routes",
             "your_season",
             "saved-routes",
             "draw-route",
             "upload-route",
-            "routes-settings",
         ],
     }
 
@@ -5273,11 +5273,11 @@ def test_a_guest_can_draw_and_upload() -> None:
     content = _subject_map(signed_in=False)
     assert _panel_rows(content, "routes") == [
         "ski_tours",
+        "ski_summits",
         "routes",
         "saved-routes",
         "draw-route",
         "upload-route",
-        "routes-settings",
     ]
     # What the two rows need: the drawing surface and the tours' feed.
     assert 'id="route-draw-config"' in content
@@ -5311,9 +5311,10 @@ def test_the_routes_panel_and_its_list_know_each_other() -> None:
 @pytest.mark.django_db
 @pytest.mark.parametrize("signed_in", [True, False])
 def test_saved_opens_on_five_named_rows(signed_in: bool) -> None:
-    """In the tabs' order, for every reader, each naming a list (SNOW-1752)."""
+    """In the tabs' order, under the places' switch, each naming a list."""
     content = _subject_map(signed_in=signed_in)
-    rows = _panel_rows(content, "saved")
+    switch, *rows = _panel_rows(content, "saved")
+    assert switch == "favourites"
     assert rows == [f"saved-{choice['value']}" for choice in saved_choices()]
     for row in rows:
         assert f'data-panel-key="{row}:list"' in content, row
@@ -5378,7 +5379,6 @@ HELP_WITH = {
     "avalanche-settings": "danger",
     "new-observation": "community_reports",
     "terrain-settings": "terrain",
-    "routes-settings": "ski_tours",
     "saved-routes": "routes",
 }
 
@@ -5602,9 +5602,8 @@ def test_display_settings_names_the_card_it_opens() -> None:
     html = _subject_map()
 
     assert 'id="layers-menu-title"' in html
-    assert html.count('data-layers-panel-title="Display settings"') == 2
-    for tab in ("Avalanche", "Routes"):
-        assert f'data-layers-panel-back="Back to {tab}"' in html
+    assert html.count('data-layers-panel-title="Display settings"') == 1
+    assert 'data-layers-panel-back="Back to Avalanche"' in html
     template = html[html.index('id="map-terrain-filter-template"') :]
     assert 'data-panel-back="terrain-panel:now"' in template[:2000]
 
@@ -5621,9 +5620,17 @@ def test_layers_leaves_out_on_a_phone_what_a_panel_switches() -> None:
         )
         if found:
             gated[found.group(1)] = 'data-phone-gate="out"' in li.split(">", 1)[0]
-    for key in ("terrain", "ski_touring", "ski_tours", "rest_zones", "routes"):
+    for key in (
+        "terrain",
+        "ski_touring",
+        "ski_tours",
+        "ski_summits",
+        "rest_zones",
+        "routes",
+        "favourites",
+    ):
         assert gated[key], key
-    for key in ("ski_summits", "boundaries", "basemap", "favourites", "downloads"):
+    for key in ("boundaries", "basemap", "downloads"):
         assert not gated[key], key
 
 

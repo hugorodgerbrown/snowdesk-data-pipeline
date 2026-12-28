@@ -16,11 +16,9 @@
  *      the menu row used, so a device carrying a stored preference from
  *      before this ticket keeps it.
  *   2. hide() actually drops the layers (the picker's old off-path).
- *   3. Neither edge touches a pinned (favourited) resort. SNOW-499 hid
- *      its plain dot while its star showed, so both edges had to
- *      recompute that exclusion; SNOW-1229 draws it as a blue resort dot
- *      instead, always drawn (SNOW-1504) — so switching favourites off
- *      must leave it painted, blue.
+ *   3. Both edges take the pinned (favourited) resorts with them, whose
+ *      blue dots are on the resorts layer (SNOW-1229): one switch for
+ *      every saved place (Hugo, 28 Dec 2026).
  *   4. The bridge answers two different questions and does not confuse
  *      them (SNOW-658 review): isVisible() is what the map is drawing,
  *      isEnabled() is what the user asked for. The roundel ring reads the
@@ -196,19 +194,6 @@ function visibilities(map, ids) {
   return ids.map((id) => map.getLayoutProperty(id, 'visibility'));
 }
 
-/**
- * Whether the resorts filter can drop the pinned resort (SNOW-499's way).
- * The filter draws only the saved resorts and the one asked for
- * (resorts-are-not-a-map-layer.md), so a pinned slug is always in it.
- */
-function resortsExcludeAny(map) {
-  const filter = map.getFilter('resorts-pin') ?? null;
-  if (filter === null) return false;
-  // SNOW-1504: one drawn-set filter, which names the saved resort.
-  const [op, , drawn] = filter;
-  return !(op === 'in' && drawn[1].includes('verbier'));
-}
-
 /** Whether the resort dot paint singles the favourited resort out. */
 function resortPaintedPinned(map) {
   const paint = JSON.stringify(map.getPaintProperty('resorts-pin', 'circle-color') ?? null);
@@ -297,18 +282,18 @@ describe('window.pwaFavouritesOverlay', () => {
     expect(localStorage.getItem(FAVOURITES_KEY)).toBe('true');
   });
 
-  it('paints a pinned resort blue on BOTH edges, and never hides it', async () => {
-    // The pinned resort is a resort dot in the favourites blue (SNOW-1229)…
+  it('draws a pinned resort blue, and hides it with the pins', async () => {
+    const drawn = () => JSON.stringify(mapStub.getFilter('resorts-pin')).includes('verbier');
+    // The pinned resort is a resort dot in the favourites blue (SNOW-1229),
+    // and the switch governs it as it does the pins (Hugo, 28 Dec 2026).
     await waitFor(() => resortPaintedPinned(mapStub));
-    expect(resortsExcludeAny(mapStub)).toBe(false);
+    expect(drawn()).toBe(true);
 
-    // …and stays so with the favourites switched off: the switch governs
-    // the dropped pins the panel lists, not a resort.
     window.pwaFavouritesOverlay.hide();
-    expect(resortPaintedPinned(mapStub)).toBe(true);
-    expect(resortsExcludeAny(mapStub)).toBe(false);
+    expect(drawn()).toBe(false);
 
     window.pwaFavouritesOverlay.show();
+    expect(drawn()).toBe(true);
     expect(resortPaintedPinned(mapStub)).toBe(true);
   });
 

@@ -2,7 +2,7 @@
 name: resorts-are-not-a-map-layer
 description: No Resorts switch; resorts-pin draws saved resorts and the one picked (resortsDrawnFilter, selectedResortSlug, ensureResortsFeed)
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-12-28
 ---
 
 # Resorts are not a map layer
@@ -11,8 +11,8 @@ last-reviewed: 2026-11-15
 Resorts switch, and the map draws no resort a reader has not asked for.
 Two kinds of resort are drawn, at every zoom:
 
-- **A saved (pinned) resort** is a blue dot, always shown, with no
-  switch. It opens its sheet when tapped.
+- **A saved (pinned) resort** is a blue dot, shown while **Places** is on.
+  It opens its sheet when tapped. Until 28 Dec 2026 it had no switch (below).
 - **The one resort the reader asked for** — a search pick, a region's
   "Resorts in this region", the resort page's "See on the map", or a
   tapped dot — is a single pin while its sheet is open. Closing the sheet,
@@ -29,14 +29,22 @@ The legend loses its "Resort" row and keeps "Pinned". This supersedes
   danger across regions; a field of black dots adds nothing to that.
 - **The layer will not scale.** Switzerland's 213 resorts were already
   too many below z8. Austria, Italy and France take it towards ~500.
-- **What a reader saved, they want to see.** So a saved resort is always
-  on, and a switch for it would only be a way to lose it.
+- **What a reader saved, they want to see.** So Places is on by default.
+
+## Places switches saved resorts too
+
+**Hugo, 28 Dec 2026.** "There is also no way to turn off saved places." The
+Places switch hid the dropped pins and left the saved resorts, which reads as
+a switch that half works. It now draws or hides both, on every screen. A
+reader who had it off stops seeing their saved resorts until they turn it on.
+The resort asked for is still drawn while its sheet is open, and starring a
+resort turns Places on, as saving a pin does.
 
 ## How it is built
 
 - `resorts-pin` and `resorts-label` (`static/js/map.js`) stay, always
   visible, and share one filter, `resortsDrawnFilter()`: the slug is in
-  `favouritedResortIds` or equals `selectedResortSlug`.
+  `favouritedResortIds` with Places on, or equals `selectedResortSlug`.
   `applyResortPinFilter` sets it on both layers with the blue paint and
   re-projects the weather symbols. `resorts-label` keeps its z10
   `minzoom`; `RESORT_PIN_MIN_ZOOM` is gone.

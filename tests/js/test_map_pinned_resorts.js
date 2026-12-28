@@ -3,14 +3,14 @@
  * lists pinned (favourited) resorts with the favourites overlay OFF
  * (SNOW-1229, SNOW-1504).
  *
- * A pinned resort is a blue resort dot and a "Pinned resorts" row in
- * search, and neither depends on any switch — but the feed both read is
- * the one the favourites layer loads, and the layer loads only while that
- * switch is on. So this suite boots with it off, no resorts switch at all
+ * A pinned resort is a blue resort dot, drawn while Places (the favourites
+ * overlay) is on, and a "Pinned resorts" row in search whatever that switch
+ * says. The feed both read is the one the favourites layer loads, and the
+ * layer loads only while the switch is on. So this suite boots with it off
  * and the favourites network down, and checks what must still hold:
  *
  *   1. The boot reads the feed itself, and a saved resort loads the
- *      resorts feed, so its dot is drawn, blue, with no switch.
+ *      resorts feed. Its dot is blue, and drawn once Places is on.
  *   2. With the network down it reads the overlay cache the layer writes
  *      through to, so a device that has read the feed before keeps them.
  *   3. A resort starred offline stays blue when the favourites layer is
@@ -180,6 +180,9 @@ function resortPaint(map) {
   return JSON.stringify(map.getPaintProperty('resorts-pin', 'circle-color') ?? null);
 }
 
+/** The resorts whose dots the filter lets through. */
+const drawn = () => mapStub.getFilter('resorts-pin')[2][1];
+
 let mapStub;
 const getOverlay = vi.fn(async (key) => (key === 'favourites' ? CACHED_FAVOURITES : null));
 
@@ -229,7 +232,7 @@ afterAll(() => {
 });
 
 describe('pinned resorts with the favourites overlay off', () => {
-  it('paints them blue from the cached feed, with no switch to turn on', async () => {
+  it('knows them from the cached feed, and draws none', async () => {
     expect(mapStub.getLayer('resorts-pin')).not.toBeNull();
     expect(localStorage.getItem('snowdesk.map.overlay.resorts')).toBeNull();
     expect(mapStub.getLayer('favourites-pin')).toBeNull();
@@ -238,6 +241,15 @@ describe('pinned resorts with the favourites overlay off', () => {
     expect(resortPaint(mapStub)).toContain('verbier');
     expect(resortPaint(mapStub)).toContain('#1a73e8');
     expect(getOverlay).toHaveBeenCalledWith('favourites');
+    expect(drawn()).toEqual([]);
+  });
+
+  it('turns Places on for a resort starred there', () => {
+    document.dispatchEvent(new CustomEvent('snowdesk:favourite-pending', {
+      detail: { lat: 46.0, lon: 7.7, name: 'Zermatt', resortSlug: 'zermatt' },
+    }));
+    expect(window.pwaFavouritesOverlay.isEnabled()).toBe(true);
+    expect(drawn()).toEqual(expect.arrayContaining(['verbier', 'zermatt']));
   });
 
   it('keeps a resort starred offline blue across a favourites re-install', async () => {
@@ -271,7 +283,14 @@ describe('saved resorts are drawn at every zoom, and no other (SNOW-1504)', () =
     }
   });
 
-  it('keeps both layers visible, since nothing switches them', () => {
+  it('hides and shows them with Places', () => {
+    window.pwaFavouritesOverlay.hide();
+    expect(drawn()).toEqual([]);
+    window.pwaFavouritesOverlay.show();
+    expect(drawn()).toEqual(expect.arrayContaining(['verbier', 'zermatt']));
+  });
+
+  it('keeps both layers visible, since the filter does the hiding', () => {
     expect(mapStub.getLayoutProperty('resorts-pin', 'visibility')).toBe('visible');
     expect(mapStub.getLayoutProperty('resorts-label', 'visibility')).toBe('visible');
   });
