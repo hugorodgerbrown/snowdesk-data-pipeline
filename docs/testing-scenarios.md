@@ -1315,7 +1315,7 @@ for you.
 | 7 | Tap a region, then **Terrain**, then **Terrain** again | The region's sheet comes back and the map does not move. The same for a resort, a pin and a weather point, and after ×, a drag down and a swap of tabs |
 | 8 | Tap a resort, then **Weather**, then the map outside every region, then × | The resort does not come back |
 | 9 | On an Android phone, open a panel and press Back, then Back again | The panel closes; the second press does what it did before |
-| 10 | In each panel, tap the **?** beside the × | The panel turns over to its "how it works" side, as tall as its words, with the ? lit. The map does not move |
+| 10 | In each panel, tap the **?** beside the × | The panel turns over to its "how it works" side under the same title, at the same height, with the ? lit and still under your thumb. Longer help scrolls. The map does not move |
 | 11 | Scroll a panel, tap **?** twice | The panel comes back at the same height, in the same place, with the same switches |
 | 12 | On the back, press Back (Android), then again | It turns to its front, then closes |
 | 13 | In airplane mode, open a panel and tap **?** | The help is there. **Read more in Help** opens the page if it was opened before |
@@ -1325,7 +1325,7 @@ for you.
 
 > Manual for the app, as P14 is. What the panel says is asserted in
 > [tests/map/test_weather_panel.py](../tests/map/test_weather_panel.py), and
-> loading, the two views and the ways out in
+> loading, the reveals and the ways out in
 > [tests/js/test_subject_panel_body.js](../tests/js/test_subject_panel_body.js)
 > and [tests/js/test_weather_panel.js](../tests/js/test_weather_panel.js).
 
@@ -1337,10 +1337,10 @@ pin.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Tap **Weather** | **Display weather** and its switch; **Across the Alps** shut, with the wind in one line; **Your places** with the first three, A to Z, each with its height, sky, high and new snow |
+| 1 | Tap **Weather** | **Weather points** and its switch; **Across the Alps** shut, with the wind in one line; **Your places** open, with every place A to Z, each with its height, sky, high and new snow |
 | 2 | Tap **Across the Alps** | It opens in place: four days of snowfall for the Northern, Inner and Southern Alps, the map's day tinted |
 | 3 | Move the date row a day on | The table and every place follow it; Across the Alps stays open |
-| 4 | Tap **Show all N places**, then the arrow in the header | The panel lists every place, then returns to the first three |
+| 4 | Scroll the panel, then tap **Your places** twice | Every place is in the list; the first tap hides them all, the second brings them back |
 | 5 | Tap a resort, then **‹ Weather** in its sheet | The resort's sheet opens with its snowfall chart; the pill brings the Weather panel back |
 | 6 | Tap the dropped pin's row | The pin's sheet opens; the map does not move |
 | 7 | Move the date row past the forecast | "There is no Alpine forecast for this day" with **Go to today**, which moves the date row back |
@@ -1363,11 +1363,11 @@ through resorts, and bulletin alerts on.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Tap **Avalanche** | The switches, **New observation** and **Display settings**, then **Your regions** with the first three, A to Z, each with its danger tile and the resorts it is followed for |
-| 2 | Tap **Show all N regions**, then the arrow in the header | Every region under its country, with who released the bulletin and when; then the first three again. The row names the region with the highest danger |
+| 1 | Tap **Avalanche** | The switches, **Add observation** and **Display settings**, then **Your regions**, open, with every region, A to Z, each with its danger tile and the resorts it is followed for |
+| 2 | Scroll to the last region, then tap **Your regions** twice | Every region is there, under its country when there are several, with who released the bulletin and when. The first tap hides the list and the second shows it |
 | 3 | Tap a region, then **‹ Avalanche** in its sheet | The region's bulletin opens on the map's day; the pill brings the panel back |
 | 4 | Move the date row to a day with no bulletin | Each row says there is none, and its tile is a dash |
-| 5 | Tap **New observation**, then come back and tap **Display settings** | The observation form opens. The bulletin providers and opacity open in a card titled "Display settings", with **Problem terrain** and its two choices one level in |
+| 5 | Tap **Add observation**, then come back and tap **Display settings** | The observation form opens. The bulletin providers and opacity open in a card titled "Display settings", with **Problem terrain** and its two choices one level in |
 | 6 | With the app open on the map on another day, tap a bulletin alert | The Avalanche panel opens scrolled to **Your regions** and the date row moves to today. The red dot on the tab goes |
 | 7 | Close the app and tap an alert | The map opens with the Avalanche panel up on today |
 | 8 | On today, once tomorrow's bulletin is out, tap **Tomorrow's bulletin is out** | The date row and the rows move to tomorrow |
@@ -1389,9 +1389,9 @@ over Swiss mountains.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Tap **Terrain** | **Display steep terrain**, **Sync with bulletin** with the day beside it, **Wildlife rest zones** and **Display settings** |
+| 1 | Tap **Terrain** | **Steep terrain**, **Sync with bulletin** with the day beside it, **Wildlife rest zones** and **Display settings** |
 | 2 | With Steep terrain off, tap **Display settings** and pick the north sectors | A card titled "Display settings" has the colour, slope angle, aspect and elevation, and says the layer is off; the map does not change. **‹ Terrain** brings the panel back |
-| 3 | Switch **Display steep terrain** on, then **Sync with bulletin** | The map marks the aspects and heights of each region's bulletin; the day stands after Sync with bulletin's name |
+| 3 | Switch **Steep terrain** on, then **Sync with bulletin** | The map marks the aspects and heights of each region's bulletin; the day stands after Sync with bulletin's name |
 | 4 | Move the date row | The old day's ground clears at once and the new day's is drawn |
 | 5 | Pan to a region with no bulletin | Its steep ground is hatched and the row says "no bulletin here" in place of the day |
 | 6 | Switch **Sync with bulletin** off | Display settings and the map go back to your own settings |

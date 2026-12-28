@@ -12,10 +12,10 @@ follows a resort in it, or has a saved trip that crosses it that day, the
 reads Today makes (``alerts.account_places``, ``alerts.trip_places``). A
 dropped pin adds none, as in Today.
 
-A to Z and never by danger, so a region stays where it was yesterday. The
-first three show; "Show all" names the region with the highest danger and
-opens the full list, grouped by country with who released its bulletin and
-when (``today_body.country_sections``).
+A to Z and never by danger, so a region stays where it was yesterday. Every
+region shows, in one list that scrolls under a reveal that starts open (Hugo,
+28 Dec 2026), with who released the bulletin and when. Regions in several
+countries are grouped by country (``today_body.country_sections``).
 
 A region with no rating says why in words. Nothing here reads as safe.
 
@@ -61,13 +61,6 @@ from apps.regions.models import MicroRegion
 
 logger = logging.getLogger(__name__)
 
-# How many regions the panel's first view lists before "Show all".
-FIRST_REGIONS = 3
-
-# Danger from least to most, then the sub-level inside a level.
-_LEVELS = ("low", "moderate", "considerable", "high", "very_high")
-_SUBLEVELS = ("-", "=", "+")
-
 
 @dataclass(frozen=True)
 class FollowedRegions:
@@ -76,19 +69,11 @@ class FollowedRegions:
     Attributes:
         rows: Every region, A to Z.
         sections: The same rows by country, as Today groups its cards.
-        highest: The row with the highest danger, the first of equals, or
-            None when none is rated.
 
     """
 
     rows: list[dict[str, Any]] = field(default_factory=list)
     sections: list[TodaySection] = field(default_factory=list)
-    highest: dict[str, Any] | None = None
-
-    @property
-    def has_more(self) -> bool:
-        """Return whether the first view leaves any out."""
-        return len(self.rows) > FIRST_REGIONS
 
     @property
     def only_section(self) -> TodaySection | None:
@@ -140,19 +125,6 @@ def _message(
             "weekday": date_format(day, "l")
         }
     return _("No bulletin for this day.")
-
-
-def _danger(row: dict[str, Any]) -> tuple[int, int]:
-    """Order rows by level, then sub-level; an unrated row is below them all."""
-    rating = row["rating"]
-    if rating is None or rating.max_rating not in _LEVELS:
-        return (-1, -1)
-    sub = rating.max_subdivision
-    # A provider with no sub-levels stands where "=" does.
-    return (
-        _LEVELS.index(rating.max_rating),
-        _SUBLEVELS.index(sub) if sub in _SUBLEVELS else 1,
-    )
 
 
 def build_followed_regions(
@@ -217,12 +189,9 @@ def build_followed_regions(
         )
     rows.sort(key=lambda row: (row["label"].casefold(), row["region_id"]))
     zone = account_zone(user.account) if getattr(user, "account", None) else ALERT_TZ
-    # max() keeps the first of equals, so a tie goes to A before B.
-    highest = max(rows, key=_danger)
     return FollowedRegions(
         rows=rows,
         sections=country_sections(rows, zone),
-        highest=highest if _danger(highest)[0] >= 0 else None,
     )
 
 
@@ -278,7 +247,6 @@ def avalanche_panel_partial(request: HttpRequest) -> HttpResponse:
         {
             "day": day,
             "regions": regions,
-            "first_rows": regions.rows[:FIRST_REGIONS],
             "next_day": next_day
             if day == today and regions.rows and next_day_is_out(regions.rows, day)
             else None,

@@ -94,12 +94,6 @@ Parameters (passed via ``{% include … with … %}``):
                            the script moves the reader there as it turns.
                            It wraps rather than being cut short.
                            Pass ``heading_id`` with it.
-  back_label   (string, optional) — draws a back arrow in the glyph's box,
-                           for a panel's second view (SNOW-1750: Weather's
-                           full list of places). It is the button's
-                           accessible name; the owning script answers a
-                           ``[data-sheet-view-back]`` click. Pass no
-                           ``icon_template`` with it.
 
 SNOW-645 review, three times over on the × itself:
 
@@ -203,19 +197,7 @@ one keyed to the glyph's text.
         {# truncates rather than shoving the × off the row, and the 26×26 box   #}
         {# is `flex-none` so the glyph keeps its size while the title gives.    #}
         <span class="flex min-w-0 items-center gap-2.5">
-            {% if back_label %}
-                {# The 44px target overhangs the glyph's 26px box, so the title stays put. #}
-                <span class="flex h-6.5 w-6.5 flex-none items-center justify-center">
-                    <button
-                        type="button"
-                        data-sheet-view-back
-                        aria-label="{{ back_label }}"
-                        class="{% icon_button_classes extra='flex-none' %}"
-                    >
-                        {% include "includes/_icon_chevron.html" with size=22 svg_class="rotate-90" only %}
-                    </button>
-                </span>
-            {% elif icon_template %}
+            {% if icon_template %}
                 <span class="flex h-6.5 w-6.5 flex-none items-center justify-center text-text-1" aria-hidden="true">
                     {% include icon_template with size=22 only %}
                 </span>

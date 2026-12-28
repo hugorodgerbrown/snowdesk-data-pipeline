@@ -235,7 +235,7 @@ _PANELS: dict[str, dict[str, Any]] = {
         "icon_template": "includes/_icon_observation.html",
         "context_line": _("Observations are shared with the community."),
         "section_label": _("Observations"),
-        "cta_label": _("New observation"),
+        "cta_label": _("Add observation"),
         "toggle_id": "help-illustration-toggle-observations",
         "rows": (
             {"label": _("Whumpfing"), "meta": _("Arolla · 2 hours ago")},
@@ -461,7 +461,7 @@ def _your_season_illustrations() -> dict[str, Any]:
             "season": {
                 "key": "your_season",
                 "label": _("Your season"),
-                "hint": _("Your recording on the day"),
+                "hint": _("Recorded track for the selected day"),
                 "icon": "route",
                 "checked": True,
             },

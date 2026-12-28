@@ -66,7 +66,7 @@ document.body.innerHTML = `
       <button type="button" data-panel-add data-testid="saved-add-roundel">+</button>
       <div data-report-gate></div>
       <div data-report-rows><p>Loading your reports…</p></div>
-      <button type="button" data-panel-add>New observation</button>
+      <button type="button" data-panel-add>Add observation</button>
     </div>
   </template>
 `;

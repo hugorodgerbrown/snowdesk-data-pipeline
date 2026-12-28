@@ -234,7 +234,7 @@ def test_the_binoculars_entry_starts_a_new_observation(client: Client) -> None:
     content = client.get(reverse("public:map")).content.decode()
     entry = content[content.index('data-control="#report-btn"') :]
     entry = entry[: entry.index("</li>")]
-    assert "data-open='New observation'" in entry
+    assert "data-open='Add observation'" in entry
     assert "Open observations" not in entry
 
 

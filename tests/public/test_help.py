@@ -1161,7 +1161,7 @@ class TestHelpIllustrations:
         # these off the switch ids; the switch is back, but the labels are
         # still the clearer marker.)
         "help-topic-favourites": b"Add a place",
-        "help-topic-observations": b"New observation",
+        "help-topic-observations": b"Add observation",
         "help-topic-routes": b"Add a route",
         "help-topic-downloads": b"Download an area",
     }
@@ -1461,7 +1461,7 @@ class TestBulletinTerrainHelpTopic:
         )
         assert "Crimson is high risk." in topic
         assert "Burnt orange is elevated risk." in topic
-        assert "No colour does not mean safe." in topic
+        assert "Uncoloured slopes may still be dangerous." in topic
         assert "use it to start planning, not to decide" in topic
         assert "does not cover danger levels 4 and 5" in topic
 
@@ -1655,7 +1655,7 @@ class TestRecordingsAndYourSeason:
         assert 'aria-hidden="true"' in wrapper
         season = row[row.index('data-overlay-key="your_season"') :]
         assert 'aria-checked="true"' in season[: season.index(">")]
-        assert "Your recording on the day" in season
+        assert "Recorded track for the selected day" in season
         assert "basemap-menu-layer-row--tick" not in row
 
         wrapper, key = _illustration(body, "help-routes-your-season-key-illustration")

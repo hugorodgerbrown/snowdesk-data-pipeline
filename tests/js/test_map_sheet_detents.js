@@ -941,6 +941,16 @@ describe('fitting the content (SNOW-1099)', () => {
         /** @type {DOMRect} */ ({ top: 368, bottom: 508, height: 140, left: 0, right: 0, width: 0 });
       callbacks.forEach((fn) => fn());
       expect(sheet.style.getPropertyValue('--sheet-half-height')).toBe('156px');
+
+      // A phone panel on its help holds the height, whatever its words need.
+      header.getBoundingClientRect = () =>
+        /** @type {DOMRect} */ ({ top: 368, bottom: 548, height: 180, left: 0, right: 0, width: 0 });
+      sheet.setAttribute('data-sheet-height-held', 'half');
+      callbacks.forEach((fn) => fn());
+      expect(sheet.style.getPropertyValue('--sheet-half-height')).toBe('156px');
+      sheet.removeAttribute('data-sheet-height-held');
+      callbacks.forEach((fn) => fn());
+      expect(sheet.style.getPropertyValue('--sheet-half-height')).toBe('196px');
     } finally {
       vi.unstubAllGlobals();
     }

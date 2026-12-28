@@ -16,7 +16,7 @@ SNOW-1742. Accepted 2026-12-24. Supersedes in part
 Planned trips and Other routes only. A Recorded line, a trip with
 `started_at`, is drawn by its own switch, **Your season**
 (`overlayState.your_season`), a row in Layers › Conditions under
-Observations, with the hint "Your recording on the day". It is ticked by
+Observations, with the hint "Recorded track for the selected day". It is ticked by
 default and remembered (`snowdesk.map.overlay.your_season`), and shown only
 to a reader who can upload a route (`routes_upload_eligible`).
 

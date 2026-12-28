@@ -7,7 +7,7 @@
  * Pinned here:
  *   - the "?" turns a panel over and back; one side is `hidden` at a time;
  *   - the front comes back as it was: its detent, its place in the list, its
- *     switches, and the view it was in;
+ *     switches;
  *   - the keyboard goes to the back's title, and to the front's "?" after;
  *   - the turn needs no animationend, and with less motion there is no turn;
  *   - Back turns the panel to its front, then closes it; another tab opens
@@ -25,8 +25,7 @@ const panelMarkup = (tab) => `
        data-detents="peek,half,full" data-detent-initial="half" hidden></div>
   <template id="subject-${tab}-sheet-template">
     <div data-sheet-drag data-panel-side="front">
-      <div data-panel-view="first" class="first">${TURN}${CLOSE}</div>
-      <div data-panel-view="all" class="all" hidden>${TURN}${CLOSE}</div>
+      ${TURN}${CLOSE}
     </div>
     <div class="front-scroll" data-panel-side="front">
       <button role="switch" aria-checked="false" data-panel-switch="${tab}"></button>
@@ -154,16 +153,38 @@ describe('the "?"', () => {
     expect(sheet().hasAttribute('data-panel-turning')).toBe(false);
   });
 
-  it('rests the back at full, and puts the front back as it was', async () => {
+  it('holds the front’s height on the back, and puts the front back as it was', async () => {
+    await load({ reduced: true });
+    tab('weather').click();
+    for (const detent of ['half', 'full']) {
+      window.pwaPhoneTabs.rest(detent);
+      $('.front-scroll').scrollTop = 120;
+      turnButton().click();
+      expect(sheet().dataset.detent).toBe(detent);
+      expect(sheet().dataset.sheetHeightHeld).toBe(detent);
+      turnButton().click();
+      expect(sheet().dataset.detent).toBe(detent);
+      expect(sheet().hasAttribute('data-sheet-height-held')).toBe(false);
+      expect($('.front-scroll').scrollTop).toBe(120);
+    }
+  });
+
+  it('rises from the peek to half before it turns, and stays there', async () => {
     await load({ reduced: true });
     tab('weather').click();
     window.pwaPhoneTabs.rest('peek');
-    $('.front-scroll').scrollTop = 120;
     turnButton().click();
-    expect(sheet().dataset.detent).toBe('full');
+    expect(sheet().dataset.detent).toBe('half');
     turnButton().click();
-    expect(sheet().dataset.detent).toBe('peek');
-    expect($('.front-scroll').scrollTop).toBe(120);
+    expect(sheet().dataset.detent).toBe('half');
+  });
+
+  it('lets the height go when the panel closes on its back', async () => {
+    await load({ reduced: true });
+    tab('weather').click();
+    turnButton().click();
+    tab('weather').click();
+    expect(sheet().hasAttribute('data-sheet-height-held')).toBe(false);
   });
 
   it('changes no switch', async () => {
@@ -186,18 +207,7 @@ describe('the "?"', () => {
     turnButton().click();
     expect(document.activeElement.id).toBe('subject-weather-help-title');
     turnButton().click();
-    expect(document.activeElement).toBe(sheet().querySelector('.first [data-panel-turn]'));
-  });
-
-  it('comes back to the whole list when that is what it left', async () => {
-    await load({ reduced: true });
-    tab('weather').click();
-    sheet().querySelector('.first').hidden = true;
-    sheet().querySelector('.all').hidden = false;
-    turnButton().click();
-    turnButton().click();
-    expect(sheet().querySelector('.all').hidden).toBe(false);
-    expect(document.activeElement).toBe(sheet().querySelector('.all [data-panel-turn]'));
+    expect(document.activeElement).toBe(sheet().querySelector('[data-panel-side="front"] [data-panel-turn]'));
   });
 
   it('leaves on its front a panel closed and opened again during the turn', async () => {

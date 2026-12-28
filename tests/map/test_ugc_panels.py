@@ -894,7 +894,7 @@ class TestOverlaySheetHandle:
     def test_the_report_form_header_is_new_observation_with_binoculars(
         self,
     ) -> None:
-        """SNOW-1523: the roundel's outline binoculars, "New observation", ×."""
+        """SNOW-1523: the roundel's outline binoculars, "Add observation", ×."""
         form = render_to_string(
             "observations/partials/_report_form.html",
             {"families": [], "submit_url": "/x/", "has_coords": True},
@@ -905,7 +905,7 @@ class TestOverlaySheetHandle:
         icon = render_to_string("includes/_icon_observation.html", {"size": 22})
         assert icon in header
         title = re.search(
-            r"text-lg font-semibold text-text-1\"\s*>\s*New observation", header
+            r"text-lg font-semibold text-text-1\"\s*>\s*Add observation", header
         )
         assert title
         assert header.index(icon) < title.start()

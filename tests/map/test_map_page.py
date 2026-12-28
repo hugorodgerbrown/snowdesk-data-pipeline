@@ -4756,7 +4756,7 @@ def test_the_map_uses_one_name_per_content_type() -> None:
     assert _aria_label(_opening_tag(content, "report-btn")) == "Observations"
     assert _aria_label(_opening_tag(content, "report-sheet")) == "Observations"
     report_panel = _template_body(content, "report-list-template")
-    assert 'aria-label="New observation"' in report_panel
+    assert 'aria-label="Add observation"' in report_panel
     assert "Report an observation" not in content
     assert "Your field observations" not in content
 
@@ -5113,7 +5113,7 @@ def _your_season_row(content: str) -> str:
 @pytest.mark.django_db
 @pytest.mark.parametrize("flag", [True, False])
 def test_your_season_follows_observations_with_its_hint(flag: bool) -> None:
-    """A row after Observations, with "Your recording on the day" under its
+    """A row after Observations, with "Recorded track for the selected day" under its
     name and a sync dot, rendered unticked for map.js to seed, whichever
     menu the map_modes flag draws.
     """
@@ -5131,7 +5131,7 @@ def test_your_season_follows_observations_with_its_hint(flag: bool) -> None:
     assert "<span data-row-label>Your season</span>" in row
     assert (
         '<span class="basemap-menu-item-detail" data-row-hint>'
-        "Your recording on the day</span>"
+        "Recorded track for the selected day</span>"
     ) in row
     assert 'class="sync-dot" data-sync-state="unknown"' in row
 
@@ -5242,18 +5242,12 @@ def test_each_subject_panel_carries_its_rows() -> None:
     ],
 )
 def test_a_panel_asks_for_its_body(subject: str, route: str) -> None:
-    """Two views of one panel, and the fragment the script fills them from."""
+    """The fragment the script fills it from."""
     content = _subject_map()
     start = content.index(f'<template id="subject-{subject}-sheet-template">')
     panel = content[start : content.index("</template>", start)]
     assert f'data-subject-url="{reverse(route)}"' in panel
     assert re.search(r'data-subject-error="[^"]+could not be loaded\.', panel)
-    assert re.findall(r'data-panel-view="(\w+)"( hidden)?', panel) == [
-        ("first", ""),
-        ("all", " hidden"),
-        ("first", ""),
-    ]
-    assert f'aria-label="Back to {subject.title()}"' in panel
 
 
 @pytest.mark.django_db
@@ -5480,18 +5474,47 @@ def test_the_help_leads_to_topics_that_exist() -> None:
 def test_the_saved_help_says_where_the_reader_keeps_things(signed_in: bool) -> None:
     """Places and routes are in an account, or on the device until there is one."""
     _front, back = _panel_sides(_subject_map(signed_in=signed_in), "saved")
-    kept, other = "Kept in your account.", "Kept on this device until you sign in."
+    kept, other = "Saved in your account.", "Saved on this device."
     if not signed_in:
         kept, other = other, kept
-    assert back.count(kept) == 2
+    assert back.count(kept) == 1
     assert other not in back
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("signed_in", [True, False])
+def test_the_observations_help_says_how_to_add_one(signed_in: bool) -> None:
+    """Only a visitor is told to sign in."""
+    _front, back = _panel_sides(_subject_map(signed_in=signed_in), "avalanche")
+    assert ("Tap Add observation to share your own." in back) is signed_in
+    assert ("Sign in to share your own." in back) is not signed_in
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("subject", [*SUBJECTS, "saved"])
+def test_both_sides_of_a_panel_have_its_title(subject: str) -> None:
+    """The lit "?" says which side is up, not a second title."""
+    _front, back = _panel_sides(_subject_map(), subject)
+    title = re.search(rf'id="subject-{subject}-help-title"[^>]*>\s*([^<]+?)\s*<', back)
+    assert title
+    assert title.group(1) == subject.capitalize()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("signed_in", [True, False])
+def test_the_routes_warning_is_for_every_route(signed_in: bool) -> None:
+    """It stands below the entries, not inside the one for saved routes."""
+    _front, back = _panel_sides(_subject_map(signed_in=signed_in), "routes")
+    warning = back.index("A route is no guarantee of safety.")
+    assert warning > back.rindex("data-help-covers=")
 
 
 @pytest.mark.django_db
 def test_the_problem_terrain_warning_is_on_the_front() -> None:
     """A warning that matters to a decision is never only on the back."""
-    front, _back = _panel_sides(_subject_map(), "avalanche")
-    assert "No colour does not mean safe" in front
+    front, back = _panel_sides(_subject_map(), "avalanche")
+    assert "Experimental - use with caution" in front
+    assert "Uncoloured slopes may still be dangerous." in back
 
 
 # ── How to use the map with that bar (SNOW-1756) ────────────────────────────

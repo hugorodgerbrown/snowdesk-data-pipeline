@@ -65,11 +65,15 @@ flag off.
 - **A panel explains itself** (SNOW-1757). A "?" beside its × turns it over to
   how it works, and the back is part of the map page, so it reads offline. One
   entry for each switch and each list, with its row's icon and under its row's
-  gate (`_subject_help.html`); a test fails when a row has no words. The back
-  is as tall as its words, and the front comes back as it was. Back turns a
+  gate (`_subject_help.html`); a test fails when a row has no words. Both
+  sides have the same title. The back keeps the front's height and its words
+  scroll, so the "?" stays under the thumb and a second tap turns it back
+  (SNOW-1766; until 28 Dec 2026 the back was as tall as its words, which moved
+  the "?" by 29 to 181 px). The front comes back as it was. Back turns a
   panel to its front before it closes it. A warning that matters to a decision
-  is never only on the back, which is why "No colour does not mean safe" now
-  stands under Problem terrain. Sync with bulletin's is the exception (28 Dec
+  is never only on the back, which is why "Experimental - use with caution"
+  stands under Problem terrain; that uncoloured slopes may still be dangerous
+  is on its back and in Help. Sync with bulletin's is the exception (28 Dec
   2026): it is in Help, which its entry on the back links to.
 - **Onboarding points at the panels** (SNOW-1756). The eight-card intro stays:
   it says what Snowdesk is. After it, once, comes **One map, five panels**, a
@@ -107,12 +111,14 @@ flag off.
   the app. The sun and the avatar menu's Today do not: Avalanche lists the
   same bulletins (SNOW-1751).
 - **Avalanche is the layers, then your regions** (SNOW-1751). Under the
-  switches, **New observation** and the settings, **Your regions** has one
+  switches, **Add observation** and the settings, **Your regions** has one
   row for each region the reader follows, has a resort in, or crosses on a
   trip that day, where Today has a card for each place: three resorts in one
-  region share one bulletin. The first three show, A to Z, then "Show all N
-  regions", which names the one with the highest danger and turns the panel
-  over to the whole list by country. A region with no level says why in
+  region share one bulletin. They are one list, A to Z, that scrolls, under a
+  reveal that starts open, as in Weather. Until 28 Dec 2026 the first three
+  showed, then "Show all N regions", naming the highest danger (too much
+  detail, SNOW-1766). With regions in several countries each has a heading
+  with who released its bulletin and when; with one, that is on the reveal. A region with no level says why in
   words. The panel is one fragment (`avalanche_panel.py`,
   `public:avalanche_panel_partial`), for the map's day.
 - **An alert opens Avalanche on today.** `pwaTodayPanel.open()` hands over to
@@ -124,15 +130,16 @@ flag off.
   leads to it. Opening the panel clears the dot. Everywhere else Today is as
   it was.
 - **One script fills a panel** (`subject_panel_body.js`): the map's day, the
-  kept answers, the two views. A panel marks where its content goes with
+  kept answers, the reveals the reader set. A panel marks where its content goes with
   `data-subject-body`; `weather_panel.js` adds only what Weather alone does.
 - **Weather is the Alps, then your places** (SNOW-1750). The panel opens on
   the weather page's snowfall table for the map's day. Once the reader
   follows a place, "Across the Alps" shuts to one row with its wind line,
   and **Your places** lists each followed resort, village and pin with that
-  day's sky, high and new snow. The first three show, A to Z, then "Show all
-  N places", which names the one with the most new snow and turns the panel
-  over to the whole list. The order never follows the figures, so a place is
+  day's sky, high and new snow. They are one list, A to Z, that scrolls,
+  under a reveal like the Alps' that starts open: a chevron hides all or
+  nothing (Hugo, 28 Dec 2026; a reader has 25 at most and usually under
+  five). Until then the first three showed, with "Show all". The order never follows the figures, so a place is
   where it was yesterday. Regions are left out: they have no weather of
   their own, and belong to Avalanche. The panel's content is one fragment
   (`weather_panel.py`, `public:weather_panel_partial`) asked for as the panel

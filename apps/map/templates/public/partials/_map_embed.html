@@ -612,7 +612,7 @@ Optional context:
                             {# row's day alone. Signed in only, as the trip lines #}
                             {# feed is (#map's data-trip-lines-url). ON by default. #}
                             {% if routes_upload_eligible %}
-                                {% include "public/partials/_map_layers_switch_row.html" with key="your_season" label=_("Your season") hint=_("Your recording on the day") icon="route" sync=True tick=True only %}
+                                {% include "public/partials/_map_layers_switch_row.html" with key="your_season" label=_("Your season") hint=_("Recorded track for the selected day") icon="route" sync=True tick=True only %}
                             {% endif %}
                         </ul>
                     </li>
@@ -660,7 +660,7 @@ Optional context:
                     {# SNOW-1742: the reader's recordings, of the date row's day  #}
                     {# alone; dated, so beside Observations. Signed in only.      #}
                     {% if routes_upload_eligible %}
-                        {% include "public/partials/_map_layers_switch_row.html" with key="your_season" label=_("Your season") hint=_("Your recording on the day") icon="route" sync=True only %}
+                        {% include "public/partials/_map_layers_switch_row.html" with key="your_season" label=_("Your season") hint=_("Recorded track for the selected day") icon="route" sync=True only %}
                     {% endif %}
                     {% if terrain_filter_eligible %}
                         {% include "public/partials/_map_layers_steep_terrain_row.html" only %}

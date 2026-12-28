@@ -44,7 +44,7 @@ document.body.innerHTML = `
     <div>
       <div data-report-gate></div>
       <div data-report-rows></div>
-      <button type="button" data-panel-add>New observation</button>
+      <button type="button" data-panel-add>Add observation</button>
     </div>
   </template>
   <template id="report-confirmation-template">

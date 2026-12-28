@@ -66,7 +66,7 @@ document.body.innerHTML = `
           data-report-form-url="${FORM_URL}"></button>
   <div id="report-sheet" hidden></div>
   <template id="report-list-template">
-    <div><div data-report-rows></div><button type="button" data-panel-add>New observation</button></div>
+    <div><div data-report-rows></div><button type="button" data-panel-add>Add observation</button></div>
   </template>
   <div id="map-sheet-toast" class="hidden"><span data-toast-body></span></div>
 `;

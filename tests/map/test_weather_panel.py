@@ -57,6 +57,7 @@ from tests.factories import (
 pytestmark = pytest.mark.django_db
 
 URL = "/partials/weather-panel/"
+ALPS_OPEN = r'<details[^>]*data-panel-reveal="alps"[^>]*\sopen\b'
 
 
 def _summary(day: dt.date, top: float | None) -> DaySummary:
@@ -217,13 +218,13 @@ class TestAcrossTheAlps:
 
     def test_open_with_no_place(self, reader: Client) -> None:
         """It is what a new reader sees first."""
-        assert re.search(r"<details[^>]*\sopen\b", _get(reader))
+        assert re.search(ALPS_OPEN, _get(reader))
 
     def test_shut_once_a_place_is_followed(self, reader: Client, user: User) -> None:
         """One row, with the wind on it."""
         _follow(user, "Verbier")
         content = _get(reader)
-        assert not re.search(r"<details[^>]*\sopen\b", content)
+        assert not re.search(ALPS_OPEN, content)
         summary = content[content.index("<summary") : content.index("</summary>")]
         assert "Northwesterly winds at 3,000 m" in summary
 
@@ -233,7 +234,7 @@ class TestAcrossTheAlps:
             user=user, region=MicroRegionFactory.create(), location=None, resort=None
         )
         content = _get(reader)
-        assert re.search(r"<details[^>]*\sopen\b", content)
+        assert re.search(ALPS_OPEN, content)
         assert _rows(content) == []
 
     @pytest.mark.parametrize(
@@ -403,44 +404,23 @@ class TestYourPlaces:
         names = [_text(row).split()[0] for row in _rows(_get(reader))]
         assert names == ["andermatt", "Engelberg", "Zermatt", "Unnamed"]
 
-    def test_three_places_show_with_nothing_more(
+    def test_every_place_is_under_an_open_reveal(
         self, reader: Client, user: User
     ) -> None:
-        """Three fit, so there is no row to show more."""
-        for name in ("Arosa", "Davos", "Verbier"):
+        """None is held back: a chevron here hides all of them or none."""
+        for name in "ABCDEFG":
             _follow(user, name)
         content = _get(reader)
-        assert "data-panel-show-all" not in content
-        assert all("data-panel-view" not in row for row in _rows(content))
+        rows = _rows(content)
+        assert len(rows) == 7
+        assert not any("hidden" in row.split(">")[0] for row in rows)
+        assert re.search(
+            r'<details[^>]*data-panel-reveal="places"[^>]*\sopen\s*>', content
+        )
+        assert "Show all" not in content
 
-    def test_more_than_three_fold(self, reader: Client, user: User) -> None:
-        """The rest are in the full list, and the snowiest is named."""
-        for name, snow in (("A", 1.0), ("B", 2.0), ("C", 0.0), ("D", 22.4), ("E", 3.0)):
-            _follow(user, name, snow=snow)
-        content = _get(reader)
-        folded = ['data-panel-view="all" hidden' in row for row in _rows(content)]
-        assert folded == [False, False, False, True, True]
-        assert "Show all 5 places" in _text(content)
-        assert "Most: D 22 cm" in _text(content)
-
-    def test_no_snowiest_without_snow(self, reader: Client, user: User) -> None:
-        """Under a centimetre anywhere names nobody."""
-        for name in "ABCD":
-            _follow(user, name, snow=0.4)
-        content = _get(reader)
-        assert "Show all 4 places" in _text(content)
-        assert "Most:" not in content
-
-    def test_a_tie_names_the_first(self, reader: Client, user: User) -> None:
-        """Equal most snow goes to the first in the list's own order."""
-        for name, snow in (("D", 9.0), ("C", 1.0), ("B", 9.0), ("A", 2.0)):
-            _follow(user, name, snow=snow)
-        assert "Most: B 9 cm" in _text(_get(reader))
-
-    def test_an_unnamed_pin_can_be_the_snowiest(
-        self, reader: Client, user: User
-    ) -> None:
-        """Called what its row calls it, and listed last."""
+    def test_an_unnamed_pin_is_listed_last(self, reader: Client, user: User) -> None:
+        """It has no name to sort by."""
         for name in "ABC":
             _follow(user, name, snow=1.0)
         pin = _follow(user, "Z", snow=30.0)
@@ -448,7 +428,6 @@ class TestYourPlaces:
         pin.location, pin.resort, pin.name = pin.resort.location, None, ""
         pin.save()
         content = _get(reader)
-        assert "Most: Unnamed pin 30 cm" in _text(content)
         assert "Unnamed pin" in _rows(content)[-1]
 
     def test_a_retired_resort_is_a_pin(self, reader: Client, user: User) -> None:

@@ -242,7 +242,7 @@ class TestComponentLibraryPanel:
         body = " ".join(response.content.decode().split())
         assert 'data-overlay-key="your_season"' in body
         assert "basemap-menu-layer-row--tick" in body
-        assert "Your recording on the day" in body
+        assert "Recorded track for the selected day" in body
         assert 'aria-checked="true"' in body
         assert 'aria-checked="false"' in body
 

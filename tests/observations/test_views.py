@@ -138,8 +138,8 @@ class TestReportFormAuthGate:
         user = _verified_user(is_staff=False)
         client.force_login(user)
         content = client.get(FORM_URL, **HTMX_HEADERS).content.decode()
-        assert re.search(r">\s*New observation\s*<", content)
-        assert "aria-label='New observation'" in content
+        assert re.search(r">\s*Add observation\s*<", content)
+        assert "aria-label='Add observation'" in content
         assert "Field observation report" not in content
 
 

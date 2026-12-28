@@ -48,7 +48,7 @@ Context:
     {# refuses to shrink below its content and the form overflows the     #}
     {# sheet instead of scrolling inside it.                              #}
     class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto"
-    aria-label='{% trans "New observation" %}'
+    aria-label='{% trans "Add observation" %}'
     {# SNOW-1486: a task, so on a phone the sheet is as tall as the form, #}
     {# at most 75dvh, and shrinks to the placing row while the pin moves; #}
     {# its handle is drawn but inert, so a swipe never loses a report.   #}
@@ -65,7 +65,7 @@ Context:
     {# SNOW-1563: the trip a report from a Trip notes sheet is added to. #}
     {% if trip_uuid %}<input type="hidden" name="trip" value="{{ trip_uuid }}">{% endif %}
 
-    {% trans "New observation" as report_form_title %}
+    {% trans "Add observation" as report_form_title %}
     {# SNOW-1523: the observation roundel's binoculars, as every roundel's #}
     {# panel shows its roundel's glyph in the shared header.               #}
     {% include "includes/_sheet_header.html" with title=report_form_title icon_template="includes/_icon_observation.html" close_action="dismiss" title_class="text-lg font-semibold" %}

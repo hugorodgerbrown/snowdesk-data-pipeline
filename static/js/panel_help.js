@@ -10,9 +10,13 @@
  * opens on its front.
  *
  *   - THE "?" TURNS IT (`[data-panel-turn]`, on both sides).
- *   - THE BACK FITS ITS WORDS: it rests at the card's FULL detent, which is
- *     as tall as the content up to the room under the date row. The front
- *     comes back at the detent and the place in the list it was left at.
+ *   - THE "?" STAYS UNDER THE THUMB: the back stands exactly as tall as the
+ *     front it turned from, and its words scroll, so a second tap in the same
+ *     place turns it back (SNOW-1766). `data-sheet-height-held` names the
+ *     detent map_sheet.js then leaves alone; a drag still reaches the others.
+ *     The front comes back at the detent and the place in the list it was
+ *     left at. A panel at its peek has no room for words, so it rises to half
+ *     first and stays there.
  *   - NOTHING ELSE CHANGES. No switch, no layer, and the map stays put.
  *   - THE TURN IS TWO QUARTERS (`data-panel-turning`, static/css/map.css):
  *     the sheet turns edge-on, the sides swap, and it turns back. A timer
@@ -80,6 +84,9 @@
     // Closed during the turn: the sides went with it.
     if (sheet.hidden || !partsOf(sheet, side).length) return;
     if (side === 'back') {
+      // Measured from the front, before the sides swap.
+      if (sheet.getAttribute('data-detent') === 'peek') window.pwaPhoneTabs?.rest('half');
+      sheet.setAttribute('data-sheet-height-held', sheet.getAttribute('data-detent') || 'half');
       left.set(sheet, {
         detent: sheet.getAttribute('data-detent') || '',
         scroll: scrollerOf(sheet, 'front')?.scrollTop || 0,
@@ -88,7 +95,10 @@
     partsOf(sheet, 'front').forEach((part) => { part.hidden = side !== 'front'; });
     partsOf(sheet, 'back').forEach((part) => { part.hidden = side !== 'back'; });
     const was = left.get(sheet);
-    window.pwaPhoneTabs?.rest(side === 'back' ? 'full' : was?.detent || 'half');
+    if (side === 'front') {
+      sheet.removeAttribute('data-sheet-height-held');
+      window.pwaPhoneTabs?.rest(was?.detent || 'half');
+    }
     const scroller = scrollerOf(sheet, side);
     if (scroller) scroller.scrollTop = side === 'back' ? 0 : was?.scroll || 0;
     focusOn(sheet, side);
@@ -101,7 +111,6 @@
    */
   function focusOn(sheet, side) {
     const wanted = side === 'back' ? '[role="heading"]' : '[data-panel-turn]';
-    // Avalanche and Weather have a front header for each of their two views.
     const target = /** @type {HTMLElement[]} */ (
       partsOf(sheet, side).flatMap((part) => Array.from(part.querySelectorAll(wanted)))
     ).find((el) => !el.closest('[hidden]'));
