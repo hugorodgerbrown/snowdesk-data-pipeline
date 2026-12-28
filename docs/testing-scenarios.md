@@ -1337,10 +1337,10 @@ pin.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Tap **Weather** | **Weather points** and its switch; **Across the Alps** shut, with the wind in one line; **Your places** with the first three, A to Z, each with its height, sky, high and new snow |
+| 1 | Tap **Weather** | **Weather points** and its switch; **Across the Alps** shut, with the wind in one line; **Your places** open, with every place A to Z, each with its height, sky, high and new snow |
 | 2 | Tap **Across the Alps** | It opens in place: four days of snowfall for the Northern, Inner and Southern Alps, the map's day tinted |
 | 3 | Move the date row a day on | The table and every place follow it; Across the Alps stays open |
-| 4 | Tap **Show all N places**, then the arrow in the header | The panel lists every place, then returns to the first three |
+| 4 | Scroll the panel, then tap **Your places** twice | Every place is in the list; the first tap hides them all, the second brings them back |
 | 5 | Tap a resort, then **‹ Weather** in its sheet | The resort's sheet opens with its snowfall chart; the pill brings the Weather panel back |
 | 6 | Tap the dropped pin's row | The pin's sheet opens; the map does not move |
 | 7 | Move the date row past the forecast | "There is no Alpine forecast for this day" with **Go to today**, which moves the date row back |
@@ -1364,7 +1364,7 @@ through resorts, and bulletin alerts on.
 | Step | Action | Expected Result |
 |------|--------|-----------------|
 | 1 | Tap **Avalanche** | The switches, **Add observation** and **Display settings**, then **Your regions** with the first three, A to Z, each with its danger tile and the resorts it is followed for |
-| 2 | Tap **Show all N regions**, then the arrow in the header | Every region under its country, with who released the bulletin and when; then the first three again. |
+| 2 | Tap **Show all N regions**, then the arrow in the header | Every region under its country, with who released the bulletin and when; then the first three again |
 | 3 | Tap a region, then **‹ Avalanche** in its sheet | The region's bulletin opens on the map's day; the pill brings the panel back |
 | 4 | Move the date row to a day with no bulletin | Each row says there is none, and its tile is a dash |
 | 5 | Tap **Add observation**, then come back and tap **Display settings** | The observation form opens. The bulletin providers and opacity open in a card titled "Display settings", with **Problem terrain** and its two choices one level in |

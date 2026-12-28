@@ -7,9 +7,9 @@ Rendered by apps.map.weather_panel and put in the panel by
 static/js/subject_panel_body.js. Three parts: which days the weather points
 cover, when the map's day is not one; Across the Alps; and Your places.
 
-TWO VIEWS. ``data-panel-view`` says which view an element is in: "first" is
-the panel as it opens, "all" every followed place. A row in both carries
-none. The script shows one view at a time.
+YOUR PLACES IS THE SAME REVEAL, open to begin with: every followed place, A to
+Z, and the panel scrolls (Hugo, 28 Dec 2026). Shut hides them all, so a
+chevron means one thing in this panel.
 
 ACROSS THE ALPS is a ``<details>``, so it opens and shuts with no script:
 open until the reader follows a place, then one row with the wind line
@@ -22,7 +22,6 @@ Context:
   points_until     — the last day they do.
   alps             — weather_panel.AlpsForecast.
   places           — weather_panel.FollowedPlaces.
-  first_places     — how many places the first view lists.
   weather_page_url — the full Alpine forecast, or "" for a reader who
                      cannot open it.
 {% endcomment %}
@@ -31,136 +30,125 @@ Context:
     data-panel-label="{% trans 'Weather' %}"
     data-weather-day="{{ day|date:'Y-m-d' }}"
 >
-    <div data-panel-view="first">
-        {% if not points_cover_day %}
-            <p class="px-2 pb-2 text-sm text-text-2" data-testid="weather-points-window">
-                {% blocktrans with first=today|date:"D j M" last=points_until|date:"D j M" trimmed %}
-                    Weather points cover {{ first }} to {{ last }}.
-                {% endblocktrans %}
-            </p>
-        {% endif %}
-        <details
-            class="group border-t border-border"
-            data-weather-alps
-            data-testid="weather-alps"
-            {% if not places.rows %}open{% endif %}
-        >
+    {% if not points_cover_day %}
+        <p class="px-2 pb-2 text-sm text-text-2" data-testid="weather-points-window">
+            {% blocktrans with first=today|date:"D j M" last=points_until|date:"D j M" trimmed %}
+                Weather points cover {{ first }} to {{ last }}.
+            {% endblocktrans %}
+        </p>
+    {% endif %}
+    <details
+        class="group border-t border-border"
+        data-weather-alps
+        data-testid="weather-alps"
+        {% if not places.rows %}open{% endif %}
+    >
+        <summary class="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-sm px-2 py-2.5 hover-affordance [&::-webkit-details-marker]:hidden">
+            <span class="min-w-0 flex-1">
+                <span class="block text-label font-semibold text-text-1">{% trans "Across the Alps" %}</span>
+                {% if alps.wind_line %}
+                    <span
+                        class="block text-sm text-text-2"
+                        data-testid="weather-alps-wind"
+                    >{{ alps.wind_line }}</span>
+                {% endif %}
+            </span>
+            <span
+                class="flex-none text-text-3 group-open:rotate-180"
+            >{% include "includes/_icon_chevron.html" only %}</span>
+        </summary>
+        <div class="px-2 pb-2">
+            {% if alps.covered %}
+                {% if alps.past %}
+                    {% trans "What happened, per the model" as past_label %}
+                    <p class="pb-2">
+                        {% include "includes/_chip.html" with text=past_label data_testid="weather-alps-past" only %}
+                    </p>
+                {% endif %}
+                <table class="w-full border-collapse text-sm" data-testid="weather-alps-table">
+                    <thead>
+                        <tr class="border-b border-border">
+                            <th scope="col" class="py-2 text-left font-normal text-text-2">
+                                {% trans "Snowfall" %}
+                            </th>
+                            {% for each in alps.table.days %}
+                                <th
+                                    scope="col"
+                                    class="px-1 py-2 text-center font-normal text-text-2 data-shown:bg-accent-tint data-shown:font-semibold data-shown:text-text-1"
+                                    {% if each.selected %}data-shown aria-current="date"{% endif %}
+                                >
+                                    {{ each.day|date:"D j" }}
+                                </th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in alps.table.rows %}
+                            <tr class="border-b border-border" data-band="{{ row.band }}">
+                                <th scope="row" class="py-2 pr-2 text-left font-semibold text-text-1">
+                                    {{ row.name }}
+                                </th>
+                                {% for cell in row.cells %}
+                                    <td
+                                        class="px-1 py-1 text-center data-shown:bg-accent-tint"
+                                        {% if cell.day == day %}data-shown{% endif %}
+                                    >
+                                        {% include "weather_site/_snow_level.html" with level=cell.level icon=cell.icon word=False only %}
+                                    </td>
+                                {% endfor %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% else %}
+                <p class="text-sm text-text-2" data-testid="weather-alps-none">
+                    {% trans "There is no Alpine forecast for this day." %}
+                </p>
+                {% if day != today %}
+                    <button
+                        type="button"
+                        class="flex min-h-11 items-center text-sm font-semibold text-accent hover:text-accent-hover"
+                        data-panel-go-to="{{ today|date:'Y-m-d' }}"
+                    >
+                        {% trans "Go to today" %}
+                    </button>
+                {% endif %}
+            {% endif %}
+            {% if weather_page_url %}
+                <a
+                    href="{{ weather_page_url }}"
+                    class="flex min-h-11 items-center justify-between gap-3 text-sm font-semibold text-accent hover:text-accent-hover"
+                    data-testid="weather-page-link"
+                >
+                    {% trans "Full Alpine forecast" %}
+                    <span
+                        class="flex-none text-text-3"
+                    >{% include "includes/_icon_chevron.html" with svg_class="-rotate-90" only %}</span>
+                </a>
+            {% endif %}
+        </div>
+    </details>
+    {% if places.rows %}
+        <details class="group border-t border-border" data-weather-places data-testid="weather-places-section" open>
             <summary class="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-sm px-2 py-2.5 hover-affordance [&::-webkit-details-marker]:hidden">
-                <span class="min-w-0 flex-1">
-                    <span class="block text-label font-semibold text-text-1">{% trans "Across the Alps" %}</span>
-                    {% if alps.wind_line %}
-                        <span
-                            class="block text-sm text-text-2"
-                            data-testid="weather-alps-wind"
-                        >{{ alps.wind_line }}</span>
-                    {% endif %}
-                </span>
+                <span class="min-w-0 flex-1 text-label font-semibold text-text-1">{% trans "Your places" %}</span>
+                <span class="text-meta text-text-3" data-testid="weather-places-day">{{ day|date:"D j" }}</span>
                 <span
                     class="flex-none text-text-3 group-open:rotate-180"
                 >{% include "includes/_icon_chevron.html" only %}</span>
             </summary>
-            <div class="px-2 pb-2">
-                {% if alps.covered %}
-                    {% if alps.past %}
-                        {% trans "What happened, per the model" as past_label %}
-                        <p class="pb-2">
-                            {% include "includes/_chip.html" with text=past_label data_testid="weather-alps-past" only %}
-                        </p>
-                    {% endif %}
-                    <table class="w-full border-collapse text-sm" data-testid="weather-alps-table">
-                        <thead>
-                            <tr class="border-b border-border">
-                                <th scope="col" class="py-2 text-left font-normal text-text-2">
-                                    {% trans "Snowfall" %}
-                                </th>
-                                {% for each in alps.table.days %}
-                                    <th
-                                        scope="col"
-                                        class="px-1 py-2 text-center font-normal text-text-2 data-shown:bg-accent-tint data-shown:font-semibold data-shown:text-text-1"
-                                        {% if each.selected %}data-shown aria-current="date"{% endif %}
-                                    >
-                                        {{ each.day|date:"D j" }}
-                                    </th>
-                                {% endfor %}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for row in alps.table.rows %}
-                                <tr class="border-b border-border" data-band="{{ row.band }}">
-                                    <th scope="row" class="py-2 pr-2 text-left font-semibold text-text-1">
-                                        {{ row.name }}
-                                    </th>
-                                    {% for cell in row.cells %}
-                                        <td
-                                            class="px-1 py-1 text-center data-shown:bg-accent-tint"
-                                            {% if cell.day == day %}data-shown{% endif %}
-                                        >
-                                            {% include "weather_site/_snow_level.html" with level=cell.level icon=cell.icon word=False only %}
-                                        </td>
-                                    {% endfor %}
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                {% else %}
-                    <p class="text-sm text-text-2" data-testid="weather-alps-none">
-                        {% trans "There is no Alpine forecast for this day." %}
-                    </p>
-                    {% if day != today %}
-                        <button
-                            type="button"
-                            class="flex min-h-11 items-center text-sm font-semibold text-accent hover:text-accent-hover"
-                            data-panel-go-to="{{ today|date:'Y-m-d' }}"
-                        >
-                            {% trans "Go to today" %}
-                        </button>
-                    {% endif %}
-                {% endif %}
-                {% if weather_page_url %}
-                    <a
-                        href="{{ weather_page_url }}"
-                        class="flex min-h-11 items-center justify-between gap-3 text-sm font-semibold text-accent hover:text-accent-hover"
-                        data-testid="weather-page-link"
-                    >
-                        {% trans "Full Alpine forecast" %}
-                        <span
-                            class="flex-none text-text-3"
-                        >{% include "includes/_icon_chevron.html" with svg_class="-rotate-90" only %}</span>
-                    </a>
-                {% endif %}
-            </div>
+            <ul class="divide-y divide-border px-2" data-testid="weather-places">
+                {% for row in places.rows %}
+                    <li>{% include "includes/_place_weather_row.html" with row=row only %}</li>
+                {% endfor %}
+            </ul>
         </details>
-        <div class="flex items-baseline justify-between gap-3 border-t border-border px-2 pt-3 pb-1">
-            <h3 class="text-label font-semibold text-text-1">{% trans "Your places" %}</h3>
-            {% if places.rows %}
-                <p class="text-meta text-text-3" data-testid="weather-places-day">{{ day|date:"D j" }}</p>
-            {% endif %}
-        </div>
-    </div>
-    {% if places.rows %}
-        <ul class="divide-y divide-border px-2" data-testid="weather-places">
-            {% for row in places.rows %}
-                <li {% if forloop.counter > first_places %}data-panel-view="all" hidden{% endif %}>
-                    {% include "includes/_place_weather_row.html" with row=row only %}
-                </li>
-            {% endfor %}
-        </ul>
-        {% if places.has_more %}
-            <div class="border-t border-border" data-panel-view="first">
-                <button
-                    type="button"
-                    class="flex min-h-12 w-full items-center justify-between gap-3 rounded-sm px-2 text-left hover-affordance"
-                    data-panel-show-all
-                >
-                    <span class="flex-none text-sm font-semibold text-accent">
-                        {% blocktrans with n=places.rows|length trimmed %}Show all {{ n }} places{% endblocktrans %}
-                    </span>
-                </button>
-            </div>
-        {% endif %}
     {% else %}
-        <p class="px-2 pb-3 text-sm text-text-2" data-testid="weather-places-none">
-            {% trans "Tap a resort or a village on the map, then its star, to see its weather here." %}
-        </p>
+        <div class="border-t border-border px-2 pt-3 pb-3">
+            <h3 class="pb-1 text-label font-semibold text-text-1">{% trans "Your places" %}</h3>
+            <p class="text-sm text-text-2" data-testid="weather-places-none">
+                {% trans "Tap a resort or a village on the map, then its star, to see its weather here." %}
+            </p>
+        </div>
     {% endif %}
 </div>

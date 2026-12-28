@@ -134,9 +134,10 @@ flag off.
   the weather page's snowfall table for the map's day. Once the reader
   follows a place, "Across the Alps" shuts to one row with its wind line,
   and **Your places** lists each followed resort, village and pin with that
-  day's sky, high and new snow. The first three show, A to Z, then "Show all
-  N places", which turns the panel
-  over to the whole list. The order never follows the figures, so a place is
+  day's sky, high and new snow. They are one list, A to Z, that scrolls,
+  under a reveal like the Alps' that starts open: a chevron hides all or
+  nothing (Hugo, 28 Dec 2026; a reader has 25 at most and usually under
+  five). Until then the first three showed, with "Show all". The order never follows the figures, so a place is
   where it was yesterday. Regions are left out: they have no weather of
   their own, and belong to Avalanche. The panel's content is one fragment
   (`weather_panel.py`, `public:weather_panel_partial`) asked for as the panel

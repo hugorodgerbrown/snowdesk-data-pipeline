@@ -15,9 +15,9 @@ for as the panel opens and again as the day changes:
     opens it (Hugo, 27 Dec 2026).
   - YOUR PLACES. Each saved resort, village and dropped pin with its height,
     sky, high and new snow for the day, A to Z and never by weather, so a
-    place stays where it was yesterday. The first three show, and "Show all"
-    opens the rest in the same panel. A followed region is not a place: it
-    is Avalanche's.
+    place stays where it was yesterday. They are one list that scrolls,
+    under a reveal that starts open (Hugo, 28 Dec 2026). A followed region
+    is not a place: it is Avalanche's.
 
 A place's weather is the curated forecast point nearest it
 (``nearest_forecasts``), read in a fixed number of queries however many
@@ -63,9 +63,6 @@ logger = logging.getLogger(__name__)
 # the map's.
 ALPS_DAYS = 4
 ALPS_DAYS_BEFORE = 1
-
-# How many places the panel's first view lists before "Show all".
-FIRST_PLACES = 3
 
 # Under this the wind is called light, whatever its direction.
 LIGHT_WIND_KMH = 10.0
@@ -128,11 +125,6 @@ class FollowedPlaces:
     """
 
     rows: list[PlaceRow] = field(default_factory=list)
-
-    @property
-    def has_more(self) -> bool:
-        """Return whether the first view leaves any place out."""
-        return len(self.rows) > FIRST_PLACES
 
 
 def wind_line(wind: Wind | None) -> str:
@@ -366,7 +358,6 @@ def weather_panel_partial(request: HttpRequest) -> HttpResponse:
             "points_cover_day": today <= day <= points_until,
             "alps": build_alps(cached_story(), day),
             "places": build_followed_places(favourites, day),
-            "first_places": FIRST_PLACES,
             "weather_page_url": _weather_page_url(request),
         },
     )

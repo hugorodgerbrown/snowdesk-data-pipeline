@@ -18,9 +18,9 @@ Avalanche ends with the reader's regions (_avalanche_panel_body.html,
 SNOW-1751) and Weather with the Alpine forecast and the reader's places
 (_weather_panel_body.html, SNOW-1750). Each is one fragment for the map's day,
 loaded into ``data-subject-body`` by static/js/subject_panel_body.js, which
-also swaps the panel's two views (``data-panel-view``): the first, and the
-whole list. Terrain (SNOW-1749) shows what the steep terrain filter is set to,
-in three rows, and lets the bulletin set it (static/js/terrain_panel.js).
+also swaps Avalanche's two views (``data-panel-view``): the first, and the
+whole list. Weather has one: its list opens in place. Terrain (SNOW-1749)
+shows what the steep terrain filter is set to, in three rows, and lets the bulletin set it (static/js/terrain_panel.js).
 Routes (SNOW-1753) ends with the saved list, drawing and uploading, which
 route_draw.js and routes.js already do. docs/decisions/phones-get-one-bar-by-subject.md.
 
@@ -80,20 +80,11 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
 {% include "includes/_overlay_sheet.html" with id="subject-weather-sheet" aria_label=weather_title scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
 <template id="subject-weather-sheet-template">
     <div data-sheet-drag data-panel-side="front">
-        <div data-panel-view="first">
-            {% include "includes/_sheet_header.html" with title=weather_title icon_template="includes/_icon_cloud.html" actions_template="includes/_panel_help_button.html" close_action="dismiss" title_class="text-lg font-semibold" only %}
-        </div>
-        <div data-panel-view="all" hidden>
-            {% trans "Your places" as weather_places_title %}
-            {% trans "Back to Weather" as weather_back_label %}
-            {% include "includes/_sheet_header.html" with title=weather_places_title back_label=weather_back_label actions_template="includes/_panel_help_button.html" close_action="dismiss" title_class="text-lg font-semibold" only %}
-        </div>
+        {% include "includes/_sheet_header.html" with title=weather_title icon_template="includes/_icon_cloud.html" actions_template="includes/_panel_help_button.html" close_action="dismiss" title_class="text-lg font-semibold" only %}
     </div>
     <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4" data-panel-side="front" data-panel-scroll>
-        <div data-panel-view="first">
-            {% trans "Weather points" as row_weather_points %}
-            {% include "includes/_panel_layer_row.html" with switch="weather" label=row_weather_points icon="cloud" only %}
-        </div>
+        {% trans "Weather points" as row_weather_points %}
+        {% include "includes/_panel_layer_row.html" with switch="weather" label=row_weather_points icon="cloud" only %}
         <div
             class="aria-busy:opacity-60"
             data-subject-body

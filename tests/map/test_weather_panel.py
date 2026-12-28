@@ -217,13 +217,13 @@ class TestAcrossTheAlps:
 
     def test_open_with_no_place(self, reader: Client) -> None:
         """It is what a new reader sees first."""
-        assert re.search(r"<details[^>]*\sopen\b", _get(reader))
+        assert re.search(r"<details[^>]*data-weather-alps[^>]*\sopen\b", _get(reader))
 
     def test_shut_once_a_place_is_followed(self, reader: Client, user: User) -> None:
         """One row, with the wind on it."""
         _follow(user, "Verbier")
         content = _get(reader)
-        assert not re.search(r"<details[^>]*\sopen\b", content)
+        assert not re.search(r"<details[^>]*data-weather-alps[^>]*\sopen\b", content)
         summary = content[content.index("<summary") : content.index("</summary>")]
         assert "Northwesterly winds at 3,000 m" in summary
 
@@ -233,7 +233,7 @@ class TestAcrossTheAlps:
             user=user, region=MicroRegionFactory.create(), location=None, resort=None
         )
         content = _get(reader)
-        assert re.search(r"<details[^>]*\sopen\b", content)
+        assert re.search(r"<details[^>]*data-weather-alps[^>]*\sopen\b", content)
         assert _rows(content) == []
 
     @pytest.mark.parametrize(
@@ -403,25 +403,18 @@ class TestYourPlaces:
         names = [_text(row).split()[0] for row in _rows(_get(reader))]
         assert names == ["andermatt", "Engelberg", "Zermatt", "Unnamed"]
 
-    def test_three_places_show_with_nothing_more(
+    def test_every_place_is_under_an_open_reveal(
         self, reader: Client, user: User
     ) -> None:
-        """Three fit, so there is no row to show more."""
-        for name in ("Arosa", "Davos", "Verbier"):
+        """None is held back: a chevron here hides all of them or none."""
+        for name in "ABCDEFG":
             _follow(user, name)
         content = _get(reader)
-        assert "data-panel-show-all" not in content
-        assert all("data-panel-view" not in row for row in _rows(content))
-
-    def test_more_than_three_fold(self, reader: Client, user: User) -> None:
-        """The rest are in the full list; the row counts them and says no more."""
-        for name, snow in (("A", 1.0), ("B", 2.0), ("C", 0.0), ("D", 22.4), ("E", 3.0)):
-            _follow(user, name, snow=snow)
-        content = _get(reader)
-        folded = ['data-panel-view="all" hidden' in row for row in _rows(content)]
-        assert folded == [False, False, False, True, True]
-        assert "Show all 5 places" in _text(content)
-        assert "Most" not in _text(content)
+        rows = _rows(content)
+        assert len(rows) == 7
+        assert not any("hidden" in row.split(">")[0] for row in rows)
+        assert re.search(r"<details[^>]*data-weather-places[^>]*\sopen\s*>", content)
+        assert "Show all" not in content
 
     def test_an_unnamed_pin_is_listed_last(self, reader: Client, user: User) -> None:
         """It has no name to sort by."""

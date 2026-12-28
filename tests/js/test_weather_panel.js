@@ -4,7 +4,7 @@
  * own tests are test_subject_panel_body.js, filling it.
  *
  * Pinned here:
- *   - the reader's reveal holds over a change of day, until the panel shuts;
+ *   - the reader's reveals hold over a change of day, until the panel shuts;
  *   - a pin's row opens the pin's sheet, once the tap is over.
  */
 
@@ -15,19 +15,14 @@ const URL_ = '/partials/weather-panel/';
 /** The server's fragment for a day, with `places` followed. */
 const answer = (day, { places = 4, extra = '' } = {}) => `
   <div data-weather-day="${day}">
-    <div data-panel-view="first">
-      <details data-weather-alps><summary><span>Across the Alps</span></summary></details>
-      ${extra}
-    </div>
-    <ul>${Array.from({ length: places }, (_, i) => `
-      <li ${i >= 3 ? 'data-panel-view="all" hidden' : ''}>Place ${i}</li>`).join('')}</ul>
-    ${places > 3 ? '<div data-panel-view="first"><button data-panel-show-all>Show all</button></div>' : ''}
+    <details data-weather-alps><summary><span>Across the Alps</span></summary></details>
+    ${extra}
+    <details data-weather-places open><summary><span>Your places</span></summary>
+      <ul>${Array.from({ length: places }, (_, i) => `<li>Place ${i}</li>`).join('')}</ul></details>
   </div>`;
 
 const PANEL = `
-  <div data-panel-view="first" id="first-header">Weather</div>
-  <div data-panel-view="all" id="all-header" hidden>
-    <button data-sheet-view-back>back</button></div>
+  <div>Weather</div>
   <div data-panel-scroll>
     <div data-subject-body data-subject-url="${URL_}" data-subject-error="No luck."><p data-sheet-loading>Loading…</p></div>
   </div>`;
@@ -103,6 +98,22 @@ describe('Across the Alps', () => {
     await shut();
     await open();
     expect($('[data-weather-alps]').open).toBe(false);
+  });
+});
+
+describe('Your places', () => {
+  it('starts open, and stays as the reader set it until the panel shuts', async () => {
+    await open();
+    expect($('[data-weather-places]').open).toBe(true);
+    $('[data-weather-places] summary span').click();
+    await settle();
+    await moveTo('2026-12-28');
+    expect($('[data-weather-places]').open).toBe(false);
+    // Each reveal is its own.
+    expect($('[data-weather-alps]').open).toBe(false);
+    await shut();
+    await open();
+    expect($('[data-weather-places]').open).toBe(true);
   });
 });
 
