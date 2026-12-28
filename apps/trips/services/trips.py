@@ -84,6 +84,7 @@ from apps.locations.services.orphans import delete_location_if_orphaned
 from apps.observations.models import FieldObservation
 from apps.regions.services.track_regions import resolve_track_regions
 from apps.routes.models import Route
+from apps.routes.services.routes import lock_owner
 from apps.routes.services.track_render import (
     copied_timing,
     kept_duration,
@@ -579,6 +580,53 @@ def create_tour(
     enqueue_trip_slope_sampling(trip)
     enqueue_tour_lift_kinds(trip)
     return trip
+
+
+class _AlreadyKept(Exception):
+    """The recording is a trip of the user's already."""
+
+    def __init__(self, trip: Trip) -> None:
+        """Hold the trip.
+
+        Args:
+            trip: The trip it already is.
+
+        """
+        super().__init__()
+        self.trip = trip
+
+
+def keep_recording(user: "User", parsed: "ParsedRoute") -> Trip:
+    """Make a tour from a recording, unless the user has it (SNOW-1762).
+
+    For a file a guest kept on their device, which may be posted twice. The
+    user's own trip that starts at the same moment on the same line stands
+    for it. The look is made again under the user's lock.
+
+    Args:
+        user: The reader who signed in, the organiser.
+        parsed: The parsed file; ``started_at`` must be set.
+
+    Returns:
+        The tour, new or not.
+
+    """
+    held = Trip.objects.filter(
+        created_by=user, started_at=parsed.started_at, points=parsed.points
+    )
+
+    def look_again() -> None:
+        """Stop the write when another post has just made the tour."""
+        lock_owner(user)
+        if trip := held.first():
+            raise _AlreadyKept(trip)
+
+    if trip := held.first():
+        return trip
+    try:
+        return create_tour(user, parsed, inside_transaction=look_again)
+    except _AlreadyKept as kept:
+        return kept.trip
 
 
 # ---------------------------------------------------------------------------

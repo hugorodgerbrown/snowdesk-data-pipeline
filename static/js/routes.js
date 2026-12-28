@@ -20,10 +20,10 @@
  *                                               all: authenticated, OR an
  *                                               anonymous visitor holding a
  *                                               followed share link.
- *   data-routes-upload-eligible="true|false"  — May this request upload:
- *                                               authentication, which is what
- *                                               data-routes-eligible meant on
- *                                               its own before SNOW-764.
+ *   data-routes-upload-eligible="true|false"  — Does this reader have an
+ *                                               account to upload to. Without
+ *                                               one a file is kept on the
+ *                                               device (SNOW-1762).
  *   data-route-create-url="<url>"             — Multipart upload endpoint.
  *   data-route-list-url="<url>"               — The list endpoint.
  *   data-route-rename-url-template="<url>"    — __UUID__-templated rename.
@@ -49,7 +49,9 @@
  * for it.
  *
  * A guest who followed a share link sees it above the routes kept on their
- * own device; its Save still needs an account, and its row says so.
+ * own device; its Save still needs an account, and its row says so. A route
+ * carried over from the GPX Explorer is their own, so its row's Save keeps it
+ * on the device (`[data-route-keep-pending]`).
  *
  * There is no delete URL template, unlike favourites.js: a route row's
  * Remove is a plain HTMX form rendered into the row server-side
@@ -70,8 +72,8 @@
  *   a row for each into [data-routes-device], with no request, so the list is
  *   the same with or without a signal; the note under it says where they are
  *   and links to sign-in. With nothing saved the usual empty clause shows.
- *   Rename and Delete go through window.pwaSavedRoutes. The upload CTA is
- *   removed: that still needs an account.
+ *   Rename and Delete go through window.pwaSavedRoutes, and so does a
+ *   chosen file (SNOW-1762): the server reads it, and the device keeps it.
  *
  * Flow for a guest holding a followed share link (SNOW-764): the same, with
  *   the pending rows from routes:list above their own.
@@ -245,20 +247,20 @@
     '00000000-0000-0000-0000-000000000000',
     '__UUID__',
   );
-  // Two questions since SNOW-764, and keeping them apart is what stops a
-  // signed-out recipient being offered an upload control they cannot use.
-  // IS_ELIGIBLE: there is a list to load. UPLOAD_ELIGIBLE: this visitor may
-  // add to it.
+  // Two questions since SNOW-764. IS_ELIGIBLE: there is a list to load.
+  // HAS_ACCOUNT: the routes are an account's; without one they are kept on
+  // the device (SNOW-1761), an uploaded file's among them (SNOW-1762).
   const IS_ELIGIBLE = btn.dataset.routesEligible === 'true';
-  const UPLOAD_ELIGIBLE = btn.dataset.routesUploadEligible === 'true';
+  const HAS_ACCOUNT = btn.dataset.routesUploadEligible === 'true';
   // The only way an anonymous request is eligible at all is a followed
   // share link, so the pair says "there is something pending" without a
-  // third attribute repeating a fact these two already carry.
-  const SHARE_PENDING = IS_ELIGIBLE && !UPLOAD_ELIGIBLE;
+  // third attribute repeating a fact these two already carry. It ends when
+  // the last of them is saved: routes:list then answers 403.
+  let sharePending = IS_ELIGIBLE && !HAS_ACCOUNT;
 
   // SNOW-879: warm this panel's rows at idle so the FIRST open of a
   // session is instant too, not just the ones after it. Gated on
-  // IS_ELIGIBLE — IS_ELIGIBLE rather than UPLOAD_ELIGIBLE: a visitor holding a pending
+  // IS_ELIGIBLE — IS_ELIGIBLE rather than HAS_ACCOUNT: a visitor holding a pending
   // share has rows to show too (SNOW-764), and they are the rows the link
   // they followed was for.
   // See static/js/panel_rows_cache.js.
@@ -329,7 +331,7 @@
    *
    * With an account the rows load over HTMX from routes:list. A guest's are
    * painted from their device (`paintDevice`), under the rows of a link they
-   * followed when there is one, and the add CTA is removed.
+   * followed when there is one.
    *
    * @returns {void}
    */
@@ -341,17 +343,8 @@
     // SNOW-1262: routes drawn offline, from this device's queue.
     paintPending().catch(function () {});
 
-    if (!UPLOAD_ELIGIBLE) {
-      // Uploading needs an account either way, so the add CTA goes.
-      // With route drawing on it is an item in the header's add menu, so
-      // its <li> goes with it.
-      // SNOW-1479: every add control — the foot's button, the add menu's
-      // Upload item, or the app's + roundel in the header.
-      sheet.querySelectorAll('[data-panel-add]').forEach(function (addButton) {
-        (addButton.closest('li[role="none"]') || addButton).remove();
-      });
-
-      if (SHARE_PENDING) loadRows(true);
+    if (!HAS_ACCOUNT) {
+      if (sharePending) loadRows(true);
       else sheet.querySelector('[data-routes-rows]')?.replaceChildren();
       paintDevice().catch(function () {});
       return;
@@ -392,7 +385,7 @@
    * @returns {void}
    */
   function readAgain() {
-    if (IS_ELIGIBLE) loadRows();
+    if (HAS_ACCOUNT || sharePending) loadRows();
     paintDevice().catch(function () {});
   }
 
@@ -523,6 +516,11 @@
     if (handleFocusClick(event)) return;
     if (handleShareClick(event)) return;
     if (handleRenameClick(event)) return;
+    const keep = target.closest('[data-route-keep-pending]');
+    if (keep) {
+      keepPending(keep);
+      return;
+    }
     if (target.closest('[data-panel-add]')) openPicker();
   });
 
@@ -531,7 +529,7 @@
    * @returns {void}
    */
   function openPicker() {
-    if (!UPLOAD_ELIGIBLE || !uploadInput) return;
+    if (!uploadInput) return;
     // Refuse before the picker rather than after the choice: making
     // somebody find a file, then telling them it cannot be sent, wastes
     // the one action they took. See the header's note on online-only.
@@ -1162,6 +1160,130 @@
     postTourAction(form);
   });
 
+  /** Count an upload that landed.
+   *
+   * SNOW-1230: with whether it followed the example route's walkthrough on
+   * this device — the welcome card's measure.
+   *
+   * @returns {void}
+   */
+  function countUpload() {
+    let afterExample = false;
+    try {
+      afterExample = localStorage.getItem('snowdesk.example.walked') === 'yes';
+    } catch (_) {
+      // Private mode: nothing was recorded.
+    }
+    window.pwaTelemetry?.emit('map.route.created', afterExample ? { after_example: true } : {});
+  }
+
+  /** Show a route just uploaded: its card, then its line on the map.
+   *
+   * The card replaces the panel body — the user's answer to "did that work".
+   * Cloned rather than fetched, the same shape favourites.js and report.js
+   * use for their own creates.
+   *
+   * @param {{id: string, name: string, notice: string, bounds: ?number[],
+   *   editable: boolean}} route `notice`: which track of a multi-track file
+   *   was imported (SNOW-996), or what a guest's file becomes. `editable`:
+   *   whether Edit recording is offered.
+   * @param {?{uploaded: boolean}} detail The announcement's.
+   * @returns {void}
+   */
+  function showNewRoute(route, detail) {
+    const template = document.getElementById('route-confirmation-template');
+    if (template) {
+      sheet.replaceChildren();
+      sheet.appendChild(template.content.cloneNode(true));
+      const slot = sheet.querySelector('[data-route-confirmation-notice]');
+      if (route.notice && slot) {
+        slot.textContent = route.notice;
+        slot.hidden = false;
+      }
+      if (hasRoutesPanel()) sayUnderSwitch(STRINGS['under-routes']);
+      showCardTools(route.editable ? route.id : '');
+      bindCardName(route.id, route.name, RENAME_URL_TEMPLATE, function () {
+        announceRoutesChanged({});
+      });
+    }
+
+    // The map draws the same routes this panel lists, and an upload that
+    // only reached the list is the defect this announcement exists for: the
+    // overlay's source is already installed for anybody who has the layer
+    // switched on, so nothing else would ever put the new line on the map.
+    // map.js owns what it costs, and this module's own listener re-reads the
+    // rows.
+    //
+    // BEFORE the reveal, not after: the reveal may switch the layer on for
+    // somebody who had it off, and the layer wants the new route in its
+    // source by the time it draws.
+    announceRoutesChanged(detail);
+
+    // SNOW-886: switch the routes layer on if the user has it off, then fit
+    // the camera to the track. Same two steps, same order, as pressing an
+    // existing row's name — an upload landing on a map with the routes layer
+    // hidden shows nothing, which reads as an upload that failed. No close:
+    // the card above is this panel's answer and owns its own Close.
+    window.pwaRowFocus?.reveal({
+      overlay: window.pwaRoutesOverlay,
+      coordinates: route.bounds,
+    });
+  }
+
+  /** Keep a guest's chosen file on their device, and show it (SNOW-1762).
+   *
+   * The server reads the file, refusing what an account's upload refuses;
+   * device_routes.js keeps the answer.
+   *
+   * @param {File} file The user's chosen .gpx file.
+   * @returns {Promise<void>}
+   */
+  async function keepFile(file) {
+    let saved = null;
+    try {
+      saved = await window.pwaSavedRoutes.saveFile(file);
+    } catch (_err) {
+      // No answer, or the device refused the write.
+    }
+    if (!saved || !saved.row) {
+      const full = !!saved && saved.status === 'full';
+      showToast(full ? STRINGS['upload-limit'] : uploadFailureMessage(saved ? saved.http : 0));
+      return;
+    }
+    countUpload();
+    openForCard();
+    const row = saved.row;
+    showNewRoute(
+      {
+        id: row.id,
+        name: row.name,
+        notice: saved.notice,
+        bounds: row.feature.properties.bounds || null,
+        editable: false,
+      },
+      null,
+    );
+  }
+
+  /** Keep the GPX Explorer's route on a guest's device (SNOW-1762).
+   *
+   * @param {Element} control The row's Save, off while this runs.
+   * @returns {Promise<void>}
+   */
+  async function keepPending(control) {
+    const button = control.querySelector('button');
+    if (button) button.disabled = true;
+    let saved = null;
+    try {
+      saved = await window.pwaSavedRoutes.savePending();
+    } catch (_err) {
+      // As above.
+    }
+    if (saved && saved.row) return;
+    if (button) button.disabled = false;
+    showToast(STRINGS[saved && saved.status === 'full' ? 'upload-limit' : 'upload-failed']);
+  }
+
   /** POST one chosen file to routes:create, then show what was created.
    *
    * The response row is still not SWAPPED in — the authoritative list is
@@ -1188,11 +1310,15 @@
    * @returns {void}
    */
   function upload(file) {
-    if (!UPLOAD_ELIGIBLE || !CREATE_URL) return;
     if (!networkInUse()) {
       showToast(STRINGS['upload-offline']);
       return;
     }
+    if (window.pwaSavedRoutes?.onDevice()) {
+      keepFile(file);
+      return;
+    }
+    if (!HAS_ACCOUNT || !CREATE_URL) return;
 
     const body = new FormData();
     body.append('file', file);
@@ -1213,18 +1339,7 @@
           showToast(uploadFailureMessage(resp.status));
           return null;
         }
-        // SNOW-1230: whether this upload followed the example route's
-        // walkthrough on this device — the welcome card's measure.
-        let afterExample = false;
-        try {
-          afterExample = localStorage.getItem('snowdesk.example.walked') === 'yes';
-        } catch (_) {
-          // Private mode: nothing was recorded.
-        }
-        window.pwaTelemetry?.emit(
-          'map.route.created',
-          afterExample ? { after_example: true } : {},
-        );
+        countUpload();
         return resp.text();
       })
       // THE CATCH SITS HERE, between the two steps, and not at the end of
@@ -1258,62 +1373,21 @@
           return;
         }
 
-        const bounds = uploadedBounds(html);
-
-        // The confirmation card, replacing the panel body — the user's
-        // answer to "did that work". Cloned rather than fetched, the same
-        // shape favourites.js and report.js use for their own creates.
-        const template = document.getElementById('route-confirmation-template');
-        if (template) {
-          sheet.replaceChildren();
-          sheet.appendChild(template.content.cloneNode(true));
-          // SNOW-996: which track of a multi-track file was imported.
-          const notice = uploadedNotice(html);
-          const slot = sheet.querySelector('[data-route-confirmation-notice]');
-          if (notice && slot) {
-            slot.textContent = notice;
-            slot.hidden = false;
-          }
-          // SNOW-1734: the route's name, editable, from its row's rename
-          // hook (the uuid) and label.
-          if (hasRoutesPanel()) sayUnderSwitch(STRINGS['under-routes']);
-          const parsed = parseAnswer(html);
-          const pencil = parsed ? parsed.querySelector('[data-route-rename]') : null;
-          showCardTools(pencil ? pencil.getAttribute('data-route-rename') || '' : '');
-          bindCardName(
-            pencil ? pencil.getAttribute('data-route-rename') || '' : '',
-            answerLabel(parsed),
-            RENAME_URL_TEMPLATE,
-            function () {
-              announceRoutesChanged({});
-            },
-          );
-        }
-
-        // The map draws the same routes this panel lists, and an upload
-        // that only reached the list is the defect this announcement
-        // exists for: the overlay's source is already installed for
-        // anybody who has the layer switched on, so nothing else would
-        // ever put the new line on the map. map.js owns what it costs, and
-        // this module's own listener re-reads the rows.
-        //
-        // BEFORE the reveal, not after: the reveal may switch the layer on
-        // for somebody who had it off, and the layer wants the new route in
-        // its source by the time it draws.
-        //
-        // Flagged as an upload (SNOW-910) — see announceRoutesChanged.
-        announceRoutesChanged({ uploaded: true });
-
-        // SNOW-886: switch the routes layer on if the user has it off, then
-        // fit the camera to the track. Same two steps, same order, as
-        // pressing an existing row's name — an upload landing on a map with
-        // the routes layer hidden shows nothing, which reads as an upload
-        // that failed. No close: the card above is this panel's answer and
-        // owns its own Close.
-        window.pwaRowFocus?.reveal({
-          overlay: window.pwaRoutesOverlay,
-          coordinates: bounds,
-        });
+        // SNOW-1734: the name's address is its row's rename hook (the uuid).
+        const parsed = parseAnswer(html);
+        const pencil = parsed ? parsed.querySelector('[data-route-rename]') : null;
+        const uuid = pencil ? pencil.getAttribute('data-route-rename') || '' : '';
+        // `uploaded`: the server is still to sample it (SNOW-910).
+        showNewRoute(
+          {
+            id: uuid,
+            name: answerLabel(parsed),
+            notice: uploadedNotice(html),
+            bounds: uploadedBounds(html),
+            editable: true,
+          },
+          { uploaded: true },
+        );
       })
       // The confirmation step's own catch, and it says NOTHING on purpose.
       // Everything above it is presentation for an upload that has already
@@ -1358,6 +1432,13 @@
     document.addEventListener(name, function (event) {
       const rows = sheet.querySelector('[data-routes-rows]');
       if (!rows || !event.detail || event.detail.target !== rows) return;
+      if (sharePending && event.detail.xhr?.status === 403) {
+        // The link's route, or the GPX Explorer's, has been saved or has
+        // gone: what is left is the device's own.
+        sharePending = false;
+        paintDevice().catch(function () {});
+        return;
+      }
       paintCachedRows(rows).then(function (painted) {
         if (!painted) showListFailure(rows);
       });
@@ -1412,8 +1493,8 @@
     rows.querySelectorAll('[data-overflow-menu]').forEach(function (menu) {
       menu.remove();
     });
-    rows.querySelectorAll('[data-row-claimed]').forEach(function (form) {
-      form.remove();
+    rows.querySelectorAll('[data-row-claimed], [data-route-keep-pending]').forEach(function (save) {
+      save.remove();
     });
     const line = document.createElement('p');
     line.className = 'mt-3 text-xs text-text-3 font-mono';
@@ -1524,7 +1605,7 @@
     const container = /** @type {HTMLElement|null} */ (sheet.querySelector('[data-routes-pending]'));
     const queue = window.pwaMutationQueue;
     if (!container) return;
-    const listed = UPLOAD_ELIGIBLE && queue && queue.list
+    const listed = HAS_ACCOUNT && queue && queue.list
       ? await queue.list({ kind: ROUTE_CREATE_KIND })
       : [];
     // SNOW-1262: a refused row whose key was acknowledged anyway landed —
@@ -1666,7 +1747,7 @@
       if (link) window.snowdeskSigninCta?.bindNext(link, link.getAttribute('data-signin-url'));
     }
     // Nothing here and no followed link either: the usual empty clause.
-    if (SHARE_PENDING) return;
+    if (sharePending) return;
     const empty = /** @type {HTMLTemplateElement|null} */ (
       document.getElementById('route-device-empty-template')
     );

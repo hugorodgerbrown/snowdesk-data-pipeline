@@ -103,7 +103,6 @@
   // signed-out link comes back to /map/?route_upload=1. Which of the two
   // Saves a pending feature gets is pwaRouteUploadCore.saveUrlsFor's.
   const ROUTE_UPLOAD_CLAIM_URL = mapEl.dataset.routeUploadClaimUrl || null;
-  const ROUTE_UPLOAD_SIGNIN_URL = mapEl.dataset.routeUploadSigninUrl || null;
   const ROUTES_UPLOAD_ELIGIBLE = mapEl.dataset.routesUploadEligible === 'true';
   // SNOW-828: where a ``?trip=`` / ``?trip_share=`` arrival fetches its
   // geometry from. Keyed by the identifier space each parameter carries, so
@@ -13194,7 +13193,6 @@
           claimTemplate: ROUTE_CLAIM_URL_TEMPLATE,
           uploadClaimUrl: ROUTE_UPLOAD_CLAIM_URL,
           signinUrl: ROUTES_SIGNIN_URL,
-          uploadSigninUrl: ROUTE_UPLOAD_SIGNIN_URL,
         });
       } else {
         saveUrls = { claim: null, signin: ROUTES_SIGNIN_URL };
@@ -13213,7 +13211,9 @@
 
       // Signed out: the way in, not a dead button. Same treatment the four
       // UGC panels give an ineligible visitor.
-      if (!ROUTES_UPLOAD_ELIGIBLE) {
+      // SNOW-1762: a guest keeps the GPX Explorer's route on their device.
+      const keptHere = props.upload === true && !!window.pwaSavedRoutes?.onDevice();
+      if (!ROUTES_UPLOAD_ELIGIBLE && !keptHere) {
         if (!saveUrls.signin) return null;
         const link = document.createElement('a');
         link.href = saveUrls.signin;
@@ -13227,12 +13227,28 @@
         return link;
       }
 
-      if (!saveUrls.claim || !window.pwaShare) return null;
+      if (!keptHere && (!saveUrls.claim || !window.pwaShare)) return null;
       const claimUrl = saveUrls.claim;
 
       const button = document.createElement('button');
       button.type = 'button';
       button.className = ROUTE_CLAIM_CTA_CLASS;
+      if (keptHere) {
+        button.textContent = MAP_STRINGS['route-save'];
+        button.addEventListener('click', async function () {
+          button.disabled = true;
+          const saved = await window.pwaSavedRoutes.savePending().catch(() => null);
+          if (saved?.row) {
+            // It is a saved route now, drawn as one.
+            window.pwaRouteRail?.close();
+            return;
+          }
+          button.disabled = false;
+          button.textContent =
+            MAP_STRINGS[saved?.status === 'full' ? 'route-save-limit' : 'route-save-failed'];
+        });
+        return button;
+      }
       // SNOW-1562: a carried-over track with times is saved as a tour.
       let keys = self.pwaRouteUploadCore
         ? self.pwaRouteUploadCore.saveStringKeys(props)

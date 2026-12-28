@@ -21,7 +21,6 @@ const URLS = {
   claimTemplate: '/routes/partials/share/__TOKEN__/claim/',
   uploadClaimUrl: '/routes/partials/upload/claim/',
   signinUrl: '/account/sign-in/',
-  uploadSigninUrl: '/account/sign-in/?next=%2Fmap%2F%3Froute_upload%3D1',
 };
 
 describe('consume', () => {
@@ -59,10 +58,10 @@ describe('consume', () => {
 });
 
 describe('saveUrlsFor', () => {
-  it('sends an upload to its own claim and its own sign-in', () => {
+  it('sends an upload to its own claim', () => {
     expect(core.saveUrlsFor({ token: 'upload', pending: true, upload: true }, URLS)).toEqual({
       claim: '/routes/partials/upload/claim/',
-      signin: '/account/sign-in/?next=%2Fmap%2F%3Froute_upload%3D1',
+      signin: '/account/sign-in/',
     });
   });
 
@@ -80,17 +79,11 @@ describe('saveUrlsFor', () => {
     expect(urls.claim).not.toContain('/share/');
   });
 
-  it('falls back to the bare sign-in when the page carries no upload one', () => {
-    const urls = core.saveUrlsFor({ upload: true }, { ...URLS, uploadSigninUrl: null });
-    expect(urls.signin).toBe('/account/sign-in/');
-  });
-
   it('offers nothing the page does not carry', () => {
     const none = {
       claimTemplate: null,
       uploadClaimUrl: null,
       signinUrl: null,
-      uploadSigninUrl: null,
     };
     expect(core.saveUrlsFor({ upload: true }, none)).toEqual({ claim: null, signin: null });
     expect(core.saveUrlsFor({ token: 'tok' }, none)).toEqual({ claim: null, signin: null });

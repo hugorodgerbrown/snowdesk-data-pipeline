@@ -5268,19 +5268,20 @@ def test_a_gated_row_goes_with_its_gate() -> None:
         ],
         "weather": ["weather"],
         "terrain": [],
-        "routes": ["routes", "saved-routes"],
+        "routes": ["routes", "saved-routes", "upload-route"],
     }
 
 
 @pytest.mark.django_db
-def test_a_guest_can_draw_but_not_upload() -> None:
-    """Drawing works signed out; a file needs an account (SNOW-1753)."""
+def test_a_guest_can_draw_and_upload() -> None:
+    """Both work signed out; Your season is an account's (SNOW-1762)."""
     content = _subject_map(signed_in=False)
     assert _panel_rows(content, "routes") == [
         "ski_tours",
         "routes",
         "saved-routes",
         "draw-route",
+        "upload-route",
     ]
     # What the two rows need: the drawing surface and the tours' feed.
     assert 'id="route-draw-config"' in content

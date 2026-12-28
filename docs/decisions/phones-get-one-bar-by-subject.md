@@ -36,8 +36,8 @@ flag off.
 - **Routes is what the map draws, then what you can do** (SNOW-1753). The
   switches come first, then Saved routes, Draw a route and Upload GPX. The SAC
   switch presses the routes' own tick, not the ski touring master: summits
-  stay in Layers, and never turn the tab blue. Drawing is for guests too; a
-  file needs an account, so its row is left out for them.
+  stay in Layers, and never turn the tab blue. Drawing and
+  uploading are for guests too (SNOW-1761, 1762).
 - **An upload shows its line and names its switch.** A file with no times
   becomes a route under Your routes. A recording becomes a trip under Your
   season, which draws one day only, so the date row moves to the trip's day

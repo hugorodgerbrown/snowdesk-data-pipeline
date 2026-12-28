@@ -171,16 +171,9 @@ intro, on the map page only (show_intro).
         {# Not true with the phone's bar by subject (SNOW-1756). #}
         <span data-phone-gate="out">{% trans "The example is in the “?” menu if you want it again." %}</span>
     </p>
-    {% if routes_upload_eligible %}
-        <button type="button" class="map-example-finish-btn map-example-finish-btn--primary" data-example-upload>
-            {% trans "Upload your own GPX" %}
-        </button>
-    {% else %}
-        <a
-            href="{{ example_upload_signin_url }}"
-            class="map-example-finish-btn map-example-finish-btn--primary"
-        >{% trans "Continue with email to upload" %}</a>
-    {% endif %}
+    <button type="button" class="map-example-finish-btn map-example-finish-btn--primary" data-example-upload>
+        {% trans "Upload your own GPX" %}
+    </button>
     <button type="button" class="map-example-finish-btn" data-example-resort>{% trans "Find a resort" %}</button>
     <button type="button" class="map-example-finish-btn map-example-finish-btn--quiet" data-example-done>
         {% trans "Done" %}

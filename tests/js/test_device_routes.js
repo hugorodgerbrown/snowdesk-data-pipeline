@@ -21,6 +21,7 @@ const URLS = {
   preview: '/r/preview/',
   tour: '/r/tours/__UUID__/',
   'tour-terrain': '/r/tours/__UUID__/terrain/',
+  file: '/r/device/file/',
   import: '/r/device/import/',
 };
 const FEED = '/r/routes.geojson';
@@ -32,6 +33,15 @@ const tour = (uuid, extra = {}) => ({
   geometry: { type: 'LineString', coordinates: POINTS },
   properties: { tour: true, tour_uuid: uuid, name: `Tour ${uuid}`, distance_m: 900, bounds: [7, 46, 7.01, 46.01], ...extra },
 });
+/** What `routes:device_file` answers. */
+const read = (track, extra = {}) => ({
+  feature: { type: 'Feature', geometry: { type: 'LineString', coordinates: POINTS }, properties: { draft: true, name: 'Morning', distance_m: 900 } },
+  track,
+  notice: '',
+  ...extra,
+});
+const gpx = new File(['<gpx/>'], 'm.gpx');
+const fields = (call) => Object.fromEntries(call[1].body.entries());
 const line = (extra = {}) => ({ points: POINTS, name: 'Mine', feature: null, distance_m: 1300, bounds: [7, 46, 7.01, 46.01], ...extra });
 
 /** @type {[EventTarget, string, any][]} What the module bound, to unbind. */
@@ -126,6 +136,68 @@ describe('a guest keeps', () => {
     const all = await Promise.all(['a', 'b', 'c'].map((uuid) => routes.saveTour(tour(uuid))));
     expect(all.map((saved) => saved.status)).toEqual(['saved', 'saved', 'full']);
     expect(await stored()).toHaveLength(2);
+  });
+});
+
+describe('a GPX file (SNOW-1762)', () => {
+  it('is read by the server and kept here, once', async () => {
+    const routes = await load();
+    fetchMock.mockImplementation(async () => json(read('t1', { notice: 'Becomes a trip.' })));
+    const saved = await routes.saveFile(gpx);
+    expect(saved).toMatchObject({ status: 'saved', notice: 'Becomes a trip.', row: { kind: 'file', name: 'Morning', track: 't1', build: 'b2' } });
+    expect(fetchMock.mock.calls[0][0]).toBe(URLS.file);
+    expect(fields(fetchMock.mock.calls[0]).file).toBeInstanceOf(File);
+    expect((await routes.saveFile(gpx)).row.id).toBe(saved.row.id);
+    expect(await stored()).toHaveLength(1);
+  });
+
+  it('the server refuses keeps nothing, and says which refusal', async () => {
+    const routes = await load();
+    fetchMock.mockImplementation(async () => json({}, 413));
+    expect(await routes.saveFile(gpx)).toMatchObject({ status: 'refused', http: 413, row: null });
+    expect(await stored()).toEqual([]);
+  });
+
+  it('past the limit is not kept', async () => {
+    const routes = await load({ limit: 1 });
+    await routes.saveLine(line());
+    fetchMock.mockImplementation(async () => json(read('t1')));
+    expect((await routes.saveFile(gpx)).status).toBe('full');
+  });
+
+  it('from the Explorer leaves the session once it is here', async () => {
+    const routes = await load({ followed: true });
+    fetchMock.mockImplementation(async (_url, init) => {
+      const dropped = init.body.has('drop');
+      if (dropped) expect(await stored()).toHaveLength(1);
+      return json(dropped ? {} : read('t1'));
+    });
+    await routes.savePending();
+    expect(fetchMock.mock.calls.map(fields)).toEqual([{ pending: '1' }, { drop: '1' }]);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(window.MapSheet.toast).not.toHaveBeenCalled();
+  });
+
+  it('from the Explorer is one route when the session could not let go of it', async () => {
+    const routes = await load({ followed: true });
+    window.pwaSavedPlaces.tellOnce.mockResolvedValue(false);
+    fetchMock.mockImplementation(async (_url, init) => {
+      if (init.body.has('drop')) throw new TypeError('no signal');
+      return json(read('t1'));
+    });
+    const first = await routes.savePending();
+    const again = await routes.savePending();
+    expect(again.row.id).toBe(first.row.id);
+    expect(await stored()).toHaveLength(1);
+    expect(window.MapSheet.toast).toHaveBeenLastCalledWith('Route saved.');
+  });
+
+  it('from the Explorer stays in the session when it is not kept', async () => {
+    const routes = await load({ limit: 0 });
+    fetchMock.mockImplementation(async () => json(read('t1')));
+    expect((await routes.savePending()).row).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(changed).not.toHaveBeenCalled();
   });
 });
 
@@ -226,6 +298,17 @@ describe('a row behind this version of the app', () => {
     expect(changed).not.toHaveBeenCalled();
   });
 
+  it('from a file is asked about by its track', async () => {
+    await window.pwaDb.put(STORE, { ...window.pwaDeviceRoutesCore.fileRow(read('t1'), { id: 'f', now: 1, build: 'b1' }), name: 'Mine' });
+    const again = read('t1');
+    again.feature.properties.ascent_m = 700;
+    fetchMock.mockImplementation(async () => json(again));
+    await load();
+    await settle();
+    expect(fields(fetchMock.mock.calls[0])).toEqual({ track: 't1' });
+    expect((await stored())[0]).toMatchObject({ name: 'Mine', build: 'b2', feature: { properties: { ascent_m: 700 } } });
+  });
+
   it('waits when the server refuses, and the rest wait with it', async () => {
     await put('sac-1');
     await put('sac-2');
@@ -248,6 +331,11 @@ describe('the point card\'s rows', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('/r/tours/sac-1/terrain/');
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ points: POINTS, rows: true });
     expect(await routes.terrain('nobody')).toEqual([]);
+
+    fetchMock.mockImplementation(async () => json(read('t1', { rows: [{ i: 1 }] })));
+    const file = await routes.saveFile(gpx);
+    expect(await routes.terrain(file.row.id)).toEqual([{ i: 1 }]);
+    expect(fields(fetchMock.mock.calls.at(-1))).toEqual({ track: 't1', rows: '1' });
   });
 });
 
@@ -299,6 +387,17 @@ describe('signing in', () => {
     fetchMock.mockImplementation(async () => json({ uuid: 'x' }));
     window.dispatchEvent(new Event('online'));
     await vi.waitFor(async () => expect(await ids()).toEqual([]));
+  });
+
+  it('says so when a file became a trip', async () => {
+    const trips = vi.fn();
+    document.addEventListener('snowdesk:trips-changed', trips);
+    await window.pwaDb.put(STORE, { ...window.pwaDeviceRoutesCore.fileRow(read('t1'), { id: 'f', now: 1, build: 'b2' }) });
+    fetchMock.mockImplementation(async () => json({ uuid: 'x', trip: true }));
+    await load({ user: 'user-a' });
+    await vi.waitFor(() => expect(trips).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(calls(URLS.import)[0][1].body)).toEqual({ kind: 'file', track: 't1', name: 'Morning', account: 'user-a' });
+    document.removeEventListener('snowdesk:trips-changed', trips);
   });
 
   it('never sends a route another account has claimed', async () => {

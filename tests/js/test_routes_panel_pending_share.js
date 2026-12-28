@@ -10,9 +10,10 @@
  *                                 (test_routes_panel.js)
  *   neither                     → the guest's own rows, from the device
  *                                 (test_routes_panel_anonymous.js)
- *   eligible, cannot upload     → HERE. They were sent a route, so there
+ *   eligible, no account        → HERE. They were sent a route, so there
  *                                 ARE rows; saving one still needs an
- *                                 account.
+ *                                 account. One carried over from the GPX
+ *                                 Explorer is theirs to keep (SNOW-1762).
  *
  * What this file pins is that the server's rows load and stay: a guest's own
  * routes are painted from the device beside them (SNOW-1761), never in their
@@ -34,6 +35,7 @@ document.body.innerHTML = `
           data-route-list-url="/routes/partials/list/?variant=map"
           data-route-rename-url-template="/routes/partials/__UUID__/rename/"></button>
   <div id="route-sheet" hidden></div>
+  <div id="map-sheet-toast" class="hidden"><span data-toast-body></span></div>
   <template id="route-list-template">
     <div>
       <div data-routes-rows><p>Loading your routes…</p></div>
@@ -56,14 +58,13 @@ globalThis.htmx = { ajax: vi.fn(() => Promise.resolve()), process: vi.fn() };
 
 await import('../../static/js/device_routes_core.js');
 let kept = [];
-window.pwaSavedRoutes = { onDevice: () => true, list: async () => kept, remove: async () => true };
+window.pwaSavedRoutes = { onDevice: () => true, list: async () => kept, remove: async () => true, savePending: vi.fn() };
 await import('../../static/js/routes.js');
 // SNOW-1520: the roundel's tap is Saved's (window.pwaSavedPanel.openAt).
 await import('../../static/js/saved_panel.js');
 
 const btn = document.getElementById('route-add-btn');
 const sheet = document.getElementById('route-sheet');
-const uploadInput = document.getElementById('route-upload-input');
 
 beforeEach(() => {
   globalThis.htmx.ajax.mockClear();
@@ -101,24 +102,48 @@ describe('a signed-out visitor holding a pending share', () => {
     expect(sheet.querySelector('[data-routes-rows]').textContent).toBe('Loading your routes…');
     expect(sheet.querySelector('[data-routes-device-note]').hidden).toBe(false);
   });
+});
 
-  it('still removes the add CTA — uploading needs an account', () => {
+describe('a route carried over from the GPX Explorer (SNOW-1762)', () => {
+  /** Open the panel on the row routes:list answers, and press its Save. */
+  async function press(answer) {
+    window.pwaSavedRoutes.savePending.mockImplementation(answer);
     btn.click();
+    sheet.querySelector('[data-routes-rows]').innerHTML =
+      '<div data-route-keep-pending><button type="button">Save route</button></div>';
+    const button = sheet.querySelector('[data-route-keep-pending] button');
+    button.click();
+    expect(button.disabled).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return button;
+  }
 
-    expect(sheet.querySelector('[data-panel-add]')).toBeNull();
+  it('is kept on the device by its Save', async () => {
+    await press(async () => ({ status: 'saved', row: { id: 'r' } }));
+    expect(window.pwaSavedRoutes.savePending).toHaveBeenCalledTimes(1);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
-  it('does not open the file picker if an add CTA is present anyway', () => {
+  it.each([
+    ['the device is full', async () => ({ status: 'full', row: null }), /limit/],
+    ['there is no answer', async () => { throw new TypeError('no signal'); }, /Try again/],
+  ])('says so and can be pressed again when %s', async (_when, answer, words) => {
+    const button = await press(answer);
+    expect(button.disabled).toBe(false);
+    expect(document.getElementById('map-sheet-toast').textContent).toMatch(words);
+  });
+
+  // Last: from here on the session holds nothing.
+  it('leaves the device\'s own list once the session holds none', async () => {
+    kept = [{ id: 'mine', name: 'Mine', feature: { properties: {} } }];
     btn.click();
     const rows = sheet.querySelector('[data-routes-rows]');
-    const cta = document.createElement('button');
-    cta.setAttribute('data-panel-add', '');
-    rows.appendChild(cta);
-    const picker = vi.spyOn(uploadInput, 'click');
+    document.dispatchEvent(new CustomEvent('htmx:responseError', { detail: { target: rows, xhr: { status: 403 } } }));
+    await vi.waitFor(() => expect(sheet.querySelector('[data-route-device-key="mine"]')).not.toBeNull());
 
-    cta.click();
-
-    expect(picker).not.toHaveBeenCalled();
-    picker.mockRestore();
+    expect(rows.textContent).toBe('');
+    globalThis.htmx.ajax.mockClear();
+    document.dispatchEvent(new CustomEvent('snowdesk:routes-changed'));
+    expect(globalThis.htmx.ajax).not.toHaveBeenCalled();
   });
 });

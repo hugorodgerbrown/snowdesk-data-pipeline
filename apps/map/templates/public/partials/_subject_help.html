@@ -99,11 +99,13 @@ Parameters (passed via {% include … with … only %}):
                 {% trans "Tap points on the map to make a line, then save it." as text %}
                 {% include "includes/_panel_help_entry.html" with icon="pencil" label=name text=text covers="draw-route" only %}
             {% endif %}
+            {% trans "Upload GPX" as name %}
             {% if routes_upload_eligible %}
-                {% trans "Upload GPX" as name %}
                 {% trans "A file with no times becomes a route. A file with times is a day you skied, so it becomes a trip under Your season." as text %}
-                {% include "includes/_panel_help_entry.html" with icon="plus" label=name text=text covers="upload-route" only %}
+            {% else %}
+                {% trans "Adds a line from a .gpx file, and keeps it on this device. A file with times is a day you skied, so it becomes a trip when you sign in." as text %}
             {% endif %}
+            {% include "includes/_panel_help_entry.html" with icon="plus" label=name text=text covers="upload-route" only %}
         {% elif subject == "saved" %}
             {% trans "Places" as name %}
             {% if user.is_authenticated %}

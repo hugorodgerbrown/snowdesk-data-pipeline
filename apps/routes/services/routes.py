@@ -19,7 +19,7 @@ the LINE IT SITS ON MATTERS: after the transaction, never inside it. See
 ``apps.routes.services.slope_segments.enqueue_route_slope_sampling``.
 
 The cap itself is two functions — ``_assert_under_cap`` and
-``_locked_cap_recheck`` — rather than the pair of inline blocks
+``lock_owner`` — rather than the pair of inline blocks
 ``create_route`` carried until SNOW-764. There is now a SECOND way a Route
 row is written (claiming a share, in ``shares.py``), and a cap enforced by
 copy-pasted arithmetic is a cap that eventually differs between the two
@@ -43,7 +43,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils.formats import date_format
-from django.utils.translation import gettext
+from django.utils.translation import gettext, ngettext
 
 from apps.regions.services.track_regions import resolve_track_regions
 from apps.routes.models import Route
@@ -92,7 +92,7 @@ def _assert_under_cap(user: "User") -> None:
     its own, which is fine because it is not the enforcement — it is the
     early exit that keeps expensive work (parsing a multi-megabyte GPX,
     copying a shared route's geometry) from happening for a row that
-    cannot be stored. ``_locked_cap_recheck`` below is what actually
+    cannot be stored. Asking again under ``lock_owner`` is what actually
     enforces the cap.
 
     Args:
@@ -110,36 +110,21 @@ def _assert_under_cap(user: "User") -> None:
         )
 
 
-def _locked_cap_recheck(user: "User") -> None:
-    """Lock the user row, then re-check the cap. Call inside ``atomic()``.
+def lock_owner(user: "User") -> None:
+    """Lock the user row, so one route at a time is added to it.
 
-    Locking first is what makes the cap hold under concurrency (SNOW-465's
-    ``create_favourite`` is the precedent). A bare ``count()`` takes no
-    lock, so under PostgreSQL READ COMMITTED two requests could both read
-    below the cap and both insert, exceeding it. ``select_for_update()``
-    makes the second transaction block until the first commits, so its
-    count reflects the first insert. On SQLite (tests) ``FOR UPDATE`` is a
-    silent no-op, which is why this is argued rather than demonstrated
-    here.
+    The caller then asks ``_assert_under_cap`` again. Locking first is what
+    makes the cap hold under concurrency (SNOW-465's ``create_favourite`` is
+    the precedent). A bare ``count()`` takes no lock, so under PostgreSQL
+    READ COMMITTED two requests could both read below the cap and both
+    insert. ``select_for_update()`` makes the second transaction block until
+    the first commits, so its count reflects the first insert. On SQLite
+    (tests) ``FOR UPDATE`` is a silent no-op, which is why this is argued
+    rather than demonstrated here.
 
     The lock is taken on the USER row rather than on the routes: the thing
     being serialised is "how many routes does this user have", and there is
     no row to lock for a route that does not exist yet.
-
-    Args:
-        user: The user about to gain a route.
-
-    Raises:
-        RouteLimitReached: When the user already holds
-            ``settings.ROUTES_MAX_PER_USER`` routes.
-
-    """
-    lock_owner(user)
-    _assert_under_cap(user)
-
-
-def lock_owner(user: "User") -> None:
-    """Lock the user row, so one route at a time is added to it.
 
     Args:
         user: The user about to gain a route. Call inside ``atomic()``.
@@ -169,6 +154,28 @@ class TrackImport:
 
     count: int
     position: int
+
+    @property
+    def notice(self) -> str:
+        """Which track was imported, in words; "" for a file of one.
+
+        ``count`` covers every track in the file, usable or not (Hugo,
+        2 Nov 2026), so an empty first track reads "track 2 of 2".
+        """
+        if self.count <= 1:
+            return ""
+        # Plural-selected even though N > 1 here: other locales have more forms.
+        if self.position == 1:
+            return ngettext(
+                "Imported the first of %(count)s track",
+                "Imported the first of %(count)s tracks",
+                self.count,
+            ) % {"count": self.count}
+        return ngettext(
+            "Imported track %(position)s of %(count)s",
+            "Imported track %(position)s of %(count)s",
+            self.count,
+        ) % {"position": self.position, "count": self.count}
 
 
 def create_route(user: "User", raw: bytes, source_filename: str = "") -> Route:
@@ -247,6 +254,7 @@ def save_parsed_route(
     *,
     source: str = Route.Source.GPX,
     crossed_regions: list[str] | None = None,
+    unless: "RouteQuerySet | None" = None,
 ) -> Route:
     """Store an already-parsed GPX track as a Route for the given user.
 
@@ -275,15 +283,20 @@ def save_parsed_route(
         crossed_regions: The regions the track crosses, when the caller
             has resolved them already (Save as line names the line from
             them); resolved here when None.
+        unless: Routes any one of which stands for this one (SNOW-1762), as
+            ``write_route_copy`` takes it.
 
     Returns:
-        The newly created Route.
+        The newly created Route, or the first of ``unless``.
 
     Raises:
         RouteLimitReached: When the user already holds
             ``settings.ROUTES_MAX_PER_USER`` routes.
 
     """
+    if existing := _first_of(unless):
+        return existing
+
     # SNOW-945: the regions the track crosses, resolved outside the
     # transaction for the same reason the parse is.
     # SNOW-1732: a copy of a kept line is resolved stretch by stretch.
@@ -294,7 +307,10 @@ def save_parsed_route(
     )
 
     with transaction.atomic():
-        _locked_cap_recheck(user)
+        lock_owner(user)
+        if existing := _first_of(unless):
+            return existing
+        _assert_under_cap(user)
         route = Route.objects.create(
             user=user,
             source=source,

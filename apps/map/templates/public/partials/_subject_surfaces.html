@@ -169,10 +169,8 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
                 {% trans "Draw a route" as row_draw_route %}
                 {% include "includes/_panel_layer_row.html" with lead="draw-route" label=row_draw_route icon="pencil" only %}
             {% endif %}
-            {% if routes_upload_eligible %}
-                {% trans "Upload GPX" as row_upload_gpx %}
-                {% include "includes/_panel_layer_row.html" with lead="upload-route" label=row_upload_gpx icon="plus" only %}
-            {% endif %}
+            {% trans "Upload GPX" as row_upload_gpx %}
+            {% include "includes/_panel_layer_row.html" with lead="upload-route" label=row_upload_gpx icon="plus" only %}
         </div>
     </div>
     {% trans "How Routes works" as routes_help_title %}

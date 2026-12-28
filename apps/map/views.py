@@ -60,10 +60,7 @@ from apps.public.season_calendar import (
 )
 from apps.regions.models import MicroRegion
 from apps.routes.models import Route, RouteShare
-from apps.routes.services.pending_uploads import (
-    pending_upload,
-    signin_url as upload_signin_url,
-)
+from apps.routes.services.pending_uploads import pending_upload
 from apps.routes.services.shares import pending_tokens
 from apps.suunto.services import has_connection as has_suunto_connection, suunto_enabled
 
@@ -926,11 +923,10 @@ def _routes_context(request: HttpRequest) -> dict[str, Any]:
         ``route_create_url``, ``route_list_url``,
         ``route_rename_url_template``, ``route_share_url_template``,
         ``route_stop_url_template`` (SNOW-1733), ``route_claim_url_template``,
-        ``route_upload_claim_url``,
-        ``route_upload_signin_url``, ``route_delete_url_template``,
+        ``route_upload_claim_url``, ``route_delete_url_template``,
         ``route_name_max_length``, ``routes_geojson_url``,
-        ``trip_lines_url`` (SNOW-1731), ``routes_signin_url``,
-        ``example_upload_signin_url`` and ``route_share_dismiss_url_template``.
+        ``trip_lines_url`` (SNOW-1731), ``routes_signin_url`` and
+        ``route_share_dismiss_url_template``.
 
     """
     # __UUID__ placeholder, mirroring _favourites_context — reverse with a
@@ -982,10 +978,8 @@ def _routes_context(request: HttpRequest) -> dict[str, Any]:
         ).replace(str(dummy_uuid), "__UUID__"),
         "route_claim_url_template": reverse("routes:share_claim", args=["__TOKEN__"]),
         # SNOW-1542: the pending upload's Save, which names nothing (the
-        # claim reads the session), and its signed-out link, which comes
-        # back to /map/?route_upload=1 so the route is framed again.
+        # claim reads the session).
         "route_upload_claim_url": reverse("routes:upload_claim"),
-        "route_upload_signin_url": upload_signin_url(),
         # SNOW-1018: rail one's Delete. The routes ROW needs no delete
         # template (its Remove is a server-rendered HTMX form, as the
         # docstring says), but the rail below the map is filled by JS for
@@ -1007,15 +1001,6 @@ def _routes_context(request: HttpRequest) -> dict[str, Any]:
         # has no trips, and the endpoint 403s.
         "trip_lines_url": reverse("trips:lines_geojson"),
         "routes_signin_url": reverse("accounts:sign_in"),
-        # SNOW-1244: the example walkthrough's finish card. One page for new
-        # and returning visitors, and the link comes back to the routes
-        # panel, which is where an upload starts.
-        "example_upload_signin_url": "{}?{}".format(
-            reverse("accounts:sign_in"),
-            urlencode(
-                {"next": f"{reverse('public:map')}?panel=routes", "intent": "upload"}
-            ),
-        ),
         # SNOW-1230: where the example walkthrough drops the example from
         # the session when it is exited or finished. Token-templated as the
         # claim URL above is; a reverse, so no query.

@@ -13,11 +13,11 @@ Ordered by how much work each takes, so the least is first (Hugo,
   * Create a route — draw one, snapping to existing routes where there are
     any (``data-route-draw-start``, static/js/route_draw.js).
   * Upload a GPX — ``data-panel-add``, the hook routes.js has always opened
-    the file picker by, and removes for a visitor who cannot upload.
+    the file picker by. A guest's file is kept on the device (SNOW-1762).
 
-Finding and drawing need no account ("drawing is free, saving needs an
-account", 27 Oct 2026), so those two stay for an anonymous visitor; each
-asks them to sign in only when they press Save. All three hooks are read
+None of the three needs an account to use (finding and drawing since 27 Oct
+2026): what a guest saves is kept on their device until they sign in
+(SNOW-1761, SNOW-1762). All three hooks are read
 on the document or the sheet, because the panel body is re-cloned from its
 template on every open; overflow_menu.js closes the menu after the click.
 {% endcomment %}

@@ -365,15 +365,11 @@ class TestPendingUploadEligibility:
         assert 'data-routes-url="/routes/routes.geojson"' in body
         assert 'data-routes-upload-eligible="false"' in body
 
-    def test_map_carries_the_upload_urls(self, client: Client) -> None:
-        """Where the rail's Save posts, and where its sign-in comes back to."""
+    def test_map_carries_the_upload_url(self, client: Client) -> None:
+        """Where the rail's Save posts."""
         body = _home(client)
 
         assert 'data-route-upload-claim-url="/routes/partials/upload/claim/"' in body
-        assert (
-            'data-route-upload-signin-url="/account/sign-in/'
-            '?next=%2Fmap%2F%3Froute_upload%3D1"'
-        ) in body
 
     def test_the_deep_link_with_nothing_pending_shows_nothing(
         self, client: Client

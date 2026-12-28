@@ -112,12 +112,13 @@ such a link is live.
             the SAC ski tours layer, or upload a .gpx file with no times. Your routes are under Saved &rsaquo; Routes.
         {% endblocktrans %}
     </p>
-    {# SNOW-1761 #}
+    {# SNOW-1761, and files since SNOW-1762 #}
     <p class="mb-3 last:mb-0" data-testid="help-routes-device">
         {% blocktrans trimmed %}
-            You do not need an account to save an SAC tour or a route you draw. Until you sign in, your routes are kept
-            on this device only, and a browser may delete them if you do not visit for a while. Signing in moves them
-            into your account. Uploading a file, sharing a line and planning a trip need an account.
+            You do not need an account to save an SAC tour, draw a route or upload a file. Until you sign in, your
+            routes are kept on this device only, and a browser may delete them if you do not visit for a while. Signing
+            in moves them into your account. A file with times is a route until then, and becomes your trip on that day
+            when you sign in. Sharing a line and planning a trip need an account.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-routes-tours">
@@ -327,7 +328,7 @@ such a link is live.
     <p class="mb-3 last:mb-0" data-testid="help-routes-limits">
         {% blocktrans trimmed %}
             Uploading needs a connection, as do renaming and removing &mdash; those actions are not queued for later the
-            way a field observation is. There is a limit on the size of a single file and on how many routes one account
+            way a field observation is. There is a limit on the size of a single file and on how many routes you
             can keep; the panel says so when you reach either. A very long track is thinned before it is stored, which
             keeps it quick to draw and leaves its shape, distance and profile intact.
         {% endblocktrans %}

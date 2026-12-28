@@ -154,6 +154,7 @@ Two rules for editing this file:
             {# this route in Snowdesk holds the parsed route in the session: an  #}
             {# hour to save it, but an unread entry stays in django_session      #}
             {# until the session expires (a-pending-upload-lives-in-the-session). #}
+            {# SNOW-1762: with no account the save is on the device.             #}
             <h3 id="gpx-explorer">{% trans "2h. GPX Explorer" %}</h3>
             <p class="mb-2" data-testid="privacy-gpx-explorer">
                 {% blocktrans trimmed %}

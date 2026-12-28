@@ -52,6 +52,7 @@ def device_routes(context: Context) -> dict[str, Any]:
             "preview": reverse("routes:draw_preview"),
             "tour": _uuid_url("routes:ski_tour_feature"),
             "tour_terrain": _uuid_url("routes:ski_tour_terrain"),
+            "file": reverse("routes:device_file"),
             "import": reverse("routes:device_import"),
         },
     }
