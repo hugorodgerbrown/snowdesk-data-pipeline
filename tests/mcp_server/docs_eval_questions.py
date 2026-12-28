@@ -60,7 +60,6 @@ QUESTIONS: tuple[Question, ...] = (
         "public",
         "can I see what the danger was last week",
         "help/timeline",
-        "help/calendar",
     ),
     _q("public", "how do I save a place I go to often", "help/favourites"),
     _q("public", "where do I report what I saw on the snow today", "help/observations"),
