@@ -160,19 +160,23 @@ describe('a new reader', () => {
 });
 
 describe('the hand-off to map_help.js', () => {
-  /** The page still parsing: the deferred scripts after this have not run. */
-  const parsing = () => {
-    Object.defineProperty(document, 'readyState', { configurable: true, get: () => 'loading' });
+  /**
+   * The deferred scripts running, as they do: readyState is already
+   * 'interactive', and the map bundle's map_help.js has not run yet.
+   */
+  const running = () => {
+    Object.defineProperty(document, 'readyState', { configurable: true, get: () => 'interactive' });
+    delete window.pwaMapHelp;
   };
-  const loaded = () => {
-    delete document.readyState;
+  /** map_help.js runs, then DOMContentLoaded. */
+  const loaded = (tour = tourStub()) => {
+    window.pwaMapHelp = tour;
     document.dispatchEvent(new Event('DOMContentLoaded'));
+    delete document.readyState;
   };
 
-  it('waits for DOMContentLoaded, then asks once', async () => {
-    localStorage.setItem(SEEN, '1');
-    await load({ prepare: parsing });
-    expect(tours()).toEqual([]);
+  it('opens the walkthrough once on a first load with no state, and records it', async () => {
+    await load({ bar: 'browser', prepare: running });
     expect(localStorage.getItem(KEY)).toBeNull();
     loaded();
     expect(tours()).toEqual(['auto']);
@@ -181,21 +185,31 @@ describe('the hand-off to map_help.js', () => {
     expect(tours()).toEqual(['auto']);
   });
 
-  it('reaches map_help.js loaded after it', async () => {
+  it('waits for DOMContentLoaded, then asks once', async () => {
     localStorage.setItem(SEEN, '1');
-    delete window.pwaMapHelp;
-    await load({ prepare: parsing });
-    // map_help.js runs in the map bundle, after map_surfaces' phone_guide.js.
-    window.pwaMapHelp = tourStub();
+    await load({ prepare: running });
+    expect(localStorage.getItem(KEY)).toBeNull();
     loaded();
+    expect(tours()).toEqual(['auto']);
+    expect(localStorage.getItem(KEY)).toBe('shown');
+  });
+
+  it('asks at once once map_help.js is on the page', async () => {
+    localStorage.setItem(SEEN, '1');
+    await load({
+      prepare: () => {
+        running();
+        window.pwaMapHelp = tourStub();
+      },
+    });
     expect(tours()).toEqual(['auto']);
   });
 
   it('records nothing where map_help.js never came', async () => {
     localStorage.setItem(SEEN, '1');
-    delete window.pwaMapHelp;
-    await load({ prepare: parsing });
-    loaded();
+    await load({ prepare: running });
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    delete document.readyState;
     expect(localStorage.getItem(KEY)).toBeNull();
   });
 });

@@ -158,15 +158,19 @@
   }
 
   /**
-   * Run `fn` once every deferred script has run (map_help.js among them).
+   * Run `fn` once map_help.js is on the page. A deferred script runs with
+   * readyState already 'interactive', before the map bundle's map_help.js,
+   * so that is not "ready": only window.pwaMapHelp or a finished load is.
+   * Otherwise wait for DOMContentLoaded, which follows every deferred
+   * script (as phone_tabs.js's openHelp does).
    *
    * @param {() => void} fn
    */
   function whenPageReady(fn) {
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', fn, { once: true });
-    } else {
+    if (window.pwaMapHelp || document.readyState === 'complete') {
       fn();
+    } else {
+      document.addEventListener('DOMContentLoaded', fn, { once: true });
     }
   }
 
