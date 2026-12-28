@@ -2,8 +2,9 @@
 tests/data_feed/test_client.py — Tests for apps.data_feed.client (SNOW-1197).
 
 The client's three refusals (plain HTTP to a remote host, a refused token,
-a refused or malformed page), its walk to the last page, and the one token
-renewal on a 401 — against a stub session, so nothing leaves the process.
+a refused or malformed page), its walk to the last page, the one token
+renewal on a 401, and its pacing and 429 waits — against a stub session, so
+nothing leaves the process.
 """
 
 from __future__ import annotations
@@ -13,7 +14,11 @@ from typing import Any
 import pytest
 import requests
 
+from apps.data_feed import client as client_module
 from apps.data_feed.client import (
+    RATE_LIMIT_DEFAULT_WAIT,
+    RATE_LIMIT_MAX_WAIT,
+    RATE_LIMIT_RETRIES,
     FeedClient,
     FeedError,
     FeedNotServed,
@@ -27,11 +32,14 @@ BASE = "https://prod.example/api/data/v1/"
 class _Response:
     """The slice of ``requests.Response`` the client reads."""
 
-    def __init__(self, status: int, body: Any) -> None:
-        """Hold a status and a JSON body."""
+    def __init__(
+        self, status: int, body: Any, headers: dict[str, str] | None = None
+    ) -> None:
+        """Hold a status, a JSON body and headers."""
         self.status_code = status
         self._body = body
         self.text = str(body)
+        self.headers = headers or {}
 
     url = "https://prod.example/stub"
 
@@ -207,6 +215,82 @@ class TestWalk:
 
         with pytest.raises(FeedError, match="GET"):
             list(_client(_PageDown([_token()], [])).pages("weather"))
+
+
+def _limited(retry_after: str | None = "60") -> _Response:
+    """Production's 429."""
+    headers = {"Retry-After": retry_after} if retry_after is not None else {}
+    return _Response(429, {"error": "rate_limited"}, headers)
+
+
+class TestRateLimit:
+    """Pacing under production's limit, and waiting out a 429 (28 Dec 2026)."""
+
+    @pytest.fixture
+    def waits(self, monkeypatch: pytest.MonkeyPatch) -> list[float]:
+        """Record every sleep instead of sleeping."""
+        waits: list[float] = []
+        monkeypatch.setattr(client_module, "sleep", waits.append)
+        return waits
+
+    def test_requests_are_spaced_by_the_minimum_interval(
+        self, monkeypatch: pytest.MonkeyPatch, waits: list[float]
+    ) -> None:
+        """The second request waits out what is left of the interval."""
+        monkeypatch.setattr(client_module, "MIN_REQUEST_INTERVAL", 0.3)
+        monkeypatch.setattr(
+            client_module, "monotonic", iter([10.0, 10.1, 10.3]).__next__
+        )
+        session = _Session([_token()], [_page([1], "c1"), _page([2])])
+        assert len(list(_client(session).pages("weather"))) == 2
+        assert waits == [pytest.approx(0.2)]
+
+    def test_a_slow_page_is_not_paced_again(
+        self, monkeypatch: pytest.MonkeyPatch, waits: list[float]
+    ) -> None:
+        """A request already later than the interval goes at once."""
+        monkeypatch.setattr(client_module, "MIN_REQUEST_INTERVAL", 0.3)
+        monkeypatch.setattr(
+            client_module, "monotonic", iter([10.0, 11.0, 11.0]).__next__
+        )
+        session = _Session([_token()], [_page([1], "c1"), _page([2])])
+        assert len(list(_client(session).pages("weather"))) == 2
+        assert waits == []
+
+    def test_a_429_is_waited_out_and_the_page_asked_for_again(
+        self, waits: list[float]
+    ) -> None:
+        """The client sleeps for Retry-After and the walk carries on."""
+        session = _Session([_token()], [_limited("45"), _page([1])])
+        pages = list(_client(session).pages("grid-forecasts"))
+        assert [p.results for p in pages] == [[1]]
+        assert waits == [45]
+        assert [call[0] for call in session.calls] == ["POST", "GET", "GET"]
+
+    @pytest.mark.parametrize(
+        ("retry_after", "wait"),
+        [
+            (None, RATE_LIMIT_DEFAULT_WAIT),
+            ("soon", RATE_LIMIT_DEFAULT_WAIT),
+            ("900", RATE_LIMIT_MAX_WAIT),
+        ],
+    )
+    def test_a_missing_or_wild_retry_after_is_bounded(
+        self, waits: list[float], retry_after: str | None, wait: int
+    ) -> None:
+        """No header or a non-number waits the default; a long one is capped."""
+        session = _Session([_token()], [_limited(retry_after), _page([1])])
+        list(_client(session).pages("weather"))
+        assert waits == [wait]
+
+    def test_a_429_that_outlasts_the_retries_raises(self, waits: list[float]) -> None:
+        """After RATE_LIMIT_RETRIES waits, the 429 is a refusal naming its code."""
+        session = _Session(
+            [_token()], [_limited() for _ in range(RATE_LIMIT_RETRIES + 1)]
+        )
+        with pytest.raises(FeedError, match="429"):
+            list(_client(session).pages("weather"))
+        assert len(waits) == RATE_LIMIT_RETRIES
 
 
 class TestCount:

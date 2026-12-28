@@ -19,11 +19,20 @@ parameters, all optional:
 A bad parameter is a 400 with a JSON ``error``: a fixed message per
 parameter, never the exception's text. Every response is
 ``no-store``: it is a per-client read of live data, not a page to cache.
+
+One address may make ``FEED_RATE`` requests; past it the answer is a 429
+with ``Retry-After``, before the token is looked at, so a client can tell
+"slow down" from "refused" and wait (``FeedClient`` does). Django-ratelimit's
+own block would raise ``PermissionDenied``, a 403 indistinguishable from a
+refused token, which is how a too-fast staging pull failed on 28 Dec 2026.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
+from functools import wraps
+from typing import Any
 
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.views.decorators.http import require_GET
@@ -42,8 +51,42 @@ from apps.ingest.public import (
 
 logger = logging.getLogger(__name__)
 
+# Requests one address may make; the limit is a fixed window, so a limited
+# client waits at most the window.
+FEED_RATE = "240/m"
+RETRY_AFTER_SECONDS = 60
 
-@ratelimit(key="ip", rate="240/m", block=True)
+
+def answer_429_when_limited(
+    view: Callable[..., HttpResponse],
+) -> Callable[..., HttpResponse]:
+    """Answer a 429 with ``Retry-After`` once ``@ratelimit`` has marked the request.
+
+    Args:
+        view: The view to guard; it runs only for a request within the rate.
+
+    Returns:
+        The guarded view.
+
+    """
+
+    @wraps(view)
+    def wrapped(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        if getattr(request, "limited", False):
+            logger.warning("data feed: rate limited a request for %s", request.path)
+            response = JsonResponse(
+                {"error": "rate_limited", "status": 429}, status=429
+            )
+            response["Retry-After"] = str(RETRY_AFTER_SECONDS)
+            response["Cache-Control"] = "no-store"
+            return response
+        return view(request, *args, **kwargs)
+
+    return wrapped
+
+
+@ratelimit(key="ip", rate=FEED_RATE, block=False)
+@answer_429_when_limited
 @require_GET
 @require_feed_token
 def feed(request: HttpRequest, name: str, version: int = 1) -> HttpResponse:

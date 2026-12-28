@@ -5,7 +5,7 @@ Who may read the feed is the whole security story, so most of this file is
 refusals: no token, a person's MCP token, a token without the scope, one
 bound elsewhere or to nothing, and a token whose application is not a
 service client. Then the happy path, the 400 for a bad parameter, the 405
-for a write verb, and that nothing is cacheable.
+for a write verb, that nothing is cacheable, and the 429 past the rate.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
-from django.test import Client
+from django.test import Client, override_settings
 from oauth2_provider.models import Application
 
 from tests.data_feed.conftest import FEED
@@ -261,3 +261,21 @@ class TestAnswer:
     def test_unknown_feed_is_a_404(self, client: Client, feed_token: str) -> None:
         """Only the four feeds are routed."""
         assert _get(client, feed_token, "/api/data/v1/users/").status_code == 404
+
+
+@pytest.mark.django_db
+class TestRateLimit:
+    """Past FEED_RATE an address gets a 429 it can wait out, not a 403."""
+
+    @override_settings(RATELIMIT_ENABLE=True)
+    def test_the_request_past_the_rate_is_a_429_with_retry_after(
+        self, client: Client, feed_token: str
+    ) -> None:
+        """The 241st request in a minute is told to slow down, token or not."""
+        for _ in range(240):
+            assert _get(client, None).status_code == 401
+        response = _get(client, feed_token)
+        assert response.status_code == 429
+        assert response["Retry-After"] == "60"
+        assert response["Cache-Control"] == "no-store"
+        assert json.loads(response.content) == {"error": "rate_limited", "status": 429}
