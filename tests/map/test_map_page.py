@@ -5340,7 +5340,7 @@ def test_the_terrain_panel_sets_its_filter_in_place(terrain: bool) -> None:
         if terrain
         else ["rest_zones"]
     )
-    assert ("Problem terrain, in Avalanche, is its own layer." in panel) is terrain
+    assert ("Clear ground is not safe ground." in panel) is terrain
 
 
 @pytest.mark.django_db

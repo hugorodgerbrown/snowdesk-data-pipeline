@@ -126,7 +126,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
             {% trans "The bulletin for the map’s day" as row_sync_detail %}
             {% include "includes/_panel_layer_row.html" with toggle="terrain-sync" label=row_sync detail=row_sync_detail icon="calendar" only %}
             <p class="mb-1 border-b border-border px-2 pb-3 text-meta text-text-3">
-                {% trans "Sets aspect and elevation from the daily avalanche bulletin." %}
+                {% trans "Sets aspect and elevation from the daily avalanche bulletin. Clear ground is not safe ground." %}
             </p>
         {% endif %}
         {% if route_drawing_enabled %}
@@ -140,7 +140,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
             </div>
         {% endif %}
     </div>
-    {% trans "How Terrain works" as terrain_help_title %}
+    {% trans "Terrain data" as terrain_help_title %}
     {% include "public/partials/_subject_help.html" with subject="terrain" title=terrain_help_title icon_template="includes/_icon_slope.html" topic="terrain-filter" terrain_filter_eligible=terrain_filter_eligible route_drawing_enabled=route_drawing_enabled only %}
 </template>
 {% include "includes/_overlay_sheet.html" with id="subject-routes-sheet" aria_label=routes_title scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
