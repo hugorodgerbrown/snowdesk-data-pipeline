@@ -290,6 +290,11 @@ describe('mid-task and offline', () => {
       card.setAttribute('data-detents', 'full');
       document.body.appendChild(card);
     },
+    'the phone\'s walkthrough of the menus (SNOW-1771)': () => {
+      const tour = document.createElement('div');
+      tour.id = 'map-help-overlay';
+      document.body.appendChild(tour);
+    },
   };
 
   it.each(Object.keys(MID_TASK))('%s blocks every moment but menu and download', async (label) => {
@@ -612,6 +617,22 @@ describe('the first-launch card', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(card().classList.contains('hidden')).toBe(true);
     document.getElementById('phone-guide-sheet').hidden = true;
+    await vi.waitFor(() => expect(card().classList.contains('hidden')).toBe(false));
+  });
+
+  it('waits for the walkthrough that follows the intro on a phone (SNOW-1771)', async () => {
+    window.pwaDb = fakeDb();
+    globalThis.Notification = { permission: 'default' };
+    await boot({
+      standalone: true,
+      extraHtml: `${CARD}<div id="map-intro"></div><div id="map-help-overlay" hidden></div>`,
+    });
+    // The walkthrough opens as the intro goes.
+    document.getElementById('map-intro').hidden = true;
+    document.getElementById('map-help-overlay').hidden = false;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(card().classList.contains('hidden')).toBe(true);
+    document.getElementById('map-help-overlay').hidden = true;
     await vi.waitFor(() => expect(card().classList.contains('hidden')).toBe(false));
   });
 

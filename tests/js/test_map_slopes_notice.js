@@ -172,6 +172,18 @@ describe('the slopes notice', () => {
     expect(notice().hidden).toBe(false);
   });
 
+  it('waits while the phone\'s walkthrough of the menus is up (SNOW-1771)', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="map-help-overlay"></div>');
+    boot(() => Promise.resolve({ ok: true, text: () => Promise.resolve('') }));
+    fire('moveend');
+    await flush();
+    expect(notice().hidden).toBe(true);
+    document.getElementById('map-help-overlay').hidden = true;
+    fire('moveend');
+    await flush();
+    expect(notice().hidden).toBe(false);
+  });
+
   it('closes on "Got it", on Escape and on a map tap', async () => {
     boot(() => Promise.resolve({ ok: true, text: () => Promise.resolve('') }));
     const open = () => { notice().hidden = false; };
