@@ -3127,8 +3127,9 @@ def test_highlight_problem_terrain_is_on_the_bulletins_page() -> None:
     assert "data-layer-switch" not in row
     assert ">Highlight problem terrain<" in row
     # SNOW-1769: said in place by the picker while the bulletin is off.
-    assert re.search(r"data-row-reason\s+hidden>\s*Needs the bulletin\s*<", row)
-    assert "basemap-menu-item-detail" not in row
+    assert re.search(r"data-row-reason\s+hidden\s*>\s*Needs the bulletin\s*<", row)
+    # The hidden reason is its only second line.
+    assert row.count("basemap-menu-item-detail") == 1
     assert "Sync with map terrain" not in content
     assert (
         bulletins.index('data-overlay-key="country.albina"')
@@ -3939,7 +3940,7 @@ def test_problem_terrain_is_a_first_level_row_behind_the_flag() -> None:
     row = row[: row.index("</li>")]
     assert 'data-overlay-key="problem_terrain"' in row
     assert ">Highlight problem terrain<" in row
-    assert re.search(r"data-row-reason\s+hidden>\s*Needs the bulletin\s*<", row)
+    assert re.search(r"data-row-reason\s+hidden\s*>\s*Needs the bulletin\s*<", row)
     assert "data-layer-switch" in row
     assert 'data-overlay-key="problem_terrain"' not in _layers_page(
         content, "bulletins"
