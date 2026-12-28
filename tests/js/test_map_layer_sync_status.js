@@ -1138,9 +1138,9 @@ describe('IndexedDB overlay rows (favourites / routes / field observations)', ()
 // always local. It has no OVERLAY_RESOURCES entry, so a refresh must simply
 // pass it by. (SNOW-1073 removed the other dotless row, swisstopo's slope
 // raster, which this app could not probe.)
-// SNOW-1742: Your season draws the reader's recordings from the trip lines
+// SNOW-1742: Your recordings draws the reader's recordings from the trip lines
 // map.js writes through, so its dot reads that row, not one of its own.
-describe('the Your season row', () => {
+describe('the Your recordings row', () => {
   beforeEach(() => {
     buildFixture({ idbRows: ['your_season'] });
     vi.stubGlobal('caches', fakeCaches());

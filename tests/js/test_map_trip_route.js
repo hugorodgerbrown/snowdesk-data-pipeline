@@ -37,7 +37,7 @@
  * line, and opens the panel with Save a copy in its claim slot.
  *
  * SNOW-1742: a recorded day draws on its own day alone, with Conditions on
- * and Your season ticked, driven by real date and mode events; the key
+ * and Your recordings ticked, driven by real date and mode events; the key
  * names the day's figures; an open recording stays drawn until its sheet
  * closes, and closing keeps a day the reader moved to; Routes and Your
  * season never write each other's stored choice, through a fresh boot,
@@ -255,8 +255,8 @@ beforeAll(async () => {
     <div id="map-line-key" hidden>
       <span data-line-key-season></span>
       <template id="map-line-key-strings-template">
-        <span data-string="season">Your season · %(day)s · %(km)s km · %(m)s m ↓</span>
-        <span data-string="season-no-descent">Your season · %(day)s · %(km)s km</span>
+        <span data-string="season">Your recordings · %(day)s · %(km)s km · %(m)s m ↓</span>
+        <span data-string="season-no-descent">Your recordings · %(day)s · %(km)s km</span>
       </template>
     </div>
     <div id="search-pill" data-state="collapsed">
@@ -870,7 +870,7 @@ describe('a tap on a trip line at rest (SNOW-1731)', () => {
 });
 
 
-// ---- SNOW-1742: Your season ----
+// ---- SNOW-1742: Your recordings ----
 
 const SEASON_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const SEASON_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -984,7 +984,7 @@ function weekday(dateKey) {
 const YOUR_SEASON_KEY = 'snowdesk.map.overlay.your_season';
 const ROUTES_KEY = 'snowdesk.map.overlay.routes';
 
-describe('Your season (SNOW-1742)', () => {
+describe('Your recordings (SNOW-1742)', () => {
   const lineKey = () => document.getElementById('map-line-key');
   const keyWords = () => document.querySelector('[data-line-key-season]').textContent.trim();
 
@@ -1029,7 +1029,7 @@ describe('Your season (SNOW-1742)', () => {
     // Each figure is kept whole: the line breaks only after a "·".
     const nb = (text) => text.replace(/ /g, '\u00a0');
     expect(keyWords()).toBe(
-      `${nb('Your season')}\u00a0· ${nb(weekday(DAY))}\u00a0· 22.8\u00a0km\u00a0· 2,322\u00a0m\u00a0↓`,
+      `${nb('Your recordings')}\u00a0· ${nb(weekday(DAY))}\u00a0· 22.8\u00a0km\u00a0· 2,322\u00a0m\u00a0↓`,
     );
   });
 
@@ -1038,7 +1038,7 @@ describe('Your season (SNOW-1742)', () => {
 
     const day = weekday('2026-12-20').replace(/ /g, '\u00a0');
     expect(keyWords())
-      .toBe(`Your\u00a0season\u00a0· ${day}\u00a0· 5.0\u00a0km`);
+      .toBe(`Your\u00a0recordings\u00a0· ${day}\u00a0· 5.0\u00a0km`);
     commitDay(DAY);
   });
 
@@ -1330,7 +1330,7 @@ describe("a line's own link, ?line=<token> (SNOW-1733)", () => {
   });
 });
 
-describe('Routes stored off, Your season on, at a fresh boot (SNOW-1742)', () => {
+describe('Routes stored off, Your recordings on, at a fresh boot (SNOW-1742)', () => {
   /** What a layer's layout says, as map.js last wrote it. */
   const shownOf = (id) => ((layers.get(id) || {}).layout || {}).visibility;
   const stored = () => ({
@@ -1375,7 +1375,7 @@ describe('Routes stored off, Your season on, at a fresh boot (SNOW-1742)', () =>
     expect(document.getElementById('map-line-key').hidden).toBe(false);
   });
 
-  it('unticking Your season writes its choice alone', async () => {
+  it('unticking Your recordings writes its choice alone', async () => {
     window.pwaYourSeasonLayer.hide();
     await settle();
 
@@ -1490,7 +1490,7 @@ describe('a first read superseded before anything is held (SNOW-1742)', () => {
     tripLinesAnswer = TRIP_LINES_FC;
   });
 
-  it('still installs Your season with Routes off, once the later read lands', async () => {
+  it('still installs Your recordings with Routes off, once the later read lands', async () => {
     // Only this boot's first read waits so far.
     expect(held).toHaveLength(1);
     // Routes on and off again while it waits: its load is done, so a trip
@@ -1512,7 +1512,7 @@ describe('a first read superseded before anything is held (SNOW-1742)', () => {
     expect(shownOf('trip-lines-recorded')).toBe('visible');
     expect(drawnBy('trip-lines-recorded')).toEqual([`${SEASON_A}:line`, `${SEASON_B}:line`]);
 
-    // Your season's load finished on the later read: ticking it again
+    // Your recordings' load finished on the later read: ticking it again
     // reads nothing, where a load left undone would start over.
     fetch.mockClear();
     window.pwaYourSeasonLayer.hide();
@@ -1524,11 +1524,11 @@ describe('a first read superseded before anything is held (SNOW-1742)', () => {
   });
 });
 
-describe('a trip opened before Your season lands, with Routes off (SNOW-1742)', () => {
+describe('a trip opened before Your recordings lands, with Routes off (SNOW-1742)', () => {
   // The trip lines' read is held until the trip's sheet is open, as a slow
   // feed does behind a deep link: their install must fade the other
   // recordings for the open selection (design rule 8), as the routes'
-  // install did before Your season could install them alone.
+  // install did before Your recordings could install them alone.
   const held = [];
   let answer;
 

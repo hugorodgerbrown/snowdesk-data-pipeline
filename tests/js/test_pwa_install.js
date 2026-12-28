@@ -31,6 +31,9 @@ const ANDROID_UA =
 const PAGE = `
   <div data-network-indicator data-network-state="online"></div>
   <div id="pwa-install-card" class="hidden" data-overlay data-overlay-hide="class">
+    <p data-pwa-install-why="download" hidden>Downloads need the installed app.</p>
+    <p data-pwa-install-why="download-guest" hidden>Downloads need the installed app and a free account.</p>
+    <div data-pwa-install-why="saves" data-signin-url="/account/sign-in/" hidden><a id="pwa-install-signin" href="/account/sign-in/">Sign in</a></div>
     <p data-pwa-install-foot="ios" hidden>Tap Share then Add to Home Screen</p>
     <div data-pwa-install-foot="prompt" hidden><button id="pwa-install-accept">Install</button></div>
     <p data-pwa-install-foot="generic" hidden>Open your browser's menu</p>
@@ -167,6 +170,66 @@ describe('offer()', () => {
     expect(window.pwaInstall.offer('download')).toBe(false);
     expect(window.pwaInstall.offer('menu')).toBe(false);
     expect(prompted()).toHaveLength(0);
+  });
+});
+
+describe('why the card is here (SNOW-1767)', () => {
+  const why = () =>
+    [...document.querySelectorAll('[data-pwa-install-why]')]
+      .filter((el) => !el.hidden)
+      .map((el) => el.getAttribute('data-pwa-install-why'));
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const store = (...rows) => ({ list: () => Promise.resolve(rows) });
+
+  afterEach(() => {
+    delete window.pwaSavedPlaces;
+    delete window.pwaSavedRoutes;
+    delete window.snowdeskSigninCta;
+  });
+
+  it('tells an account that a download needs the app', async () => {
+    await boot();
+    window.pwaSavedPlaces = store({ id: 'p' });
+    window.pwaInstall.offer('download');
+    await settle();
+    expect(why()).toEqual(['download']);
+  });
+
+  it('tells a guest it needs an account too', async () => {
+    await boot({ signedIn: false });
+    window.pwaSavedPlaces = store();
+    window.pwaInstall.offer('download');
+    await settle();
+    expect(why()).toEqual(['download-guest']);
+  });
+
+  it.each(['pwaSavedPlaces', 'pwaSavedRoutes'])(
+    'tells an iPhone guest whose saves are in %s to sign in first',
+    async (name) => {
+      await boot({ signedIn: false });
+      window[name] = store({ id: 'x' });
+      window.snowdeskSigninCta = { bindNext: vi.fn() };
+      window.pwaInstall.offer('download');
+      await vi.waitFor(() => expect(why()).toEqual(['download-guest', 'saves']));
+      expect(window.snowdeskSigninCta.bindNext).toHaveBeenCalledWith(
+        document.getElementById('pwa-install-signin'), '/account/sign-in/',
+      );
+    },
+  );
+
+  it('says nothing of saves on Android, whose app has them', async () => {
+    await boot({ signedIn: false, ua: ANDROID_UA });
+    window.pwaSavedPlaces = store({ id: 'p' });
+    window.pwaInstall.offer('download');
+    await settle();
+    expect(why()).toEqual(['download-guest']);
+  });
+
+  it('gives no reason for the menu, and clears the last one', async () => {
+    await boot();
+    window.pwaInstall.offer('download');
+    window.pwaInstall.offer('menu');
+    expect(why()).toEqual([]);
   });
 });
 

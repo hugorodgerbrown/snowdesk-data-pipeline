@@ -111,8 +111,14 @@ again, so the server must know it wrote it.
 
 ## Consequences
 
-- The browser may delete a guest's places. The first save says so, once per
-  device, and a guest's Places list ends with a way to sign in.
+- The browser may delete a guest's saves. The first save says so, once per
+  device, and the Places and Routes lists end with the same words and a way to
+  sign in. The installed app has its own sentence, as it is not a browser
+  (SNOW-1767).
+- **Installing on an iPhone leaves them behind.** A Home Screen app does not
+  share Safari's storage ([WebKit bug 181849](https://bugs.webkit.org/show_bug.cgi?id=181849)).
+  Signing in first is what takes them along, so the install card and Help say
+  so. Not yet confirmed on a real iPhone.
 - A new kind of saved thing needs a `kind` in `device_saves_core.js` and
   `device.py`, or it is an account's only.
 - A new control that writes a favourite calls `window.pwaSavedPlaces`, never

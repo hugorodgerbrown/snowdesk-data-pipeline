@@ -301,6 +301,7 @@ class TestReads:
         own = account.get(reverse("favourites:places"), **HTMX).content.decode()
 
         assert 'data-testid="device-note"' in guest
+        assert "Saved in this browser only." in guest
         assert "Saved on this device only." in guest
         assert f'data-signin-url="{reverse("accounts:sign_in")}"' in guest
         assert 'data-testid="device-note"' not in own

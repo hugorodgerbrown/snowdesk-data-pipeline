@@ -313,7 +313,9 @@ Context expected:
     <span data-string="tour-action-failed">{% trans "That couldn't be done. Try again." %}</span>
     {# SNOW-1753: which of the phone Routes panel's switches draws it.     #}
     <span data-string="under-routes">{% trans "On the map under Your routes." %}</span>
-    <span data-string="under-season">{% blocktrans %}On the map under Your season, on %(day)s.{% endblocktrans %}</span>
+    <span
+        data-string="under-season"
+    >{% blocktrans %}On the map under Your recordings, on %(day)s.{% endblocktrans %}</span>
     {# SNOW-764: the two outcomes of Share that need words. The other two   #}
     {# deliberately say nothing — a share sheet that opened is on screen    #}
     {# and needs no announcement, and a user who cancelled it declined, so  #}

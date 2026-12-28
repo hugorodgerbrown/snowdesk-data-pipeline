@@ -2408,6 +2408,14 @@ PWA_INSTALL_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
         "context": {"static": True, "foot": "prompt"},
     },
     {"caption": "Any other browser", "context": {"static": True, "foot": "generic"}},
+    {
+        "caption": "Opened by Download, signed in",
+        "context": {"static": True, "foot": "ios", "why": "download"},
+    },
+    {
+        "caption": "Opened by Download, a guest with saves on an iPhone",
+        "context": {"static": True, "foot": "ios", "why": "saves"},
+    },
 )
 
 
@@ -2860,7 +2868,7 @@ LINE_SAMPLE_VARIANTS: tuple[dict[str, Any], ...] = (
 MAP_LINE_KEY_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         # SNOW-1742: the day's recordings, summed.
-        "caption": "Season day — Your season with the day's figures",
+        "caption": "Season day — Your recordings with the day's figures",
         "context": {
             "shown": True,
             "key_id": "component-library-map-line-key-season",
@@ -2896,11 +2904,11 @@ MAP_LAYERS_SWITCH_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
         },
     },
     {
-        "caption": "Tick row with a hint — Your season, in Conditions",
+        "caption": "Tick row with a hint — Your recordings, in Conditions",
         "context": {
             "key": "your_season",
-            "label": "Your season",
-            "hint": "Recorded track for the selected day",
+            "label": "Your recordings",
+            "hint": "Recordings for the selected day",
             "icon": "route",
             "sync": True,
             "tick": True,
@@ -5038,8 +5046,8 @@ PANEL_LAYER_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "Switch row with a second line, off",
         "context": {
             "switch": "your_season",
-            "label": "Your season",
-            "detail": "Recorded track for the selected day",
+            "label": "Your recordings",
+            "detail": "Recordings for the selected day",
             "icon": "calendar",
         },
     },

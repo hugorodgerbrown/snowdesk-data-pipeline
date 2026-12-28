@@ -91,7 +91,7 @@ describe('the overlay layer registry', () => {
     }
   });
 
-  it('gives Your season the recordings, and Routes the planned lines (SNOW-1742)', () => {
+  it('gives Your recordings the recordings, and Routes the planned lines (SNOW-1742)', () => {
     // Two switches, one source: each must own its own layers outright, so
     // neither can show or hide the other's lines.
     expect(overlayLayers.your_season).toEqual([

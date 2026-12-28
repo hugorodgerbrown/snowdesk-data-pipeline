@@ -8,6 +8,7 @@
  * `window.pwaDeviceStore`:
  *
  *   ready()          whether this device can keep a row at all
+ *   loaded()         once db.js has had its turn, for a read made early
  *   inTurn(work)     one write at a time, across tabs too
  *   orOffline(ask)   the server's answer, or null when it can't be asked
  *   csrfToken()      for a post
@@ -35,6 +36,24 @@
   /** @returns {boolean} Whether this device can keep a row at all. */
   function ready() {
     return typeof window.pwaDb === 'object' && !window.pwaDb.isResetRequired();
+  }
+
+  /**
+   * Once db.js has run, or never will. A panel opened from a link is filled
+   * while the page's scripts are still running, and db.js can come after:
+   * read then, a guest's saves look as if they had gone.
+   *
+   * @returns {Promise<void>}
+   */
+  function loaded() {
+    if (typeof window.pwaDb === 'object' || document.readyState === 'complete') {
+      return Promise.resolve();
+    }
+    return new Promise(function (resolve) {
+      document.addEventListener('DOMContentLoaded', () => resolve(), { once: true });
+      // Asked between the two events, DOMContentLoaded has already gone.
+      window.addEventListener('load', () => resolve(), { once: true });
+    });
   }
 
   // One write at a time: the limit is counted before a row is put. Across
@@ -165,6 +184,7 @@
 
   window.pwaDeviceStore = Object.freeze({
     ready: ready,
+    loaded: loaded,
     inTurn: inTurn,
     orOffline: orOffline,
     csrfToken: csrfToken,

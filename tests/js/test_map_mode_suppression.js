@@ -422,7 +422,7 @@ describe("a phone with the bar by subject, on ?mode=terrain (SNOW-1754)", () => 
   });
 });
 
-describe('Your season with Conditions off (SNOW-1742)', () => {
+describe('Your recordings with Conditions off (SNOW-1742)', () => {
   const SEASON = ['trip-lines-recorded', 'trip-lines-recorded-casing', 'trip-lines-lift'];
 
   beforeAll(async () => {

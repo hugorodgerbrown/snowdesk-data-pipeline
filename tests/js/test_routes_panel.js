@@ -885,18 +885,18 @@ describe("an upload from the phone's Routes panel (SNOW-1753)", () => {
     expect(scrubbed).toEqual([]);
   });
 
-  it('shows a trip on its own day, and says it is under Your season', async () => {
+  it('shows a trip on its own day, and says it is under Your recordings', async () => {
     answer(TRIP);
     choose(gpxFile());
     await settleUpload();
     expect(sheet.hidden).toBe(false);
     expect(line().hidden).toBe(false);
-    expect(line().textContent).toBe('On the map under Your season, on <2026-02-21>.');
+    expect(line().textContent).toBe('On the map under Your recordings, on <2026-02-21>.');
     expect(window.pwaYourSeasonLayer.show).toHaveBeenCalledOnce();
     expect(scrubbed).toEqual(['2026-02-21']);
     expect(window.pwaMapFocus.bounds).toHaveBeenCalledWith([6.1, 45.9, 6.3, 46.1]);
     expect(window.pwaRoutesOverlay.show).not.toHaveBeenCalled();
-    // The layer, then its day, then the camera: Your season draws the
+    // The layer, then its day, then the camera: Your recordings draws the
     // date row's day only, so framing first would frame an empty map.
     expect(moves).toEqual(['layer', 'day', 'camera']);
   });

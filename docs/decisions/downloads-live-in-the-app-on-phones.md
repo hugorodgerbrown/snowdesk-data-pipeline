@@ -24,6 +24,10 @@ browser too. Making them app-only on phones turns that rule round: the card
 can say "Works offline", and it is true. Hugo chose all phones rather than
 iPhone only, so the rule is one rule (SNOW-1589).
 
+**The card says so** (SNOW-1767). Opened by a tap on Download it starts with
+"Downloads need the installed app.", and tells a guest an account is needed
+too, so nobody installs and then meets a second wall.
+
 **Consequences.**
 
 - `downloadsNeedApp(env)` in `static/js/pwa_install_core.js` is the gate:

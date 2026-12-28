@@ -1,11 +1,11 @@
 ---
 name: recorded-days-show-on-their-own-day
-description: your_season, recordedDay, recordedDayFigures — a recorded day is drawn on its own day only, under Conditions › Your season
+description: your_season, recordedDay, recordedDayFigures — a recorded day is drawn on its own day only, under Conditions › Your recordings
 status: current
 last-reviewed: 2026-12-24
 ---
 
-# A recorded day shows on its own day, under Your season
+# A recorded day shows on its own day, under Your recordings
 
 SNOW-1742. Accepted 2026-12-24. Supersedes in part
 [`every-line-is-on-the-map.md`](every-line-is-on-the-map.md) (SNOW-1731).
@@ -14,9 +14,9 @@ SNOW-1742. Accepted 2026-12-24. Supersedes in part
 
 **Recorded days leave the everyday map.** At rest the Routes overlay draws
 Planned trips and Other routes only. A Recorded line, a trip with
-`started_at`, is drawn by its own switch, **Your season**
+`started_at`, is drawn by its own switch, **Your recordings**
 (`overlayState.your_season`), a row in Layers › Conditions under
-Observations, with the hint "Recorded track for the selected day". It is ticked by
+Observations, with the hint "Recordings for the selected day". It is ticked by
 default and remembered (`snowdesk.map.overlay.your_season`), and shown only
 to a reader who can upload a route (`routes_upload_eligible`).
 
@@ -29,10 +29,14 @@ switched off: it is one of `ONLY_IN[DATED]` in `map_mode_core.js`. With the
 `map_modes` kill switch off the map counts as dated, so the row sits beside
 Observations in the older menu and still draws the day.
 
+**It was called "Your season" until 28 December 2026.** The switch shows one
+day, so the name promised more than it did (SNOW-1767). The stored key, the
+layer and the code names are still `your_season`.
+
 **Trips the reader joined count**, as Recorded lines did (Hugo, 2026-12-24).
 
 **The key gives the day's figures** (Hugo,
-2026-12-24): "Your season · Sun 21 Dec · 22.8 km · 2,322 m ↓". A day with
+2026-12-24): "Your recordings · Sun 21 Dec · 22.8 km · 2,322 m ↓". A day with
 two recordings adds them together; an unknown descent on any of them leaves
 the descent out (`recordedDayFigures`). The descent is the render's, as the
 trip's sheet shows ([`route-heights-come-from-the-terrain-model.md`](route-heights-come-from-the-terrain-model.md)).
@@ -78,13 +82,13 @@ looks for when they step back through the season.
   key in one `syncRecordedDay()` on `snowdesk:date-changed`,
   `snowdesk:map-mode-changed`, the row's toggle and each load.
   `window.pwaYourSeasonLayer` is the row's bridge.
-- Help explains it in "Recordings and Your season" (`_topic_routes.html`),
+- Help explains it in "Recordings and Your recordings" (`_topic_routes.html`),
   with live-mock pictures of the row and the key. The layers menu's row
   rules moved from `static/css/map.css` to `src/css/main.css` so `/help/`
   can draw the row.
 
 ## Consequences
 
-- Neither switch writes the other's preference: Routes off and Your season
+- Neither switch writes the other's preference: Routes off and Your recordings
   on draws the day's recording and no planned line.
 - Saved › Routes still lists recorded days under Recorded.

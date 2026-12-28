@@ -688,7 +688,7 @@
   }
   // SNOW-1731: every line on by default; a stored "off" stays off.
   overlayState.routes = readBoolStorage(OVERLAY_STORAGE_KEY.routes, true);
-  // SNOW-1742: Your season, ticked unless switched off; signed in only
+  // SNOW-1742: Your recordings, ticked unless switched off; signed in only
   // (the trip lines feed is the reader's own).
   overlayState.your_season =
     !!TRIP_LINES_URL && readBoolStorage(OVERLAY_STORAGE_KEY.your_season, true);
@@ -3103,7 +3103,7 @@
   // is flat, and only the selected one draws its detail.
   //
   // SNOW-1742: two switches draw them. Routes draws the planned line and
-  // its casing, whatever the day; Your season (a tick in Conditions) draws
+  // its casing, whatever the day; Your recordings (a tick in Conditions) draws
   // the recorded line, its casing and its lift rides, of the date row's
   // day alone (`syncRecordedDay`). The lines are read and installed when
   // either is on, and neither switch ever writes the other's preference
@@ -3118,7 +3118,7 @@
   // SNOW-1742: the latest read's promise, which a superseded first read
   // waits on (`ensureTripLinesRead`).
   let tripLinesLatestRead = null;
-  // SNOW-1742: the first read, shared by Routes and Your season, so the
+  // SNOW-1742: the first read, shared by Routes and Your recordings, so the
   // two loading together read the feed once. Cleared when it held nothing.
   let tripLinesFirstRead = null;
   // SNOW-1742: whether `currentDisplayedDate` (declared far below) has been
@@ -3130,7 +3130,7 @@
   /**
    * Add the trip lines' source and layers, over the routes' flat line.
    *
-   * Called by installRoutesLayer and, SNOW-1742, by Your season's load,
+   * Called by installRoutesLayer and, SNOW-1742, by Your recordings' load,
    * whichever comes first, and again after a basemap swap; idempotent on
    * the source. Installed before the routes, the layers are moved under
    * the selected route's legs once the routes land, so the paint order is
@@ -3169,7 +3169,7 @@
       id: layer.id, type: layer.type, filter: layer.filter, paint: { ...(layer.paint || {}) },
     }));
     syncRecordedDay();
-    // SNOW-1742: Your season installs these with Routes off, so no routes'
+    // SNOW-1742: Your recordings installs these with Routes off, so no routes'
     // install paints the selection after them: a sheet already open fades
     // every other line here (design rule 8).
     paintRouteSelection();
@@ -3250,7 +3250,7 @@
 
   /**
    * The day whose recordings draw (SNOW-1742): the date row's, while
-   * Conditions is on and Your season is ticked; null otherwise
+   * Conditions is on and Your recordings is ticked; null otherwise
    * (map_lines_core.js `recordedDay`).
    *
    * @returns {?string}
@@ -3299,7 +3299,7 @@
 
   /**
    * Show the map's line key while the day has a recording drawn, with its
-   * figures ("Your season · Sun 21 Dec · 22.8 km · 2,322 m ↓"), Routes on
+   * figures ("Your recordings · Sun 21 Dec · 22.8 km · 2,322 m ↓"), Routes on
    * or off (public/partials/_map_line_key.html; SNOW-1742).
    *
    * @returns {void}
@@ -3330,8 +3330,8 @@
   const seasonFigures = (figures) => {
     const strings = self.pwaStrings;
     const words = self.pwaStrings.read('map-line-key-strings-template', {
-      season: 'Your season · %(day)s · %(km)s km · %(m)s m ↓',
-      'season-no-descent': 'Your season · %(day)s · %(km)s km',
+      season: 'Your recordings · %(day)s · %(km)s km · %(m)s m ↓',
+      'season-no-descent': 'Your recordings · %(day)s · %(km)s km',
     });
     const hasDescent = typeof figures.descent_m === 'number';
     const line = strings.interpolate(
@@ -8336,7 +8336,7 @@
   const overlayLoaded = {
     l1: false, l2: false, l3: false, favourites: false,
     community_reports: false,
-    // SNOW-1742: the trip lines installed for Your season.
+    // SNOW-1742: the trip lines installed for Your recordings.
     your_season: false,
   };
 
@@ -8523,7 +8523,7 @@
       // SNOW-1731: the trips' lines, read beside the routes and drawn into
       // the layers installRoutesLayer adds. Not awaited: it lands on its
       // own, unless the routes cannot be read (below).
-      // SNOW-1742: one read, shared with Your season's load.
+      // SNOW-1742: one read, shared with Your recordings' load.
       const tripLinesRead = ensureTripLinesRead();
       const data = await readRoutesFeed().then(r => r.json()).catch(() => null);
       if (data) {
@@ -10282,7 +10282,7 @@
     isEnabled: () => !!overlayState.routes,
   });
 
-  // SNOW-1742: Your season, the reader's recordings on the date row's day,
+  // SNOW-1742: Your recordings, the reader's recordings on the date row's day,
   // a tick in the layers menu's Conditions group. The observations' shape:
   // show/hide write the reader's choice and nothing else (never Routes'),
   // and Conditions off holds it through setSuppressed, never through the
@@ -11479,7 +11479,7 @@
       restoreOverlay('routes');
     }
 
-    // SNOW-1742: Your season, ticked by default, loads whether or not
+    // SNOW-1742: Your recordings, ticked by default, loads whether or not
     // Routes is on. Held off the map (not unloaded) with Conditions off.
     if (TRIP_LINES_URL && overlayState.your_season) {
       restoreOverlay('your_season');
@@ -13789,10 +13789,10 @@
       },
       /**
        * SNOW-1742: move the date row to a recording's day, read from the
-       * trip lines held (read, or the copy kept offline), so Your season
+       * trip lines held (read, or the copy kept offline), so Your recordings
        * draws it. For a Recorded row whose sheet cannot be read (offline):
        * no sheet opens, so the day is committed as a pick is, and neither
-       * Routes nor Your season is switched or written.
+       * Routes nor Your recordings is switched or written.
        *
        * @param {string} uuid The trip's uuid.
        * @returns {Promise<boolean>} Whether the day was moved.
@@ -13809,7 +13809,7 @@
         });
         if (!feature) return false;
         scrubTo(feature.properties.date);
-        // Drawn from the held lines once Your season's load has them.
+        // Drawn from the held lines once Your recordings' load has them.
         if (overlayState.your_season) ensureOverlayLoaded('your_season');
         return true;
       },
@@ -15160,7 +15160,7 @@
       if (overlayLoaded.routes) {
         installRoutesLayer(routesGeojsonCache);
       }
-      // SNOW-1742: and the trip lines for Your season, from the same cache,
+      // SNOW-1742: and the trip lines for Your recordings, from the same cache,
       // with Routes off as with it on (installTripLines is idempotent).
       if (overlayLoaded.your_season) {
         installTripLines();

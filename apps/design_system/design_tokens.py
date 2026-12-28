@@ -1952,7 +1952,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "Names the recordings on the date row's day (SNOW-1742): Your "
             "season, beside a sample of the solid green line "
             "(includes/_line_sample.html), with the day's figures summed "
-            "('Your season · Sun 21 Dec · 22.8 km · 2,322 m ↓'). Beside the "
+            "('Your recordings · Sun 21 Dec · 22.8 km · 2,322 m ↓'). Beside the "
             "(i) roundel in the map's bottom-left stack; static/js/map.js "
             "shows it while the day has a recording drawn. It wraps between "
             "figures on a phone. Static here."
@@ -1971,7 +1971,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "a switch at the right edge, or, inside the Conditions group "
             "(SNOW-1586), a tick box on the left. An optional second line "
             "says what the layer draws (SNOW-1742: 'Your recording on the "
-            "day' under Your season), and an optional sync dot says whether "
+            "day' under Your recordings), and an optional sync dot says whether "
             "it is held offline. On /map/ map.js writes its state and "
             "map_basemap_picker.js toggles it; rendered on here."
         ),
@@ -3251,8 +3251,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="device-note",
         label="Device note",
         description=(
-            "The foot of a guest's Saved → Places (SNOW-1760): what is listed is "
-            "on this device only, and Sign in, which comes back to the map."
+            "The foot of a guest's Saved → Places and Routes (SNOW-1760): what "
+            "is listed is in this browser only, or on this device only in the "
+            "installed app, and Sign in, which comes back to the map."
         ),
         kind="components",
         partial="favourites/partials/_device_note.html",

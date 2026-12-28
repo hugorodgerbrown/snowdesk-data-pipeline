@@ -18,7 +18,7 @@ options one level down; the paragraph that explained the collapsible
 headings (help-layers-sections) now explains the two kinds of row.
 
 SNOW-1742: Routes draws routes and planned trips; the reader's recordings
-are Your season's, on their own day. Where that row is follows
+are Your recordings', on their own day. Where that row is follows
 ``map_modes_visible``, as the Conditions topic does.
 {% endcomment %}
 {% load i18n %}
@@ -30,7 +30,7 @@ are Your season's, on their own day. Where that row is follows
             device.
         {% endblocktrans %}
     </p>
-    {% trans "Each layer has one switch, in the tab it belongs to: danger, problem terrain and observations in Avalanche, forecasts in Weather, steep terrain and wildlife rest zones in Terrain, SAC routes, summits and huts, your routes and your season in Routes, and your places in Saved. How a layer is drawn is under Display settings in the same tab. The layers menu has what belongs to no tab: the region outlines, the map underneath, and your downloads." as on_a_phone %}
+    {% trans "Each layer has one switch, in the tab it belongs to: danger, problem terrain and observations in Avalanche, forecasts in Weather, steep terrain and wildlife rest zones in Terrain, SAC routes, summits and huts, your routes and your recordings in Routes, and your places in Saved. How a layer is drawn is under Display settings in the same tab. The layers menu has what belongs to no tab: the region outlines, the map underneath, and your downloads." as on_a_phone %}
     {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-layers-phone" %}
     <p class="mb-3 last:mb-0" data-testid="help-layers-sections">
         {% blocktrans trimmed %}
@@ -108,7 +108,7 @@ are Your season's, on their own day. Where that row is follows
             Places draws your own saved places, and Routes draws your routes and your planned trips. Routes needs an
             account: tapping it while you are signed out offers you the way in rather than switching on a layer with
             nothing in it. Each panel has its own "Show on the map" switch, which is the same setting as the switch
-            here. Your recordings are not part of Routes: Your season draws them, each on its own day.
+            here. Your recordings are not part of Routes: they have their own switch, and each is drawn on its own day.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-layers-observations">
@@ -121,14 +121,14 @@ are Your season's, on their own day. Where that row is follows
     <p class="mb-3 last:mb-0" data-testid="help-layers-your-season">
         {% if map_modes_visible %}
             {% blocktrans trimmed %}
-                Your season, in Conditions under Observations, draws your recordings from the day the date row shows,
-                and none while Conditions is off. It is ticked to start with, needs an account, and works whether Routes
-                is on or off.
+                Your recordings, in Conditions under Observations, draws what you recorded on the day the date row
+                shows, and none while Conditions is off. It is ticked to start with, needs an account, and works whether
+                Routes is on or off.
             {% endblocktrans %}
         {% else %}
             {% blocktrans trimmed %}
-                Your season, under Observations, draws your recordings from the day the date row shows. It is ticked to
-                start with, needs an account, and works whether Routes is on or off.
+                Your recordings, under Observations, draws what you recorded on the day the date row shows. It is ticked
+                to start with, needs an account, and works whether Routes is on or off.
             {% endblocktrans %}
         {% endif %}
     </p>

@@ -14,7 +14,7 @@ are token utilities (bg-eaws-*, bg-slope-*, bg-rest-*), not the card's
 .map-legend-swatch classes.
 
 SNOW-1742: planned trips and routes are on the map while Routes is on; a
-recorded day only on its own day, through Your season, and the key names
+recorded day only on its own day, through Your recordings, and the key names
 the day's figures. The Conditions wording follows ``map_modes_visible``.
 {% endcomment %}
 {% load i18n %}
@@ -128,20 +128,20 @@ the day's figures. The Conditions wording follows ``map_modes_visible``.
         {% blocktrans trimmed %}
             Your planned trips and routes are on the map while Routes is on: a planned trip is dashed blue, any other
             route magenta. A recorded trip is solid green, its lift rides thin, dashed and grey, and it is drawn only on
-            its own day, through Your season.
+            its own day, through Your recordings.
         {% endblocktrans %}
     </p>
     <p class="mb-3" data-testid="help-map-key-your-season">
         {% if map_modes_visible %}
             {% blocktrans trimmed %}
                 With Conditions on, while the day the map shows has a recording, the key beside the (i) button reads
-                Your season with that day, its distance and its descent, added together on a day you recorded more than
-                once.
+                Your recordings with that day, its distance and its descent, added together on a day you recorded more
+                than once.
             {% endblocktrans %}
         {% else %}
             {% blocktrans trimmed %}
-                While the day the map shows has a recording, the key beside the (i) button reads Your season with that
-                day, its distance and its descent, added together on a day you recorded more than once.
+                While the day the map shows has a recording, the key beside the (i) button reads Your recordings with
+                that day, its distance and its descent, added together on a day you recorded more than once.
             {% endblocktrans %}
         {% endif %}
     </p>

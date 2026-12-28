@@ -230,7 +230,7 @@ class TestEveryLineOnTheMap:
     def test_the_key_names_the_recorded_day_hidden_until_drawn(
         self, client: Client
     ) -> None:
-        """Your season alone, beside the recorded line's sample.
+        """Your recordings alone, beside the recorded line's sample.
 
         SNOW-1742: map.js writes its words from the key's strings
         template; it renders hidden, with no day's figures. Planned and
@@ -256,8 +256,8 @@ class TestEveryLineOnTheMap:
         assert strings is not None
         # One message with the descent, one without: the preview's own.
         for name, text in (
-            ("season", "Your season · %(day)s · %(km)s km · %(m)s m ↓"),
-            ("season-no-descent", "Your season · %(day)s · %(km)s km"),
+            ("season", "Your recordings · %(day)s · %(km)s km · %(m)s m ↓"),
+            ("season-no-descent", "Your recordings · %(day)s · %(km)s km"),
         ):
             assert f'data-string="{name}">{text}</span>' in strings.group(1)
 

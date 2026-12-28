@@ -75,12 +75,12 @@ _NBSP = "\u00a0"
 
 def test_keep_figures_whole_breaks_only_after_a_separator() -> None:
     """Spaces inside a figure, and before each "·", no longer break."""
-    line = "Your season · Sun 21 Dec · 22.8 km · 2,322 m ↓"
+    line = "Your recordings · Sun 21 Dec · 22.8 km · 2,322 m ↓"
 
     kept = keep_figures_whole(line)
 
     assert kept == (
-        f"Your{_NBSP}season{_NBSP}· Sun{_NBSP}21{_NBSP}Dec{_NBSP}· "
+        f"Your{_NBSP}recordings{_NBSP}· Sun{_NBSP}21{_NBSP}Dec{_NBSP}· "
         f"22.8{_NBSP}km{_NBSP}· 2,322{_NBSP}m{_NBSP}↓"
     )
     assert kept.count(" ") == 3

@@ -398,7 +398,7 @@ def help_illustrations() -> dict[str, Any]:
         by topic for the four that share the UGC panel shell, and
         ``weather_panel`` for the weather topic. SNOW-1742: and
         ``your_season_row`` and ``your_season_key`` for the routes topic's
-        Recordings and Your season section. SNOW-1743: and
+        Recordings and Your recordings section. SNOW-1743: and
         ``recording_save_line`` for the routes topic's Edit recording.
 
         The season scrubber is deliberately absent — its styles live in
@@ -418,9 +418,9 @@ def help_illustrations() -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# Your season (SNOW-1742)
+# Your recordings (SNOW-1742)
 #
-# The routes topic's two pictures: the layers menu's Your season row,
+# The routes topic's two pictures: the layers menu's Your recordings row,
 # ticked, with its second line, under Observations; and the map's line key
 # naming one day's recordings beside Planned and Other. Both are the real
 # partials (public/partials/_map_layers_switch_row.html and
@@ -437,7 +437,7 @@ _SEASON_DESCENT_M = 2322
 
 def _your_season_illustrations() -> dict[str, Any]:
     """
-    Build the routes topic's Your season pictures.
+    Build the routes topic's Your recordings pictures.
 
     Formatted at request time, in the reader's language, as the map
     formats them: the day as the date row writes it, the figures with the
@@ -445,7 +445,7 @@ def _your_season_illustrations() -> dict[str, Any]:
 
     Returns:
         ``your_season_row``, the context of the Observations and Your
-        season rows (``observations`` and ``season``), and
+        recordings rows (``observations`` and ``season``), and
         ``your_season_key``, the line key's, with a ``help-illustration-``
         id so nothing answers to the live ``map-line-key``.
 
@@ -460,8 +460,8 @@ def _your_season_illustrations() -> dict[str, Any]:
             },
             "season": {
                 "key": "your_season",
-                "label": _("Your season"),
-                "hint": _("Recorded track for the selected day"),
+                "label": _("Your recordings"),
+                "hint": _("Recordings for the selected day"),
                 "icon": "route",
                 "checked": True,
             },

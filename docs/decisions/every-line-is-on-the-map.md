@@ -11,7 +11,7 @@ SNOW-1731. Accepted 2026-12-23.
 
 > **Superseded in part by SNOW-1742 (24 Dec 2026):** Recorded lines are no
 > longer drawn at rest. They draw on their own day only, under Layers ›
-> Conditions › Your season, and the key gives that day's figures beside
+> Conditions › Your recordings, and the key gives that day's figures beside
 > Planned and Other. A Saved › Routes row under Recorded now moves the date
 > row to its day. See
 > [`recorded-days-show-on-their-own-day.md`](recorded-days-show-on-their-own-day.md).
