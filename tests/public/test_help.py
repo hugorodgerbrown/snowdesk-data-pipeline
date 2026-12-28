@@ -1395,6 +1395,20 @@ class TestTerrainFilterHelpTopic:
             assert len(words) == 2, testid
             assert len(words[1].split()) > 5, testid
 
+    def test_the_directions_are_for_every_phone_once_browsers_have_the_bar(
+        self, client: Client
+    ) -> None:
+        """SNOW-1768: "the app" is wrong for a reader whose browser has it."""
+        with (
+            override_flag("phone_tabs", active=True),
+            override_flag("phone_tabs_browser", active=True),
+        ):
+            content = client.get(reverse("public:help")).content.decode()
+        assert "<strong>On a phone.</strong>" in content
+        assert "<strong>On a computer or a tablet.</strong>" in content
+        assert "In the app on a phone." not in content
+        assert "a tablet or in a browser." not in content
+
     def test_the_map_and_layers_topics_say_what_the_map_does(
         self, client: Client
     ) -> None:

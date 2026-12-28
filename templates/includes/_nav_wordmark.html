@@ -27,12 +27,12 @@ Context:
     {% else %}
         {% include "includes/_logo_mark.html" with svg_class="block shrink-0 size-[22px]" only %}
     {% endif %}
-    <span class="nav-wordmark-words app-hidden" data-testid="nav-wordmark-words">
+    <span class="nav-wordmark-words installed-hidden" data-testid="nav-wordmark-words">
         {% if brand_prefix %}
             <span class="text-text-2">{{ brand_prefix }}</span> Snowdesk
         {% else %}
             Snowdesk
         {% endif %}
     </span>
-    <span class="sr-only app-only">Snowdesk</span>
+    <span class="sr-only installed-only">Snowdesk</span>
 </a>

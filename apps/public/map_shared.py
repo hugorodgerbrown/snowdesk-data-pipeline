@@ -10,6 +10,8 @@ The answers the map and an apps/public page must give identically:
 - ``phone_tabs_enabled`` — whether a request's pages carry the phone's bar
   by subject (SNOW-1754). base.html reads it too, through the
   ``{% phone_tabs_on %}`` tag, since the bar is on every page.
+- ``phone_tabs_in_browser`` — whether phone browsers get that bar too, and
+  not the installed app alone (SNOW-1768).
 - ``map_3d_view_enabled`` — whether a request gets the map's 3D view: the
   ``map_3d`` flag alone (SNOW-1451) for any reader, or a route
   share's 3D grant for anyone (SNOW-1469). The home page and ``/offline/``
@@ -78,8 +80,9 @@ def phone_tabs_enabled(request: HttpRequest) -> bool:
     """Whether this request's pages carry the phone's bar by subject (SNOW-1754).
 
     Behind the ``phone_tabs`` waffle flag. The answer is the page's, not the
-    screen's: the bar is then drawn only in the installed app on a phone, by
-    the stylesheets and ``static/js/phone_tabs_core.js``. Waffle keeps a
+    screen's: the bar is then drawn on a phone, in the installed app or, with
+    ``phone_tabs_in_browser``, in a browser, by the stylesheets and
+    ``static/js/phone_tabs_core.js``. Waffle keeps a
     flag it has read, so the bar, ``<html>`` and the map ask it freely.
 
     Args:
@@ -91,6 +94,25 @@ def phone_tabs_enabled(request: HttpRequest) -> bool:
 
     """
     return bool(waffle.flag_is_active(request, "phone_tabs"))
+
+
+def phone_tabs_in_browser(request: HttpRequest) -> bool:
+    """Whether a phone browser gets the bar by subject as well (SNOW-1768).
+
+    Behind the ``phone_tabs_browser`` waffle flag, and only where
+    ``phone_tabs`` is on: a browser never had the first bar.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        True when the bar is drawn in a phone browser, not only in the
+        installed app.
+
+    """
+    return phone_tabs_enabled(request) and bool(
+        waffle.flag_is_active(request, "phone_tabs_browser")
+    )
 
 
 # Where ``map_3d_view_enabled`` keeps its answer on the request: /map/ asks

@@ -7308,8 +7308,8 @@ body.map-framing #map-legend {
 }
 
 /* —— The installed phone app's tab bar, on the map (SNOW-1476) ————————
-   src/css/main.css draws the bar and pads the body by --app-tabbar-h in the
-   installed app on a phone; this is the map's half of that one block.
+   src/css/main.css draws the bar and pads the body by --app-tabbar-h where
+   <html data-app-bar> gives a phone one; this is the map's half of that one block.
 
    - The body's padding ends #map above the bar, so the controls placed
      inside #map clear it with no offset of their own: the bottom row sits
@@ -7331,55 +7331,59 @@ body.map-framing #map-legend {
      its Map key item opens are the phone card on every phone (SNOW-1486,
      "One sheet design on a phone", SNOW-1507, "The Today card", above,
      and SNOW-1517), which the bottom inset lifts above the bar.
-   Nothing here applies outside the installed app on a phone. */
-@media not all and (display-mode: standalone) and (max-width: 639.98px) {
+   Nothing here applies to a phone without the bar, or to a wider screen. */
+@media not all and (max-width: 639.98px) {
     /* A row or button for the bar by subject alone (SNOW-1756). */
     :root [data-phone-gate="in"] {
         display: none;
     }
 }
 
-@media (display-mode: standalone) and (max-width: 639.98px) {
-    :root {
+:root:not([data-app-bar]) [data-phone-gate="in"] {
+    display: none;
+}
+
+@media (max-width: 639.98px) {
+    :root:where([data-app-bar]) {
         --map-edge-inset-bottom: calc(var(--app-tabbar-h) + var(--map-edge-gap));
     }
 
-    #map {
+    :where([data-app-bar]) #map {
         --map-bottom-row-offset: var(--map-edge-gap);
     }
 
-    #map-saved-rail,
-    #map-today-panel-toggle,
-    :root:not([data-phone-tabs]) #map-help-toggle,
-    :root:not([data-phone-tabs]) #map-legend-toggle {
+    :where([data-app-bar]) #map-saved-rail,
+    :where([data-app-bar]) #map-today-panel-toggle,
+    :root:not([data-phone-tabs]):where([data-app-bar]) #map-help-toggle,
+    :root:not([data-phone-tabs]):where([data-app-bar]) #map-legend-toggle {
         display: none;
     }
 
     /* The bar by subject has no Conditions: Avalanche and Weather carry the
        day's layers (SNOW-1754). Hidden here, not left out of the page, which
        a tablet is served too; map_mode.js keeps Conditions on meanwhile. */
-    :root[data-phone-tabs] #map-conditions-switch,
-    :root[data-phone-tabs] [data-map-conditions-group] {
+    :root[data-phone-tabs]:where([data-app-bar]) #map-conditions-switch,
+    :root[data-phone-tabs]:where([data-app-bar]) [data-map-conditions-group] {
         display: none;
     }
 
     /* What the bar by subject has another way to say or do (SNOW-1756). */
-    :root[data-phone-tabs] [data-phone-gate="out"] {
+    :root[data-phone-tabs]:where([data-app-bar]) [data-phone-gate="out"] {
         display: none;
     }
 
     /* Saved opens on five named rows there, so a list has a way back to
        them in place of the icon tabs, with its + across from it (SNOW-1752). */
-    :root[data-phone-tabs] [data-saved-tab-row] > :has(> [data-saved-tabs]) {
+    :root[data-phone-tabs]:where([data-app-bar]) [data-saved-tab-row] > :has(> [data-saved-tabs]) {
         display: none;
     }
 
-    :root[data-phone-tabs] [data-saved-tab-row] > :last-child {
+    :root[data-phone-tabs]:where([data-app-bar]) [data-saved-tab-row] > :last-child {
         margin-left: auto;
     }
 
     /* No chevron was drawn here, so the column stands on the baseline. */
-    .map-controls-br {
+    :where([data-app-bar]) .map-controls-br {
         bottom: var(--map-bottom-row-offset);
     }
 }

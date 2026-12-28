@@ -8,8 +8,8 @@ the Today page (/today/, SNOW-1497), which every alert opens: from the
 avatar menu alone it was too hidden (Hugo, 15 Nov 2026). Since SNOW-1507 it
 opens the Today page's cards in a card over the map, as Saved does. Rendered on every page that extends
 public/base.html, but drawn ONLY in the installed app on a phone: the bar
-is `display: none` until the `(display-mode: standalone) and
-(max-width: 639.98px)` block in src/css/main.css shows it, and that same
+is `display: none` until the `(max-width: 639.98px)` block in
+src/css/main.css shows it where `<html data-app-bar>` is set, and that same
 block hides the footer the bar replaces. The avatar menu stays in the
 header (Hugo, 8 Nov 2026), where it is on every other screen. A phone
 browser, a tablet and a desktop never see it

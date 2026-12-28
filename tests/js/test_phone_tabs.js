@@ -99,14 +99,17 @@ let region;
 /**
  * Load fresh copies of the modules.
  *
- * @param {{url?: string, inGate?: boolean, flag?: boolean}} [options]
+ * @param {{url?: string, inGate?: boolean, flag?: boolean, bar?: string|null}} [options]
+ *   `inGate`: the screen is a phone's; `bar`: what base.html's head script set.
  */
-async function load({ url = '/map/', inGate = true, flag = true } = {}) {
+async function load({ url = '/map/', inGate = true, flag = true, bar = 'installed' } = {}) {
   window.history.replaceState(null, '', url);
   document.documentElement.toggleAttribute('data-phone-tabs', flag);
+  document.documentElement.toggleAttribute('data-app-bar', bar !== null);
+  if (bar) document.documentElement.setAttribute('data-app-bar', bar);
   gate = { matches: inGate, listeners: [], addEventListener: (_t, fn) => gate.listeners.push(fn) };
   window.matchMedia = vi.fn((query) => (
-    query.includes('standalone')
+    query === '(max-width: 639.98px)'
       ? gate
       : { matches: false, addEventListener: vi.fn(), addListener: vi.fn() }
   ));
@@ -585,6 +588,17 @@ describe('around the bar', () => {
     expect(window.pwaPhoneTabsCore.inGate()).toBe(false);
     await load({ flag: false });
     expect(window.pwaPhoneTabsCore.inGate()).toBe(false);
+  });
+
+  it('is in the gate in a phone browser only where the page gives it a bar (SNOW-1768)', async () => {
+    await load({ bar: null });
+    expect(window.pwaPhoneTabsCore.inGate()).toBe(false);
+    expect(window.pwaPhoneTabsCore.installed()).toBe(false);
+    await load({ bar: 'browser' });
+    expect(window.pwaPhoneTabsCore.inGate()).toBe(true);
+    expect(window.pwaPhoneTabsCore.installed()).toBe(false);
+    await load({ bar: 'installed' });
+    expect(window.pwaPhoneTabsCore.installed()).toBe(true);
   });
 });
 

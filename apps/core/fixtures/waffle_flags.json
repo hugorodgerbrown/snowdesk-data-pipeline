@@ -37,7 +37,12 @@
     },
     {
       "name": "phone_tabs",
-      "note": "Gates the phone's bottom bar by subject (SNOW-1754; apps/public/map_shared.py phone_tabs_enabled): Avalanche, Weather, Terrain, Routes and Saved in place of the installed app's Map, Today, Saved and Help, the four subject panels on /map/, and <html data-phone-tabs>, under which the Conditions switch goes and the footer, the sun, the \"?\" and the map key come back. Drawn only in the installed app on a phone. Superusers until guest saving and the tours and help have shipped; then everyone.",
+      "note": "Gates the phone's bottom bar by subject (SNOW-1754; apps/public/map_shared.py phone_tabs_enabled): Avalanche, Weather, Terrain, Routes and Saved in place of the installed app's Map, Today, Saved and Help, the four subject panels on /map/, and <html data-phone-tabs>, under which the Conditions switch goes and the footer, the sun, the \"?\" and the map key come back. Drawn in the installed app on a phone, and in a phone browser with phone_tabs_browser. Superusers until guest saving and the tours and help have shipped; then everyone.",
+      "superusers": true
+    },
+    {
+      "name": "phone_tabs_browser",
+      "note": "Draws the bar by subject in phone browsers too, signed in or not (SNOW-1768; apps/public/map_shared.py phone_tabs_in_browser). Needs phone_tabs on for the same reader; alone it does nothing. Off, phone browsers keep the Saved rail, the Conditions switch and the footer. Superusers until the bar has been tried on staging on a real iPhone and a real Android phone; then everyone. To try it signed out on staging, set it and phone_tabs to everyone there.",
       "superusers": true
     },
     {

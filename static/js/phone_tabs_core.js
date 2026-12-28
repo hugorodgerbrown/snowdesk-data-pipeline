@@ -3,12 +3,13 @@
  * static/js/phone_tabs_core.js — the phone's bar by subject: where it is
  * drawn, and what its tabs mean (SNOW-1754).
  *
- * THE GATE IS HERE AND NOWHERE ELSE IN JS. The bar is drawn when two things
- * hold: the page was rendered with the phone_tabs flag on
- * (<html data-phone-tabs>), and the screen matches GATE. The stylesheets
- * spell the same query (src/css/main.css, static/css/map.css);
- * tests/public/test_app_tabbar.py holds the two together. Phone browsers
- * join by changing that one query.
+ * THE GATE IS HERE AND NOWHERE ELSE IN JS. The bar is drawn when three
+ * things hold: the page was rendered with the phone_tabs flag on
+ * (<html data-phone-tabs>); this reader gets a bar (<html data-app-bar>,
+ * "installed" or "browser", set in base.html's head before first paint);
+ * and the screen matches GATE. The stylesheets spell the same attribute and
+ * query (src/css/main.css, static/css/map.css);
+ * tests/public/test_app_tabbar.py holds them together (SNOW-1768).
  *
  * Pure but for reading the page and the screen: no listener is added until
  * a caller asks for one. Loads before map.js, which reads the gate before
@@ -20,6 +21,7 @@
  *   isTab(value)
  *   enabled()          the page carries the flag
  *   inGate()           the bar is drawn now
+ *   installed()        this is the installed app, not a browser
  *   onGateChange(fn)   fn(inGate) whenever that changes
  *   sourceSelector(key) the Layers row behind one panel switch
  *   hintFor(key)       that layer's "zoom in" hint, wherever it stands
@@ -28,7 +30,8 @@
 (function phoneTabsCoreInit() {
   'use strict';
 
-  const GATE = '(display-mode: standalone) and (max-width: 639.98px)';
+  const GATE = '(max-width: 639.98px)';
+  const BAR_ATTR = 'data-app-bar';
 
   /** @typedef {'avalanche'|'weather'|'terrain'|'routes'|'saved'} PhoneTab */
 
@@ -74,6 +77,16 @@
     return document.documentElement.hasAttribute('data-phone-tabs');
   }
 
+  /** @returns {boolean} Whether this reader gets a bar on a narrow screen. */
+  function hasBar() {
+    return enabled() && document.documentElement.hasAttribute(BAR_ATTR);
+  }
+
+  /** @returns {boolean} Whether this is the installed app, not a browser. */
+  function installed() {
+    return document.documentElement.getAttribute(BAR_ATTR) === 'installed';
+  }
+
   /** @returns {MediaQueryList|null} */
   function gateQuery() {
     return typeof window.matchMedia === 'function' ? window.matchMedia(GATE) : null;
@@ -81,7 +94,7 @@
 
   /** @returns {boolean} Whether the bar is drawn now. */
   function inGate() {
-    return enabled() && !!gateQuery()?.matches;
+    return hasBar() && !!gateQuery()?.matches;
   }
 
   /**
@@ -92,7 +105,7 @@
    * @returns {void}
    */
   function onGateChange(fn) {
-    if (!enabled()) return;
+    if (!hasBar()) return;
     gateQuery()?.addEventListener?.('change', function (event) {
       fn(event.matches);
     });
@@ -139,6 +152,7 @@
     isTab,
     enabled,
     inGate,
+    installed,
     onGateChange,
     sourceSelector,
     hintFor,

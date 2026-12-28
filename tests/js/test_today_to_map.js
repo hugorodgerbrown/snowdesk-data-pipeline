@@ -14,14 +14,14 @@ import { afterEach, expect, it, vi } from 'vitest';
 const TO = '#the-map';
 
 /** Load the page's two scripts on a screen of this kind. */
-async function load({ flag = true, standalone = true, width = 390, marker = true } = {}) {
+async function load({ flag = true, bar = 'installed', width = 390, marker = true } = {}) {
   document.documentElement.toggleAttribute('data-phone-tabs', flag);
+  document.documentElement.toggleAttribute('data-app-bar', bar !== null);
+  if (bar) document.documentElement.setAttribute('data-app-bar', bar);
   document.body.innerHTML = marker ? `<div data-today-map-url="${TO}"></div>` : '';
   window.history.replaceState(null, '', '/today/');
   vi.stubGlobal('matchMedia', (query) => ({
-    // The gate asks for both, so both are answered from the query itself.
-    matches: (!query.includes('display-mode: standalone') || standalone)
-      && width <= Number(/max-width: ([\d.]+)px/.exec(query)?.[1] ?? Infinity),
+    matches: width <= Number(/max-width: ([\d.]+)px/.exec(query)?.[1] ?? Infinity),
     addEventListener: () => {},
   }));
   vi.resetModules();
@@ -34,6 +34,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   delete window.pwaPhoneTabsCore;
   document.documentElement.removeAttribute('data-phone-tabs');
+  document.documentElement.removeAttribute('data-app-bar');
 });
 
 it('goes on to the map in the installed app on a phone', async () => {
@@ -43,10 +44,14 @@ it('goes on to the map in the installed app on a phone', async () => {
   expect(window.history.length).toBe(before);
 });
 
+it('goes on to the map in a phone browser with the bar (SNOW-1768)', async () => {
+  expect(await load({ bar: 'browser' })).toBe(TO);
+});
+
 it.each([
-  ["a phone's browser", { standalone: false }],
+  ["a phone's browser", { bar: null }],
   ['an installed tablet', { width: 820 }],
-  ['a desktop', { standalone: false, width: 1440 }],
+  ['a desktop', { bar: null, width: 1440 }],
   ['a page without the flag', { flag: false }],
   ['a page that names no map', { marker: false }],
 ])('stays on %s', async (_name, screen) => {

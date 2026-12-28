@@ -409,6 +409,12 @@ def test_csp_contains_script_nonce() -> None:
 
 
 @pytest.mark.django_db
+def test_csp_media_src_allows_our_own_clip() -> None:
+    """The first-launch intro plays its weather clip from our own origin."""
+    assert "media-src 'self'" in _csp(Client().get("/"))
+
+
+@pytest.mark.django_db
 def test_csp_worker_src_allows_blob_and_self() -> None:
     """worker-src covers blob: (MapLibre) and 'self' (our /sw.js)."""
     response = Client().get("/")

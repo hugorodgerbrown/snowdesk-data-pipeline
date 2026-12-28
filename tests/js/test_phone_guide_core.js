@@ -12,7 +12,7 @@ beforeAll(async () => {
 });
 
 const at = (over = {}) => ({
-  inGate: true, state: null, introSeen: false, introOpen: false, linked: false, busy: false, ...over,
+  inGate: true, installed: true, state: null, introSeen: false, introOpen: false, linked: false, busy: false, ...over,
 });
 
 describe('isNew', () => {
@@ -40,6 +40,15 @@ describe('cardFor', () => {
     ['nothing once a card was shown', { state: 'shown', introSeen: true }, null],
   ])('opens %s', (_label, over, card) => {
     expect(core.cardFor(at(over))).toBe(card);
+  });
+
+  it.each([
+    ['came straight to the map', {}, 'panels'],
+    ['saw the intro on the homepage', { introSeen: true }, 'panels'],
+    ['is owed them', { state: 'due' }, 'panels'],
+    ['was shown a card', { state: 'shown', introSeen: true }, null],
+  ])('in a browser, one who %s (SNOW-1768)', (_label, over, card) => {
+    expect(core.cardFor(at({ installed: false, ...over }))).toBe(card);
   });
 
   it.each([

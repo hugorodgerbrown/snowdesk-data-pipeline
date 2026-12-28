@@ -24,7 +24,7 @@ Covers:
     clears the dot. (The avatar menu's Today, `app-hidden` now, is in
     tests/public/test_nav_partial.py.)
   - The CSS gate: the bar and the hidden chrome are drawn only under
-    ``(display-mode: standalone) and (max-width: 639.98px)``, and
+    ``(max-width: 639.98px)`` with ``<html data-app-bar>`` (SNOW-1768), and
     `.app-hidden` hides only inside it. The Saved sheets' and the "?" menu's
     card, heights and fit rule sit in the phone query every phone shares,
     not in the gate (SNOW-1486). No browser here runs standalone, so the
@@ -54,7 +54,10 @@ from tests.factories import (
     UserFactory,
 )
 
-GATE = "@media (display-mode: standalone) and (max-width: 639.98px)"
+GATE = "@media (max-width: 639.98px)"
+# Who gets the bar, beside the width. The rules under it wear it at no
+# specificity, so `_gated_blocks` can leave it out of what it returns.
+BAR = ":where([data-app-bar])"
 TABS = ("map", "today", "saved", "help")
 SAVED_SHEETS = {
     "places": "favourite-list-template",
@@ -93,16 +96,28 @@ def _lit(bar: str) -> list[str]:
     ]
 
 
-def _gated_blocks(css: str) -> str:
-    """Return the text of every block under the standalone phone gate."""
+def _gated_source(css: str) -> list[str]:
+    """Return every block under the bar's gate, as the stylesheet spells it.
+
+    The map has other rules at the gate's width; the bar's name ``BAR``.
+    """
     out = []
     for match in re.finditer(re.escape(GATE) + r"\s*\{", css):
         depth, i = 1, match.end()
         while depth:
             depth += {"{": 1, "}": -1}.get(css[i], 0)
             i += 1
-        out.append(css[match.end() : i - 1])
-    return "\n".join(out)
+        if BAR in css[match.end() : i - 1]:
+            out.append(css[match.end() : i - 1])
+    return out
+
+
+def _gated_blocks(css: str) -> str:
+    """Return the text of every block under the bar's gate, without ``BAR``."""
+    return "\n".join(
+        re.sub(rf"(?<!\S){re.escape(BAR)} ", "", block).replace(BAR, "")
+        for block in _gated_source(css)
+    )
 
 
 def _representative_urls(user: object) -> dict[str, str]:
@@ -894,19 +909,38 @@ class TestTheGate:
             )
 
     def test_app_only_is_hidden_by_the_negated_gate(self) -> None:
-        negated = "@media not (" + GATE.removeprefix("@media ") + ")"
-        start = self.main.index(negated)
-        block = self.main[start : self.main.index("}", start)]
-        assert ".app-only" in block
-        assert "display: none !important" in self.main[start : start + 200]
+        """By the width, and by the attribute at any width (SNOW-1768)."""
+        for selectors in (
+            "@media not all and (max-width: 639.98px) {\n  .app-only,\n"
+            "  .installed-only {\n    ",
+            ":root:not([data-app-bar]) .app-only,\n"
+            ':root:not([data-app-bar="installed"]) .installed-only {\n  ',
+        ):
+            assert f"{selectors}display: none !important;" in self.main
+
+    def test_every_rule_of_the_gate_names_who_gets_the_bar(self) -> None:
+        """SNOW-1768: at that width alone, a phone browser would match too."""
+        for css in (self.main, self.map_css):
+            (block,) = _gated_source(css)
+            block = re.sub(r"/\*.*?\*/", "", block, flags=re.S)
+            for selectors in re.findall(r"([^{}]+)\{", block):
+                for selector in selectors.split(","):
+                    assert ":where([data-app-bar" in selector, selector
+
+    def test_what_goes_with_the_app_alone_stays_in_a_browser(self) -> None:
+        """SNOW-1768: the header's name and "Install the app"."""
+        assert re.search(
+            r':where\(\[data-app-bar="installed"\]\) \.installed-hidden \{'
+            r"\s*display: none !important",
+            _gated_blocks(self.main),
+        )
+        assert self.main.count(".installed-hidden {") == 1
 
     def test_nothing_outside_the_gate_hides_what_the_bar_replaces(self) -> None:
         for css in (self.main, self.map_css):
-            gated = _gated_blocks(css)
             rest = css
-            for block in gated.split("\n"):
-                if block.strip():
-                    rest = rest.replace(block, "")
+            for block in _gated_source(css):
+                rest = rest.replace(block, "")
             for selector in (
                 'body > footer[data-testid="site-footer"]',
                 "#map-today-panel-toggle,",
@@ -1068,10 +1102,92 @@ class TestTheGateBySubject:
         rule = re.search(re.escape(negated) + r" \{(.*?)\n\}", css, re.S)
         assert rule
         assert re.search(r'\[data-phone-gate="in"\] \{\s*display: none;', rule.group(1))
+        assert re.search(
+            r'^:root:not\(\[data-app-bar\]\) \[data-phone-gate="in"\] \{'
+            r"\s*display: none;",
+            css,
+            re.M,
+        )
 
     def test_the_script_and_the_stylesheets_share_one_gate(self) -> None:
         core = Path(settings.BASE_DIR, "static/js/phone_tabs_core.js").read_text()
         assert f"const GATE = '{GATE.removeprefix('@media ')}';" in core
+        assert "const BAR_ATTR = 'data-app-bar';" in core
+
+
+@pytest.mark.django_db
+class TestTheBarInAPhoneBrowser:
+    """SNOW-1768: ``phone_tabs_browser``, and who the head script gives a bar."""
+
+    @pytest.mark.parametrize(
+        ("phone_tabs", "browser", "expected"),
+        [
+            (False, False, None),
+            # A browser never had the first bar, so this flag needs the other.
+            (False, True, None),
+            (True, False, ""),
+            (True, True, "browser"),
+        ],
+    )
+    def test_the_page_says_who_the_bar_is_for(
+        self, client: Client, phone_tabs: bool, browser: bool, expected: str | None
+    ) -> None:
+        with (
+            override_flag("phone_tabs", active=phone_tabs),
+            override_flag("phone_tabs_browser", active=browser),
+        ):
+            for name in ("map", "help"):
+                content = client.get(reverse(f"public:{name}")).content.decode()
+                opener = re.search(r"<html\b[^>]*>", content)
+                assert opener
+                value = re.search(r'data-phone-tabs(?:="(\w+)")?', opener.group(0))
+                assert (value and (value.group(1) or "")) == expected, name
+
+    @pytest.mark.parametrize("signed_in", [False, True])
+    def test_a_guest_and_an_account_get_the_same_bar(
+        self, client: Client, signed_in: bool
+    ) -> None:
+        if signed_in:
+            client.force_login(UserFactory.create())
+        with (
+            override_flag("phone_tabs", active=True),
+            override_flag("phone_tabs_browser", active=True),
+        ):
+            for name in ("map", "help"):
+                content = client.get(reverse(f"public:{name}")).content.decode()
+                assert 'data-phone-tabs="browser"' in content, name
+                assert content.count('data-testid="phone-tabbar"') == 1, name
+                assert 'data-testid="app-tabbar"' not in content, name
+
+    def test_the_bar_is_settled_before_the_first_paint(self, client: Client) -> None:
+        """Ahead of every stylesheet, and allowed to run."""
+        content = client.get(reverse("public:map")).content.decode()
+        script = re.search(
+            r'<script nonce="[^"]+">\s*\(function\(root\) \{.*?</script>', content, re.S
+        )
+        assert script
+        assert 'matchMedia("(display-mode: standalone)")' in script.group(0)
+        assert content.index('rel="stylesheet"') > script.end()
+
+    def test_a_browser_reads_one_name_for_the_wordmark(self, client: Client) -> None:
+        """The words stand in a browser's bar, and the app's spare name goes."""
+        with (
+            override_flag("phone_tabs", active=True),
+            override_flag("phone_tabs_browser", active=True),
+        ):
+            content = client.get(reverse("public:map")).content.decode()
+        assert content.count("nav-wordmark-words installed-hidden") == 1
+        assert content.count("sr-only installed-only") == 1
+        css = Path(settings.BASE_DIR, "src/css/main.css").read_text()
+        assert ':root:not([data-app-bar="installed"]) .installed-only' in css
+        hidden = re.findall(r"[^\n]*\.installed-hidden\b[^\n]*\{", css)
+        assert [rule.strip() for rule in hidden] == [
+            ':where([data-app-bar="installed"]) .installed-hidden {'
+        ]
+
+    def test_the_tag_answers_no_without_a_request(self) -> None:
+        source = "{% load app_tabbar %}{% phone_tabs_browser_on as on %}{{ on }}"
+        assert Template(source).render(Context()) == "False"
 
 
 def test_a_panel_turns_only_for_a_reader_who_allows_motion() -> None:

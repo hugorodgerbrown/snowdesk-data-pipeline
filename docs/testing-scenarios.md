@@ -2,7 +2,7 @@
 name: testing-scenarios
 description: Manual test scenarios — bulletin, map, search, accounts, PWA install/update/kill-switch, offline downloads, coverage, end-user offline run
 status: current
-last-reviewed: 2026-12-24
+last-reviewed: 2026-12-28
 ---
 
 # User Testing Scenarios -- Snowdesk
@@ -1289,7 +1289,7 @@ joined, and one observation.
 | 12 | Open `/map/?panel=today` (the Today tab's link from any other page) | The map opens with the Today card open, **Today** lit, and the URL loses `panel` |
 | 13 | With a new alert waiting | The alert dot shows on the **Today** tab; opening the Today card clears it. With the app open on the map, tapping the alert's notification brings the app forward with the Today card open |
 | 13a | Tap **Help** | The "?" menu is the same card, a handle, **Help** and ×, as tall as its rows and never past the date row. A drag down its handle closes it |
-| 14 | Open the same pages in a phone browser (not installed) | No bar: the roundels and the avatar menu's Today and Trips are as before, and the star opens Saved (P14b) |
+| 14 | Open the same pages in a phone browser (not installed), with `phone_tabs_browser` off for you | No bar: the roundels and the avatar menu's Today and Trips are as before, and the star opens Saved (P14b) |
 
 ### Scenario P14c: The bar by subject (SNOW-1754, behind `phone_tabs`)
 
@@ -1302,7 +1302,7 @@ joined, and one observation.
 **Goal**: Verify each tab opens its own panel and each switch draws its layer.
 
 **Preconditions**: A phone with the app installed, signed in, the flag on
-for you.
+for you. In a phone browser, see P14j.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
@@ -1453,7 +1453,8 @@ that has none.
 **Goal**: Verify a new reader is told what the five tabs are for, once, and can
 read it again.
 
-**Preconditions**: As P14c. For steps 1 to 4, the app newly installed.
+**Preconditions**: As P14c. For steps 1 to 4, the app newly installed. A phone
+browser has its own first visit (P14j).
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
@@ -1466,6 +1467,31 @@ read it again.
 | 7 | **?** → **Where to start**, then **Show me** on Routes | The Routes panel opens |
 | 8 | On a device that had the first bar and has seen the pictures, open the app | **The bar has changed**, once |
 | 9 | In airplane mode, open both cards from **?** | They are there |
+
+### Scenario P14j: The bar in a phone browser (SNOW-1768, behind `phone_tabs_browser`)
+
+> Manual, on a real phone: a desktop browser's phone view has no bars of its
+> own to fold. Who gets the bar is asserted in
+> [tests/public/test_app_tabbar.py](../tests/public/test_app_tabbar.py).
+
+**Goal**: Verify the five tabs work beside the browser's own bars, before the
+flag opens to everyone.
+
+**Preconditions**: Safari on an iPhone, then Chrome on an Android phone. Not
+installed. `phone_tabs` and `phone_tabs_browser` on for you; to try it signed
+out on staging, set both to everyone there. Do every step signed out, then
+signed in.
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | Open the map for the first time | **One map, five panels**, once. The five tabs stand above the browser's bar, with nothing under either |
+| 2 | Look round the map | No Saved rail, no sun, no Conditions switch and no footer. The header still says Snowdesk |
+| 3 | Tap each tab, drag its panel up and down, close it | As in the installed app (P14c). No tap opens the browser's bar instead |
+| 4 | Open a panel and press Back (Android) | The panel closes and the page stays |
+| 5 | Open `/help/` and scroll until the browser's bar folds, then tap **Weather** | The tabs stay at the foot of the screen, and the map opens with the Weather panel up |
+| 6 | Tap search and type | The keyboard covers the tabs or lifts them; the field and its results stay in view |
+| 7 | Turn the phone on its side | Wider than 640 px: no bar, and the controls of a tablet |
+| 8 | Signed in, open the avatar menu, then "?" | **Install the app** is in both |
 
 ### Scenario P14b: Saved from the star, in a browser (SNOW-1481)
 

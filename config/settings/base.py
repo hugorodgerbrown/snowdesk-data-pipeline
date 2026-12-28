@@ -1170,6 +1170,8 @@ def csp_defaults(
         ],
         # SNOW-978: the class tiles are decoded as images, so their origin
         # has to be here as well as in connect-src below.
+        # The first-launch intro's weather clip (static/img/intro/weather.mp4).
+        "media-src": ["'self'"],
         "img-src": [
             "'self'",
             "data:",

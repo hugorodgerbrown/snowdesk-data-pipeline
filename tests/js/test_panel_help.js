@@ -68,7 +68,7 @@ let region;
 /** @param {{ reduced?: boolean }} [options] */
 async function load({ reduced = false } = {}) {
   window.matchMedia = vi.fn((query) => ({
-    matches: query.includes('standalone') || (reduced && query.includes('reduce')),
+    matches: query === '(max-width: 639.98px)' || (reduced && query.includes('reduce')),
     addEventListener: vi.fn(),
     addListener: vi.fn(),
   }));
@@ -101,6 +101,7 @@ beforeEach(() => {
   };
   window.history.replaceState(null, '', '/map/');
   document.documentElement.setAttribute('data-phone-tabs', '');
+  document.documentElement.setAttribute('data-app-bar', 'installed');
   document.body.innerHTML = MARKUP;
 });
 
@@ -111,6 +112,7 @@ afterEach(() => {
     'pwaRegionSheet', 'CloseWatcher', 'matchMedia',
   ]) delete window[key];
   document.documentElement.removeAttribute('data-phone-tabs');
+  document.documentElement.removeAttribute('data-app-bar');
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
