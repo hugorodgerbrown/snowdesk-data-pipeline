@@ -1655,7 +1655,7 @@ class TestRecordingsAndYourSeason:
         assert 'aria-hidden="true"' in wrapper
         season = row[row.index('data-overlay-key="your_season"') :]
         assert 'aria-checked="true"' in season[: season.index(">")]
-        assert "Recordings for the selected day" in season
+        assert "GPX recordings for the selected day" in season
         assert "basemap-menu-layer-row--tick" not in row
 
         wrapper, key = _illustration(body, "help-routes-your-season-key-illustration")

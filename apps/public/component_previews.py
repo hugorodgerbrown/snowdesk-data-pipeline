@@ -461,7 +461,7 @@ def _your_season_illustrations() -> dict[str, Any]:
             "season": {
                 "key": "your_season",
                 "label": _("Your recordings"),
-                "hint": _("Recordings for the selected day"),
+                "hint": _("GPX recordings for the selected day"),
                 "icon": "route",
                 "checked": True,
             },

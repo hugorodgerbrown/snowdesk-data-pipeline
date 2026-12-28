@@ -5113,7 +5113,7 @@ def _your_season_row(content: str) -> str:
 @pytest.mark.django_db
 @pytest.mark.parametrize("flag", [True, False])
 def test_your_season_follows_observations_with_its_hint(flag: bool) -> None:
-    """A row after Observations, with "Recordings for the selected day" under its
+    """A row after Observations, with "GPX recordings for the selected day" under its
     name and a sync dot, rendered unticked for map.js to seed, whichever
     menu the map_modes flag draws.
     """
@@ -5131,7 +5131,7 @@ def test_your_season_follows_observations_with_its_hint(flag: bool) -> None:
     assert "<span data-row-label>Your recordings</span>" in row
     assert (
         '<span class="basemap-menu-item-detail" data-row-hint>'
-        "Recordings for the selected day</span>"
+        "GPX recordings for the selected day</span>"
     ) in row
     assert 'class="sync-dot" data-sync-state="unknown"' in row
 
