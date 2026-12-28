@@ -35,10 +35,16 @@ Parameters (passed via {% include … with … only %}):
   hint    (string, optional) — SNOW-1742: a translated second line under
           the name, saying what the layer draws ("Your recording on the
           day" under Your season).
+  phone_gate (string, optional) — "out" hides the row in the phone's bar by
+            subject, where a panel has the switch and presses this row.
   checked (bool, optional) — SNOW-1742: render the row on. For previews
           only; on the map, map.js writes the real state. Default off.
 {% endcomment %}
-<li role="none" {% if zoom_gate %}data-zoom-gate="{{ zoom_gate }}"{% endif %}>
+<li
+    role="none"
+    {% if zoom_gate %}data-zoom-gate="{{ zoom_gate }}"{% endif %}
+    {% if phone_gate %}data-phone-gate="{{ phone_gate }}"{% endif %}
+>
     <button
         type="button"
         role="menuitemcheckbox"

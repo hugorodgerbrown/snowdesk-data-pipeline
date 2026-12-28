@@ -55,6 +55,7 @@
   if (!sheetEl || !template || !core || !window.MapSheet) return;
 
   const STRINGS = self.pwaStrings.read('map-terrain-filter-strings-template', {
+    'display-title': 'Display settings',
     context: 'The map changes as you change these.',
     'context-off': 'Steep terrain is off. These show on the map when you switch it on.',
     'context-synced': 'The bulletin sets these. To use your own, switch off Sync with bulletin in Terrain.',
@@ -270,7 +271,10 @@
     if (controls) controls.toggleAttribute('inert', synced);
     const context = sheetEl.querySelector('[data-terrain-filter-context]');
     if (context) {
-      context.textContent = STRINGS[synced ? 'context-synced' : b.isEnabled() ? 'context' : 'context-off'];
+      // The bulletin never sets the colour, so a sheet of Colour alone says
+      // only whether the map shows it.
+      const locked = synced && !!controls;
+      context.textContent = STRINGS[locked ? 'context-synced' : b.isEnabled() ? 'context' : 'context-off'];
     }
   };
 
@@ -358,10 +362,11 @@
    * Open the sheet with a fresh body, turning the filter on if it is off.
    *
    * From the phone's Terrain panel (SNOW-1749), which names the setting it
-   * was asked for, looking changes nothing: a filter that is off stays off,
-   * and Colour is left to the layers menu.
+   * was asked for, looking changes nothing: a filter that is off stays off.
+   * Slope, aspect and elevation come without Colour; ``colour``, the panel's
+   * "Display settings", is Colour alone under that name.
    *
-   * @param {{section?: 'slope'|'aspect'|'elevation'}} [options]
+   * @param {{section?: 'slope'|'aspect'|'elevation'|'colour'}} [options]
    * @returns {void}
    */
   const open = (options) => {
@@ -370,7 +375,14 @@
     const section = options && options.section;
     if (!section && !b.isEnabled()) b.show();
     sheetEl.replaceChildren(template.content.cloneNode(true));
-    if (section) sheetEl.querySelector('[data-terrain-filter-colour]')?.remove();
+    if (!section) sheetEl.querySelector('[data-panel-back]')?.remove();
+    if (section === 'colour') {
+      sheetEl.querySelector('[data-terrain-filter-controls]')?.remove();
+      const title = sheetEl.querySelector('#map-terrain-filter-title');
+      if (title) title.textContent = STRINGS['display-title'];
+    } else if (section) {
+      sheetEl.querySelector('[data-terrain-filter-colour]')?.remove();
+    }
     bindSheet();
     sheet.open();
     renderSheet();

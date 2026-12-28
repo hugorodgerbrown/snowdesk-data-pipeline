@@ -136,6 +136,12 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
             {% trans "Wildlife rest zones" as row_rest_zones %}
             {% include "includes/_panel_layer_row.html" with switch="rest_zones" label=row_rest_zones icon="rest_zone" only %}
         {% endif %}
+        {% if terrain_filter_eligible %}
+            <div class="mt-1 border-t border-border pt-1">
+                {% trans "Display settings" as row_terrain_settings %}
+                {% include "includes/_panel_layer_row.html" with lead="terrain-settings" label=row_terrain_settings icon="layers" only %}
+            </div>
+        {% endif %}
     </div>
     {% trans "How Terrain works" as terrain_help_title %}
     {% include "public/partials/_subject_help.html" with subject="terrain" title=terrain_help_title icon_template="includes/_icon_slope.html" topic="terrain-filter" terrain_filter_eligible=terrain_filter_eligible route_drawing_enabled=route_drawing_enabled only %}
@@ -171,6 +177,10 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
             {% endif %}
             {% trans "Upload GPX" as row_upload_gpx %}
             {% include "includes/_panel_layer_row.html" with lead="upload-route" label=row_upload_gpx icon="plus" only %}
+            {% if route_drawing_enabled %}
+                {% trans "Display settings" as row_routes_settings %}
+                {% include "includes/_panel_layer_row.html" with lead="routes-settings" label=row_routes_settings icon="layers" only %}
+            {% endif %}
         </div>
     </div>
     {% trans "How Routes works" as routes_help_title %}

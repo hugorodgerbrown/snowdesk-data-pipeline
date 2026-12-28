@@ -34,11 +34,14 @@ Parameters (passed via {% include … with … only %}):
             overlay of its own rather than the sum of its page's rows
             (problem terrain, SNOW-1728): the tick is that overlay's
             `.basemap-menu-item--overlay` row, as a switch row's is.
+  phone_gate (string, optional) — "out" hides the row in the phone's bar by
+            subject, where a panel has the switch and presses this row.
 {% endcomment %}
 <li
     role="none"
     class="basemap-menu-layer{% if tick %} basemap-menu-layer--tick{% endif %}"
     {% if zoom_gate %}data-zoom-gate="{{ zoom_gate }}"{% endif %}
+    {% if phone_gate %}data-phone-gate="{{ phone_gate }}"{% endif %}
 >
     {% if tick and overlay_key %}
         <button

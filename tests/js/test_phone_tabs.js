@@ -59,8 +59,8 @@ const panelMarkup = (tab) => `
       <span data-panel-switch-hint hidden></span></button>`).join('')}
     ${tab === 'avalanche' ? '<div data-subject-body data-subject-url="/avalanche/"></div>' : ''}
     ${tab === 'avalanche' ? '<button data-panel-lead="new-observation"></button><button data-panel-lead="avalanche-settings"></button>' : ''}
-    ${tab === 'terrain' ? '<button role="switch" aria-checked="true" data-panel-toggle="terrain-sync"></button>' : ''}
-    ${tab === 'routes' ? '<button data-panel-lead="draw-route"></button><button data-panel-lead="upload-route"></button>' : ''}
+    ${tab === 'terrain' ? '<button role="switch" aria-checked="true" data-panel-toggle="terrain-sync"></button><button data-panel-lead="terrain-settings"></button>' : ''}
+    ${tab === 'routes' ? '<button data-panel-lead="draw-route"></button><button data-panel-lead="upload-route"></button><button data-panel-lead="routes-settings"></button>' : ''}
   </template>`;
 
 const MARKUP = `
@@ -416,7 +416,9 @@ describe('SAC summits (SNOW-1753)', () => {
 describe('the rows that lead on', () => {
   it.each([
     ['avalanche', 'new-observation', () => window.pwaReportSheet.openForm, []],
-    ['avalanche', 'avalanche-settings', () => window.pwaLayersMenu.openAt, ['bulletins']],
+    ['avalanche', 'avalanche-settings', () => window.pwaLayersMenu.openAt, ['bulletins', expect.any(Function)]],
+    ['routes', 'routes-settings', () => window.pwaLayersMenu.openAt, ['ski_touring', expect.any(Function)]],
+    ['terrain', 'terrain-settings', () => window.pwaTerrainFilterSheet.open, [{ section: 'colour' }]],
     ['routes', 'draw-route', () => window.pwaRouteDraw.start, []],
     ['routes', 'upload-route', () => window.pwaRoutesSheet.upload, []],
   ])('%s leads to %s once the tap is over', async (name, lead, opener, args) => {
@@ -427,6 +429,24 @@ describe('the rows that lead on', () => {
     await tick();
     expect(opener()).toHaveBeenCalledWith(...args);
   });
+});
+
+describe('back from the settings a panel led to', () => {
+  it.each([['avalanche', 'avalanche-settings'], ['routes', 'routes-settings']])(
+    'opens %s again', async (name, lead) => {
+      await load();
+      tab(name).click();
+      sheet(name).querySelector(`[data-panel-lead="${lead}"]`).click();
+      await tick();
+      const [, back] = window.pwaLayersMenu.openAt.mock.calls[0];
+      tab(name).click();
+      expect(openSheets()).toEqual([]);
+      back();
+      expect(openSheets()).toEqual([name]);
+      back();
+      expect(openSheets()).toEqual([name]);
+    },
+  );
 });
 
 describe('an alert (SNOW-1751)', () => {

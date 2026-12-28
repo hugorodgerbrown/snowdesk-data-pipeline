@@ -214,7 +214,7 @@ such a link is live.
         {% include "public/help/illustrations/_panel.html" %}
     </div>
     {# SNOW-1753: the phone app's Routes tab, behind phone_tabs. #}
-    {% trans "The Routes tab holds all of this. Its switches put the SAC ski touring routes, your own routes and your season on the map. Under them, Saved routes opens your list, Draw a route starts a line, and Upload GPX adds a file. After an upload the map shows the new line, and the card says which switch it is under." as on_a_phone %}
+    {% trans "The Routes tab holds all of this. Its switches put the SAC ski touring routes, your own routes and your season on the map. Under them, Saved routes opens your list, Draw a route starts a line, and Upload GPX adds a file. Display settings shows or hides the SAC summits. After an upload the map shows the new line, and the card says which switch it is under." as on_a_phone %}
     {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-routes-tab" %}
     <p class="mb-3 last:mb-0" data-testid="help-routes-panel">
         {% blocktrans trimmed %}

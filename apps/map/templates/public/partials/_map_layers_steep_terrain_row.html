@@ -17,7 +17,8 @@ terrain_filter_eligible.
 {% endcomment %}
 {% trans "Steep terrain" as layer_steep_terrain %}
 {% trans "Steep terrain options" as steep_terrain_options %}
-<li role="none" class="basemap-menu-layer" data-zoom-gate="terrain_filter">
+{# "out": the phone's Terrain panel has the switch and the options. #}
+<li role="none" class="basemap-menu-layer" data-zoom-gate="terrain_filter" data-phone-gate="out">
     <button
         type="button"
         role="menuitem"

@@ -31,6 +31,8 @@
  *             at its point, SNOW-1608): a Saved › Places row;
  *   weather-panel, avalanche-panel — `window.pwaPhoneTabs.select(tab)`, the
  *             phone's subject panel (SNOW-1750, SNOW-1751), on the map's day.
+ *   terrain-panel — the same, for the pill the terrain filter's own sheet
+ *             carries when the phone's Terrain panel opened it;
  *   today   — `window.pwaTodayPanel.open({ followMap: true })`, the Today
  *             card (SNOW-1366; SNOW-1507): never a row's target, only the
  *             back pill's, for a region reached from it. It reopens on the
@@ -161,8 +163,8 @@
           /** @type {'places'|'routes'|'trips'|'observations'|'downloads'} */ (kind.replace('saved-', ''))
         );
       }
-    } else if (kind === 'weather-panel' || kind === 'avalanche-panel' || kind === 'routes-panel') {
-      var tab = /** @type {'weather' | 'avalanche' | 'routes'} */ (kind.replace('-panel', ''));
+    } else if (kind === 'weather-panel' || kind === 'avalanche-panel' || kind === 'routes-panel' || kind === 'terrain-panel') {
+      var tab = /** @type {'weather' | 'avalanche' | 'routes' | 'terrain'} */ (kind.replace('-panel', ''));
       if (window.pwaPhoneTabs && window.pwaPhoneTabs.openTab() !== tab) window.pwaPhoneTabs.select(tab, { back: true });
     } else if (kind === 'weather') {
       if (window.pwaWeatherDetail) window.pwaWeatherDetail.open(id, dateKey || undefined);

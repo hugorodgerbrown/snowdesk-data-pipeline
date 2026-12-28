@@ -1306,10 +1306,10 @@ for you.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Open the app on the map | The bar shows **Avalanche**, **Weather**, **Terrain**, **Routes** and **Saved**. "?" and (i) are on the map; there is no sun, no Conditions switch and no Conditions in Layers, and no Today in the avatar menu |
+| 1 | Open the app on the map | The bar shows **Avalanche**, **Weather**, **Terrain**, **Routes** and **Saved**. "?" and (i) are on the map; there is no sun, no Conditions switch, and Layers holds only **Regions**, **Basemap**, **Places** and **Downloads**, and no Today in the avatar menu |
 | 2 | Tap each tab in turn, then the last one again | Each card takes the last one's place at half the screen; a black bar marks the open tab; the last tap closes it |
-| 3 | In **Avalanche**, switch **Danger colours** off and on | The map's colours go and come back, and Layers says the same. The Avalanche icon is blue while any of its layers is drawn |
-| 4 | In **Avalanche**, tap the settings row | Layers opens at the avalanche options |
+| 3 | In **Avalanche**, switch **Danger colours** off and on | The map's colours go and come back. The Avalanche icon is blue while any of its layers is drawn |
+| 4 | In **Avalanche** and **Routes**, tap **Display settings**, then its back arrow | A card titled "Display settings" with that layer's options; the arrow brings the panel back. In **Terrain**, the **‹ Terrain** pill does |
 | 5 | Sign out, open **Routes** and switch **Your routes** on | The sign-in prompt opens and the switch stays off |
 | 6 | Open `/help/` and tap **Weather** | The map opens with the Weather panel up |
 | 7 | Tap a region, then **Terrain**, then **Terrain** again | The region's sheet comes back and the map does not move. The same for a resort, a pin and a weather point, and after ×, a drag down and a swap of tabs |
@@ -1367,7 +1367,7 @@ through resorts, and bulletin alerts on.
 | 2 | Tap **Show all N regions**, then the arrow in the header | Every region under its country, with who released the bulletin and when; then the first three again. The row names the region with the highest danger |
 | 3 | Tap a region, then **‹ Avalanche** in its sheet | The region's bulletin opens on the map's day; the pill brings the panel back |
 | 4 | Move the date row to a day with no bulletin | Each row says there is none, and its tile is a dash |
-| 5 | Tap **New observation**, then come back and tap **Display settings** | The observation form opens. The bulletin providers and opacity open in a card titled "Display settings" |
+| 5 | Tap **New observation**, then come back and tap **Display settings** | The observation form opens. The bulletin providers and opacity open in a card titled "Display settings", with **Problem terrain** and its two choices one level in |
 | 6 | With the app open on the map on another day, tap a bulletin alert | The Avalanche panel opens scrolled to **Your regions** and the date row moves to today. The red dot on the tab goes |
 | 7 | Close the app and tap an alert | The map opens with the Avalanche panel up on today |
 | 8 | On today, once tomorrow's bulletin is out, tap **Tomorrow's bulletin is out** | The date row and the rows move to tomorrow |
@@ -1389,13 +1389,14 @@ over Swiss mountains.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Tap **Terrain** | **Steep terrain** with **Slope**, **Aspect** and **Elevation** under it, each with its value, then **Sync with bulletin** and **Wildlife rest zones** |
+| 1 | Tap **Terrain** | **Steep terrain** with **Slope**, **Aspect** and **Elevation** under it, each with its value, then **Sync with bulletin**, **Wildlife rest zones** and **Display settings** |
 | 2 | With Steep terrain off, tap **Aspect** and pick the north sectors | The filter's sheet opens at Aspect and says the layer is off; the map does not change. Back in the panel the row reads the new value |
 | 3 | Switch **Steep terrain** on, then **Sync with bulletin** | The rows lock, Slope at "30° and above"; the map marks the aspects and heights of each region's bulletin; the date line names the day |
 | 4 | Move the date row | The old day's ground clears at once and the new day's is drawn |
 | 5 | Pan to a region with no bulletin | Its steep ground is hatched and the panel says there is no bulletin here for the day |
 | 6 | Switch **Sync with bulletin** off | The rows and the map go back to your own settings |
-| 7 | Open the site in the phone's browser with sync left on | The map shows your own filter, and Layers has no sync |
+| 7 | Tap **Display settings** and pick **By slope**, with sync on and off | A card with the two colours alone. Steep terrain is shaded by its slope classes, and stays off if it was off |
+| 8 | Open the site in the phone's browser with sync left on | The map shows your own filter, and Layers has no sync |
 
 ### Scenario P14g: The Routes panel (SNOW-1753, behind `phone_tabs`)
 
@@ -1411,8 +1412,8 @@ that has none.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Tap **Routes** | **SAC routes**, **Your routes** and **Your season**, then **Saved routes**, **Draw a route** and **Upload GPX** |
-| 2 | Switch **SAC routes** on and open Layers › SAC ski touring | Its routes are ticked and its summits are as they were |
+| 1 | Tap **Routes** | **SAC routes**, **Your routes** and **Your season**, then **Saved routes**, **Draw a route**, **Upload GPX** and **Display settings** |
+| 2 | Switch **SAC routes** on and tap **Display settings** | **Summits** is as it was, and there is no second switch for the tours |
 | 3 | Tap **Upload GPX** and pick the file with no times | "Route saved!", with "On the map under Your routes."; the map frames the line |
 | 4 | Upload the file with times | "Trip saved!", with "On the map under Your season" and the day; the date row is on that day and the recording is drawn |
 | 5 | Tap **Upload GPX**, then cancel the picker | The Routes panel is still open |
