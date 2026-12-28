@@ -2,8 +2,8 @@
  * static/js/bulletin_terrain_core.js — the pure half of the map's
  * problem-terrain layer (SNOW-979, SNOW-1194, SNOW-1720).
  *
- * "Sync with map terrain" (SNOW-1377; "Highlight problem terrain" before) —
- * the layers menu's row under Avalanche bulletins, and the region sheet's
+ * "Highlight problem terrain" (SNOW-1769; "Sync with map terrain" from
+ * SNOW-1377) — the row under Avalanche bulletin, and the region sheet's
  * switch of the same name — paints every region's
  * steep ground by what that region's bulletin says about it. It is the
  * terrain filter (SNOW-978) with its settings taken from the bulletins
@@ -24,8 +24,10 @@
  * FOUR STATES by the rules, and blank is never one of them for steep ground:
  *
  *   DESCRIBED   — ground of 30° or more inside a problem's aspects and
- *                 heights, painted the EAWS colour of the highest-rated
- *                 problem that admits it;
+ *                 heights, painted the model's high purple whatever the
+ *                 problem's level (SNOW-1769): the region under it already
+ *                 has the level's colour. The state keeps the level of the
+ *                 highest-rated problem that admits it;
  *   UNDECIDED   — ground a problem describes but the pixel test cannot
  *                 place (a treeline band, a prose-only trait), a flat grey;
  *   UNDESCRIBED — steep ground no problem describes, left clear;
@@ -40,9 +42,9 @@
  * docs/decisions/the-bulletin-terrain-layer-paints-what-it-cannot-decide.md.
  *
  * OPACITY. The described colours are painted opaque here and the map's
- * layer takes its `raster-opacity` from the Bulletin opacity step, so a
- * problem's slope reads at the strength the region around it does
- * (`rasterOpacity`).
+ * layer draws them at one fixed strength (`RASTER_OPACITY`, SNOW-1769). The
+ * Bulletin opacity step fades the region colour under them and not them: at
+ * half strength the high purple would read as the elevated one.
  *
  * CLIPPING. `regionMask` rasterises one region's boundary into a tile's
  * pixel grid (even-odd scanline fill, sampled at pixel centres, in Web
@@ -62,7 +64,7 @@
  * Exports (frozen `self.pwaBulletinTerrainCore`):
  *
  *   PROTOCOL / STEEP_BAND / STATE / PALETTE / FILL_ALPHA
- *   rasterOpacity(step)          → the layer's raster-opacity
+ *   RASTER_OPACITY               → the layer's raster-opacity
  *   normaliseRules(raw)          → Rule[]
  *   normaliseDay(raw)            → Day (the /api/problem-terrain/ payload)
  *   createClassifier(rules, zone?) → (cell) => PALETTE index
@@ -156,8 +158,8 @@
 
   /**
    * Palette indices. A described pixel is `DESCRIBED_BASE + rating`, so
-   * a considerable (3) problem paints index 6. The SLABS model's two painted
-   * classes follow the five levels.
+   * a considerable (3) problem is index 6; all five paint the high purple.
+   * The SLABS model's two painted classes follow the five levels.
    */
   const STATE = Object.freeze({
     NONE: 0,
@@ -170,13 +172,8 @@
   });
 
   /**
-   * How opaque the described colours are in the tile: fully. The Bulletin
-   * opacity step is the one control of how strong they read (Hugo, 14 Nov
-   * 2026: "when problem terrain is shown it should obey the opacity"), so
-   * the strength comes from the layer's `raster-opacity` — see
-   * `rasterOpacity`. At the default step (0.5) that is half strength, the
-   * same as the region fill beside it; it was a fixed two-thirds before
-   * (mockup option 1, Hugo, 22 Oct).
+   * How opaque the painted colours are in the tile: fully. How strong they
+   * read is the layer's own `RASTER_OPACITY`.
    */
   const FILL_ALPHA = 255;
 
@@ -187,18 +184,15 @@
   const UNDECIDED_ALPHA = 162;
 
   /**
-   * The problem-terrain layer's `raster-opacity` for a Bulletin opacity
-   * step: the step itself, clamped to 0–1. Not a constant, so the 0 step
-   * takes the slopes off the map with the region fill.
-   *
-   * @param {number} step The effective step, 0–1.
-   * @returns {number}
+   * The problem-terrain layer's `raster-opacity`: strong enough to read over
+   * the region colour, light enough for the relief to show through. Fixed
+   * (SNOW-1769); it was the Bulletin opacity step.
    */
-  function rasterOpacity(step) {
-    const n = Number(step);
-    if (!Number.isFinite(n)) return 0;
-    return Math.min(1, Math.max(0, n));
-  }
+  const RASTER_OPACITY = 0.75;
+
+  /** The SLABS pair, mirroring `--color-slabs-elevated` and `-high`. */
+  const ELEVATED_HEX = '#8d5aa6';
+  const HIGH_HEX = '#47145f';
 
   /**
    * Parse `#rrggbb` into three channels.
@@ -232,11 +226,11 @@
   }
 
   /**
-   * What each state paints. The EAWS colours are the standard's own
-   * (src/css/main.css --color-eaws-*); the undecided grey is this layer's,
-   * `--color-bulletin-terrain-undecided`, and the SLABS pair is its own too,
-   * so a class is not read as a danger level. A Vitest test holds every hex
-   * equal to its token, as terrain_filter_core.js's does.
+   * What each state paints. The two purples are the layer's own, clear of the
+   * EAWS scale the region under them is filled with, so a slope is never read
+   * as a danger level. The five described levels all paint the high one. A
+   * Vitest test holds every hex equal to its token, as
+   * terrain_filter_core.js's does.
    */
   const PALETTE = Object.freeze([
     TERRAIN.PALETTE[TERRAIN.PALETTE_INDEX.NONE],
@@ -245,13 +239,13 @@
     // warm-grey hatch). Its own entry, so STATE.UNDESCRIBED keeps its index.
     Object.freeze({ id: 'undescribed', rgba: Object.freeze([0, 0, 0, 0]) }),
     entry('undecided', '--color-bulletin-terrain-undecided', '#78716c', UNDECIDED_ALPHA),
-    entry('low', '--color-eaws-low', '#ccff66', FILL_ALPHA),
-    entry('moderate', '--color-eaws-moderate', '#ffff00', FILL_ALPHA),
-    entry('considerable', '--color-eaws-considerable', '#ff9900', FILL_ALPHA),
-    entry('high', '--color-eaws-high', '#ff0000', FILL_ALPHA),
-    entry('very_high', '--color-eaws-very-high', '#820100', FILL_ALPHA),
-    entry('slabs-elevated', '--color-slabs-elevated', '#c2570c', FILL_ALPHA),
-    entry('slabs-high', '--color-slabs-high', '#9b0f4f', FILL_ALPHA),
+    entry('low', '--color-slabs-high', HIGH_HEX, FILL_ALPHA),
+    entry('moderate', '--color-slabs-high', HIGH_HEX, FILL_ALPHA),
+    entry('considerable', '--color-slabs-high', HIGH_HEX, FILL_ALPHA),
+    entry('high', '--color-slabs-high', HIGH_HEX, FILL_ALPHA),
+    entry('very_high', '--color-slabs-high', HIGH_HEX, FILL_ALPHA),
+    entry('slabs-elevated', '--color-slabs-elevated', ELEVATED_HEX, FILL_ALPHA),
+    entry('slabs-high', '--color-slabs-high', HIGH_HEX, FILL_ALPHA),
   ]);
 
   /**
@@ -642,7 +636,7 @@
     STATE,
     PALETTE,
     FILL_ALPHA,
-    rasterOpacity,
+    RASTER_OPACITY,
     normaliseRules,
     normaliseDay,
     createClassifier,

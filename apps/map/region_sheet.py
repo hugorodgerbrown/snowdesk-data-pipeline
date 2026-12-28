@@ -102,7 +102,7 @@ def _problem_terrain_key(
     """Return the sheet's problem-terrain key (SNOW-979).
 
     Since SNOW-1194 the switch turns on the problem-terrain layer (the
-    layers menu's "Sync with map terrain" row), which paints every
+    layers menu's "Highlight problem terrain" row), which paints every
     region from ``/api/problem-terrain/``; the sheet keeps the switch, and
     this is its key — the levels this region's bulletin paints today, or
     the SLABS model's two classes where the model rates it (SNOW-1720).
@@ -267,7 +267,7 @@ def region_sheet_partial(request: HttpRequest, region_id: str) -> HttpResponse:
         "share_url": _share_url(region),
         "provider_name": PROVIDER_BY_COUNTRY.get(country, ""),
         "resorts": list(Resort.objects.resorts().filter(region=region)),
-        # SNOW-979: the "Sync with map terrain" switch and its key;
+        # SNOW-979: the "Highlight problem terrain" switch and its key;
         # SNOW-1194 moved the rules themselves to /api/problem-terrain/.
         "terrain_switch": terrain_key is not None,
         "terrain_key": terrain_key,

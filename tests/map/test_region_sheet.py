@@ -602,7 +602,7 @@ _TILES = "https://tiles.example/terrain-class/v1/{z}/{x}/{y}.png"
 
 @pytest.mark.django_db
 class TestProblemTerrainSwitch:
-    """SNOW-979: the "Sync with map terrain" switch below the bulletin.
+    """SNOW-979: the "Highlight problem terrain" switch below the bulletin.
 
     SNOW-1377 took SNOW-1374's flag off, so every test here reads the sheet
     as an anonymous reader.
@@ -620,14 +620,16 @@ class TestProblemTerrainSwitch:
         assert 'data-testid="region-sheet-terrain"' in content
         assert 'id="region-sheet-terrain-toggle"' in content
         # The layers menu's row's name: one state, one name (SNOW-1377).
-        assert "Sync with map terrain" in content
-        assert "Highlight problem terrain" not in content
+        assert "Highlight problem terrain" in content
+        assert "Sync with map terrain" not in content
         # SNOW-1194: the map paints every region from /api/problem-terrain/,
         # so the body no longer carries its own region's rules.
         assert "region-sheet-terrain-rules" not in content
         key = content[content.index("data-region-sheet-terrain-key") :]
-        assert "map-legend-swatch--terrain-considerable" in key
-        assert "Considerable problem" in _text(key)
+        # SNOW-1769: one purple for described ground, whatever the level.
+        assert "map-legend-swatch--terrain-slabs-high" in key
+        assert "map-legend-swatch--terrain-slabs-elevated" not in key
+        assert "Described in the bulletin" in _text(key)
         assert "Additional steep terrain (>30°)" not in _text(key)
         # No undecided rule, so no undecided swatch.
         assert "map-legend-swatch--terrain-undecided" not in key
@@ -663,6 +665,13 @@ class TestProblemTerrainSwitch:
         assert detail is not None
         assert "hidden" not in detail.group(0)
         assert "From zoom 11, Switzerland" in toggle
+        # SNOW-1769: shown instead while the bulletin is off the map.
+        reason = re.search(
+            r"<span[^>]*data-panel-overlay-toggle-reason[^>]*>([^<]*)<", toggle
+        )
+        assert reason is not None
+        assert "hidden" in reason.group(0)
+        assert reason.group(1).strip() == "Needs the bulletin"
         assert "Zoom in on the map to see it" not in toggle
 
     def test_key_and_explainer_start_closed(
@@ -684,7 +693,7 @@ class TestProblemTerrainSwitch:
         assert "What is problem terrain?" in _text(summary)
         assert "Zoom in" not in summary
         inside = body[body.index("</summary>") : body.index("</details>")]
-        assert "map-legend-swatch--terrain-considerable" in inside
+        assert "Described in the bulletin" in _text(inside)
         assert "Highlighted terrain is over 30°" in _text(inside)
         assert "How to read it" in inside
 
@@ -692,7 +701,7 @@ class TestProblemTerrainSwitch:
     def test_the_key_and_sentence_follow_the_paint(
         self, client: Client, settings: Any, level: float, modelled: bool
     ) -> None:
-        """SNOW-1720: the model's pair where it rates the region, else the levels."""
+        """SNOW-1720: the model's pair where it rates the region, else one row."""
         settings.TERRAIN_CLASS_TILE_URL = _TILES
         region = MicroRegionFactory.create()
         _rated_today(region)
@@ -701,9 +710,9 @@ class TestProblemTerrainSwitch:
         sheet = sheet[sheet.index("data-region-sheet-terrain-key") :]
         notice = _get(client, _key_url(region.region_id.lower())).content.decode()
         for key in (sheet[: sheet.index("</details>")], notice):
-            assert ("map-legend-swatch--terrain-slabs-high" in key) is modelled
+            assert "map-legend-swatch--terrain-slabs-high" in key
             assert ("map-legend-swatch--terrain-slabs-elevated" in key) is modelled
-            assert ("map-legend-swatch--terrain-considerable" in key) is not modelled
+            assert ("Described in the bulletin" in _text(key)) is not modelled
         assert ("a planning starting point, not a verdict" in _text(sheet)) is modelled
         assert ("matching the aspect and elevations" in _text(sheet)) is not modelled
         # SNOW-1728: the model colours gentle ground beside steep ground, so
@@ -777,7 +786,7 @@ class TestProblemTerrainForEveryReader:
             client.force_login(UserFactory.create())
         content = _get(client, _url(region.region_id.lower())).content.decode()
         assert 'data-testid="region-sheet-terrain"' in content
-        assert "Sync with map terrain" in content
+        assert "Highlight problem terrain" in content
 
 
 @pytest.mark.django_db
@@ -1203,10 +1212,10 @@ class TestSlopesNoticeKey:
         response = _get(client, _key_url(region.region_id.lower(), "not-a-date"))
         assert response.status_code == 400
 
-    def test_the_regions_levels_then_steep_and_no_data(
+    def test_the_described_ground_then_no_data(
         self, client: Client, settings: Any
     ) -> None:
-        """The levels its bulletin paints today, then the two hatches."""
+        """The ground its bulletin describes today, then the hatch."""
         settings.TERRAIN_CLASS_TILE_URL = _TILES
         region = MicroRegionFactory.create()
         _rated_today(region)
@@ -1214,12 +1223,11 @@ class TestSlopesNoticeKey:
         response = _get(client, _key_url(region.region_id.lower()))
         assert response.status_code == 200
         content = response.content.decode()
-        assert "map-legend-swatch--terrain-considerable" in content
-        assert "Considerable problem" in _text(content)
-        # Only the levels this bulletin paints: not the whole scale.
-        assert "map-legend-swatch--terrain-high" not in content
+        assert "Described in the bulletin" in _text(content)
+        # No danger colour: the region under the slopes has that.
+        assert "map-legend-swatch--terrain-considerable" not in content
         assert "map-legend-swatch--terrain-undecided" not in content
-        assert content.index("terrain-considerable") < content.index("terrain-nodata")
+        assert content.index("terrain-slabs-high") < content.index("terrain-nodata")
         # Steep ground no problem describes is left clear (14 Nov 2026), so
         # it has no row.
         assert "terrain-undescribed" not in content
@@ -1250,7 +1258,7 @@ class TestSlopesNoticeKey:
         content = _get(
             client, _key_url(region.region_id.lower(), day.isoformat())
         ).content.decode()
-        assert "map-legend-swatch--terrain-considerable" in content
+        assert "map-legend-swatch--terrain-slabs-high" in content
 
     def test_empty_outside_the_terrain_countries(
         self, client: Client, settings: Any

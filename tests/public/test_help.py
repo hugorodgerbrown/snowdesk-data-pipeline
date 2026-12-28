@@ -1467,15 +1467,15 @@ class TestBulletinTerrainHelpTopic:
             assert testid in content, testid
 
     def test_topic_explains_the_colours_and_the_model(self, client: Client) -> None:
-        """SNOW-1720: crimson, orange and clear, and a start, not a decision."""
+        """SNOW-1769: two purples and clear, and a start, not a decision."""
         content = client.get(reverse("public:help")).content.decode()
         start = content.index('data-testid="help-bulletin-terrain-colours"')
         topic = _text(
             content[start : content.index("help-bulletin-terrain-undecided", start)]
         )
-        assert "Crimson is high risk." in topic
-        assert "Burnt orange is elevated risk." in topic
-        assert "Uncoloured slopes may still be dangerous." in topic
+        assert "Dark purple is high risk." in topic
+        assert "Light purple is elevated risk." in topic
+        assert "Slopes that are not purple may still be dangerous." in topic
         assert "use it to start planning, not to decide" in topic
         assert "does not cover danger levels 4 and 5" in topic
 
@@ -1512,20 +1512,22 @@ class TestBulletinTerrainHelpTopic:
         what = content[content.index('data-testid="help-bulletin-terrain-what"') :]
         what = _text(what[: what.index("</p>")])
         assert "Zoom in" in what
-        assert "stops colouring whole regions" in what
+        assert "in purple" in what
+        # SNOW-1769: over the danger colour, not in place of it.
+        assert "The region keeps its danger colour underneath." in what
 
     def test_topic_names_the_control(self, client: Client) -> None:
-        """Names "Problem terrain" under Conditions, on to start with, and the region
-        sheet's "Sync with map terrain" — no longer the Steep terrain panel.
+        """Names the one switch, on to start with, that goes off with the
+        bulletin — no longer the Steep terrain panel.
         """
         content = client.get(reverse("public:help")).content.decode()
         switch = content[content.index('data-testid="help-bulletin-terrain-switch"') :]
         switch = _text(switch[: switch.index("</p>")])
-        assert "Sync with map terrain" in switch
-        assert "&ldquo;Problem terrain&rdquo;, under Conditions" in switch
+        assert "&ldquo;Highlight problem terrain&rdquo;" in switch
+        assert "with the bulletin" in switch
         assert "on to start with" in switch
         assert "Steep terrain panel" not in switch
-        assert "Highlight problem terrain" not in content
+        assert "Sync with map terrain" not in content
 
     def test_layers_topic_names_the_row_and_the_precedence(
         self, client: Client
@@ -1536,7 +1538,8 @@ class TestBulletinTerrainHelpTopic:
         content = client.get(reverse("public:help")).content.decode()
         fill = content[content.index('data-testid="help-layers-fill"') :]
         fill = _text(fill[: fill.index("</p>")])
-        assert '"Problem terrain" is a row of its own' in fill
+        assert '"Highlight problem terrain"' in fill
+        assert "It needs the bulletin" in fill
         assert "in Switzerland" in fill
         steep = content[content.index('data-testid="help-layers-terrain-filter"') :]
         steep = _text(steep[: steep.index("</p>")])

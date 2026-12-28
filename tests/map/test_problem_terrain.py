@@ -388,8 +388,8 @@ class TestView:
 class TestKey:
     """problem_terrain_key."""
 
-    def test_levels_highest_first_and_undecided_when_any_rule_is(self) -> None:
-        """Two decided levels, one undecided rule."""
+    def test_a_decided_rule_and_an_undecided_one_give_both_rows(self) -> None:
+        """One row for the described ground, whatever the levels on it."""
         rules: list[Any] = [
             {"rating": 2, "aspects": [], "lower": None, "upper": None, "decided": True},
             {
@@ -399,17 +399,19 @@ class TestKey:
                 "upper": None,
                 "decided": False,
             },
-            {
-                "rating": 3,
-                "aspects": [0],
-                "lower": 2400,
-                "upper": None,
-                "decided": True,
-            },
         ]
-        key = problem_terrain_key(rules)
-        assert [row["level"] for row in key["levels"]] == ["considerable", "moderate"]
-        assert key["undecided"] is True
+        assert problem_terrain_key(rules) == {
+            "described": True,
+            "undecided": True,
+            "slabs": False,
+        }
+
+    def test_undecided_rules_alone_describe_nothing(self) -> None:
+        """A day with no problem that can be placed: the hatch alone."""
+        rules: list[Any] = [
+            {"rating": 3, "aspects": [], "lower": None, "upper": None, "decided": False}
+        ]
+        assert problem_terrain_key(rules)["described"] is False
 
     def test_no_undecided_rule_no_undecided_row(self) -> None:
         """A day whose every problem can be placed."""
@@ -417,7 +419,7 @@ class TestKey:
             {"rating": 1, "aspects": [], "lower": None, "upper": None, "decided": True}
         ]
         assert problem_terrain_key(rules) == {
-            "levels": [{"level": "low", "label": "Low"}],
+            "described": True,
             "undecided": False,
             "slabs": False,
         }
@@ -435,7 +437,7 @@ class TestKey:
             "source": "bulletin",
         }
         assert problem_terrain_key(rules, zone) == {
-            "levels": [],
+            "described": False,
             "undecided": False,
             "slabs": True,
         }
@@ -453,18 +455,13 @@ class TestKey:
             "source": "bulletin",
         }
         key = problem_terrain_key(rules, zone)
-        assert [row["level"] for row in key["levels"]] == ["high"]
+        assert key["described"] is True
         assert key["slabs"] is False
 
     def test_the_whole_scale(self) -> None:
         """The legend and the filter's key: every region is painted."""
-        key = problem_terrain_key(None)
-        assert key["slabs"] is True
-        assert [row["level"] for row in key["levels"]] == [
-            "very_high",
-            "high",
-            "considerable",
-            "moderate",
-            "low",
-        ]
-        assert key["undecided"] is True
+        assert problem_terrain_key(None) == {
+            "described": True,
+            "undecided": True,
+            "slabs": True,
+        }

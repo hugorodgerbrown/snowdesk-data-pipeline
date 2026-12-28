@@ -47,6 +47,7 @@ const layersRow = (key) => {
   const attr = MASTERS[key] ? `data-layer-master="${MASTERS[key]}"` : `data-overlay-key="${key}"`;
   return `<li data-zoom-gate="${key}">
     <span data-zoom-hint hidden></span>
+    ${key === 'problem_terrain' ? '<span data-row-reason hidden>Needs the bulletin</span>' : ''}
     <button ${attr} role="menuitemcheckbox" aria-checked="false"></button></li>`;
 };
 
@@ -56,6 +57,7 @@ const panelMarkup = (tab) => `
   <template id="subject-${tab}-sheet-template">
     <div data-sheet-drag><button data-action="dismiss">×</button></div>
     ${PANELS[tab].map((key) => `<button role="switch" aria-checked="false" data-panel-switch="${key}">
+      <span data-panel-detail>From zoom 11</span>
       <span data-panel-switch-hint hidden></span></button>`).join('')}
     ${tab === 'avalanche' ? '<div data-subject-body data-subject-url="/avalanche/"></div>' : ''}
     ${tab === 'avalanche' ? '<button data-panel-lead="new-observation"></button><button data-panel-lead="avalanche-settings"></button>' : ''}
@@ -330,6 +332,31 @@ describe('the switches', () => {
     expect(control('rest_zones').getAttribute('aria-checked')).toBe('true');
     expect(control('rest_zones').getAttribute('aria-disabled')).toBe('true');
     expect(control('rest_zones').querySelector('[data-panel-switch-hint]').textContent).toBe('· zoom in');
+  });
+
+  it('says what a disabled row needs in place of its detail, then puts it back (SNOW-1769)', async () => {
+    await load();
+    tab('avalanche').click();
+    const source = row('problem_terrain');
+    const item = source.closest('li');
+    const detail = () => control('problem_terrain').querySelector('[data-panel-detail]').textContent;
+    const hint = () => control('problem_terrain').querySelector('[data-panel-switch-hint]');
+    expect(detail()).toBe('From zoom 11');
+
+    item.querySelector('[data-zoom-hint]').textContent = '· zoom in';
+    item.querySelector('[data-zoom-hint]').hidden = false;
+    item.querySelector('[data-row-reason]').hidden = false;
+    source.setAttribute('aria-disabled', 'true');
+    await tick();
+    expect(control('problem_terrain').getAttribute('aria-disabled')).toBe('true');
+    expect(detail()).toBe('Needs the bulletin');
+    expect(hint().hidden).toBe(true);
+
+    item.querySelector('[data-row-reason]').hidden = true;
+    source.removeAttribute('aria-disabled');
+    await tick();
+    expect(detail()).toBe('From zoom 11');
+    expect(hint().textContent).toBe('· zoom in');
   });
 });
 

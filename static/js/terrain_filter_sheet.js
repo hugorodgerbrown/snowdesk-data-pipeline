@@ -37,7 +37,7 @@
  * English literals below as the fallback.
  *
  * SNOW-1377: the problem-terrain switch SNOW-1297 put at the sheet's top
- * left it. The bulletin's own layer, "Sync with map terrain", is switched
+ * left it. The bulletin's own layer, "Highlight problem terrain", is switched
  * from the layers menu and the region sheet; while this filter is on, its
  * colours replace the bulletin's slopes (map.js's bulletinTerrainShown).
  *

@@ -94,8 +94,7 @@
 
   /**
    * Hand the zoom control's gates the tuned zooms (window.pwaZoomGates.tune,
-   * map.js), so its scale, the region tap and the danger fill's drop-out
-   * under problem terrain move with the layers. Only on a change.
+   * map.js), so its scale and the region tap move with the layers. Only on a change.
    */
   const applyGates = () => {
     const gates = core.gateZooms(tuning);

@@ -541,12 +541,10 @@
   --color-terrain-nodata: #475569;
 
   /* —— problem terrain (SNOW-979) ——————————————
-     The region sheet's "Show problem terrain on the map"
-     layer paints steep ground the day's bulletin describes
-     in that problem's EAWS colour (the --color-eaws-* above:
-     the colour IS the rating). Steep ground no problem
-     describes is left clear (14 Nov 2026; it was a warm-grey
-     hatch, --color-bulletin-terrain-undescribed).
+     The "Highlight problem terrain" layer paints steep ground
+     the day's bulletin points to in the two purples below,
+     over the region's danger colour (SNOW-1769). Steep ground
+     no problem describes is left clear (14 Nov 2026).
 
      --color-bulletin-terrain-undecided: ground a problem
        describes but the pixel test cannot place (a treeline
@@ -560,14 +558,15 @@
 
   /* —— SLABS risk classes (SNOW-1720) ——————————
      Swiss problem terrain is rated by the SLABS model:
-     elevated (burnt orange) and high (crimson). Their own
-     pair, clear of the EAWS orange, red and dark red, so a
-     risk class is not read as a danger level. Mirrored in
-     static/js/bulletin_terrain_core.js; a Vitest test holds
-     them equal.
+     elevated (light purple) and high (dark purple). Their
+     own pair, clear of the EAWS scale, because the slopes are
+     drawn over the region's danger colour (SNOW-1769). Ground
+     a problem describes takes the high one. Mirrored in
+     static/js/bulletin_terrain_core.js and
+     route_drawing_core.js; Vitest tests hold them equal.
      ————————————————————————————————————————— */
-  --color-slabs-elevated: #c2570c;
-  --color-slabs-high: #9b0f4f;
+  --color-slabs-elevated: #8d5aa6;
+  --color-slabs-high: #47145f;
 
   /* —— the track scale's first step (SNOW-1064) ——
      The aspect wheel's INNER ring names the track on its

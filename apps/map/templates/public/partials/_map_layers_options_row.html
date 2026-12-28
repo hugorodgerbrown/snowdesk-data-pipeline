@@ -34,6 +34,9 @@ Parameters (passed via {% include … with … only %}):
             overlay of its own rather than the sum of its page's rows
             (problem terrain, SNOW-1728): the tick is that overlay's
             `.basemap-menu-item--overlay` row, as a switch row's is.
+  reason    (string, optional) — SNOW-1769: a translated second line saying
+            why the row is disabled, hidden until map_basemap_picker.js
+            disables it. Problem terrain's "Needs the bulletin".
   phone_gate (string, optional) — "out" hides the row in the phone's bar by
             subject, where a panel has the switch and presses this row.
 {% endcomment %}
@@ -88,6 +91,7 @@ Parameters (passed via {% include … with … only %}):
                 <span data-row-label>{{ label }}</span>
             {% endif %}
             <span class="basemap-menu-item-detail" data-page-summary="{{ page }}"></span>
+            {% if reason %}<span class="basemap-menu-item-detail" data-row-reason hidden>{{ reason }}</span>{% endif %}
         </span>
         {% include "includes/_icon_chevron_right.html" with size=16 svg_class="basemap-menu-layer-chevron" only %}
     </button>

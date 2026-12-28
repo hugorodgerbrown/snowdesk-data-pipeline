@@ -80,8 +80,7 @@
     //
     // The first five are the zoom control's own gates (window.pwaZoomGates,
     // map.js): `gates` names the keys whose zoom follows the slider, so the
-    // scale and the map's own rules (the region tap, the danger fill's
-    // drop-out under problem terrain) move with the layers. The terrain is
+    // scale and the map's own rules (the region tap) move with the layers. The terrain is
     // only loaded from z11, so its slider can only move it later. Every
     // other zoom reaches the map's own minimum (z4), for staff to see where
     // each mark stops being readable (Hugo, 2 Dec 2026): the rest zones
@@ -344,8 +343,7 @@
    * other value is scaled so its strongest output is the level, which keeps
    * the map's own steps within it (a selected region over its neighbours, a
    * route opened on the rail over the rest). A value the map draws at 0
-   * stays at 0: that is the map's choice (a layer switched off, a region
-   * whose slopes are painted), not the panel's. Null leaves it as drawn.
+   * stays at 0: that is the map's choice (a layer switched off), not the panel's. Null leaves it as drawn.
    *
    * @param {any} base
    * @param {?number} target

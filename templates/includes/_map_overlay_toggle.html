@@ -43,8 +43,11 @@ Parameters (passed via {% include … with … %}):
   detail (string, optional) — one small line under the label, carrying
         ``data-panel-overlay-toggle-detail``. It renders ``hidden``, so an
         owning module decides when it shows, unless ``detail_shown``.
+  reason (string, optional) — SNOW-1769: why the switch is disabled,
+        shown in the detail's place by the owning module while it is.
+        Needs ``detail``.
   detail_shown (bool, optional) — render the detail line visible: a fixed
-        second line, as the region sheet's "Sync with map terrain" switch
+        second line, as the region sheet's "Highlight problem terrain" switch
         carries ("From zoom 11, Switzerland", SNOW-1377).
   checked (bool, optional) — render the switch on. The map's layer
         switches leave it off and let their module set it; a switch whose
@@ -71,6 +74,9 @@ Parameters (passed via {% include … with … %}):
                 data-panel-overlay-toggle-detail
                 {% if not detail_shown %}hidden{% endif %}
             >{{ detail }}</span>
+            {% if reason %}
+                <span class="block text-xs text-text-3" data-panel-overlay-toggle-reason hidden>{{ reason }}</span>
+            {% endif %}
         </div>
     {% else %}
         <label for="{{ id }}" class="text-sm font-medium text-text-1">{{ label }}</label>

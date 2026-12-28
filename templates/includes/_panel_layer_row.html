@@ -9,7 +9,9 @@ of these. The whole row is the control, 48px tall for a thumb.
 A SWITCH ROW owns no setting. static/js/phone_tabs.js presses the layer's
 own row in the Layers menu and copies its state here: `aria-checked`,
 `aria-disabled` while the layer cannot be changed offline, and the "zoom
-in" hint while the map is outside the layer's range. A `toggle` row has the
+in" hint while the map is outside the layer's range. While the Layers row says
+why it is disabled ("Needs the bulletin", SNOW-1769), that line stands in for
+`detail`. A `toggle` row has the
 same hint after its name, for its own script to fill. It renders off, since
 it stands in a <template> until then.
 

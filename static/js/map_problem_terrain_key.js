@@ -2,9 +2,8 @@
  * static/js/map_problem_terrain_key.js — the problem-terrain layer's key
  * keeps in step with the layer (SNOW-1196).
  *
- * The layer is switched by the layers menu's "Sync with map terrain" row
- * (SNOW-1377; it was "Highlight problem terrain") and by the region sheet's
- switch. While it paints, this module shows the legend's problem-terrain
+ * The layer is switched by the layers menu's "Highlight problem terrain" row
+ * (SNOW-1769) and by the region sheet's switch. While it paints, this module shows the legend's problem-terrain
  * section ([data-problem-terrain-legend]), the layer's key.
  *
  * It also wrote the menu row's second line ("From zoom 11, Switzerland", or

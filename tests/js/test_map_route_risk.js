@@ -322,10 +322,8 @@ describe('a saved route\'s risk marks', () => {
     const map = await boot();
     const heard = vi.fn(() => window.pwaRouteRisk.classesFor('r-1'));
     document.addEventListener('snowdesk:route-risk-changed', heard);
-    expect(map.getFeatureState({ source: 'regions', id: 0 }).terrain).toBe(true);
     changeDay(NEXT_DAY);
     expect(marks(map)).toEqual([]);
-    expect(map.getFeatureState({ source: 'regions', id: 0 }).terrain).toBe(false);
     expect(heard).toHaveBeenCalledTimes(1);
     await settle(400);
     document.removeEventListener('snowdesk:route-risk-changed', heard);

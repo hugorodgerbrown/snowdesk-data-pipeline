@@ -50,7 +50,7 @@ paints a literal the class restates it.
     </div>
 {% elif key == "problem_terrain" %}
     {# SNOW-1720: the SLABS model's classes, then the regions it does not rate, #}
-    {# painted in the danger colours, so the scale is not repeated.           #}
+    {# whose described slopes are all the dark purple (SNOW-1769).            #}
     {% if bulletin_terrain_key.slabs %}
         <div class="map-legend-row">
             <span class="map-legend-swatch map-legend-swatch--terrain-slabs-high" aria-hidden="true"></span>
@@ -65,7 +65,7 @@ paints a literal the class restates it.
         </div>
     {% endif %}
     <div class="map-legend-row map-legend-row--note">
-        {% translate "Danger colours where the model is not used" %}
+        {% translate "All dark where the model is not used" %}
     </div>
     {% if bulletin_terrain_key.undecided %}
         <div class="map-legend-row map-legend-row--wide">

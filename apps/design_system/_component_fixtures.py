@@ -5037,7 +5037,8 @@ PANEL_LAYER_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "Switch row, on",
         "context": {
             "switch": "danger",
-            "label": "Region danger level",
+            "label": "Avalanche bulletin",
+            "detail": "Danger level for each region",
             "icon": "danger",
             "checked": True,
         },
@@ -6021,7 +6022,7 @@ MAP_INTRO_VARIANTS: tuple[dict[str, Any], ...] = (
 
 PLACE_SHEET_RISK_EXPLAINER_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "High — the crimson the map paints",
+        "caption": "High — the dark purple the map paints",
         "context": {
             "risk": {
                 "cls": "high",

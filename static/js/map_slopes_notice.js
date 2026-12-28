@@ -4,7 +4,7 @@
  *
  * The DOM half of map_slopes_notice_core.js. Since SNOW-1377 the map
  * paints the slopes the day's bulletin describes from z11, in Switzerland,
- * and each painted region's fill drops out, so the surface changes by
+ * over the region's colour, so the surface changes by
  * itself as a reader zooms in. The first time a device's map settles
  * there, #map-slopes-notice says so and names the marks; it gives no
  * advice (Hugo, 2 Nov 2026).

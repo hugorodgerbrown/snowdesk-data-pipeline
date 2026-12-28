@@ -2,16 +2,16 @@
 name: swiss-problem-terrain-is-the-slabs-model
 description: SLABS model paints Swiss problem terrain elevated or high; ground_class, MSA40 slope within 40 m, slope and gentle choices, level 4 fallback
 status: current
-last-reviewed: 2026-12-23
+last-reviewed: 2026-12-28
 ---
 
 # Swiss problem terrain is painted by the SLABS model
 
 **Decision.** In a Swiss region whose bulletin has a core zone and whose
 danger is under level 4, the problem-terrain layer rates each slope with the
-SLABS model and paints it **elevated** (burnt orange,
-`--color-slabs-elevated`) or **high** (crimson, `--color-slabs-high`). Slight
-ground is clear. Every other region keeps the paint of
+SLABS model and paints it **elevated** (light purple,
+`--color-slabs-elevated`) or **high** (dark purple, `--color-slabs-high`), over
+the region's danger colour. Slight ground is clear. Every other region keeps the paint of
 [the-bulletin-terrain-layer-paints-what-it-cannot-decide.md](the-bulletin-terrain-layer-paints-what-it-cannot-decide.md).
 
 **The model.** SLABS is Degraeuwe, Schmudlach, Winkler and Köhler, _Cold
@@ -43,8 +43,10 @@ than 500 m outside the critical height are our extrapolation.
 - **Not used from level 4 up**, SLF's 4− included (Hugo, 21 Dec 2026): the
   model is weak there, with few tours to learn from.
 - **Its own two colours.** A class is not a danger level, so the pair is not
-  the EAWS orange and red. The values are Claude's, for Hugo to judge on
-  staging.
+  the EAWS orange and red. They were burnt orange and crimson until
+  SNOW-1769 drew the slopes over the region colour: orange on an orange region
+  disappears, and purple is on no danger level. One hue, two depths, so the
+  darker reads as the worse (Hugo, 28 Dec 2026).
 
 ## The slope is the steepest ground within 40 m (SNOW-1728)
 

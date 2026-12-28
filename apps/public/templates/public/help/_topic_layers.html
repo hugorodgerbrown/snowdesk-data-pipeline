@@ -42,7 +42,7 @@ are Your recordings', on their own day. Where that row is follows
     <h3 class="text-summary font-semibold text-text-1 mt-4 mb-2">{% trans "Reference data" %}</h3>
     <p class="mb-3 last:mb-0" data-testid="help-layers-bulletins">
         {% blocktrans trimmed %}
-            Avalanche bulletins paints each region in its danger colour. Its options have one row per bulletin provider
+            Avalanche bulletin paints each region in its danger colour. Its options have one row per bulletin provider
             &mdash; SLF (CH), Météo-France (FR) and ALBINA (AT, IT) &mdash; each covering the countries that provider
             publishes for. Switching one off takes its bulletins off the map, which is the way to look at one country's
             picture on its own. Switzerland is on to start with.
@@ -51,9 +51,10 @@ are Your recordings', on their own day. Where that row is follows
     <p class="mb-3 last:mb-0" data-testid="help-layers-fill">
         {% blocktrans trimmed %}
             Under the providers, "Bulletin opacity" sets how strongly the danger colour paints: four steps up to full,
-            so you can read the terrain underneath without losing the bulletin altogether. Switching the bulletins off
-            and on again brings back the strength you left them at. "Problem terrain" is a row of its own, and on to
-            start with: it paints the slopes the day's bulletin describes, from zoom 11, in Switzerland.
+            so you can read the terrain underneath without losing the bulletin altogether. Switching the bulletin off
+            and on again brings back the strength you left it at. "Highlight problem terrain" is on to start with: it
+            draws the slopes the day's bulletin points to in purple, from zoom 11, in Switzerland. It needs the
+            bulletin, so it goes off and on with it, and the opacity setting does not change it.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-layers-weather">

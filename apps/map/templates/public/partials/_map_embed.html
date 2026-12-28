@@ -154,7 +154,7 @@ Optional context:
     {# colours are rated by where settings.TERRAIN_MSA_TILE_URL is set.       #}
     {% if terrain_msa_tile_url %}data-terrain-msa-tile-url="{{ terrain_msa_tile_url }}"{% endif %}
     data-terrain-filter-eligible="{{ terrain_filter_eligible|yesno:'true,false' }}"
-    {# The problem-terrain layer ("Sync with map terrain"): offered wherever #}
+    {# The "Highlight problem terrain" layer: offered wherever              #}
     {# the terrain tiles are (SNOW-1377 took SNOW-1374's flag off).          #}
     data-problem-terrain-enabled="{{ terrain_filter_eligible|yesno:'true,false' }}"
     {# swisstopo's ski-touring routes layer: behind the route_drawing flag  #}
@@ -548,8 +548,9 @@ Optional context:
                 {% trans "Close map layers" as layers_close_label %}
                 {% include "includes/_sheet_header.html" with title=layers_menu_title heading_id="layers-menu-title" icon_template="includes/_icon_layers.html" close_action="layers-close" close_label=layers_close_label title_class="text-lg font-semibold" %}
             </div>
-            {% trans "Avalanche bulletins" as layer_bulletins %}
-            {% trans "Problem terrain" as layer_problem_terrain %}
+            {% trans "Avalanche bulletin" as layer_bulletins %}
+            {% trans "Highlight problem terrain" as layer_problem_terrain %}
+            {% trans "Needs the bulletin" as needs_bulletin %}
             {% trans "Basemap" as layer_basemap %}
             {% trans "SAC ski touring" as layer_ski_touring %}
             {% if map_modes_enabled %}
@@ -590,18 +591,17 @@ Optional context:
                             role="group"
                             aria-label="{{ conditions_label }}"
                         >
-                            {% trans "Avalanche danger" as layer_danger %}
-                            {% include "public/partials/_map_layers_options_row.html" with page="bulletins" label=layer_danger icon="danger" master=True checked=map_default_opacity_step tick=True only %}
+                            {% include "public/partials/_map_layers_options_row.html" with page="bulletins" label=layer_bulletins icon="danger" master=True checked=map_default_opacity_step tick=True only %}
                             {# Problem terrain: the bulletin drawn on the ground,  #}
                             {# from z11, over Steep terrain where both draw        #}
-                            {# (SNOW-1586). ON by default (map.js). It dims while  #}
-                            {# the bulletins are off, with its tick live            #}
-                            {# (map_basemap_picker.js).                             #}
+                            {# (SNOW-1586). ON by default (map.js). While the      #}
+                            {# bulletin is off it is disabled and says why          #}
+                            {# (SNOW-1769, map_basemap_picker.js).                  #}
                             {% if terrain_filter_eligible %}
                                 {% if terrain_msa_tile_url %}
-                                    {% include "public/partials/_map_layers_options_row.html" with page="problem_terrain" overlay_key="problem_terrain" label=layer_problem_terrain icon="slope" zoom_gate="problem_terrain" tick=True only %}
+                                    {% include "public/partials/_map_layers_options_row.html" with page="problem_terrain" overlay_key="problem_terrain" label=layer_problem_terrain icon="slope" zoom_gate="problem_terrain" tick=True reason=needs_bulletin only %}
                                 {% else %}
-                                    {% include "public/partials/_map_layers_switch_row.html" with key="problem_terrain" label=layer_problem_terrain icon="slope" zoom_gate="problem_terrain" tick=True only %}
+                                    {% include "public/partials/_map_layers_switch_row.html" with key="problem_terrain" label=layer_problem_terrain icon="slope" zoom_gate="problem_terrain" tick=True reason=needs_bulletin only %}
                                 {% endif %}
                             {% endif %}
                             {% include "public/partials/_map_layers_switch_row.html" with key="weather" label=_("Weather") icon="cloud" sync=True weather=True tick=True only %}
@@ -756,17 +756,18 @@ Optional context:
                 {% if terrain_msa_tile_url and map_modes_enabled and phone_tabs_enabled %}
                     {% include "public/partials/_map_layers_options_row.html" with page="problem_terrain" label=layer_problem_terrain icon="slope" phone_gate="in" only %}
                 {% endif %}
-                {# "Sync with map terrain" (SNOW-1377; "Highlight problem        #}
-                {# terrain" from 2026-10-23): the bulletin drawn on the ground,  #}
-                {# so it lives with the bulletins, under the providers. ON by default (map.js). A     #}
-                {# switch row, drawn by includes/_switch_track.html off the      #}
-                {# button's aria-checked; no data-layer-switch, because it is    #}
-                {# not a level-one layer the menu's count reads. Toggles through #}
-                {# window.pwaBulletinTerrain; the region sheet's switch writes   #}
-                {# the same state. No second line: on the bulletins page it only #}
-                {# repeated the context (Hugo, 3 Nov 2026). While Steep terrain  #}
-                {# is on, its colours replace the bulletin's slopes and this row #}
-                {# reads off; switching it on turns Steep terrain off.           #}
+                {# "Highlight problem terrain" (SNOW-1769; "Sync with map        #}
+                {# terrain" from SNOW-1377): the bulletin drawn on the ground,   #}
+                {# so it lives with the bulletins, under the providers. ON by    #}
+                {# default (map.js). A switch row, drawn by                      #}
+                {# includes/_switch_track.html off the button's aria-checked; no #}
+                {# data-layer-switch, because it is not a level-one layer the    #}
+                {# menu's count reads. Toggles through window.pwaBulletinTerrain; #}
+                {# the region sheet's switch writes the same state. Its second   #}
+                {# line shows only while the bulletin is off, to say why the row #}
+                {# is disabled. While Steep terrain is on, its colours replace   #}
+                {# the bulletin's slopes and this row reads off; switching it on #}
+                {# turns Steep terrain off.                                      #}
                 {# SNOW-1421: with the map_modes flag it is "Sync problem        #}
                 {# terrain", a row of level one, so it is not here.              #}
                 {% if terrain_filter_eligible and not map_modes_enabled %}
@@ -780,7 +781,12 @@ Optional context:
                             aria-checked="false"
                         >
                             <span class="basemap-menu-item-text">
-                                <span data-row-label>{% trans "Sync with map terrain" %}</span>
+                                <span data-row-label>{{ layer_problem_terrain }}</span>
+                                <span
+                                    class="basemap-menu-item-detail"
+                                    data-row-reason
+                                    hidden
+                                >{{ needs_bulletin }}</span>
                             </span>
                             <span
                                 class="basemap-menu-switch-slot"
@@ -1115,8 +1121,7 @@ Optional context:
                 </section>
                 {% if terrain_filter_eligible %}
                     {# Problem terrain's key. Hidden until the layer is on     #}
-                    {# (map_problem_terrain_key.js). Its levels are the danger #}
-                    {# scale above, so only the marks that are not on it show. #}
+                    {# (map_problem_terrain_key.js).                           #}
                     <section
                         class="map-legend-section"
                         data-testid="map-legend-problem-terrain"
@@ -2273,16 +2278,16 @@ Optional context:
     {% include "includes/_overlay_banner.html" with variant="floating" id="locate-failed-banner" position="top" icon="location-off" title=locate_failed_title title_id="locate-failed-banner-title" body=locate_failed_body cta_id="locate-retry" cta_label=locate_failed_cta aria_live="polite" dismissible=True %}
     {% if terrain_filter_eligible %}
         {# SNOW-1378: "Now showing the bulletin's slopes". Since SNOW-1377   #}
-        {# the bulletin's slopes paint from z11 by default and the region   #}
-        {# colour drops out, so the surface changes by itself as a reader   #}
-        {# zooms in. static/js/map_slopes_notice.js shows this card the     #}
-        {# first time a device's map settles there, once per device; it     #}
-        {# says what has changed and names the marks, and gives no advice   #}
-        {# (Hugo, 2 Nov 2026). Rendered HIDDEN. The key starts as the whole #}
-        {# scale the legend shows and is swapped for the region sheet's own #}
-        {# key (public:slopes_notice_key_partial) when that fetch lands.    #}
-        {# A card, not a dialog: the map stays usable around it. It wears   #}
-        {# the tour offer's card classes, so it sits where that card does.  #}
+        {# the bulletin's slopes paint from z11 by default, so the surface  #}
+        {# changes by itself as a reader zooms in.                          #}
+        {# static/js/map_slopes_notice.js shows this card the first time a  #}
+        {# device's map settles there, once per device; it says what has    #}
+        {# changed and names the marks, and gives no advice (Hugo, 2 Nov    #}
+        {# 2026). Rendered HIDDEN. The key starts as the whole scale the    #}
+        {# legend shows and is swapped for the region sheet's own key       #}
+        {# (public:slopes_notice_key_partial) when that fetch lands. A      #}
+        {# card, not a dialog: the map stays usable around it. It wears the #}
+        {# tour offer's card classes, so it sits where that card does.      #}
         <div
             id="map-slopes-notice"
             class="map-tour-offer map-slopes-notice"
@@ -2297,7 +2302,7 @@ Optional context:
                     {% trans "Now showing the bulletin's slopes" %}
                 </h2>
                 <p class="map-tour-offer-body">
-                    {% trans "Close in, the region colour gives way to steep slopes, coloured from the day's bulletin. Zoom out to see regions again." %}
+                    {% trans "Close in, the slopes the day's bulletin points to are drawn in purple over the region's colour. Zoom out to see the regions alone." %}
                 </p>
                 <div class="map-slopes-notice-key" data-slopes-notice-key>
                     {% include "includes/_bulletin_terrain_key.html" with key=bulletin_terrain_key %}

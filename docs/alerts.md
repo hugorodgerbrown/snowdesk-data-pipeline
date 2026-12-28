@@ -38,7 +38,7 @@ admin rather than in code. The scheduled sender is behind the
 ## Rules
 
 - **The region switch (SNOW-1498).** Every region's bulletin, on its page
-  and in the map's region sheet (above "Sync with map terrain"), ends with
+  and in the map's region sheet (above "Highlight problem terrain"), ends with
   an "Alerts for this region" switch for a signed-in reader while the
   `bulletin_alerts` flag is on. It is on when a region pin on the region,
   or a saved resort in it, has `Favourite.alerts` on. Turning it on flips

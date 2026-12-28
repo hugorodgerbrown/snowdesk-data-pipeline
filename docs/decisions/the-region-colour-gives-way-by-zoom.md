@@ -1,41 +1,48 @@
 ---
 name: the-region-colour-gives-way-by-zoom
-description: Region fill fades out over z8.5–10; from z10 an edge band and level label (regions-edge, region-labels); region chip removed
+description: Region fill lightens z8–z11 and stays (FILL_FADE); edge band from z8, level label from z10; problem terrain over it; no region chip
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-12-28
 ---
 
 # The region colour gives way by zoom
 
-**Decision (SNOW-1375, Hugo, 2 Nov 2026).** The danger fill is for reading
-across regions. From z8.5 it fades, and by z10 it is a faint trace (at most
-8%, `FILL_TRACE_OPACITY`). From z10 each region instead has:
+**Decision (SNOW-1769, Hugo, 28 Dec 2026).** The danger colour stays on the
+map at every zoom, and lightens as the reader closes in. The fill has the
+Bulletin opacity step's full strength up to z8, 84% of it at z9, 64% at z10
+and 44% from z11 (`FILL_FADE`), so 0.5 becomes 0.22 at the default step. Each
+region also has:
 
-- **an edge band**: `regions-edge`, a line in the region's danger colour,
-  8 px wide, offset 4 px *inside* its own edge, so two neighbouring levels
-  show as two bands side by side rather than one mixed line;
-- **a level label**: `regions-level-label`, "3 · Martigny-Verbier", drawn
-  from its own point source (`region-labels`), placed at each region's
-  centroid Location.
+- **an edge band** from z8: `regions-edge`, a line in the region's danger
+  colour just *inside* its own edge, so two neighbouring levels show as two
+  bands side by side rather than one mixed line. It widens from 1.5 px to 4 px
+  at z11 (`EDGE_WIDTH`), offset by half its width (`EDGE_OFFSET`);
+- **a level label** from z10: `regions-level-label`, "3 · Martigny-Verbier",
+  drawn from its own point source (`region-labels`), placed at each region's
+  centroid Location. The name label (`regions-label`) stops there.
 
-The existing name label (`regions-label`) stops at z10, where the level
-label takes over. A region whose slopes the problem-terrain layer paints
-(feature-state `terrain`) draws no fill, band or label. The Bulletin
-opacity step still sets the fill's strength up to z8.5, scales the trace
-and band, and turns all three off at 0
+The step scales the fill and the band, and turns all three off at 0
 ([`bulletin-fill-is-a-user-choice.md`](bulletin-fill-is-a-user-choice.md)).
+Problem terrain is drawn over all three, in purples that are on no danger
+scale, so nothing drops out for it
+([the-bulletin-terrain-layer-paints-what-it-cannot-decide.md](the-bulletin-terrain-layer-paints-what-it-cannot-decide.md)).
 
 **Why.**
 
+- The danger level is what the reader came for, and problem terrain only
+  means something beside it. From SNOW-1375 to SNOW-1769 the two excluded
+  each other: past z10 the colour was a trace, and it went altogether where
+  slopes were painted, so a reader close in saw one or the other.
 - At z10 one region fills most of a phone screen. A 50% fill over it hides
-  the contours, labels and relief the reader zoomed in to read, and it says
-  nothing a single label cannot.
-- The fill cannot simply vanish. Below z11 there are no terrain tiles to
-  paint slopes from, and outside Switzerland there are none at any zoom, so
-  something has to keep the day's level on screen. The band and label do it
-  without covering the ground.
-- z10 is also where a tap stops selecting a region (`REGION_SELECT_MAXZOOM`),
-  so the visual change and the tap rule move together.
+  the contours, labels and relief the reader zoomed in to read. At 22% the
+  relief reads through and the level is still there to see.
+- The band carries the colour where the wash is weakest, and marks where one
+  region's level stops.
+
+**What it replaced (SNOW-1375, Hugo, 2 Nov 2026).** The fill faded from z8.5
+to a trace of at most 8% at z10, the band ran from z10 at 8 px, and a region
+whose slopes problem terrain painted (feature-state `terrain`) drew no fill,
+band or label.
 
 **How it is built.**
 
@@ -43,7 +50,7 @@ and band, and turns all three off at 0
   `interpolate` outermost, as MapLibre requires for `['zoom']`, with a
   per-feature `case` at each stop.
 - For polygon features MapLibre's `line-offset` is an inset when positive
-  (the style spec), so the band is `+4` px (`EDGE_OFFSET_PX`). That reading
+  (the style spec), so `EDGE_OFFSET` is positive. That reading
   depends on the rings sharing one winding, and the stored EAWS rings are
   mixed (746 outer rings clockwise, 50 counter-clockwise across the four
   fixtures), so `/api/regions.geojson` serves every geometry through
@@ -54,8 +61,7 @@ and band, and turns all three off at 0
 - `text-field` cannot read feature-state, where the rating lives. Every
   rating paint is recorded in `REGION_RATINGS` (`map_shared.js`), and
   `refreshRegionLabels` (`map.js`) rebuilds the label source once per
-  frame, and again when the painted-slopes set changes. The label point is
-  `properties.label` on each region, its centroid Location.
+  frame. The label point is `properties.label` on each region, its centroid Location.
 - Both new layers are bulletin data: they take the provider filter and the
   unsupported-region rule (`BULLETIN_DATA_LAYER_IDS`,
   `UNSUPPORTED_REGION_LAYER_IDS`).
@@ -93,8 +99,7 @@ opacity step × `FILL_WASH_RATIO_3D` (0.3; 0.15 at the default step), with no
 fade by zoom, so the swisstopo rock hachures read through it. The edge band
 is the outline the wash leans on: the step × `EDGE_OPACITY_RATIO_3D` (1.6,
 capped at 0.9; 0.8 at the default), from z9 (`EDGE_MIN_ZOOM_3D`), where 3D
-starts. The off step still turns both off, and painted slopes still drop
-both. The expressions are `regionFillOpacityExpr(…, {threeD})`,
+starts. The off step still turns both off. The expressions are `regionFillOpacityExpr(…, {threeD})`,
 `regionEdgeOpacityExpr(…, {threeD})` and `regionEdgeMinZoom` in
 `choropleth_core.js`; `map.js` applies them in `applyBulletinsVisibility`
 and on install, reading the live view, and repaints on

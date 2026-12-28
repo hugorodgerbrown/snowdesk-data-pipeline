@@ -3104,12 +3104,13 @@ def test_terrain_filter_sheet_renders_the_compact_controls() -> None:
 
 @pytest.mark.django_db
 @override_settings(TERRAIN_CLASS_TILE_URL=TERRAIN_CLASS_URL)
-def test_sync_with_map_terrain_is_on_the_bulletins_page() -> None:
-    """SNOW-1377: "Sync with map terrain", a switch row under the bulletins.
+def test_highlight_problem_terrain_is_on_the_bulletins_page() -> None:
+    """SNOW-1769: "Highlight problem terrain", a switch row under the bulletin.
 
     Hugo, 23 Oct: its own row, next to the bulletins it comes from; SNOW-1266
     moved it onto the Avalanche bulletins options page; since 3 Nov 2026 it
-    sits under the providers and the opacity steps come last. SNOW-1377 renamed it and drew it as a switch track; it renders
+    sits under the providers and the opacity steps come last. SNOW-1377 drew it
+    as a switch track ("Sync with map terrain" until SNOW-1769); it renders
     unchecked (map.js seeds it, on by default) for an anonymous reader, with
     no second line (SNOW-1410: redundant on this page). It is not a level-one layer,
     so it carries no data-layer-switch for the menu's count. Its key is its
@@ -3124,9 +3125,11 @@ def test_sync_with_map_terrain_is_on_the_bulletins_page() -> None:
     assert "basemap-menu-layer-row" in row
     assert "group-aria-checked:bg-accent" in row
     assert "data-layer-switch" not in row
-    assert ">Sync with map terrain<" in row
+    assert ">Highlight problem terrain<" in row
+    # SNOW-1769: said in place by the picker while the bulletin is off.
+    assert re.search(r"data-row-reason\s+hidden>\s*Needs the bulletin\s*<", row)
     assert "basemap-menu-item-detail" not in row
-    assert "Highlight problem terrain" not in content
+    assert "Sync with map terrain" not in content
     assert (
         bulletins.index('data-overlay-key="country.albina"')
         < bulletins.index('data-overlay-key="problem_terrain"')
@@ -3138,11 +3141,11 @@ def test_sync_with_map_terrain_is_on_the_bulletins_page() -> None:
     legend = legend[: legend.index("</section>")]
     assert re.search(r"data-problem-terrain-legend\s+hidden", legend)
     assert "#help-topic-bulletin-terrain" in legend
-    # The levels are the danger scale's colours, which the card's first
-    # tier already shows once (Hugo, 3 Nov 2026: "The scale is the danger
-    # level - it doesn't need repeating"); only the marks off it remain.
+    # SNOW-1769: two purples and no danger colour; described ground is the
+    # dark one, said in words.
+    assert "map-legend-swatch--terrain-slabs-high" in legend
     assert "map-legend-swatch--terrain-very_high" not in legend
-    assert "Danger colours where the model is not used" in legend
+    assert "All dark where the model is not used" in legend
     # Steep ground no problem describes is left clear (14 Nov 2026).
     assert "map-legend-swatch--terrain-undescribed" not in legend
     assert "map-legend-swatch--terrain-nodata" in legend
@@ -3205,13 +3208,13 @@ def test_risk_slope_controls_are_problem_terrains_own_page_behind_the_flag() -> 
     assert 'role="menuitemcheckbox"' in tick
     assert "basemap-menu-item--overlay" in tick
     assert "data-layer-switch" in tick
-    assert 'aria-label="Problem terrain"' in tick
+    assert 'aria-label="Highlight problem terrain"' in tick
     assert "data-layer-master" not in row
     assert 'data-layers-open="problem_terrain"' in row
     assert 'data-page-summary="problem_terrain"' in row
 
     page = _layers_page(content, "problem_terrain")
-    assert 'class="basemap-menu-page-title">Problem terrain<' in page
+    assert 'class="basemap-menu-page-title">Highlight problem terrain<' in page
     assert 'id="basemap-menu-group-problem_terrain"' in page
     assert 'data-risk-slope="radius"' in page
     assert 'data-risk-slope="point"' in page
@@ -3604,15 +3607,15 @@ def test_slopes_notice_renders_hidden_with_its_strings() -> None:
     text = html.unescape(" ".join(re.sub(r"<[^>]+>", " ", card).split()))
     assert "Now showing the bulletin's slopes" in text
     assert (
-        "Close in, the region colour gives way to steep slopes, coloured from "
-        "the day's bulletin. Zoom out to see regions again."
+        "Close in, the slopes the day's bulletin points to are drawn in purple "
+        "over the region's colour. Zoom out to see the regions alone."
     ) in text
     assert "Got it" in text
     assert "What's shown?" in text
     assert f"{reverse('public:help')}#help-topic-bulletin-terrain" in card
     # The fallback is the legend's whole-scale key.
     assert "data-slopes-notice-key" in card
-    assert "map-legend-swatch--terrain-very_high" in card
+    assert "Described in the bulletin" in text
     assert "map-legend-swatch--terrain-slabs-high" in card
     assert "Additional steep terrain (>30°)" not in text
     assert "js/map_slopes_notice_core.js" in content
@@ -3928,15 +3931,15 @@ def test_conditions_group_rows_are_ticks() -> None:
 @pytest.mark.django_db
 def test_problem_terrain_is_a_first_level_row_behind_the_flag() -> None:
     """The problem-terrain switch leaves the bulletins' page for a row of
-    its own, gated at z12, named "Problem terrain" since SNOW-1586.
+    its own, gated at z11, named "Highlight problem terrain" since SNOW-1769.
     """
     content = _menu_as(flag=True)
     main = _layers_page(content, "main")
     row = main[main.index('data-zoom-gate="problem_terrain"') :]
     row = row[: row.index("</li>")]
     assert 'data-overlay-key="problem_terrain"' in row
-    assert ">Problem terrain<" in row
-    assert "Sync problem terrain" not in content
+    assert ">Highlight problem terrain<" in row
+    assert re.search(r"data-row-reason\s+hidden>\s*Needs the bulletin\s*<", row)
     assert "data-layer-switch" in row
     assert 'data-overlay-key="problem_terrain"' not in _layers_page(
         content, "bulletins"
@@ -3986,7 +3989,7 @@ def test_layers_menu_is_unchanged_without_the_flag() -> None:
     assert 'data-overlay-key="problem_terrain"' not in main
     bulletins = _layers_page(content, "bulletins")
     assert 'data-overlay-key="problem_terrain"' in bulletins
-    assert ">Sync with map terrain<" in bulletins
+    assert ">Highlight problem terrain<" in bulletins
     assert ">Boundaries<" in main
 
 
@@ -4911,11 +4914,12 @@ def test_a_dropped_pins_search_row_clones_the_places_pin() -> None:
 
 @pytest.mark.django_db
 def test_conditions_group_names_the_danger_tick() -> None:
-    """The Conditions group's first tick reads "Avalanche danger" (SNOW-1586),
-    while its options page keeps the "Avalanche bulletins" title.
+    """The Conditions group's first tick reads "Avalanche bulletin"
+    (SNOW-1769), what the highlight row under it says it needs.
     """
     main = _layers_page(_menu_as(flag=True), "main")
-    assert "Avalanche danger" in main
+    assert "Avalanche bulletin" in main
+    assert "Avalanche danger" not in main
 
 
 def test_open_layers_menu_lifts_its_column_over_the_saved_rail() -> None:

@@ -2,9 +2,9 @@
  * static/js/map_slopes_notice_core.js — when the map says the bulletin's
  * slopes have taken over (SNOW-1378).
  *
- * Since SNOW-1377 the problem-terrain layer ("Sync with map terrain") is on
- * by default: from z11, in Switzerland, it paints the slopes the day's
- * bulletin describes, and each painted region's fill drops out. The map's
+ * Since SNOW-1377 the problem-terrain layer ("Highlight problem terrain") is
+ * on by default: from z11, in Switzerland, it paints the slopes the day's
+ * bulletin describes over the region's colour. The map's
  * surface changes by itself as a reader zooms past z11, so the first time
  * a device's map settles there, a card says what has changed and names the
  * marks (Hugo, 2 Nov 2026). This module decides when; the DOM half,

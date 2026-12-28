@@ -2,7 +2,7 @@
 name: bulletin-fill-is-a-user-choice
 description: The danger choropleth is translucent at one of five user-chosen opacity steps, 0 being off — replacing the opaque pre-blended fill
 status: current
-last-reviewed: 2026-11-02
+last-reviewed: 2026-12-28
 ---
 
 # How strongly the choropleth paints is the user's call
@@ -12,11 +12,13 @@ last-reviewed: 2026-11-02
 `snowdesk.map.overlay.bulletins`. The default is **0.5**. The colours are the
 raw `RATING_COLOURS`, not composited against anything.
 
-**Amended by SNOW-1375 (Hugo, 2 Nov 2026).** The chosen step is the fill's
-strength up to z8.5. From there the fill fades to a faint trace (at most 8%)
-at z10, and from z10 each region has a band of its colour inside its edge
-and a level label; the step scales the trace and the band, and the off step
-turns all three off. See
+**Amended by SNOW-1375 and SNOW-1769 (Hugo, 28 Dec 2026).** The chosen step is
+the fill's strength up to z8. From there the fill lightens to 44% of it at z11
+and holds. Each region has a band of its colour inside its edge from z8 and a
+level label from z10; the step scales the band too, and the off step turns all
+three off. The step fades the region colour alone: problem terrain is drawn at
+one strength, because at half strength its high purple would read as the
+elevated one, and it goes off with the bulletin at 0. See
 [`the-region-colour-gives-way-by-zoom.md`](the-region-colour-gives-way-by-zoom.md).
 
 **0 is the off position.** It is not a separate control: the step control

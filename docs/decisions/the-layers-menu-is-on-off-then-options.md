@@ -100,7 +100,7 @@ Field observations are user-generated content, so they belong in Your data.
   needed no change.
 - A master switch only clicks the rows it governs. Nothing downstream knows
   that masters exist, and a master never writes a layer's own storage key.
-- "Sync with map terrain" (SNOW-1377; it was "Highlight problem terrain")
+- "Highlight problem terrain" (SNOW-1769; "Sync with map terrain" from SNOW-1377)
   is on the bulletins page, under the providers, with the opacity steps
   last as the least-used setting (Hugo, 3 Nov 2026). It is a switch row drawn with
   `includes/_switch_track.html`, on by default. It left the Steep terrain

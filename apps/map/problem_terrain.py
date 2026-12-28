@@ -4,7 +4,7 @@ apps/map/problem_terrain.py — every region's problem-terrain rules (SNOW-1194)
 SNOW-979 painted one region's steep ground by its bulletin, with the rules
 carried in that region's sheet. Clicking from region to region repainted
 one at a time, and Hugo found it choppy (22 Oct), so the layer — the
-layers menu's "Sync with map terrain" row — paints every region at
+layers menu's "Highlight problem terrain" row — paints every region at
 once, and this feed is where the map gets every region's rules from:
 
     GET /api/problem-terrain/?d=2026-04-27
@@ -73,7 +73,7 @@ from django.views.decorators.vary import vary_on_headers
 from apps.bulletins.models import Bulletin, RegionBulletin, RegionDayRating
 from apps.bulletins.services.render_model import RENDER_MODEL_VERSION
 from apps.ingest.public import CoreZone, TerrainRule, derived_of
-from apps.public.bulletin_panels import DANGER_PANEL_META, get_render_model
+from apps.public.bulletin_panels import get_render_model
 from track.slabs import model_applies
 
 logger = logging.getLogger(__name__)
@@ -91,16 +91,6 @@ _CACHE_TTL_S = 300
 # on the bulletin itself and through a rating's ``source_bulletin``.
 _RULE_FIELDS_OWN = ("bulletin_id", "render_model", "render_model_version")
 _RULE_FIELDS = tuple(f"source_bulletin__{name}" for name in _RULE_FIELDS_OWN)
-
-
-# Rule rating → the EAWS level key the legend swatch and label read.
-_LEVEL_BY_RATING = {
-    1: "low",
-    2: "moderate",
-    3: "considerable",
-    4: "high",
-    5: "very_high",
-}
 
 
 def bulletin_terrain_rules(bulletin: Bulletin) -> list[TerrainRule]:
@@ -142,36 +132,27 @@ def problem_terrain_key(
     The region sheet's key lists only what its bulletin can paint today;
     the map legend's key covers every region, so it lists everything
     (``rules=None``). A region the SLABS model rates (SNOW-1720) is painted
-    in the model's two classes and none of the rules' colours.
+    in the model's two classes; any other region's described slopes are all
+    painted the high one, whatever the problem's level (SNOW-1769).
 
     Args:
         rules: One bulletin's rules, or None for the whole scale.
         zone: The same bulletin's core zone, if it has one.
 
     Returns:
-        ``levels`` — one ``{"level", "label"}`` per decided rating, highest
-        first; ``undecided`` — whether the undecided grey can show;
+        ``described`` — whether slopes a rule describes can show;
+        ``undecided`` — whether the undecided grey can show;
         ``slabs`` — whether the model's elevated and high can show.
 
     """
     if rules is not None and model_applies(zone):
-        return {"levels": [], "undecided": False, "slabs": True}
+        return {"described": False, "undecided": False, "slabs": True}
     if rules is None:
-        ratings = sorted(_LEVEL_BY_RATING, reverse=True)
-        undecided = True
-    else:
-        ratings = sorted({r["rating"] for r in rules if r["decided"]}, reverse=True)
-        undecided = any(not r["decided"] for r in rules)
+        return {"described": True, "undecided": True, "slabs": True}
     return {
-        "levels": [
-            {
-                "level": _LEVEL_BY_RATING[rating],
-                "label": DANGER_PANEL_META[_LEVEL_BY_RATING[rating]]["label"],
-            }
-            for rating in ratings
-        ],
-        "undecided": undecided,
-        "slabs": rules is None,
+        "described": any(r["decided"] for r in rules),
+        "undecided": any(not r["decided"] for r in rules),
+        "slabs": False,
     }
 
 

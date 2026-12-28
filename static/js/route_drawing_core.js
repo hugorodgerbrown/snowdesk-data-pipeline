@@ -132,8 +132,8 @@
   const LIFT_COLOUR = '#0d9488';
 
   /** The risk marks' two colours, mirroring `--color-slabs-elevated` / `-high`. */
-  const RISK_ELEVATED_COLOUR = '#c2570c';
-  const RISK_HIGH_COLOUR = '#9b0f4f';
+  const RISK_ELEVATED_COLOUR = '#8d5aa6';
+  const RISK_HIGH_COLOUR = '#47145f';
 
   /** A transition marker's ring, so it reads over either leg colour. */
   const TRANSITION_RING_COLOUR = '#ffffff';
