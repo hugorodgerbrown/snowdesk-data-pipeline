@@ -117,6 +117,6 @@ def test_the_draft_is_not_a_row() -> None:
     """The same fields a saved route has, and nothing written."""
     parsed = _track("timed_track.gpx")
     draft = device_tracks.draft_track_route(parsed, "morning.gpx")
-    assert draft.pk is None
+    assert draft._state.adding
     assert draft.points == parsed.points
     assert draft.source_filename == "morning.gpx"
