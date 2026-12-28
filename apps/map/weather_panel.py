@@ -53,7 +53,6 @@ from apps.regions.models import Resort
 from apps.weather.models import Weather
 from apps.weather.services.fetch import FORECAST_DAYS
 from apps.weather.services.nearest import nearest_forecasts
-from apps.weather.services.snow_strip import NEW_SNOW_MIN_CM
 from apps.weather.services.weather_display import build_point_forecast_panel
 from apps.weather_site.services import snowfall
 from apps.weather_site.services.story import Story, Wind, cached_story
@@ -118,11 +117,6 @@ class PlaceRow:
     height_m: float | None
     day: dict[str, Any] | None = None
 
-    @property
-    def snow_cm(self) -> float | None:
-        """Return the day's new snow in cm, or None when unknown."""
-        return self.day["snowfall_sum"] if self.day else None
-
 
 @dataclass(frozen=True)
 class FollowedPlaces:
@@ -130,13 +124,10 @@ class FollowedPlaces:
 
     Attributes:
         rows: Every followed place, A to Z.
-        snowiest: The place with the most new snow, or None when none has
-            enough to speak of.
 
     """
 
     rows: list[PlaceRow] = field(default_factory=list)
-    snowiest: PlaceRow | None = None
 
     @property
     def has_more(self) -> bool:
@@ -315,7 +306,7 @@ def build_followed_places(
         day: The day the map is showing.
 
     Returns:
-        Every followed place by name, and the one with the most new snow.
+        Every followed place by name.
         The query count does not grow with the list.
 
     """
@@ -324,13 +315,7 @@ def build_followed_places(
     rows = sorted((row for row in found if row is not None), key=_name_key)
     if not rows:
         return FollowedPlaces()
-    rows = _with_weather(rows, day)
-    # max() keeps the first of equals, so a tie goes to A before B.
-    snowiest = max(rows, key=lambda row: row.snow_cm or 0.0)
-    return FollowedPlaces(
-        rows=rows,
-        snowiest=snowiest if (snowiest.snow_cm or 0.0) >= NEW_SNOW_MIN_CM else None,
-    )
+    return FollowedPlaces(rows=_with_weather(rows, day))
 
 
 def _weather_page_url(request: HttpRequest) -> str:

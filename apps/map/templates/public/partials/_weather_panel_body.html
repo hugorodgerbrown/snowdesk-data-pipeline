@@ -133,9 +133,7 @@ Context:
         <div class="flex items-baseline justify-between gap-3 border-t border-border px-2 pt-3 pb-1">
             <h3 class="text-label font-semibold text-text-1">{% trans "Your places" %}</h3>
             {% if places.rows %}
-                <p class="text-meta text-text-3">
-                    {% blocktrans with d=day|date:"D j" trimmed %}{{ d }} · High / New snow{% endblocktrans %}
-                </p>
+                <p class="text-meta text-text-3" data-testid="weather-places-day">{{ day|date:"D j" }}</p>
             {% endif %}
         </div>
     </div>
@@ -157,15 +155,6 @@ Context:
                     <span class="flex-none text-sm font-semibold text-accent">
                         {% blocktrans with n=places.rows|length trimmed %}Show all {{ n }} places{% endblocktrans %}
                     </span>
-                    {% if places.snowiest %}
-                        {% trans "Unnamed pin" as unnamed_pin %}
-                        {% firstof places.snowiest.name unnamed_pin as snowiest_name %}
-                        <span class="min-w-0 truncate text-sm text-text-2" data-testid="weather-snowiest">
-                            {% blocktrans with name=snowiest_name cm=places.snowiest.snow_cm|floatformat:0 trimmed %}
-                                Most snow: {{ name }} {{ cm }} cm
-                            {% endblocktrans %}
-                        </span>
-                    {% endif %}
                 </button>
             </div>
         {% endif %}

@@ -414,33 +414,17 @@ class TestYourPlaces:
         assert all("data-panel-view" not in row for row in _rows(content))
 
     def test_more_than_three_fold(self, reader: Client, user: User) -> None:
-        """The rest are in the full list, and the snowiest is named."""
+        """The rest are in the full list; the row counts them and says no more."""
         for name, snow in (("A", 1.0), ("B", 2.0), ("C", 0.0), ("D", 22.4), ("E", 3.0)):
             _follow(user, name, snow=snow)
         content = _get(reader)
         folded = ['data-panel-view="all" hidden' in row for row in _rows(content)]
         assert folded == [False, False, False, True, True]
         assert "Show all 5 places" in _text(content)
-        assert "Most snow: D 22 cm" in _text(content)
+        assert "Most" not in _text(content)
 
-    def test_no_snowiest_without_snow(self, reader: Client, user: User) -> None:
-        """Under a centimetre anywhere names nobody."""
-        for name in "ABCD":
-            _follow(user, name, snow=0.4)
-        content = _get(reader)
-        assert "Show all 4 places" in _text(content)
-        assert "Most:" not in content
-
-    def test_a_tie_names_the_first(self, reader: Client, user: User) -> None:
-        """Equal most snow goes to the first in the list's own order."""
-        for name, snow in (("D", 9.0), ("C", 1.0), ("B", 9.0), ("A", 2.0)):
-            _follow(user, name, snow=snow)
-        assert "Most snow: B 9 cm" in _text(_get(reader))
-
-    def test_an_unnamed_pin_can_be_the_snowiest(
-        self, reader: Client, user: User
-    ) -> None:
-        """Called what its row calls it, and listed last."""
+    def test_an_unnamed_pin_is_listed_last(self, reader: Client, user: User) -> None:
+        """It has no name to sort by."""
         for name in "ABC":
             _follow(user, name, snow=1.0)
         pin = _follow(user, "Z", snow=30.0)
@@ -448,7 +432,6 @@ class TestYourPlaces:
         pin.location, pin.resort, pin.name = pin.resort.location, None, ""
         pin.save()
         content = _get(reader)
-        assert "Most snow: Unnamed pin 30 cm" in _text(content)
         assert "Unnamed pin" in _rows(content)[-1]
 
     def test_a_retired_resort_is_a_pin(self, reader: Client, user: User) -> None:

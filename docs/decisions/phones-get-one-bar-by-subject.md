@@ -135,7 +135,7 @@ flag off.
   follows a place, "Across the Alps" shuts to one row with its wind line,
   and **Your places** lists each followed resort, village and pin with that
   day's sky, high and new snow. The first three show, A to Z, then "Show all
-  N places", which names the one with the most new snow and turns the panel
+  N places", which turns the panel
   over to the whole list. The order never follows the figures, so a place is
   where it was yesterday. Regions are left out: they have no weather of
   their own, and belong to Avalanche. The panel's content is one fragment

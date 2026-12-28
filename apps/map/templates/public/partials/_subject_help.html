@@ -66,7 +66,7 @@ Parameters (passed via {% include … with … only %}):
             {% trans "Compare expected snowfall across the northern, inner and southern Alps. A dot means no snow. A dash means no data." as text %}
             {% include "includes/_panel_help_entry.html" with icon="snowflake" label=name text=text covers="across-the-alps" only %}
             {% trans "Your places" as name %}
-            {% trans "Compare the forecast for your saved places. Tap a place for its 7-day forecast and hourly trends." as text %}
+            {% trans "Compare the day’s sky, high and new snow at your saved places. Tap a place for its 7-day forecast and hourly trends." as text %}
             {% include "includes/_panel_help_entry.html" with icon="favourite" label=name text=text covers="your-places" only %}
         {% elif subject == "terrain" %}
             {% if terrain_filter_eligible %}
