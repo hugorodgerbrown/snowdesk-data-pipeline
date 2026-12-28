@@ -65,8 +65,8 @@ Parameters (passed via {% include … with … only %}):
         {% elif subject == "terrain" %}
             {% if terrain_filter_eligible %}
                 {% trans "Display steep terrain" as name %}
-                {% trans "Highlights slopes over 30°. Tap Slope angle, Aspect or Elevation to filter, or Display settings for colours." as text %}
-                {% include "includes/_panel_help_entry.html" with icon="slope" label=name text=text covers="terrain slope aspect elevation terrain-settings" only %}
+                {% trans "Highlights slopes over 30°. Use Display settings to set angle, aspect, and elevation filters." as text %}
+                {% include "includes/_panel_help_entry.html" with icon="slope" label=name text=text covers="terrain terrain-settings" only %}
                 {% trans "Sync with bulletin" as name %}
                 {% trans "Matches aspect and elevation to the current avalanche bulletin (if specified)." as text %}
                 {% include "includes/_panel_help_entry.html" with icon="calendar" label=name text=text covers="terrain-sync" more="help-terrain-filter-sync" only %}

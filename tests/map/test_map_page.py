@@ -5329,16 +5329,14 @@ def test_saved_opens_on_five_named_rows(signed_in: bool) -> None:
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("terrain", [True, False])
-def test_the_terrain_panel_sets_its_filter_in_place(terrain: bool) -> None:
-    """Steep terrain, what narrows it, who sets it, then the rest zones."""
+def test_the_terrain_panel_has_its_switches_in_order(terrain: bool) -> None:
+    """Steep terrain, who sets it, then the rest zones."""
     content = _subject_map(terrain=terrain)
     start = content.index('<template id="subject-terrain-sheet-template">')
     panel = content[start : content.index("</template>", start)]
-    rows = re.findall(r'data-panel-(?:switch|setting|toggle)="([\w-]+)"', panel)
+    rows = re.findall(r'data-panel-(?:switch|toggle)="([\w-]+)"', panel)
     assert rows == (
-        ["terrain", "slope", "aspect", "elevation", "terrain-sync", "rest_zones"]
-        if terrain
-        else ["rest_zones"]
+        ["terrain", "terrain-sync", "rest_zones"] if terrain else ["rest_zones"]
     )
 
 
@@ -5385,9 +5383,6 @@ HELP_LISTS = {
 HELP_WITH = {
     "avalanche-settings": "danger",
     "new-observation": "community_reports",
-    "slope": "terrain",
-    "aspect": "terrain",
-    "elevation": "terrain",
     "terrain-settings": "terrain",
     "routes-settings": "ski_tours",
     "saved-routes": "routes",
@@ -5417,9 +5412,7 @@ def test_the_help_explains_every_row_in_order(subject: str, everything: bool) ->
     """One entry per switch and list, with its icon, and none for a missing row."""
     content = _subject_map(signed_in=everything, terrain=everything, drawing=everything)
     front, back = _panel_sides(content, subject)
-    rows = re.findall(
-        r'data-panel-(?:switch|toggle|setting|lead|open)="([\w-]+)"', front
-    )
+    rows = re.findall(r'data-panel-(?:switch|toggle|lead|open)="([\w-]+)"', front)
     # A row in HELP_WITH is explained elsewhere only where that row stands.
     own = [row for row in rows if subject == "saved" or row not in HELP_WITH]
     covers = [c.split() for c in re.findall(r'data-help-covers="([^"]+)"', back)]

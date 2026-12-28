@@ -5122,28 +5122,6 @@ PANEL_HELP_ENTRY_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
-# ── Panel setting row (SNOW-1749) ───────────────────────────────────────────
-PANEL_SETTING_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
-    {
-        "caption": "Set by the reader",
-        "context": {"setting": "aspect", "label": "Aspect", "value": "N, NE, NW"},
-    },
-    {
-        "caption": "Locked, its value known",
-        "context": {
-            "setting": "slope",
-            "label": "Slope",
-            "value": "30° and above",
-            "locked": True,
-        },
-    },
-    {
-        "caption": "Locked, set by the bulletin",
-        "context": {"setting": "elevation", "label": "Elevation", "locked": True},
-    },
-)
-
-
 # ── Account menu items (SNOW-1476) ──────────────────────────────────────────
 # The avatar dropdown's entries: Trips, Settings, Sign out.
 ACCOUNT_MENU_ITEMS_VARIANTS: tuple[dict[str, Any], ...] = (

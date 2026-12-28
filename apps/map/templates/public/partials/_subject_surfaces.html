@@ -116,12 +116,6 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
         {% if terrain_filter_eligible %}
             {% trans "Display steep terrain" as row_steep_terrain %}
             {% include "includes/_panel_layer_row.html" with switch="terrain" label=row_steep_terrain icon="slope" only %}
-            {% trans "Slope angle" as row_slope %}
-            {% include "includes/_panel_setting_row.html" with setting="slope" label=row_slope only %}
-            {% trans "Aspect" as row_aspect %}
-            {% include "includes/_panel_setting_row.html" with setting="aspect" label=row_aspect only %}
-            {% trans "Elevation" as row_elevation %}
-            {% include "includes/_panel_setting_row.html" with setting="elevation" label=row_elevation only %}
             {% trans "Sync with bulletin" as row_sync %}
             {% include "includes/_panel_layer_row.html" with toggle="terrain-sync" label=row_sync icon="calendar" only %}
         {% endif %}
@@ -206,7 +200,6 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
 </template>
 {# The words terrain_panel.js assembles. #}
 <template id="terrain-panel-strings-template">
-    <span data-string="slope-synced">{% trans "30° and above" %}</span>
     <span data-string="bulletin-none">{% trans "no bulletin here" %}</span>
     <span data-string="bulletin-failed">{% trans "bulletin not loaded" %}</span>
 </template>
