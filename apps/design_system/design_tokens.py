@@ -3252,7 +3252,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Device note",
         description=(
             "The foot of a guest's Saved → Places and Routes (SNOW-1760): what "
-            "is listed is in this browser only, or on this device only in the "
+            "is listed is in this browser, or on this device in the "
             "installed app, and Sign in, which comes back to the map."
         ),
         kind="components",

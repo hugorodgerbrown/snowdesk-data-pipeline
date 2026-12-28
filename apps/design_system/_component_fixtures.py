@@ -2797,7 +2797,7 @@ PLACES_VARIANTS: tuple[dict[str, Any], ...] = (
 # SNOW-1760: the foot of a guest's Places. It takes no context.
 
 DEVICE_NOTE_VARIANTS: tuple[dict[str, Any], ...] = (
-    {"caption": "Saved on this device only", "solo": True, "context": {}},
+    {"caption": "Saved on this device", "solo": True, "context": {}},
 )
 
 

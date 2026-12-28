@@ -30,7 +30,7 @@ document.body.innerHTML = `
       <div data-routes-rows><p>Loading your routes…</p></div>
       <ul data-routes-device hidden></ul>
       <div data-routes-device-note hidden>
-        Saved on this device only. <a data-signin-url="/sign-in/" href="/sign-in/">Sign in</a>
+        Saved on this device. <a data-signin-url="/sign-in/" href="/sign-in/">Sign in</a>
       </div>
       <button type="button" data-panel-add>Add a route</button>
     </div>

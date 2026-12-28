@@ -15,7 +15,7 @@ import '../../static/js/db.js';
 import '../../static/js/device_saves_core.js';
 
 const STORE = 'data:device_saves';
-const FIRST_SAVE = 'Saved in this browser only.';
+const FIRST_SAVE = 'Saved in this browser. Sign in to ensure';
 const URLS = {
   create: '/f/create/',
   'resort-create': '/f/resort-create/',
@@ -143,12 +143,12 @@ describe('a guest saves', () => {
     expect(await stored()).toHaveLength(1);
   });
 
-  it('and is told once that it is on this device only', async () => {
+  it('and is told once where it is kept', async () => {
     const saved = await load();
     const said = () => window.MapSheet.toast.mock.calls.filter(([line]) => line.startsWith(FIRST_SAVE));
     await saved.request(URLS.create, post({ lat: 46, lon: 7 }));
     await vi.waitFor(() => expect(said()).toHaveLength(1));
-    expect(said()[0][0]).toContain('It may delete them');
+    expect(said()[0][0]).toContain('available on all devices');
     await saved.request(URLS.create, post({ lat: 45, lon: 7 }));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(said()).toHaveLength(1);
