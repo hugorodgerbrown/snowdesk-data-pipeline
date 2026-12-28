@@ -37,7 +37,7 @@ Parameters (passed via {% include … with … only %}):
 {% endcomment %}
 <button
     type="button"
-    class="group flex min-h-12 w-full items-center gap-3 rounded-sm px-2 py-1.5 text-left hover-affordance aria-disabled:opacity-50"
+    class="group flex min-h-12 w-full items-center gap-3 rounded-sm px-2 py-1.5 text-left hover-affordance"
     {% if switch %}
         role="switch"
         aria-checked="{{ checked|yesno:'true,false' }}"
@@ -55,16 +55,18 @@ Parameters (passed via {% include … with … only %}):
         data-panel-lead="{{ lead }}"
     {% endif %}
 >
-    <span class="flex-none text-text-2" aria-hidden="true">
+    <span class="flex-none text-text-2 group-aria-disabled:opacity-50" aria-hidden="true">
         {% include "includes/_icon_"|add:icon|add:".html" with size=18 only %}
     </span>
     <span class="min-w-0 flex-1">
-        <span class="text-sm text-text-1">{{ label }}</span>
+        <span class="text-sm text-text-1 group-aria-disabled:opacity-50">{{ label }}</span>
         {% if switch or toggle %}<span class="text-xs text-text-3" data-panel-switch-hint hidden></span>{% endif %}
         {% if detail %}<span class="block text-xs text-text-3" data-panel-detail>{{ detail }}</span>{% endif %}
     </span>
     {% if switch or toggle %}
-        {% include "includes/_switch_track.html" only %}
+        <span class="flex-none group-aria-disabled:opacity-50">
+            {% include "includes/_switch_track.html" only %}
+        </span>
     {% else %}
         <span
             class="flex-none text-text-3"

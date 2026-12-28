@@ -3412,11 +3412,11 @@ html[data-route-drawing] #map-slopes-notice {
     );
 }
 
-/* SNOW-979: the region sheet's problem-terrain key. The map paints a
+/* SNOW-979: the region sheet's problem-terrain key. The map paints the
    slopes at one strength (bulletin_terrain_core.js RASTER_OPACITY, 75%), so
    the key shows it; ground a problem describes but cannot be placed is the
-   grey at two-thirds of that. Steep
-   ground no problem describes is left clear on the map and has no row. */
+   grey at two-thirds of that. Steep ground no problem describes is left
+   clear on the map and has no row. */
 .map-legend-swatch--terrain-slabs-elevated { background: color-mix(in srgb, var(--color-slabs-elevated) 75%, transparent); }
 .map-legend-swatch--terrain-slabs-high     { background: color-mix(in srgb, var(--color-slabs-high) 75%, transparent); }
 .map-legend-swatch--terrain-undecided {
