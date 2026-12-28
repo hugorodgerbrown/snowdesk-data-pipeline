@@ -114,9 +114,9 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
     </div>
     <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4" data-panel-side="front">
         {% if terrain_filter_eligible %}
-            {% trans "Steep terrain" as row_steep_terrain %}
+            {% trans "Display steep terrain" as row_steep_terrain %}
             {% include "includes/_panel_layer_row.html" with switch="terrain" label=row_steep_terrain icon="slope" only %}
-            {% trans "Slope" as row_slope %}
+            {% trans "Slope angle" as row_slope %}
             {% include "includes/_panel_setting_row.html" with setting="slope" label=row_slope only %}
             {% trans "Aspect" as row_aspect %}
             {% include "includes/_panel_setting_row.html" with setting="aspect" label=row_aspect only %}

@@ -64,7 +64,7 @@ Parameters (passed via {% include … with … only %}):
             {% include "includes/_panel_help_entry.html" with icon="favourite" label=name text=text covers="your-places" only %}
         {% elif subject == "terrain" %}
             {% if terrain_filter_eligible %}
-                {% trans "Steep terrain" as name %}
+                {% trans "Display steep terrain" as name %}
                 {% trans "Marks the slopes that match the slope, aspect and elevation you choose. It describes the ground, not the danger: a slope it leaves clear can still be hit from above. Use Display settings to change the colours." as text %}
                 {% include "includes/_panel_help_entry.html" with icon="slope" label=name text=text covers="terrain slope aspect elevation terrain-settings" only %}
                 {% trans "Sync with bulletin" as name %}
