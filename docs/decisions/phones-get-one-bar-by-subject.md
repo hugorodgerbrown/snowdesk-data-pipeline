@@ -27,8 +27,8 @@ with the flags off.
   header and "Install the app" in its menus (`.installed-hidden`), where
   `.app-hidden` is what the bar replaces in both. The sticky header and
   `100vh` stay on `display-mode`: they are about the app's window. A
-  browser reader never had the first bar, so they get **One map, five
-  panels** on their first visit to the map, never **The bar has changed**.
+  browser reader never had the first bar, so they get the walkthrough of the
+  menus on their first visit to the map, intro or not (SNOW-1768).
 - **The bar costs a phone browser no map.** It stands where the footer was:
   on 28 Dec 2026 the map was 436 px tall with it and 435 without on a small
   iPhone (375 × 553), 542 and 541 on an iPhone 15 (393 × 659). The browser's
@@ -97,18 +97,29 @@ with the flags off.
   stands under Problem terrain; that uncoloured slopes may still be dangerous
   is on its back and in Help. Sync with bulletin's is the exception (28 Dec
   2026): it is in Help, which its entry on the back links to.
-- **Onboarding points at the panels** (SNOW-1756). The eight-card intro stays:
-  it says what Snowdesk is. After it, once, comes **One map, five panels**, a
-  line for each tab that opens it. A reader who had seen the intro under the
-  first bar gets **The bar has changed** instead, once: what each tab
-  holds, with where Today and the forecast went, and Help. The "?" menu brings the first back, with **Controls
-  on the map** below it (the date, search, Layers, where you are, zoom, 2D and
-  3D). All three are contents of one sheet (`_phone_guide.html`).
-  `phone_guide_core.js` keeps one key per device and decides; a link, a guide
-  or an open sheet puts a card off to the next load.
-- **No tour in the gate.** Map tour, help mode and Test 3D are not offered
-  there, since they describe controls the bar replaced or name a panel that
-  explains itself. `data-phone-gate="in"` and `"out"` mark a row or a button
+- **Onboarding walks through the menus** (SNOW-1771). The eight-card intro
+  stays: it says what Snowdesk is. After it, once per device, comes an
+  eight-step walkthrough on the map tour's engine (`map_help.js`, steps in
+  `#map-help-steps-phone`): the tabs, the Avalanche panel's switches, its "?"
+  and Display settings, the date, search, Layers and Help, each lit with one
+  line on what it is for, with Back, Next and ×. Steps 2 to 4 open the
+  Avalanche panel as its tab does and close it after; the map's camera never
+  moves. A reader who knew the first bar gets the walkthrough too, in place
+  of **The bar has changed**. `phone_guide_core.js` keeps one key per device
+  and decides; `phone_guide.js` asks `window.pwaMapHelp.open()` and records
+  the key only once it opened; a link, a guide or an open sheet puts it off
+  to the next load. The "?" menu's **Walkthrough** opens it alone, and
+  "Where to start" replays the intro and then the walkthrough. **Controls on
+  the map** (the date, search, Layers, where you are, zoom, 2D and 3D) stays
+  in the "?" menu, the one content left in `_phone_guide.html`. Until
+  SNOW-1771 the intro was followed by **One map, five panels**, a line for
+  each tab: it said what each panel held but not how to use them. The test
+  at the end of onboarding is "Does the user now understand how to
+  self-serve and use the app?" (Hugo, 28 Dec 2026).
+- **No map tour in the gate.** Map tour, help mode and Test 3D are not
+  offered there, since they describe controls the bar replaced or name a
+  panel that explains itself; the walkthrough of the menus takes the map
+  tour's place. `data-phone-gate="in"` and `"out"` mark a row or a button
   for one side of the gate. The Help page gives the phone's way first in each
   topic whose control moved (`help/_on_a_phone.html`).
 - **One home for each layer** (Hugo, 28 Dec 2026). A layer with a switch in a
@@ -211,8 +222,13 @@ settings in one place, under a word people already use.
 - **Keeping Today as a tab.** Avalanche and Weather cover it between them,
   and two lists of the same bulletins would drift.
 - **Help in the bar.** It is not a subject; it stays on the map's "?".
-- **A tour of the five panels.** Five steps to read before the map can be
-  used, about panels that each carry their own help.
+- **A tour of the five panels** (rejected with SNOW-1756, reversed by
+  SNOW-1771). It was turned down as five steps to read before the map can be
+  used, about panels that each carry their own help. Reversed on 28 Dec
+  2026: Hugo's test for onboarding is "Does the user now understand how to
+  self-serve and use the app?", and a card naming the panels did not teach
+  the switches, the panel's "?", Display settings or the controls on the
+  map.
 - **Dropping the intro on phones.** It is the homepage, a picture of what
   Snowdesk does, and says nothing about how to use it (Hugo, 27 Dec 2026).
 - **Every screen at once.** On a desktop the roundels and docked panels

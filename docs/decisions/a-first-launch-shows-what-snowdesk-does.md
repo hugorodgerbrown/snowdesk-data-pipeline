@@ -2,7 +2,7 @@
 name: a-first-launch-shows-what-snowdesk-does
 description: First-launch intro (#map-intro, map_intro.js), once on an installed phone; ?intro; Where to start; the phone homepage (#home-intro)
 status: current
-last-reviewed: 2026-12-27
+last-reviewed: 2026-12-28
 ---
 
 # A first launch shows what Snowdesk does
@@ -61,9 +61,13 @@ eight picture cards that swipe sideways, and Get started.
    resort walkthrough's day); 7-day forecasts starts the Find a resort
    walkthrough; Routes links to the example route while one is set.
    On a phone with the bar by subject (SNOW-1756), bulletins opens the
-   region with no help mode and Routes opens the Routes panel. The intro
-   then hands over to "One map, five panels", once
-   ([`phones-get-one-bar-by-subject.md`](phones-get-one-bar-by-subject.md)).
+   region with no help mode and Routes opens the Routes panel. There Get
+   started or Escape hands over to the walkthrough of the menus, once per
+   device, and after "Where to start" every time; a Show me never does
+   (SNOW-1771; "One map, five panels" before it).
+   `snowdesk:map-intro-closed` carries the `choice` and the `trigger` that
+   opened the intro (`auto`, `replay` or `link`), which `phone_guide.js`
+   reads ([`phones-get-one-bar-by-subject.md`](phones-get-one-bar-by-subject.md)).
 6. **It is a map overlay.** It registers with `window.pwaMapOverlays`; the
    installed app's "Turn on alerts?" and the slopes notice wait while it is
    up, and the tab bar is `inert` under it. It loads before
