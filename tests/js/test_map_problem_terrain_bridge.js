@@ -501,6 +501,18 @@ describe('it highlights the bulletin (SNOW-1769)', () => {
       .toEqual(['water', ...COLOURS, 'peaks']);
   });
 
+  it('keeps the names on top with a fill drawn between them, as in swisstopo', async () => {
+    const basemap = [
+      ...NAMED_BASEMAP,
+      { id: 'hazard', type: 'fill', source: 'base' },
+      { id: 'countries', type: 'symbol', source: 'base', layout: { 'text-field': '{name}' } },
+    ];
+    const map = await boot({}, { modes: true, basemap });
+    const order = map.getLayersOrder();
+    expect(order.filter((id) => ['path', ...COLOURS, 'peaks', 'towns', 'countries'].includes(id)))
+      .toEqual(['path', ...COLOURS, 'peaks', 'towns', 'countries']);
+  });
+
   it("does not take one of the map's own labels for the basemap's", async () => {
     const own = { id: 'route-name', type: 'symbol', source: 'routes', layout: { 'text-field': '{name}' } };
     const map = await boot({}, { modes: true, basemap: [own] });
