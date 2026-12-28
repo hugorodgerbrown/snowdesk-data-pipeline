@@ -5606,7 +5606,8 @@ def _phone_steps(content: str) -> list[tuple[str, str, str]]:
 @pytest.mark.django_db
 def test_the_phone_walkthrough_has_eight_steps_in_order() -> None:
     """The tabs, three parts of the Avalanche panel, then the map's controls."""
-    steps = _phone_steps(_subject_map())
+    content = _subject_map()
+    steps = _phone_steps(content)
     assert [title for _target, _action, title in steps] == [
         "Five panels",
         "Switches",
@@ -5620,6 +5621,11 @@ def test_the_phone_walkthrough_has_eight_steps_in_order() -> None:
     assert [action for _target, action, _title in steps] == (
         [""] + ["show-panel"] * 3 + [""] * 4
     )
+    chapters = re.findall(r'<li data-chapter="([a-z]+)">', content)
+    assert chapters == ["panels", "controls", "read", "find", "move", "help"]
+    assert re.findall(
+        r'data-help-chapter="([a-z]+)"', content.split("map-help-steps-phone")[1]
+    ) == (["panels"] * 4 + ["controls"] * 3 + ["help"])
 
 
 @pytest.mark.django_db
@@ -5631,7 +5637,9 @@ def test_each_phone_step_targets_something_the_page_renders() -> None:
     for element_id in re.findall(r"#([\w-]+)", targets):
         assert f'id="{element_id}"' in content, element_id
     assert "data-phone-tabbar-on-map" in content
-    template = content[content.index('<template id="subject-avalanche-sheet-template">') :]
+    template = content[
+        content.index('<template id="subject-avalanche-sheet-template">') :
+    ]
     template = template[: template.index("</template>")]
     for hook in ("switches", "panel-help", "display"):
         assert f"#subject-avalanche-sheet [data-help-hook='{hook}']" in targets

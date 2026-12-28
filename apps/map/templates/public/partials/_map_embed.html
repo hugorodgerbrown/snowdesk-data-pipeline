@@ -1961,12 +1961,15 @@ Optional context:
     {# A step whose target is not on screen when the tour opens is dropped     #}
     {# (the flag-gated roundels; checkVisibility), except an action step,      #}
     {# whose target only appears once its action has run.                      #}
-    {# SNOW-1771: the phone walkthrough's two chapters come first, so its  #}
-    {# progress bar reads Panels, On the map, Help; the map tour's steps   #}
-    {# carry none of them, and a chapter with no steps is not drawn.       #}
+    {# SNOW-1771: with the phone's bar, its walkthrough's two chapters     #}
+    {# come first, so its progress bar reads Panels, On the map, Help; the #}
+    {# map tour's steps carry none of them, and a chapter with no steps is #}
+    {# not drawn.                                                          #}
     <ol id="map-help-chapters" hidden>
-        <li data-chapter="panels">{% trans "Panels" %}</li>
-        <li data-chapter="controls">{% trans "On the map" %}</li>
+        {% if phone_tabs_enabled %}
+            <li data-chapter="panels">{% trans "Panels" %}</li>
+            <li data-chapter="controls">{% trans "On the map" %}</li>
+        {% endif %}
         <li data-chapter="read">{% trans "Read the map" %}</li>
         <li data-chapter="find">{% trans "Find" %}</li>
         <li data-chapter="move">{% trans "Move" %}</li>
