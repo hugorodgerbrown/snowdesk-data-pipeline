@@ -546,7 +546,7 @@ Optional context:
             <div class="basemap-menu-header">
                 {% trans "Layers" as layers_menu_title %}
                 {% trans "Close map layers" as layers_close_label %}
-                {% include "includes/_sheet_header.html" with title=layers_menu_title icon_template="includes/_icon_layers.html" close_action="layers-close" close_label=layers_close_label title_class="text-lg font-semibold" %}
+                {% include "includes/_sheet_header.html" with title=layers_menu_title heading_id="layers-menu-title" icon_template="includes/_icon_layers.html" close_action="layers-close" close_label=layers_close_label title_class="text-lg font-semibold" %}
             </div>
             {% trans "Avalanche bulletins" as layer_bulletins %}
             {% trans "Problem terrain" as layer_problem_terrain %}
@@ -700,6 +700,7 @@ Optional context:
                 role="menu"
                 aria-label="{{ layer_bulletins }}"
                 data-layers-page="bulletins"
+                data-layers-panel-title="{% trans 'Display settings' %}"
                 hidden
             >
                 {% include "public/partials/_map_layers_page_header.html" with title=layer_bulletins only %}

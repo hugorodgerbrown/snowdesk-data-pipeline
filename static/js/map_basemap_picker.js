@@ -379,6 +379,19 @@
     menu.style.maxHeight = `${maxHeight}px`;
   };
 
+  const menuTitle = document.getElementById('layers-menu-title');
+  const ownTitle = menuTitle ? menuTitle.textContent : '';
+
+  /**
+   * Title the menu as the row that led to it, or "Layers" again.
+   *
+   * @param {string} title - the panel row's name, or "" for the menu's own.
+   * @returns {void}
+   */
+  const nameMenu = (title) => {
+    if (menuTitle) menuTitle.textContent = title || ownTitle;
+  };
+
   /**
    * Show one page of the menu — ``'main'``, or the options of one layer —
    * in place of whichever was showing.
@@ -404,6 +417,7 @@
       if (shown) target = page;
     }
     if (!target) return;
+    if (slug === 'main') nameMenu('');
     target.scrollTop = 0;
     if (!menu.hidden) positionMenu();
     if (!focus) return;
@@ -536,11 +550,16 @@
   });
 
   // SNOW-1754: open the menu on one layer's options, for a panel elsewhere
-  // that owns the layer's switch and not its settings.
+  // that owns the layer's switch and not its settings. The menu takes that
+  // panel's name for them (the page's data-layers-panel-title) until it goes
+  // back to its first level.
   window.pwaLayersMenu = Object.freeze({
     openAt: (slug) => {
       setMenuOpen(true);
       showPage(slug);
+      nameMenu(
+        menu.querySelector(`[data-layers-page="${slug}"]`)?.dataset.layersPanelTitle || '',
+      );
     },
   });
 
