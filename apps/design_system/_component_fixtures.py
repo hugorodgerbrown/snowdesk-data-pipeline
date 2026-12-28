@@ -2196,6 +2196,27 @@ RESORT_CONDITIONS_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
+# public/partials/_panel_back_pill.html — a map sheet's way back to its panel.
+PANEL_BACK_PILL_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "To the phone's Terrain panel",
+        "context": {
+            "key": "terrain-panel:now",
+            "name": "Terrain",
+            "aria_label": "Back to Terrain",
+        },
+    },
+    {
+        "caption": "To a place, its long name cut to the sheet's width",
+        "context": {
+            "key": "region:CH-4115",
+            "name": "Vallée de l'Arve – Aiguilles Rouges – Mont-Blanc",
+            "aria_label": "Back to Vallée de l'Arve – Aiguilles Rouges – Mont-Blanc",
+        },
+    },
+)
+
+
 # Place link row (Hugo, 25 Oct 2026) ------------------------------------------
 # ``includes/_place_link_row.html``: the row each map panel ends with, naming
 # the neighbouring kind of place and opening it.

@@ -99,7 +99,7 @@ function buildFixture({
     </li>`;
   const page = (slug, body) => `
     <ul id="basemap-menu-page-${slug}" class="basemap-menu-list" role="menu"
-        data-layers-page="${slug}"${slug === 'bulletins' ? ' data-layers-panel-title="Display settings"' : ''} hidden>
+        data-layers-page="${slug}"${slug === 'bulletins' ? ' data-layers-panel-title="Display settings" data-layers-panel-back="Back to Avalanche"' : ''} hidden>
       <li role="none" class="basemap-menu-page-header">
         <button type="button" role="menuitem" class="basemap-menu-back" data-layers-back></button>
       </li>
@@ -464,25 +464,48 @@ describe('the boundaries switch', () => {
 
 describe('opened by a phone panel on one layer', () => {
   const title = () => document.getElementById('layers-menu-title').textContent;
+  const menu = () => document.getElementById('basemap-menu');
+  const backButton = (page) => document.querySelector(`[data-layers-page="${page}"] [data-layers-back]`);
 
-  it('takes the name of the row that led to it, until it goes back a level', async () => {
+  it('takes the name of the row that led to it, and its arrow leads back to the panel', async () => {
     await loadPicker();
-    window.pwaLayersMenu.openAt('bulletins');
-    expect(document.getElementById('basemap-menu').hidden).toBe(false);
+    const back = vi.fn();
+    backButton('bulletins').setAttribute('aria-label', 'Back to map layers');
+    window.pwaLayersMenu.openAt('bulletins', back);
+    expect(menu().hidden).toBe(false);
     expect(title()).toBe('Display settings');
+    expect(backButton('bulletins').getAttribute('aria-label')).toBe('Back to Avalanche');
 
-    document.querySelector('[data-layers-page="bulletins"] [data-layers-back]').click();
+    backButton('bulletins').click();
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(menu().hidden).toBe(true);
     expect(title()).toBe('Layers');
+    expect(backButton('bulletins').getAttribute('aria-label')).toBe('Back to map layers');
+  });
+
+  it('comes back to that layer from a page further in', async () => {
+    await loadPicker();
+    const back = vi.fn();
+    window.pwaLayersMenu.openAt('bulletins', back);
+    document.querySelector('[data-layers-open="boundaries"]').click();
+    backButton('boundaries').click();
+    expect(back).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-layers-page="bulletins"]').hidden).toBe(false);
+    expect(title()).toBe('Display settings');
   });
 
   it('is Layers again the next time its own button opens it', async () => {
     await loadPicker();
-    window.pwaLayersMenu.openAt('bulletins');
+    const back = vi.fn();
+    window.pwaLayersMenu.openAt('bulletins', back);
     document.querySelector('[data-action="layers-close"]').click();
     openMenu();
     expect(title()).toBe('Layers');
     document.querySelector('[data-layers-open="bulletins"]').click();
     expect(title()).toBe('Layers');
+    backButton('bulletins').click();
+    expect(back).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-layers-page="main"]').hidden).toBe(false);
   });
 });
 

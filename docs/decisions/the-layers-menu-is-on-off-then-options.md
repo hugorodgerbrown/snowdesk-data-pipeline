@@ -184,5 +184,6 @@ Off the flag the menu is unchanged.
 On a phone in the bar by subject (`phone_tabs`, SNOW-1754) the group is
 hidden, because Avalanche and Weather hold its layers. The rows stay in the
 page: the panels' switches press them, and `window.pwaLayersMenu.openAt()`
-opens the menu at one layer's options
+opens the menu at one layer's options, with its back arrow leading to the
+panel. The Terrain and Routes panels' rows are hidden the same way
 ([`phones-get-one-bar-by-subject.md`](phones-get-one-bar-by-subject.md)).

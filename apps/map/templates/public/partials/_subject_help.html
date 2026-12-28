@@ -65,8 +65,8 @@ Parameters (passed via {% include … with … only %}):
         {% elif subject == "terrain" %}
             {% if terrain_filter_eligible %}
                 {% trans "Steep terrain" as name %}
-                {% trans "Marks the slopes that match the slope, aspect and elevation you choose. It describes the ground, not the danger: a slope it leaves clear can still be hit from above." as text %}
-                {% include "includes/_panel_help_entry.html" with icon="slope" label=name text=text covers="terrain slope aspect elevation" only %}
+                {% trans "Marks the slopes that match the slope, aspect and elevation you choose. It describes the ground, not the danger: a slope it leaves clear can still be hit from above. Use Display settings to change the colours." as text %}
+                {% include "includes/_panel_help_entry.html" with icon="slope" label=name text=text covers="terrain slope aspect elevation terrain-settings" only %}
                 {% trans "Sync with bulletin" as name %}
                 {% trans "Sets aspect and elevation from each region’s bulletin for the day on the map. It only marks the slopes the bulletin names. Problem terrain, in Avalanche, colours slopes by risk." as text %}
                 {% include "includes/_panel_help_entry.html" with icon="calendar" label=name text=text covers="terrain-sync" only %}
@@ -79,8 +79,8 @@ Parameters (passed via {% include … with … only %}):
         {% elif subject == "routes" %}
             {% if route_drawing_enabled %}
                 {% trans "SAC routes" as name %}
-                {% trans "Ski tours from the Swiss Alpine Club. Zoom in to see them, and tap one to read about it or save it." as text %}
-                {% include "includes/_panel_help_entry.html" with icon="compass" label=name text=text covers="ski_tours" only %}
+                {% trans "Ski tours from the Swiss Alpine Club. Zoom in to see them, and tap one to read about it or save it. Use Display settings to show or hide the summits they go to." as text %}
+                {% include "includes/_panel_help_entry.html" with icon="compass" label=name text=text covers="ski_tours routes-settings" only %}
             {% endif %}
             {% trans "Your routes" as name %}
             {% if routes_upload_eligible %}

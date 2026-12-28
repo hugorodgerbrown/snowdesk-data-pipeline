@@ -1,0 +1,24 @@
+{% comment %}
+public/partials/_panel_back_pill.html — the pill that leads back to the panel
+a map sheet was opened from: "‹ Terrain". static/js/map_panel_trail.js opens
+the panel named by ``data-panel-back``.
+
+Two callers: _panel_trail_surface.html, whose script clones it and fills it
+in, and the terrain filter's sheet, which only one panel leads to.
+
+Parameters (passed via {% include … with … only %}):
+  key        (string, optional) — the panel to open, "<kind>:<id>".
+  name       (string, optional) — the panel's translated name.
+  aria_label (string, optional) — the translated "Back to <name>".
+{% endcomment %}
+<button
+    type="button"
+    data-panel-back{% if key %}="{{ key }}"
+    {% endif %}
+    data-testid="panel-back"
+    {% if aria_label %}aria-label="{{ aria_label }}"{% endif %}
+    class="mb-3 inline-flex max-w-full self-start items-center gap-1 rounded-pill border border-border-strong bg-card py-1 pl-2 pr-3 text-sm text-text-1 hover:bg-card-hover"
+>
+    {% include "includes/_icon_chevron.html" with size=16 svg_class="flex-none rotate-90" only %}
+    <span class="truncate" data-panel-back-name>{{ name }}</span>
+</button>

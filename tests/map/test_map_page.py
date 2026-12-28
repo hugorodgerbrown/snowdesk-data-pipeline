@@ -5220,7 +5220,7 @@ def test_each_subject_panel_carries_its_rows() -> None:
             "avalanche-settings",
         ],
         "weather": ["weather"],
-        "terrain": ["terrain", "rest_zones"],
+        "terrain": ["terrain", "rest_zones", "terrain-settings"],
         "routes": [
             "ski_tours",
             "routes",
@@ -5228,6 +5228,7 @@ def test_each_subject_panel_carries_its_rows() -> None:
             "saved-routes",
             "draw-route",
             "upload-route",
+            "routes-settings",
         ],
     }
 
@@ -5282,6 +5283,7 @@ def test_a_guest_can_draw_and_upload() -> None:
         "saved-routes",
         "draw-route",
         "upload-route",
+        "routes-settings",
     ]
     # What the two rows need: the drawing surface and the tours' feed.
     assert 'id="route-draw-config"' in content
@@ -5387,6 +5389,8 @@ HELP_WITH = {
     "slope": "terrain",
     "aspect": "terrain",
     "elevation": "terrain",
+    "terrain-settings": "terrain",
+    "routes-settings": "ski_tours",
     "saved-routes": "routes",
 }
 
@@ -5555,9 +5559,48 @@ def test_the_help_menu_offers_the_cards_in_the_tours_place() -> None:
 
 
 @pytest.mark.django_db
-def test_display_settings_names_the_card_it_opens(client: Client) -> None:
-    """The Avalanche panel's settings row and the Layers title it sets agree."""
-    html = client.get(reverse("public:map")).content.decode()
+def test_display_settings_names_the_card_it_opens() -> None:
+    """The panels' settings rows and the Layers title they set agree."""
+    html = _subject_map()
 
     assert 'id="layers-menu-title"' in html
-    assert 'data-layers-panel-title="Display settings"' in html
+    assert html.count('data-layers-panel-title="Display settings"') == 2
+    for tab in ("Avalanche", "Routes"):
+        assert f'data-layers-panel-back="Back to {tab}"' in html
+    template = html[html.index('id="map-terrain-filter-template"') :]
+    assert 'data-panel-back="terrain-panel:now"' in template[:2000]
+
+
+@pytest.mark.django_db
+def test_layers_leaves_out_on_a_phone_what_a_panel_switches() -> None:
+    """One home for each switch (Hugo, 28 Dec 2026), with the row still there."""
+    html = _subject_map()
+    menu = html[html.index('id="basemap-menu"') : html.index('id="map-saved-rail"')]
+    gated = {}
+    for li in re.split(r"(?=<li\b)", menu):
+        found = re.search(
+            r'data-(?:overlay-key|layer-master|layers-open)="([\w-]+)"', li
+        )
+        if found:
+            gated[found.group(1)] = 'data-phone-gate="out"' in li.split(">", 1)[0]
+    for key in ("terrain", "ski_touring", "ski_tours", "rest_zones", "routes"):
+        assert gated[key], key
+    for key in ("ski_summits", "boundaries", "basemap", "favourites", "downloads"):
+        assert not gated[key], key
+
+
+@pytest.mark.django_db
+def test_problem_terrain_options_are_in_avalanches_settings_on_a_phone() -> None:
+    """The Conditions group that leads to them is hidden there."""
+    with (
+        override_flag("map_modes", active=True),
+        override_settings(TERRAIN_MSA_TILE_URL=TERRAIN_MSA_URL),
+    ):
+        html = _subject_map()
+    page = html[html.index('id="basemap-menu-page-bulletins"') :]
+    page = page[: page.index('id="map-bulletin-opacity"')]
+    row = re.search(
+        r'<li[^>]*data-phone-gate="in"[^>]*>\s*<button[^>]*data-layers-open="(\w+)"',
+        page,
+    )
+    assert row and row.group(1) == "problem_terrain"

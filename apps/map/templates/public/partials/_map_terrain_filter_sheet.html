@@ -57,7 +57,8 @@ window.pwaTerrainFilter (static/js/map.js) and knows nothing of MapLibre.
 
 SNOW-1749: the phone's Terrain panel opens it too, at one of its three
 settings. Opened from there it leaves the filter off if it is off, says so,
-and shows no Colour, which stays in the layers menu. While the bulletin
+and shows no Colour. The panel's "Display settings" opens it the other way
+round: Colour alone, under that name. While the bulletin
 sets the filter ("Sync with bulletin") the three settings are inert.
 
 Included by public/map.html only for an eligible page
@@ -66,10 +67,17 @@ Included by public/map.html only for an eligible page
 {% trans "Terrain filter" as terrain_filter_title %}
 {% include "includes/_overlay_sheet.html" with id="map-terrain-filter-sheet" aria_label=terrain_filter_title %}
 <template id="map-terrain-filter-template">
+    {# The way back to the phone's Terrain panel; the script drops it when #}
+    {# the layers menu opened the sheet.                                   #}
+    {% if phone_tabs_enabled %}
+        {% trans "Terrain" as terrain_panel_name %}
+        {% trans "Back to Terrain" as terrain_panel_back %}
+        {% include "public/partials/_panel_back_pill.html" with key="terrain-panel:now" name=terrain_panel_name aria_label=terrain_panel_back only %}
+    {% endif %}
     {# The standard map panel header (includes/_ugc_panel.html's shape):    #}
     {# the opening roundel's glyph, the title, the ×, then one context line #}
     {# at the same -mt-1.5 / px-2 / text-summary the UGC panels use.       #}
-    {% include "includes/_sheet_header.html" with title=terrain_filter_title icon_template="includes/_icon_layers.html" close_action="dismiss" title_class="text-lg font-semibold" %}
+    {% include "includes/_sheet_header.html" with title=terrain_filter_title heading_id="map-terrain-filter-title" icon_template="includes/_icon_layers.html" close_action="dismiss" title_class="text-lg font-semibold" %}
     <p class="-mt-1.5 px-2 text-summary text-text-3" data-terrain-filter-context>
         {% trans "The map changes as you change these." %}
     </p>
@@ -337,6 +345,7 @@ Included by public/map.html only for an eligible page
 {# names are the aspect wheel's msgids, so they read in the reader's     #}
 {# language.                                                              #}
 <template id="map-terrain-filter-strings-template">
+    <span data-string="display-title">{% trans "Display settings" %}</span>
     <span data-string="context">{% trans "The map changes as you change these." %}</span>
     <span
         data-string="context-off"

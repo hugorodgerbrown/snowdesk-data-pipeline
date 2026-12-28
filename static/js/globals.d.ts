@@ -522,7 +522,7 @@ interface Window {
     detent(name: string): void;
   };
   /** static/js/map_basemap_picker.js — open the Layers menu at one layer's options (SNOW-1754). */
-  pwaLayersMenu?: { openAt(page: string): void };
+  pwaLayersMenu?: { openAt(page: string, back: () => void): void };
   /** static/js/map_overlay_offline_cache.js — the overlays' last responses. */
   pwaMapOverlayCache?: any;
   /** static/js/map_sheet.js — the sheet controller; attach/bindDetents/handOff/toast. */

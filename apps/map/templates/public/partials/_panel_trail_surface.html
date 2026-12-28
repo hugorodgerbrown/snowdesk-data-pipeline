@@ -15,15 +15,7 @@ Included from map.html after the three sheets it serves.
 Context expected: none.
 {% endcomment %}
 <template id="panel-trail-back-template">
-    <button
-        type="button"
-        data-panel-back
-        data-testid="panel-back"
-        class="mb-3 inline-flex max-w-full self-start items-center gap-1 rounded-pill border border-border-strong bg-card py-1 pl-2 pr-3 text-sm text-text-1 hover:bg-card-hover"
-    >
-        {% include "includes/_icon_chevron.html" with size=16 svg_class="flex-none rotate-90" only %}
-        <span class="truncate" data-panel-back-name></span>
-    </button>
+    {% include "public/partials/_panel_back_pill.html" only %}
 </template>
 {# The module's own user-facing strings — see docs/i18n.md. {name} is the panel's place. #}
 <template id="panel-trail-strings-template">

@@ -29,14 +29,16 @@ flag off.
   already has them.
 - **Terrain shows what its filter is set to** (SNOW-1749). Under the Steep
   terrain switch, Slope, Aspect and Elevation each show their value and lead
-  to that part of the filter's sheet, without switching the layer on. **Sync
+  to that part of the filter's sheet, without switching the layer on.
+  **Display settings** opens the same sheet at its colour alone, one tint or
+  by slope (Hugo, 28 Dec 2026). **Sync
   with bulletin** lets the bulletin set them
   ([`sync-with-bulletin-is-the-filter-set-by-the-bulletin.md`](sync-with-bulletin-is-the-filter-set-by-the-bulletin.md)).
   It is a setting of a layer, not a layer, so it never turns the tab blue.
 - **Routes is what the map draws, then what you can do** (SNOW-1753). The
   switches come first, then Saved routes, Draw a route and Upload GPX. The SAC
   switch presses the routes' own tick, not the ski touring master: summits
-  stay in Layers, and never turn the tab blue. Drawing and
+  are under the panel's Display settings, and never turn the tab blue. Drawing and
   uploading are for guests too (SNOW-1761, 1762).
 - **An upload shows its line and names its switch.** A file with no times
   becomes a route under Your routes. A recording becomes a trip under Your
@@ -82,6 +84,16 @@ flag off.
   explains itself. `data-phone-gate="in"` and `"out"` mark a row or a button
   for one side of the gate. The Help page gives the phone's way first in each
   topic whose control moved (`help/_on_a_phone.html`).
+- **One home for each layer** (Hugo, 28 Dec 2026). A layer with a switch in a
+  panel leaves the Layers list in the gate: steep terrain, SAC ski touring,
+  the rest zones and routes, by `data-phone-gate="out"`. Layers keeps the
+  basemap, the region outlines, places and downloads, which belong to no
+  subject. The hidden rows stay in the page, because the switches press them.
+  How a layer is drawn is under **Display settings** in its own panel:
+  Avalanche's and Routes' open the menu at that layer's page
+  (`pwaLayersMenu.openAt(page, back)`), Terrain's opens the filter's sheet at
+  Colour. The way back is to the panel, never to the list. Problem terrain's
+  choices are a row in Avalanche's.
 - **Three marks on a tab, never colour alone.** Open is the black bar and
   `aria-expanded`. Blue (`data-layers-on`) says one of the subject's layers
   is drawn, and hidden words say the same to a screen reader. The red dot

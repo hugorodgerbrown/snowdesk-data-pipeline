@@ -379,6 +379,14 @@
     menu.style.maxHeight = `${maxHeight}px`;
   };
 
+  /**
+   * The page a phone panel opened the menu at, and the way back to that
+   * panel; null when the menu was opened by its own button.
+   *
+   * @type {{slug: string, button: ?Element, label: ?string, back: function(): void}|null}
+   */
+  let led = null;
+
   const menuTitle = document.getElementById('layers-menu-title');
   const ownTitle = menuTitle ? menuTitle.textContent : '';
 
@@ -390,6 +398,18 @@
    */
   const nameMenu = (title) => {
     if (menuTitle) menuTitle.textContent = title || ownTitle;
+  };
+
+  /**
+   * Forget the panel the menu was opened from: its title and its back
+   * button are the menu's own again.
+   *
+   * @returns {void}
+   */
+  const leavePanel = () => {
+    if (led && led.button && led.label) led.button.setAttribute('aria-label', led.label);
+    led = null;
+    nameMenu('');
   };
 
   /**
@@ -417,7 +437,7 @@
       if (shown) target = page;
     }
     if (!target) return;
-    if (slug === 'main') nameMenu('');
+    if (slug === 'main') leavePanel();
     target.scrollTop = 0;
     if (!menu.hidden) positionMenu();
     if (!focus) return;
@@ -439,7 +459,17 @@
   for (const back of menu.querySelectorAll('[data-layers-back]')) {
     back.addEventListener('click', (e) => {
       e.stopPropagation();
-      showPage('main');
+      const page = back.closest('[data-layers-page]')?.dataset.layersPage;
+      if (led && page !== led.slug) {
+        showPage(led.slug);
+      } else if (led) {
+        const goBack = led.back;
+        leavePanel();
+        setMenuOpen(false);
+        goBack();
+      } else {
+        showPage('main');
+      }
     });
   }
 
@@ -551,15 +581,20 @@
 
   // SNOW-1754: open the menu on one layer's options, for a panel elsewhere
   // that owns the layer's switch and not its settings. The menu takes that
-  // panel's name for them (the page's data-layers-panel-title) until it goes
-  // back to its first level.
+  // panel's name for them (the page's data-layers-panel-title), and its back
+  // arrow leads to the panel, not to a list that leaves the layer out.
   window.pwaLayersMenu = Object.freeze({
-    openAt: (slug) => {
+    openAt: (slug, back) => {
       setMenuOpen(true);
       showPage(slug);
-      nameMenu(
-        menu.querySelector(`[data-layers-page="${slug}"]`)?.dataset.layersPanelTitle || '',
-      );
+      const page = menu.querySelector(`[data-layers-page="${slug}"]`);
+      if (!page) return;
+      const button = page.querySelector('[data-layers-back]');
+      led = { slug, button, label: button && button.getAttribute('aria-label'), back };
+      if (button && page.dataset.layersPanelBack) {
+        button.setAttribute('aria-label', page.dataset.layersPanelBack);
+      }
+      nameMenu(page.dataset.layersPanelTitle || '');
     },
   });
 

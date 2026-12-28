@@ -622,15 +622,15 @@ Optional context:
                         {% include "public/partials/_map_layers_steep_terrain_row.html" only %}
                     {% endif %}
                     {% if route_drawing_enabled %}
-                        {% include "public/partials/_map_layers_options_row.html" with page="ski_touring" label=layer_ski_touring icon="compass" master=True zoom_gate="ski_routes" only %}
-                        {% include "public/partials/_map_layers_switch_row.html" with key="rest_zones" label=_("Wildlife rest zones") icon="rest_zone" zoom_gate="rest_zones" only %}
+                        {% include "public/partials/_map_layers_options_row.html" with page="ski_touring" label=layer_ski_touring icon="compass" master=True zoom_gate="ski_routes" phone_gate="out" only %}
+                        {% include "public/partials/_map_layers_switch_row.html" with key="rest_zones" label=_("Wildlife rest zones") icon="rest_zone" zoom_gate="rest_zones" phone_gate="out" only %}
                     {% endif %}
                     {% include "public/partials/_map_layers_options_row.html" with page="boundaries" label=layer_boundaries icon="boundary" master=True checked=map_default_boundary only %}
                     {% include "public/partials/_map_layers_options_row.html" with page="basemap" label=layer_basemap icon="map" only %}
                     {# What the reader made. #}
                     <li role="presentation" class="basemap-menu-group-label">{% trans "User data" %}</li>
                     {% include "public/partials/_map_layers_switch_row.html" with key="favourites" label=_("Places") icon="favourite" sync=True only %}
-                    {% include "public/partials/_map_layers_switch_row.html" with key="routes" label=_("Routes") icon="route" sync=True only %}
+                    {% include "public/partials/_map_layers_switch_row.html" with key="routes" label=_("Routes") icon="route" sync=True phone_gate="out" only %}
                     {% include "public/partials/_map_layers_downloads_row.html" only %}
                 </ul>
             {% else %}
@@ -671,10 +671,10 @@ Optional context:
                     {# localStorage, true when unset. The switch is a master,    #}
                     {# on while either is, as the boundaries' is.               #}
                     {% if route_drawing_enabled %}
-                        {% include "public/partials/_map_layers_options_row.html" with page="ski_touring" label=layer_ski_touring icon="compass" master=True zoom_gate="ski_routes" only %}
+                        {% include "public/partials/_map_layers_options_row.html" with page="ski_touring" label=layer_ski_touring icon="compass" master=True zoom_gate="ski_routes" phone_gate="out" only %}
                         {# SNOW-1384: FOEN's wildlife rest zones, drawn from z11 by #}
                         {# rest_zones.js, which owns the switch. OFF by default.     #}
-                        {% include "public/partials/_map_layers_switch_row.html" with key="rest_zones" label=_("Wildlife rest zones") icon="rest_zone" zoom_gate="rest_zones" only %}
+                        {% include "public/partials/_map_layers_switch_row.html" with key="rest_zones" label=_("Wildlife rest zones") icon="rest_zone" zoom_gate="rest_zones" phone_gate="out" only %}
                     {% endif %}
                     {# No switch: there is always one basemap. #}
                     {% include "public/partials/_map_layers_options_row.html" with page="basemap" label=layer_basemap icon="map" only %}
@@ -685,7 +685,7 @@ Optional context:
                     {# observations moved to the bulletins page as "On the ground"   #}
                     {# (SNOW-1290): everyone's reports, read beside the bulletin.    #}
                     {% include "public/partials/_map_layers_switch_row.html" with key="favourites" label=_("Places") icon="favourite" sync=True only %}
-                    {% include "public/partials/_map_layers_switch_row.html" with key="routes" label=_("Routes") icon="route" sync=True only %}
+                    {% include "public/partials/_map_layers_switch_row.html" with key="routes" label=_("Routes") icon="route" sync=True phone_gate="out" only %}
                     {# Downloaded areas: no sync dot (the list is local-only), and  #}
                     {# aria-checked is NOT server-renderable — SNOW-857's tri-state #}
                     {# preference is seeded by map.js from pwaDownloadedOverlay.    #}
@@ -701,6 +701,7 @@ Optional context:
                 aria-label="{{ layer_bulletins }}"
                 data-layers-page="bulletins"
                 data-layers-panel-title="{% trans 'Display settings' %}"
+                data-layers-panel-back="{% trans 'Back to Avalanche' %}"
                 hidden
             >
                 {% include "public/partials/_map_layers_page_header.html" with title=layer_bulletins only %}
@@ -750,6 +751,11 @@ Optional context:
                         </li>
                     </ul>
                 </li>
+                {# The phone's bar by subject hides the Conditions group, and    #}
+                {# with it the way to problem terrain's two choices.             #}
+                {% if terrain_msa_tile_url and map_modes_enabled and phone_tabs_enabled %}
+                    {% include "public/partials/_map_layers_options_row.html" with page="problem_terrain" label=layer_problem_terrain icon="slope" phone_gate="in" only %}
+                {% endif %}
                 {# "Sync with map terrain" (SNOW-1377; "Highlight problem        #}
                 {# terrain" from 2026-10-23): the bulletin drawn on the ground,  #}
                 {# so it lives with the bulletins, under the providers. ON by default (map.js). A     #}
@@ -941,12 +947,15 @@ Optional context:
                     role="menu"
                     aria-label="{{ layer_ski_touring }}"
                     data-layers-page="ski_touring"
+                    data-layers-panel-title="{% trans 'Display settings' %}"
+                    data-layers-panel-back="{% trans 'Back to Routes' %}"
                     hidden
                 >
                     {% include "public/partials/_map_layers_page_header.html" with title=layer_ski_touring only %}
                     <li role="none">
                         <ul id="basemap-menu-group-ski_touring" class="basemap-menu-group" role="group">
-                            <li role="none">
+                            {# "out": the phone's Routes panel has this switch. #}
+                            <li role="none" data-phone-gate="out">
                                 <button
                                     type="button"
                                     role="menuitemcheckbox"

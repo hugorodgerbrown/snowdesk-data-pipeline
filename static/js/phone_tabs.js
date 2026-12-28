@@ -338,6 +338,16 @@
   // ---------------------------------------------------------------------
 
   /**
+   * Return to a panel from the settings it led to.
+   *
+   * @param {PhoneTab} tab
+   * @returns {void}
+   */
+  function backTo(tab) {
+    if (openTab() !== tab) select(tab, { back: true });
+  }
+
+  /**
    * The rows that lead on from a panel. Each opens after this click has
    * finished, or the surface it opens would take the click for one outside
    * itself and close.
@@ -345,7 +355,12 @@
    * @type {Record<string, () => void>}
    */
   const LEADS = {
-    'avalanche-settings': () => window.pwaLayersMenu?.openAt('bulletins'),
+    'avalanche-settings': () => window.pwaLayersMenu?.openAt('bulletins', () => backTo('avalanche')),
+    'routes-settings': () => window.pwaLayersMenu?.openAt('ski_touring', () => backTo('routes')),
+    'terrain-settings': () => {
+      window.MapSheet?.handOff?.();
+      window.pwaTerrainFilterSheet?.open({ section: 'colour' });
+    },
     'new-observation': () => window.pwaReportSheet?.openForm(),
     'draw-route': () => window.pwaRouteDraw?.start(),
     'upload-route': () => window.pwaRoutesSheet?.upload(),
