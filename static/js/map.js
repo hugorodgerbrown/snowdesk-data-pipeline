@@ -1438,12 +1438,16 @@
 
   /**
    * The layer the danger colours and the slopes go under: the basemap's
-   * first text layer above its last fill, so its place names, heights and
-   * piste names stay readable over them. Above the last FILL, because IGN's
-   * style numbers its contours before it paints its water and buildings,
-   * which would otherwise cover the danger colour. A basemap layer is one on
-   * a `vector` source, since every overlay of ours is GeoJSON or raster.
-   * Undefined for a basemap with no such layer, where the caller falls back.
+   * names, so its peaks, heights and piste names stay readable over them.
+   *
+   * The names are the style's LONGEST unbroken run of symbol and circle
+   * layers. Neither end of the style finds them: IGN numbers its contours
+   * before it paints its water and buildings, which would then cover the
+   * danger colour, and swisstopo paints a hazard fill between its towns and
+   * its countries, which would leave every other name under it. A basemap
+   * layer is one on a `vector` source, since every overlay of ours is GeoJSON
+   * or raster. Undefined for a basemap with no names of its own, where the
+   * caller falls back.
    *
    * @returns {string|undefined}
    */
@@ -1453,11 +1457,14 @@
     const basemap = (style.layers || []).filter(
       (layer) => (sources[layer.source] || {}).type === 'vector',
     );
-    const lastFill = basemap.map((layer) => layer.type).lastIndexOf('fill');
-    const label = basemap.slice(lastFill + 1).find((layer) => (
-      layer.type === 'symbol' && !!(layer.layout && layer.layout['text-field'])
-    ));
-    return label && map.getLayer(label.id) ? label.id : undefined;
+    let names = [];
+    let run = [];
+    for (const layer of basemap) {
+      run = layer.type === 'symbol' || layer.type === 'circle' ? [...run, layer] : [];
+      if (run.length > names.length) names = run;
+    }
+    const named = names.some((layer) => layer.layout && layer.layout['text-field']);
+    return named && map.getLayer(names[0].id) ? names[0].id : undefined;
   };
 
   // SNOW-58: source + layer install, factored out so it can be re-applied

@@ -33,9 +33,9 @@ last-reviewed: 2026-12-28
 >   strength control for the slopes was considered and turned down for the
 >   same reason.
 > - **The basemap's names are drawn over it** (Hugo, 28 Dec 2026: "this is not
->   usable"). The region colour and the slopes go under the basemap's first
->   text layer above its last fill (`belowBasemapLabels()` in `map.js`; IGN
->   paints water and buildings after its contour heights), so peaks, huts, heights
+>   usable"). The region colour and the slopes go under the basemap's
+>   names, its longest run of symbol layers (`belowBasemapLabels()` in
+>   `map.js`; the first or last text layer is wrong for IGN or swisstopo), so peaks, huts, heights
 >   and piste names read over both. The two move together: with the slopes
 >   alone under the names, the region colour tinted the purple brown. A basemap
 >   whose names are part of its picture has only the lighter strength.
