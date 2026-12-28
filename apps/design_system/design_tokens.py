@@ -106,6 +106,7 @@ from apps.design_system._component_fixtures import (
     OVERLAY_SHEET_VARIANTS,
     PAGE_TITLE_VARIANTS,
     PANEL_ADD_BUTTON_VARIANTS,
+    PANEL_BACK_PILL_VARIANTS,
     PANEL_HELP_BUTTON_VARIANTS,
     PANEL_HELP_ENTRY_VARIANTS,
     PANEL_LAYER_ROW_VARIANTS,
@@ -3012,6 +3013,20 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="public/partials/_resort_snow_depth.html",
         variants=RESORT_SNOW_DEPTH_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="panel-back-pill",
+        label="Panel back pill",
+        description=(
+            "The pill at the top of a map sheet that leads back to the panel "
+            "it was opened from. map_panel_trail.js clones it for a place's "
+            "sheet and opens the panel it names; the terrain filter's sheet "
+            "renders it when the phone's Terrain panel opened it."
+        ),
+        kind="components",
+        partial="public/partials/_panel_back_pill.html",
+        variants=PANEL_BACK_PILL_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(
