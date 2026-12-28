@@ -65,7 +65,7 @@ Parameters (passed via {% include … with … only %}):
         {% elif subject == "terrain" %}
             {% if terrain_filter_eligible %}
                 {% trans "Display steep terrain" as name %}
-                {% trans "Marks the slopes that match the slope, aspect and elevation you choose. It describes the ground, not the danger: a slope it leaves clear can still be hit from above. Use Display settings to change the colours." as text %}
+                {% trans "Highlights slopes over 30°. Tap Slope angle, Aspect or Elevation to filter, or Display settings for colours." as text %}
                 {% include "includes/_panel_help_entry.html" with icon="slope" label=name text=text covers="terrain slope aspect elevation terrain-settings" only %}
                 {% trans "Sync with bulletin" as name %}
                 {% trans "Sets aspect and elevation from each region’s bulletin for the day on the map. It only marks the slopes the bulletin names. Problem terrain, in Avalanche, colours slopes by risk." as text %}
