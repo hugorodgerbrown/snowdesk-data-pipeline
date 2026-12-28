@@ -131,20 +131,26 @@
   /**
    * @param {Record<string, string|File>} fields
    * @returns {Promise<{status: 'saved'|'full'|'failed'|'refused', row: any,
-   *   told: boolean, http: number, notice: string}>} `http`: the server's
+   *   told: boolean, http: number, notice: string, entry: string}>} `http`: the server's
    *   status, for a file it refused. `notice`: what it says of this one.
+   *   `entry`: the session's name for a pending one.
    */
   async function read(fields) {
     const response = await postFile(fields);
     if (!response.ok) {
-      return { status: 'refused', row: null, told: false, http: response.status, notice: '' };
+      return { status: 'refused', row: null, told: false, http: response.status, notice: '', entry: '' };
     }
     const answer = await response.json();
     const saved = await save(
       (stamp) => core.fileRow(answer, stamp),
       (rows) => core.heldTrack(rows, answer.track)
     );
-    return { ...saved, http: response.status, notice: answer.notice || '' };
+    return {
+      ...saved,
+      http: response.status,
+      notice: answer.notice || '',
+      entry: answer.entry || '',
+    };
   }
 
   /** @param {File} file The chosen .gpx file. */
@@ -153,13 +159,14 @@
   }
 
   /**
-   * Keep the GPX Explorer's route, then say so and let the session's go. One
-   * left behind by a lost request goes by itself within the hour.
+   * Keep the GPX Explorer's route, then say so and let the session's go: that
+   * one by name, since another tab may have carried a second over. One left
+   * behind by a lost request goes by itself within the hour.
    */
   async function savePending() {
     const saved = await read({ pending: '1' });
     if (!saved.row) return saved;
-    await postFile({ drop: '1' }).catch(function () {});
+    await postFile({ drop: saved.entry }).catch(function () {});
     window.pwaTelemetry?.emit('map.route.claimed', {});
     document.dispatchEvent(new CustomEvent(CHANGED, { detail: null }));
     if (saved.notice || !saved.told) window.MapSheet?.toast(saved.notice || STRINGS.saved);

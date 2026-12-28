@@ -290,6 +290,23 @@ def _take_stored_entry(session: "SessionBase", entry_id: str) -> bool:
     return True
 
 
+def release_pending_upload(session: "SessionBase", entry_id: str) -> None:
+    """Let go of an entry a guest's device has kept (SNOW-1762).
+
+    Only that one: another tab may have carried a second route over since
+    the device read the first. It is taken from the stored row alone, and
+    the request's own copy of the session is left unmodified, because saving
+    that copy would write over the second route too.
+
+    Args:
+        session: The request's session.
+        entry_id: The id of the entry the device read.
+
+    """
+    with transaction.atomic():
+        _take_stored_entry(session, entry_id)
+
+
 def claim_pending_upload(
     user: "User",
     session: "SessionBase",

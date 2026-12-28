@@ -359,9 +359,24 @@ def test_the_explorers_route(client: Client) -> None:
     session.save()
     first = client.post(FILE_URL, {"pending": "1"}).json()
     assert client.post(FILE_URL, {"pending": "1"}).json()["track"] == first["track"]
-    assert client.post(FILE_URL, {"drop": "1"}).json() == {}
+    assert client.post(FILE_URL, {"drop": first["entry"]}).json() == {}
     assert PENDING_UPLOAD_SESSION_KEY not in client.session
     assert client.post(FILE_URL, {"pending": "1"}).status_code == 404
+
+
+def test_a_second_route_carried_over_is_not_let_go(client: Client) -> None:
+    """Another tab's, put there after the device read the first."""
+    parsed = parse_gpx(_gpx(UNTIMED).read())
+    session = client.session
+    stash_pending_upload(session, parsed, "one.gpx")
+    session.save()
+    first = client.post(FILE_URL, {"pending": "1"}).json()
+    session = client.session
+    stash_pending_upload(session, parsed, "two.gpx")
+    session.save()
+    client.post(FILE_URL, {"drop": first["entry"]})
+    second = client.post(FILE_URL, {"pending": "1"}).json()
+    assert second["entry"] != first["entry"]
 
 
 def test_nothing_personal_is_logged(

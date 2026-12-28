@@ -170,10 +170,10 @@ describe('a GPX file (SNOW-1762)', () => {
     fetchMock.mockImplementation(async (_url, init) => {
       const dropped = init.body.has('drop');
       if (dropped) expect(await stored()).toHaveLength(1);
-      return json(dropped ? {} : read('t1'));
+      return json(dropped ? {} : read('t1', { entry: 'e1' }));
     });
     await routes.savePending();
-    expect(fetchMock.mock.calls.map(fields)).toEqual([{ pending: '1' }, { drop: '1' }]);
+    expect(fetchMock.mock.calls.map(fields)).toEqual([{ pending: '1' }, { drop: 'e1' }]);
     expect(changed).toHaveBeenCalledTimes(1);
     expect(window.MapSheet.toast).not.toHaveBeenCalled();
   });

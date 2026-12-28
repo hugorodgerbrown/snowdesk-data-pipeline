@@ -32,7 +32,8 @@ which no cap limits since SNOW-1737
 
 Since SNOW-1762 a Save needs no account. For a guest it asks
 `routes:device_file` for the track and keeps it on the device, then drops the
-entry with a second request, so an answer that is lost loses nothing
+entry by its id with a second request, so an answer that is lost loses
+nothing and a second route carried over meanwhile stays
 ([a-guests-saves-live-on-the-device](a-guests-saves-live-on-the-device.md)).
 
 **Why the session.** The visitor is usually signed out on the explorer, and

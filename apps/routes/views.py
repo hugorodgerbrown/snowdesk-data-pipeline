@@ -178,8 +178,8 @@ from apps.routes.services.pending_uploads import (
     NoPendingUpload,
     claim_pending_upload,
     draft_pending_route,
-    drop_pending_upload,
     pending_upload,
+    release_pending_upload,
 )
 from apps.routes.services.routes import (
     RouteLimitReached,
@@ -2419,14 +2419,15 @@ def _device_file_rate(group: str, request: HttpRequest) -> str:
     return _DRAW_PREVIEW_RATE
 
 
-def _device_track(request: HttpRequest) -> tuple[ParsedRoute, str]:
+def _device_track(request: HttpRequest) -> tuple[ParsedRoute, str, str]:
     """Return the track a guest's device asks about, and its file's name.
 
     Args:
         request: The POST request ``route_device_file`` takes.
 
     Returns:
-        ``(parsed, source_filename)``.
+        ``(parsed, source_filename, entry_id)``. The last names the
+        session's waiting route, and is empty for the other two.
 
     Raises:
         _UploadRefused: There is none to read.
@@ -2436,14 +2437,14 @@ def _device_track(request: HttpRequest) -> tuple[ParsedRoute, str]:
         waiting = pending_upload(request.session)
         if waiting is None:
             raise _UploadRefused("No route is waiting.", 404)
-        return waiting.parsed, waiting.source_filename
+        return waiting.parsed, waiting.source_filename, waiting.entry_id
     if "track" in request.POST:
         try:
-            return decode_track(request.POST["track"]), ""
+            return decode_track(request.POST["track"]), "", ""
         except BadTrack as exc:
             logger.info("Device track refused: %s", exc)
             raise _UploadRefused("That track cannot be read.", 400) from exc
-    return _read_upload(request)
+    return *_read_upload(request), ""
 
 
 @require_POST
@@ -2460,8 +2461,9 @@ def route_device_file(request: HttpRequest) -> JsonResponse:
 
     * ``file`` — a ``.gpx`` file, read as an account's upload is;
     * ``pending`` — the route carried over from the GPX Explorer. It stays
-      in the session until the device has kept it, and ``drop`` takes it
-      out;
+      in the session until the device has kept it. The answer's ``entry``
+      names it, and posting that as ``drop`` takes it out, unless another
+      has replaced it;
     * ``track`` — one the device holds, to be described again. ``rows``
       adds the point card's terrain rows.
 
@@ -2479,17 +2481,17 @@ def route_device_file(request: HttpRequest) -> JsonResponse:
         request: The incoming POST request.
 
     Returns:
-        ``{"feature", "track", "notice"}`` (``_kept_notice``), and ``rows``
-        when asked; ``{}`` for ``drop``.
+        ``{"feature", "track", "notice"}`` (``_kept_notice``), ``entry`` for
+        ``pending`` and ``rows`` when asked; ``{}`` for ``drop``.
 
     """
     if getattr(request, "limited", False):
         return JsonResponse({"error": "rate_limit_exceeded"}, status=429)
     if "drop" in request.POST:
-        drop_pending_upload(request.session)
+        release_pending_upload(request.session, request.POST["drop"])
         return JsonResponse({})
     try:
-        parsed, source_filename = _device_track(request)
+        parsed, source_filename, entry = _device_track(request)
     except _UploadRefused as refused:
         return JsonResponse({"error": refused.message}, status=refused.status)
 
@@ -2508,6 +2510,8 @@ def route_device_file(request: HttpRequest) -> JsonResponse:
         "track": encode_track(parsed),
         "notice": _kept_notice(parsed),
     }
+    if entry:
+        answer["entry"] = entry
     if "rows" in request.POST:
         answer["rows"] = current_render(draft)["rows"]
     return JsonResponse(answer)
