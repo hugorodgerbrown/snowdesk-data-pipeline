@@ -4,8 +4,8 @@ favourites/partials/_device_note.html — where a guest's saves are, and how
 to keep them (SNOW-1760). The foot of Saved › Places for a guest, and of
 Saved › Routes (SNOW-1761).
 
-Two sentences, one shown: a browser may delete what it holds, which the
-installed app does not (SNOW-1767). The page's display mode picks, in CSS, so
+Two sentences, one shown: a browser's saves are that browser's, and the
+installed app's are the device's (SNOW-1767). The page's display mode picks, in CSS, so
 the copy kept offline is right in both. The first save's toast says the same
 words (_device_saves.html).
 
@@ -15,10 +15,10 @@ renders in a fragment, whose own address is not where the reader is.
 {% url "accounts:sign_in" as signin_url %}
 <p class="mt-4 text-sm text-text-2" data-testid="device-note">
     <span class="[@media(display-mode:standalone)]:hidden" data-device-note="browser">
-        {% trans "Saved in this browser only. It may delete them if you do not come back for a while. Sign in to keep them." %}
+        {% trans "Saved in this browser. Sign in to ensure data is retained and available on all devices." %}
     </span>
     <span class="hidden [@media(display-mode:standalone)]:inline" data-device-note="app">
-        {% trans "Saved on this device only. Sign in to keep them and see them on your other devices." %}
+        {% trans "Saved on this device. Sign in to ensure data is retained and available on all devices." %}
     </span>
     <a
         href="{{ signin_url }}"

@@ -2797,7 +2797,7 @@ PLACES_VARIANTS: tuple[dict[str, Any], ...] = (
 # SNOW-1760: the foot of a guest's Places. It takes no context.
 
 DEVICE_NOTE_VARIANTS: tuple[dict[str, Any], ...] = (
-    {"caption": "Saved on this device only", "solo": True, "context": {}},
+    {"caption": "Saved on this device", "solo": True, "context": {}},
 )
 
 
@@ -2908,7 +2908,7 @@ MAP_LAYERS_SWITCH_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
         "context": {
             "key": "your_season",
             "label": "Your recordings",
-            "hint": "Recordings for the selected day",
+            "hint": "GPX recordings for the selected day",
             "icon": "route",
             "sync": True,
             "tick": True,
@@ -5047,7 +5047,7 @@ PANEL_LAYER_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
         "context": {
             "switch": "your_season",
             "label": "Your recordings",
-            "detail": "Recordings for the selected day",
+            "detail": "GPX recordings for the selected day",
             "icon": "calendar",
         },
     },

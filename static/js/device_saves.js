@@ -56,8 +56,8 @@
   const limit = Number(config.limit) || 0;
 
   const STRINGS = self.pwaStrings.read('device-saves-strings-template', {
-    'first-save-browser': 'Saved in this browser only. It may delete them if you do not come back for a while. Sign in to keep them.',
-    'first-save-app': 'Saved on this device only. Sign in to keep them and see them on your other devices.',
+    'first-save-browser': 'Saved in this browser. Sign in to ensure data is retained and available on all devices.',
+    'first-save-app': 'Saved on this device. Sign in to ensure data is retained and available on all devices.',
     full: "You've reached your saved-pin limit. Delete one to save another.",
     unnamed: 'Unnamed pin',
   });

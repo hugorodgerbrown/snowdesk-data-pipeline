@@ -615,7 +615,7 @@ pages redirect into the map's sheets.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Signed out, open a resort on the map and press its star | It fills and the resort's dot turns blue. Once on this device, a line reads "Saved in this browser only. It may delete them if you do not come back for a while. Sign in to keep them." In the installed app it is "Saved on this device only. Sign in to keep them and see them on your other devices." |
+| 1 | Signed out, open a resort on the map and press its star | It fills and the resort's dot turns blue. Once on this device, a line reads "Saved in this browser. Sign in to ensure data is retained and available on all devices." In the installed app it is "Saved on this device. Sign in to ensure data is retained and available on all devices." |
 | 2 | Hold on the map, **Save pin**, name it and save; pin a region from its sheet | Both save, with no sign-in |
 | 3 | Open Saved › Places | The region, the resort and the pin are listed as an account's are, the pin with its height, and the list ends with where they are kept and **Sign in** |
 | 4 | Rename the pin, then delete the resort from its "…" | Both show at once |
@@ -629,7 +629,7 @@ pages redirect into the map's sheets.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Signed out, tap an SAC tour and press **Save to my routes** | It is saved, with no sign-in, and drawn as a saved route. The first save on this device says it is saved on this device only |
+| 1 | Signed out, tap an SAC tour and press **Save to my routes** | It is saved, with no sign-in, and drawn as a saved route. The first save on this device says where it is kept, unless a place was saved first |
 | 2 | Press **Save to my routes** on the same tour again, then draw a route and save it | The tour is listed once; the drawn route is saved too |
 | 3 | Open Saved › Routes | Both are listed with length, climb and descent. The list ends with where they are kept and **Sign in** |
 | 3a | Upload a GPX with no times, then the same file again | It is saved, drawn and framed, and listed once |

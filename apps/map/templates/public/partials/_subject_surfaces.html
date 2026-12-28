@@ -133,7 +133,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
         {% include "includes/_panel_layer_row.html" with switch="routes" label=row_your_routes icon="route" only %}
         {% if routes_upload_eligible %}
             {% trans "Your recordings" as row_your_season %}
-            {% trans "Recordings for the selected day" as row_your_season_detail %}
+            {% trans "GPX recordings for the selected day" as row_your_season_detail %}
             {% include "includes/_panel_layer_row.html" with switch="your_season" label=row_your_season detail=row_your_season_detail icon="calendar" only %}
         {% endif %}
         <div class="mt-1 border-t border-border pt-1">
