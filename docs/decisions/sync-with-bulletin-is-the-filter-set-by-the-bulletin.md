@@ -34,9 +34,11 @@ sync marks the slopes the bulletin names, and nothing more.
   line out (28 Dec 2026).
 - **Nothing is painted while the day loads.** A hatch would claim there is no
   bulletin before anyone knows.
-- **The settings lock rather than go.** Slope angle, aspect and elevation go
-  inert in the filter's sheet, with a line saying the bulletin sets them.
-  Colour stays the reader's.
+- **The reader's own settings are hidden, not locked.** In the filter's sheet
+  a line says the bulletin sets aspect and elevation on slopes of 30° and over,
+  and only Colour shows. Dimmed controls would show the reader's values under
+  that line, and the bulletin's differ by region, so there is no one value to
+  show instead.
 - **It holds only where its switch is drawn.** The choice is stored on the
   device, and outside the phone's bar it has no effect, so nobody meets a
   filter they have no way to switch back.

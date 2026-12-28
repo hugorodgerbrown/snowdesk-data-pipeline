@@ -58,7 +58,7 @@
     'display-title': 'Display settings',
     context: 'The map changes as you change these.',
     'context-off': 'Steep terrain is off. These show on the map when you switch it on.',
-    'context-synced': 'The bulletin sets slope, aspect and elevation. To use your own, switch off Sync with bulletin in Terrain.',
+    'context-synced': 'The bulletin sets aspect and elevation, on slopes of 30° and over. To use your own, switch off Sync with bulletin in Terrain.',
     'synced-summary': 'Set by the bulletin · 30°+',
     'availability-zoom-in': 'Zoom in further to see the filter.',
     'availability-out-of-coverage': 'No terrain data here — the filter covers the Alps only.',
@@ -268,7 +268,8 @@
     // SNOW-1749: whose settings these are, and whether the map shows them.
     const synced = !!b.isSynced?.();
     const controls = sheetEl.querySelector('[data-terrain-filter-controls]');
-    if (controls) controls.toggleAttribute('inert', synced);
+    // The reader's own values, which are not what the map shows then.
+    if (controls) controls.toggleAttribute('hidden', synced);
     const context = sheetEl.querySelector('[data-terrain-filter-context]');
     if (context) {
       context.textContent = STRINGS[synced ? 'context-synced' : b.isEnabled() ? 'context' : 'context-off'];

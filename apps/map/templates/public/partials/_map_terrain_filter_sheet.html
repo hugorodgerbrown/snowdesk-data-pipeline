@@ -58,7 +58,8 @@ window.pwaTerrainFilter (static/js/map.js) and knows nothing of MapLibre.
 SNOW-1749: the phone's Terrain panel opens it too, as its "Display
 settings" and under that name. Opened from there it leaves the filter off if
 it is off, and says so. While the bulletin sets the filter ("Sync with
-bulletin") slope, aspect and elevation are inert and Colour is not.
+bulletin") only Colour is there: the reader's own slope, aspect and
+elevation are not what the map shows, so they are hidden until it stops.
 
 Included by public/map.html only for an eligible page
 (settings.TERRAIN_CLASS_TILE_URL set).
@@ -104,7 +105,7 @@ Included by public/map.html only for an eligible page
             </div>
         </fieldset>
     {% endwith %}
-    <div data-terrain-filter-controls class="inert:opacity-50">
+    <div data-terrain-filter-controls>
         <section class="mt-4" aria-labelledby="map-terrain-filter-slope-heading">
             <div class="flex items-baseline justify-between gap-3">
                 <h3 id="map-terrain-filter-slope-heading" class="text-sm font-semibold text-text-1">
@@ -351,7 +352,7 @@ Included by public/map.html only for an eligible page
     >{% trans "Steep terrain is off. These show on the map when you switch it on." %}</span>
     <span
         data-string="context-synced"
-    >{% trans "The bulletin sets slope, aspect and elevation. To use your own, switch off Sync with bulletin in Terrain." %}</span>
+    >{% trans "The bulletin sets aspect and elevation, on slopes of 30° and over. To use your own, switch off Sync with bulletin in Terrain." %}</span>
     <span data-string="synced-summary">{% trans "Set by the bulletin · 30°+" %}</span>
     <span data-string="availability-zoom-in">{% trans "Zoom in further to see the filter." %}</span>
     <span

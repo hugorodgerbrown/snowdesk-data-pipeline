@@ -1395,7 +1395,7 @@ over Swiss mountains.
 | 4 | Move the date row | The old day's ground clears at once and the new day's is drawn |
 | 5 | Pan to a region with no bulletin | Its steep ground is hatched and the row says "no bulletin here" in place of the day |
 | 6 | Switch **Sync with bulletin** off | Display settings and the map go back to your own settings |
-| 7 | Tap **Display settings** and pick **By slope**, with sync on and off | With sync on, the filters are dimmed and the colour is not. Steep terrain is shaded by its slope classes, and stays off if it was off |
+| 7 | Tap **Display settings** and pick **By slope**, with sync on and off | With sync on, the colour is there and the filters are not. Steep terrain is shaded by its slope classes, and stays off if it was off |
 | 8 | Open the site in the phone's browser with sync left on | The map shows your own filter, and Layers has no sync |
 
 ### Scenario P14g: The Routes panel (SNOW-1753, behind `phone_tabs`)

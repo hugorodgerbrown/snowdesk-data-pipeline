@@ -404,7 +404,7 @@ describe('from the phone’s Terrain panel (SNOW-1749)', () => {
   it('leaves Colour to the reader while the bulletin sets the rest', () => {
     bridge.state.synced = true;
     window.pwaTerrainFilterSheet.open({ fromPanel: true });
-    expect(q('[data-terrain-filter-controls]').hasAttribute('inert')).toBe(true);
+    expect(q('[data-terrain-filter-controls]').hasAttribute('hidden')).toBe(true);
     q('input[value="slope"]').click();
     expect(bridge.setFilter).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'slope' }));
   });
@@ -416,18 +416,18 @@ describe('from the phone’s Terrain panel (SNOW-1749)', () => {
     expect(q('[data-terrain-filter-colour]')).not.toBeNull();
   });
 
-  it('while the bulletin sets the filter, the settings are inert and every line says who set them', () => {
+  it('while the bulletin sets the filter, the reader’s own are hidden and every line says who set them', () => {
     bridge.state.enabled = true;
     bridge.state.synced = true;
     window.pwaTerrainFilterSheet.open();
     document.dispatchEvent(new CustomEvent('snowdesk:terrain-filter-changed'));
-    expect(q('[data-terrain-filter-controls]').hasAttribute('inert')).toBe(true);
-    expect(context()).toContain('The bulletin sets slope, aspect and elevation.');
+    expect(q('[data-terrain-filter-controls]').hasAttribute('hidden')).toBe(true);
+    expect(context()).toContain('The bulletin sets aspect and elevation, on slopes of 30° and over.');
     expect(document.querySelector('[data-terrain-filter-summary]').textContent).toBe('Set by the bulletin · 30°+');
     expect(document.querySelector('[data-terrain-filter-legend-summary]').textContent)
       .toBe('Set by the bulletin · 30°+');
     bridge.state.synced = false;
     document.dispatchEvent(new CustomEvent('snowdesk:terrain-filter-changed'));
-    expect(q('[data-terrain-filter-controls]').hasAttribute('inert')).toBe(false);
+    expect(q('[data-terrain-filter-controls]').hasAttribute('hidden')).toBe(false);
   });
 });
