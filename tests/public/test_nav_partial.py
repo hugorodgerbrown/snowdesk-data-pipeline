@@ -24,8 +24,8 @@ Covers:
   - The wordmark: no 3D specs for anyone since 2 Dec 2026, inside map_3d
     or not, and the logo and wordmark open the flat /map/, never 3D. No Labs entry in the account menu.
   - The logo mark before the wordmark, in every variant, and the installed
-    phone app's logo-only header: the words carry `app-hidden` and an
-    `app-only` sr-only "Snowdesk" keeps the link named there.
+    phone app's logo-only header: the words carry `installed-hidden` and an
+    `installed-only` sr-only "Snowdesk" keeps the link named there.
 
 That last group is not decoration. ``docs/decisions/
 account-area-navigation-lives-in-the-nav-menu.md`` makes this menu the
@@ -1061,11 +1061,14 @@ class TestNavLogoMark:
     def test_the_installed_app_hides_the_words_and_keeps_the_name(
         self, rf: RequestFactory
     ) -> None:
-        """The words are `app-hidden`; an `app-only` sr-only span names the link."""
+        """The words are `installed-hidden`; an sr-only span names the link.
+
+        A phone browser with the bar keeps the words (SNOW-1768).
+        """
         link = _wordmark_link(_render_nav_for(rf, AnonymousUser()))
         words = re.search(r'<span[^>]*data-testid="nav-wordmark-words"[^>]*>', link)
-        assert words and "app-hidden" in words.group(0)
-        assert '<span class="sr-only app-only">Snowdesk</span>' in link
+        assert words and "installed-hidden" in words.group(0)
+        assert '<span class="sr-only installed-only">Snowdesk</span>' in link
 
 
 def _static_dir() -> Path:

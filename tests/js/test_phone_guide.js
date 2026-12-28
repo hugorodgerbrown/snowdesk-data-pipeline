@@ -43,12 +43,14 @@ let added;
 let watchers;
 let gate;
 
-/** @param {{ standalone?: boolean, url?: string, prepare?: () => void }} [options] */
-async function load({ standalone = true, url = '/map/', prepare } = {}) {
+/** @param {{ bar?: string|null, narrow?: boolean, url?: string, prepare?: () => void }} [options] */
+async function load({ bar = 'installed', narrow = true, url = '/map/', prepare } = {}) {
   window.history.replaceState(null, '', url);
   document.body.innerHTML = MARKUP;
-  gate = { matches: standalone, addEventListener: (_type, fn) => { gate.changed = fn; } };
-  window.matchMedia = vi.fn((query) => (query.includes('standalone')
+  document.documentElement.toggleAttribute('data-app-bar', bar !== null);
+  if (bar) document.documentElement.setAttribute('data-app-bar', bar);
+  gate = { matches: narrow, addEventListener: (_type, fn) => { gate.changed = fn; } };
+  window.matchMedia = vi.fn((query) => (query === '(max-width: 639.98px)'
     ? gate : { matches: false, addEventListener: vi.fn(), addListener: vi.fn() }));
   vi.resetModules();
   for (const name of [
@@ -99,6 +101,7 @@ afterEach(() => {
     'pwaPhoneGuideCore', 'pwaMapIntroCore', 'pwaTelemetry', 'CloseWatcher', 'matchMedia',
   ]) delete window[key];
   document.documentElement.removeAttribute('data-phone-tabs');
+  document.documentElement.removeAttribute('data-app-bar');
   window.history.replaceState(null, '', '/');
 });
 
@@ -140,6 +143,25 @@ describe('a new reader', () => {
   });
 });
 
+describe('a reader in a phone browser (SNOW-1768)', () => {
+  it.each([
+    ['came straight to the map', () => {}],
+    ['has seen the intro on the homepage', () => localStorage.setItem(SEEN, '1')],
+  ])('who %s gets the five panels, once', async (_label, arrive) => {
+    arrive();
+    await load({ bar: 'browser' });
+    expect(shown()).toBe('panels');
+    await load({ bar: 'browser' });
+    expect(shown()).toBeNull();
+  });
+
+  it('gets no card where the browser has no bar', async () => {
+    await load({ bar: null });
+    expect(shown()).toBeNull();
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+});
+
 describe('a reader who knew the first bar', () => {
   beforeEach(() => localStorage.setItem(SEEN, '1'));
 
@@ -173,7 +195,7 @@ describe('a reader who knew the first bar', () => {
   });
 
   it('gets nothing where the bar is not drawn', async () => {
-    await load({ standalone: false });
+    await load({ narrow: false });
     expect(shown()).toBeNull();
     expect(window.pwaPhoneGuide.open('panels', 'menu')).toBe(false);
     expect(localStorage.getItem(KEY)).toBeNull();

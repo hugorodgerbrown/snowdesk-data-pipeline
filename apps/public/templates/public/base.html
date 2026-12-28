@@ -53,12 +53,27 @@ extra_js        : scripts loaded at end of <body>. Used by
 {% endcomment %}
 {% load app_tabbar device_routes_tags device_saves_tags i18n og_tags pwa_splash static %}
 <!DOCTYPE html>
-{# SNOW-1754: which bar the installed phone app gets, for the stylesheets #}
-{# and phone_tabs_core.js as well as the include below.                   #}
+{# SNOW-1754: which bar a phone gets, for the stylesheets and             #}
+{# phone_tabs_core.js as well as the include below. "browser" is the bar  #}
+{# by subject in a phone browser too (SNOW-1768).                         #}
 {% phone_tabs_on as phone_tabs %}
-<html lang="{{ LANGUAGE_CODE }}" {% if phone_tabs %}data-phone-tabs{% endif %}>
+{% phone_tabs_browser_on as phone_tabs_browser %}
+<html
+    lang="{{ LANGUAGE_CODE }}"
+    {% if phone_tabs_browser %}data-phone-tabs="browser"{% elif phone_tabs %}data-phone-tabs{% endif %}
+>
     <head>
         <meta charset="UTF-8">
+        {# SNOW-1768: whether this reader gets a bar on a phone, before the    #}
+        {# first paint. display-mode is a media feature and a flag is not, so  #}
+        {# no one query can ask for either; the stylesheets and                #}
+        {# phone_tabs_core.js read this attribute with the width.              #}
+        <script nonce="{{ request.csp_nonce }}">
+            (function(root) {
+                if (window.matchMedia("(display-mode: standalone)").matches) root.dataset.appBar = "installed";
+                else if (root.dataset.phoneTabs === "browser") root.dataset.appBar = "browser";
+            })(document.documentElement);
+        </script>
         {# viewport-fit=cover: black-translucent (below) already draws the     #}
         {# installed iOS app under the status bar; this makes iOS report how   #}
         {# tall that bar is (env(safe-area-inset-top)), so the header can sit  #}

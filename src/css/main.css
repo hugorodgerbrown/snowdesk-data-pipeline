@@ -3308,11 +3308,13 @@ a.season-day:focus-visible {
 
 /* ———————————————————————————————————————————
    THE INSTALLED PHONE APP'S TAB BAR (SNOW-1476)
-   includes/_app_tabbar.html renders on every page; it is drawn only in
-   the installed app on a phone — `display-mode: standalone` below the
-   `sm` breakpoint — and there it takes over from the footer. The
-   header's avatar menu (or Sign in) stays, as on every screen. Nothing here
-   applies to a phone browser, a tablet or a desktop: every rule that
+   includes/_app_tabbar.html renders on every page; it is drawn only below
+   the `sm` breakpoint where <html data-app-bar> says who gets a bar: the
+   installed app, and a phone browser for the bar by subject (SNOW-1768;
+   base.html's head script sets it). There it takes over from the footer. The
+   header's avatar menu (or Sign in) stays, as on every screen. `:where()`
+   keeps the attribute out of the specificity. Nothing here applies to any
+   other browser, a tablet or a desktop: every rule that
    shows the bar or hides what it replaces sits inside the one block
    below, which tests/public/test_app_tabbar.py holds to. The map page's
    half — its controls and sheets — is in static/css/map.css.
@@ -3416,7 +3418,7 @@ a.season-day:focus-visible {
 }
 
 /* SNOW-1513: the menus' "Install the app" is for a phone. In the browser
-   only, too, but that half is `.app-hidden`'s gate below; this one hides
+   only, too, but that half is `.installed-hidden`'s below; this one hides
    it at desktop and tablet widths, the tab bar's 640px line. */
 @media (min-width: 640px) {
   .pwa-install-phone-only {
@@ -3424,24 +3426,30 @@ a.season-day:focus-visible {
   }
 }
 
-/* Shown only in the installed app on a phone: the "?" menu's Map key and
+/* Shown only where the bar is: the "?" menu's Map key and
    legal line, which stand in for the (i) roundel and the footer the bar
    hides, and the Saved tabs and their + roundel (SNOW-1479). Hidden by the
    negated gate, so each keeps its own display inside it. */
-@media not ((display-mode: standalone) and (max-width: 639.98px)) {
-  .app-only {
+@media not all and (max-width: 639.98px) {
+  .app-only,
+  .installed-only {
     display: none !important;
   }
 }
 
-@media (display-mode: standalone) and (max-width: 639.98px) {
-  :root {
+:root:not([data-app-bar]) .app-only,
+:root:not([data-app-bar="installed"]) .installed-only {
+  display: none !important;
+}
+
+@media (max-width: 639.98px) {
+  :root:where([data-app-bar]) {
     /* Everything that must clear the bar reserves this: the row and the
        home indicator's inset together. */
     --app-tabbar-h: calc(56px + env(safe-area-inset-bottom, 0px));
   }
 
-  .app-tabbar {
+  :where([data-app-bar]) .app-tabbar {
     display: flex;
     position: fixed;
     left: 0;
@@ -3452,7 +3460,7 @@ a.season-day:focus-visible {
     z-index: 9;
   }
 
-  body {
+  :where([data-app-bar]) body {
     padding-bottom: var(--app-tabbar-h);
   }
 
@@ -3460,19 +3468,19 @@ a.season-day:focus-visible {
      Help tab, so off the map the footer keeps its Help and legal links
      (SNOW-1754); on the map, and under the phone homepage's intro, there is
      no room under the page for one. */
-  :root:not([data-phone-tabs]) body > footer[data-testid="site-footer"],
-  body.map-fullscreen > footer[data-testid="site-footer"],
-  body.home-intro-page > footer[data-testid="site-footer"] {
+  :root:not([data-phone-tabs]):where([data-app-bar]) body > footer[data-testid="site-footer"],
+  :where([data-app-bar]) body.map-fullscreen > footer[data-testid="site-footer"],
+  :where([data-app-bar]) body.home-intro-page > footer[data-testid="site-footer"] {
     display: none;
   }
 
   /* SNOW-1730: on a phone the homepage is the intro alone, with its own
      Get started into the map, so the bar and the room kept for it go. */
-  body.home-intro-page .app-tabbar {
+  :where([data-app-bar]) body.home-intro-page .app-tabbar {
     display: none;
   }
 
-  body.home-intro-page {
+  :where([data-app-bar]) body.home-intro-page {
     padding-bottom: 0;
   }
 
@@ -3481,7 +3489,14 @@ a.season-day:focus-visible {
      which its tabs and + roundel replace, and two rows of the avatar menu:
      Trips, which is a Saved tab there, and Today, which has the first bar's
      Today tab, or the second's Avalanche (SNOW-1751). */
-  .app-hidden {
+  :where([data-app-bar]) .app-hidden {
+    display: none !important;
+  }
+
+  /* What goes because the app is installed, not because the bar is there:
+     the header's name and "Install the app". A phone browser with the bar
+     keeps both (SNOW-1768). */
+  :where([data-app-bar="installed"]) .installed-hidden {
     display: none !important;
   }
 }

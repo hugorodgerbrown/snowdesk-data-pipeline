@@ -5,7 +5,8 @@ templates/includes/_phone_tabbar.html — the phone's bottom bar, by subject
 Avalanche, Weather, Terrain, Routes, Saved. Rendered by public/base.html in
 place of includes/_app_tabbar.html while the phone_tabs flag is on, and
 drawn where that one is: the installed app on a phone, by the same block in
-src/css/main.css (docs/decisions/phones-get-one-bar-by-subject.md).
+src/css/main.css, and a phone browser too with phone_tabs_browser (SNOW-1768;
+docs/decisions/phones-get-one-bar-by-subject.md).
 
 There is no Map tab. The map never leaves, and a tab opens a panel over it.
 

@@ -1,8 +1,8 @@
 ---
 name: phones-get-one-bar-by-subject
-description: Phone bar by subject (Avalanche, Weather, Terrain, Routes, Saved) behind phone_tabs — subject panels, blue icons, no Conditions, ?tab=
+description: Phone bar by subject (Avalanche, Weather, Terrain, Routes, Saved), phone_tabs, phone_tabs_browser, data-app-bar, ?tab=
 status: current
-last-reviewed: 2026-12-27
+last-reviewed: 2026-12-28
 ---
 
 # Phones get one bar, by subject
@@ -12,9 +12,28 @@ last-reviewed: 2026-12-27
 [`the-installed-phone-app-has-a-tab-bar.md`](the-installed-phone-app-has-a-tab-bar.md),
 unchanged) has five tabs named after what they are about: **Avalanche ·
 Weather · Terrain · Routes · Saved** (SNOW-1748, SNOW-1754; Hugo, 27 Dec
-2026). There is one map, and each tab opens a panel over it. Tablets,
-desktops and phone browsers are unchanged, and so is everything with the
-flag off.
+2026). There is one map, and each tab opens a panel over it. A phone browser
+draws the same bar, signed in or not, where `phone_tabs_browser` is on as
+well (SNOW-1768). Tablets and desktops are unchanged, and so is everything
+with the flags off.
+
+- **The gate is a width and an attribute.** `<html data-app-bar>` says who
+  gets a bar, `installed` or `browser`, and `(max-width: 639.98px)` says
+  where. `display-mode` is a media feature and a flag is not, so no one query
+  can ask for either; a short script in `base.html`'s head settles it before
+  the first paint. The first bar stands on it too, and only the installed app
+  ever gets that one.
+- **A browser is not the installed app.** It keeps the Snowdesk name in the
+  header and "Install the app" in its menus (`.installed-hidden`), where
+  `.app-hidden` is what the bar replaces in both. The sticky header and
+  `100vh` stay on `display-mode`: they are about the app's window. A
+  browser reader never had the first bar, so they get **One map, five
+  panels** on their first visit to the map, never **The bar has changed**.
+- **The bar costs a phone browser no map.** It stands where the footer was:
+  on 28 Dec 2026 the map was 436 px tall with it and 435 without on a small
+  iPhone (375 × 553), 542 and 541 on an iPhone 15 (393 × 659). The browser's
+  own bars folding under a real thumb cannot be tested here, so the flag
+  opens to everyone after scenario P14j on staging.
 
 - **A panel holds what the map can show for its subject.** Avalanche has
   the danger colours, problem terrain and observations; Weather its layer;
@@ -169,7 +188,7 @@ settings in one place, under a word people already use.
 - `map.tab.tapped` counts both bars; `bar` is `app` or `subject`, so the
   two can be compared.
 - The gate is written twice, in `phone_tabs_core.js` and in the
-  stylesheets, as the first bar's is. `tests/public/test_app_tabbar.py`
+  stylesheets. `tests/public/test_app_tabbar.py`
   holds them together.
 - Back closes a panel only where the browser has `CloseWatcher`: Chrome on
   Android from 126, Samsung Internet from 28, Firefox for Android from 149.

@@ -146,7 +146,7 @@ class TestInstallMenuItem:
         assert 'data-pwa-install="menu"' not in body
 
     def test_present_and_gated_for_a_signed_in_reader(self) -> None:
-        """Hidden on desktop by its own class and in the app by app-hidden."""
+        """Hidden on desktop by its own class and in the app by installed-hidden."""
         client = Client()
         client.force_login(UserFactory.create())
         body = client.get(reverse("public:map")).content.decode()
@@ -155,14 +155,15 @@ class TestInstallMenuItem:
         )
         assert avatar
         assert 'data-pwa-install="menu"' in avatar.group(0)
-        assert "app-hidden" in avatar.group(0)
+        assert "installed-hidden" in avatar.group(0)
+        assert "app-hidden" not in avatar.group(0)
         assert "pwa-install-phone-only" in avatar.group(0)
         help_item = re.search(
             r'<p class="([^"]*)">[^<]*<button[^>]*data-testid="map-help-menu-install"',
             body,
         )
         assert help_item
-        assert {"app-hidden", "pwa-install-phone-only"} <= set(
+        assert {"installed-hidden", "pwa-install-phone-only"} <= set(
             help_item.group(1).split()
         )
 

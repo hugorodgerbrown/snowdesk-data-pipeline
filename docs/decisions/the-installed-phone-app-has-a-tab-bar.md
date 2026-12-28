@@ -2,14 +2,16 @@
 name: the-installed-phone-app-has-a-tab-bar
 description: Installed phone app tab bar (Map · Today · Saved · Help), standalone under 640px, Today card tab panel, Saved tabs, .app-hidden
 status: current
-last-reviewed: 2026-12-27
+last-reviewed: 2026-12-28
 ---
 
 # The installed phone app has a tab bar
 
 > **Behind the `phone_tabs` flag** (SNOW-1754) the bar's four tabs give way
 > to five by subject, and the sun, "?" and (i) return to the map:
-> [`phones-get-one-bar-by-subject.md`](phones-get-one-bar-by-subject.md). The gate below is the same.
+> [`phones-get-one-bar-by-subject.md`](phones-get-one-bar-by-subject.md). The gate
+> is the same, and `phone_tabs_browser` gives that bar to phone browsers too
+> (SNOW-1768).
 
 **Decision.** In the installed app on a phone — `(display-mode: standalone)
 and (max-width: 639.98px)` — every page carries a bottom tab bar of four
@@ -45,7 +47,9 @@ browser, a tablet, a desktop) nothing changes: the bar is rendered but
 
 Items shown only in this app carry `.app-only`, which a negated copy of the
 gate hides everywhere else; items hidden only in this app carry
-`.app-hidden`, which the gate itself hides (SNOW-1479). The account stays in
+`.app-hidden`, which the gate itself hides (SNOW-1479). Where a phone browser
+has the bar by subject it reads both classes the same way;
+`.installed-only` and `.installed-hidden` are for the app alone. The account stays in
 the header's avatar menu, unchanged from the web except that its Trips
 and Today entries are `.app-hidden`: Trips is a Saved tab here, Today a tab
 of its own.
@@ -151,5 +155,7 @@ existing sheets already hold the lists.
 - [`account-area-navigation-lives-in-the-nav-menu`](account-area-navigation-lives-in-the-nav-menu.md)
   holds unchanged: the avatar menu is the account's navigation in this app
   as everywhere else.
-- Widening the bar to phone browsers is a CSS change to one media query,
-  plus a check that the browser's own chrome and the bar do not stack.
+- Phone browsers get the bar by subject, never this one, behind a flag
+  ([`phones-get-one-bar-by-subject.md`](phones-get-one-bar-by-subject.md),
+  SNOW-1768). Since then the gate is `<html data-app-bar>`, which a script in
+  the head sets from `display-mode`, and the width.

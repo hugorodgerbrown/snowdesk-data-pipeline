@@ -81,6 +81,7 @@
   function reading() {
     return {
       inGate: phoneTabs.inGate(),
+      installed: phoneTabs.installed(),
       state: readState(),
       introSeen: introSeen(),
       introOpen: !!intro && !intro.hidden,

@@ -130,6 +130,7 @@ async function boot(stored = {}, { waitForLoad = true } = {}) {
   for (const [key, value] of Object.entries(from)) localStorage.setItem(key, value);
   window.history.replaceState({}, '', `/?d=${DAY}`);
   document.documentElement.setAttribute('data-phone-tabs', '');
+  document.documentElement.setAttribute('data-app-bar', 'installed');
   document.body.innerHTML = `
     <div id="map" data-regions-url="/api/regions.geojson" data-ratings-url="/api/ratings/"
          data-resorts-url="/api/resorts.json" data-default-basemap-key="swisstopo_winter"
@@ -147,7 +148,7 @@ async function boot(stored = {}, { waitForLoad = true } = {}) {
   window.pwaDb = { get: vi.fn(async () => undefined), put: vi.fn(async () => {}), delete: vi.fn(async () => {}) };
   const map = stubMapLibre();
   vi.stubGlobal('matchMedia', (query) => {
-    const bar = query.includes('standalone');
+    const bar = query === '(max-width: 639.98px)';
     return {
       get matches() { return bar && inBar; },
       addEventListener: (_type, fn) => { if (bar) gateListeners.push(fn); },
@@ -236,6 +237,7 @@ afterAll(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
   document.documentElement.removeAttribute('data-phone-tabs');
+  document.documentElement.removeAttribute('data-app-bar');
   window.history.replaceState({}, '', '/');
   delete globalThis.maplibregl;
   delete window.pwaDb;

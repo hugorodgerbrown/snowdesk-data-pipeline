@@ -90,13 +90,13 @@ explorer : bool, optional
 </a>
 {% if not explorer %}
     {# SNOW-1513: phone browser only — `pwa-install-phone-only` hides it at #}
-    {# 640px and up, `app-hidden` inside the installed app.                #}
+    {# 640px and up, `installed-hidden` inside the installed app.          #}
     <button
         type="button"
         role="menuitem"
         data-pwa-install="menu"
         data-testid="account-menu-install"
-        class="app-hidden pwa-install-phone-only w-full cursor-pointer text-left block px-3 py-1.5 text-sm text-text-2 hover:bg-tag hover:text-text-1"
+        class="installed-hidden pwa-install-phone-only w-full cursor-pointer text-left block px-3 py-1.5 text-sm text-text-2 hover:bg-tag hover:text-text-1"
     >
         {% trans "Install the app" %}
     </button>

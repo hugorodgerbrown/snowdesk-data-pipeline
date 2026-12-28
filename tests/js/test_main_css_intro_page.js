@@ -63,7 +63,7 @@ describe('the intro dots', () => {
 });
 
 describe('the installed phone app on the intro homepage', () => {
-  const GATE = '@media (display-mode: standalone) and (max-width: 639.98px) {';
+  const GATE = '@media (max-width: 639.98px) {\n  :root:where([data-app-bar])';
 
   it('hides the tab bar and its room only inside the app gate', () => {
     const gate = MAIN_CSS.indexOf(GATE);

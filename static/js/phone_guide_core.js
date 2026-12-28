@@ -11,8 +11,11 @@
  *          five panels".
  *   shown  a card has been shown. Nothing opens by itself again.
  *
- * No value, but the intro already seen, is a reader who knew the first bar:
- * they get the note that says where things went.
+ * No value, but the intro already seen, is in the installed app a reader who
+ * knew the first bar: they get the note that says where things went. A
+ * browser never had the first bar, and its intro is the homepage, which a
+ * link to the map passes by. So there, no value is a reader to tell about the
+ * five panels, intro or not (SNOW-1768).
  *
  * Exports (frozen `self.pwaPhoneGuideCore`): KEY, DUE, SHOWN, isNew(input),
  * cardFor(input).
@@ -29,6 +32,7 @@
   /**
    * @typedef {Object} GuideInput
    * @property {boolean} inGate The phone's bar by subject is drawn.
+   * @property {boolean} installed The installed app, not a browser.
    * @property {string|null} state KEY's value.
    * @property {boolean} introSeen The device has seen the first-launch intro.
    * @property {boolean} introOpen The intro is up now.
@@ -54,8 +58,9 @@
   function cardFor(input) {
     if (!input.inGate || input.introOpen || input.linked || input.busy) return null;
     if (input.state === DUE) return 'panels';
-    if (input.state === null && input.introSeen) return 'moved';
-    return null;
+    if (input.state !== null) return null;
+    if (!input.installed) return 'panels';
+    return input.introSeen ? 'moved' : null;
   }
 
   self.pwaPhoneGuideCore = Object.freeze({ KEY, DUE, SHOWN, isNew, cardFor });

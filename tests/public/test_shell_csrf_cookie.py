@@ -33,8 +33,12 @@ def _explorer_page(settings: Settings) -> str:
 
 
 def _scripts(html: str) -> list[str]:
-    """Return every <script> opening tag on the page, in document order."""
-    return re.findall(r"<script\b[^>]*>", html)
+    """Return the opening tag of every script file on the page, in document order.
+
+    Inline scripts are left out: the head's (SNOW-1768) runs before any file
+    and never posts.
+    """
+    return re.findall(r"<script\b[^>]*\bsrc=[^>]*>", html)
 
 
 @pytest.mark.django_db
@@ -58,7 +62,7 @@ class TestShellsNameTheCsrfCookie:
     def test_loads_the_reader_before_any_other_script(
         self, shell: str, client: Client, settings: Settings
     ) -> None:
-        """csrf_cookie.js is the first script tag, and deferred."""
+        """csrf_cookie.js is the first script file, and deferred."""
         html = _main_site_page(client) if shell == "main" else _explorer_page(settings)
         scripts = _scripts(html)
 
