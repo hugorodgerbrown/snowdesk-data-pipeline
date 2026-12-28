@@ -787,16 +787,20 @@
     /**
      * The sheet height that ends just below a viewport y: the distance from
      * the sheet's top, plus whatever it has scrolled, plus the gap the
-     * bottom padding keeps.
+     * bottom padding keeps and the border under it. Without the border a
+     * card is a pixel short of its content, and its list shows a scrollbar
+     * with nothing to scroll to.
      *
      * @param {number} bottom
      * @returns {number}
      */
     function heightTo(bottom) {
       var top = el.getBoundingClientRect().top;
-      var padding = parseFloat(window.getComputedStyle(el).paddingBottom);
+      var style = window.getComputedStyle(el);
+      var padding = parseFloat(style.paddingBottom);
       var gap = Number.isFinite(padding) ? Math.max(PEEK_BOTTOM_GAP_PX, padding) : PEEK_BOTTOM_GAP_PX;
-      return Math.round(bottom - top + el.scrollTop + gap);
+      var border = parseFloat(style.borderBottomWidth) || 0;
+      return Math.round(bottom - top + el.scrollTop + gap + border);
     }
 
     /** PEEK is one height for every sheet, whatever the content. */

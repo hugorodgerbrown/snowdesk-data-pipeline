@@ -7,8 +7,8 @@ by subject (SNOW-1756): one card, three contents.
             once by itself after the first-launch intro, and from the map's "?".
   controls  the controls on the map that no panel covers, in the style of a
             panel's back. From the "?".
-  moved     for someone who knew the first bar: where Today, the forecast and
-            Help went. Shown once by itself, in place of ``panels``.
+  moved     for someone who knew the first bar: what each tab holds, where
+            Today and the forecast went, and where Help is. Shown once by itself, in place of ``panels``.
 
 static/js/phone_guide.js fills the sheet from one of the templates and opens
 it; phone_guide_core.js says which opens by itself, and when. Included by
@@ -92,6 +92,15 @@ Context: ``map_3d_view`` — whether this reader has the 2D and 3D switch.
         {% trans "Weather" as name %}
         {% trans "The forecast is here, for the Alps and for your places." as text %}
         {% include "includes/_panel_help_entry.html" with icon="cloud" label=name text=text covers="weather" only %}
+        {% trans "Terrain" as name %}
+        {% trans "Steep slopes, wildlife zones." as text %}
+        {% include "includes/_panel_help_entry.html" with icon="slope" label=name text=text covers="terrain" only %}
+        {% trans "Routes" as name %}
+        {% trans "Ski tours, your lines, your season." as text %}
+        {% include "includes/_panel_help_entry.html" with icon="route" label=name text=text covers="routes" only %}
+        {% trans "Saved" as name %}
+        {% trans "Places, routes, trips, downloads." as text %}
+        {% include "includes/_panel_help_entry.html" with icon="favourite" label=name text=text covers="saved" only %}
         {% trans "Help" as name %}
         {% trans "Tap the “?” on the map." as text %}
         {% include "includes/_panel_help_entry.html" with icon="help" label=name text=text covers="help" only %}

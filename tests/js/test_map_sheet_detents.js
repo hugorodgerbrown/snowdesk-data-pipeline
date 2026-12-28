@@ -871,6 +871,14 @@ describe('fitting the content (SNOW-1099)', () => {
     expect(sheet.style.getPropertyValue('--sheet-half-height')).toBe('216px');
   });
 
+  it('counts the border under the content, or the list scrolls by it', () => {
+    const { sheet, controller } = attachSheet('peek,half,full', 'half');
+    sheet.style.borderBottom = '1px solid';
+    childEndingAt(sheet, 200);
+    controller.open();
+    expect(sheet.style.getPropertyValue('--sheet-half-height')).toBe('217px');
+  });
+
   it('stops half at the end of the content when nothing is marked', () => {
     const { sheet, controller } = attachSheet('peek,half,full', 'half');
     childEndingAt(sheet, 120);
