@@ -26,14 +26,9 @@
  *     checked again behind it. The kept answers go when the device's day
  *     turns or a place is followed or dropped. Nothing is written to the
  *     device: the answer names the reader's places.
- *   - TWO VIEWS. `[data-panel-show-all]` swaps the panel's first view for
- *     the whole list, header and all, and the header's back arrow swaps it
- *     back. A `[data-panel-view]` element is in one of them; the rest are in
- *     both.
- *
- * A panel's own script (weather_panel.js) hears `snowdesk:subject-painted`
- * {tab, body, opened} each time an answer goes in; `opened` is true for the
- * first since the panel opened.
+ *   - THE READER'S REVEALS HOLD. A `<details data-panel-reveal="name">`
+ *     opens or stays shut as the server renders it until the reader taps it;
+ *     their choice then holds over a change of day, until the panel shuts.
  */
 (function subjectPanelBodyInit() {
   'use strict';
@@ -53,9 +48,8 @@
   /** @type {AbortController|null} */
   let inFlight = null;
   let shownHtml = '';
-  let view = 'first';
-  /** Whether an answer has gone in since the panel opened. */
-  let painted = false;
+  /** @type {Map<string, boolean>} Which reveals the reader has set, and to what. */
+  const reveals = new Map();
 
   /** @type {Map<string, Kept>} The last answer for each address and day. */
   const kept = new Map();
@@ -101,28 +95,6 @@
     return sheet ? sheet.querySelector('[data-subject-body]') : null;
   }
 
-  /** Show the elements of the view in force, and hide the other's. */
-  function paintView() {
-    sheet?.querySelectorAll('[data-panel-view]').forEach(function (el) {
-      /** @type {HTMLElement} */ (el).hidden = el.getAttribute('data-panel-view') !== view;
-    });
-  }
-
-  /**
-   * Swap the panel's view, and take the keyboard to it.
-   *
-   * @param {'first'|'all'} next
-   * @returns {void}
-   */
-  function showView(next) {
-    view = next;
-    paintView();
-    const scroll = sheet?.querySelector('[data-panel-scroll]');
-    if (scroll) scroll.scrollTop = 0;
-    const target = next === 'all' ? '[data-sheet-view-back]' : '[data-panel-show-all]';
-    /** @type {HTMLElement|null|undefined} */ (sheet?.querySelector(target))?.focus();
-  }
-
   /**
    * Put an answer in the panel, unless it is what is there.
    *
@@ -136,15 +108,12 @@
     // The server's own fragment, escaped there; nothing in it is built here.
     body.innerHTML = html;
     shownHtml = html;
-    // Fewer rows than the first view holds leave nothing to show all of.
-    if (!body.querySelector('[data-panel-show-all]')) view = 'first';
-    paintView();
-    document.dispatchEvent(
-      new CustomEvent('snowdesk:subject-painted', {
-        detail: { tab: tab, body: body, opened: !painted },
-      })
-    );
-    painted = true;
+    reveals.forEach(function (open, name) {
+      const reveal = /** @type {HTMLDetailsElement|null} */ (
+        body.querySelector('[data-panel-reveal="' + name + '"]')
+      );
+      if (reveal) reveal.open = open;
+    });
   }
 
   /**
@@ -162,8 +131,6 @@
     body.replaceChildren(line);
     body.removeAttribute('aria-busy');
     shownHtml = '';
-    view = 'first';
-    paintView();
   }
 
   /**
@@ -257,15 +224,14 @@
     scrubTo(answer.day);
   }
 
-  /** The panel shut: drop the load under way and the view it was in. */
+  /** The panel shut: drop the load under way and the reveals the reader set. */
   function close() {
     inFlight?.abort();
     inFlight = null;
     sheet = null;
     tab = '';
     shownHtml = '';
-    view = 'first';
-    painted = false;
+    reveals.clear();
   }
 
   const shut =
@@ -303,12 +269,12 @@
   document.addEventListener('click', function (event) {
     const target = event.target instanceof Element ? event.target : null;
     if (!target || !sheet?.contains(target)) return;
-    if (target.closest('[data-panel-show-all]')) {
-      showView('all');
-      return;
-    }
-    if (target.closest('[data-sheet-view-back]')) {
-      showView('first');
+    const reveal = /** @type {HTMLDetailsElement|null} */ (
+      target.closest('[data-panel-reveal] > summary')?.parentElement ?? null
+    );
+    if (reveal) {
+      // The click has not toggled it yet.
+      reveals.set(reveal.dataset.panelReveal || '', !reveal.open);
       return;
     }
     const goTo = /** @type {HTMLElement|null} */ (target.closest('[data-panel-go-to]'));

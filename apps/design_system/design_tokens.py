@@ -3124,8 +3124,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "SNOW-1518: the star, Saved and × on one row, at the other "
             "panels' icon and title size, then the tabs with the + beside "
             "them. handle=True draws the phone grab handle the Help menu's "
-            "header carries (SNOW-1486). back_label draws a back arrow in the "
-            "glyph's place, for a panel's second view (SNOW-1750)."
+            "header carries (SNOW-1486)."
         ),
         kind="components",
         partial="includes/_sheet_header.html",

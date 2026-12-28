@@ -113,12 +113,6 @@ def _rows(html: str) -> list[str]:
     return re.findall(r'<a[^>]*data-panel-open="region".*?</a>', html, re.S)
 
 
-def _first(html: str) -> str:
-    """Return the first view's list."""
-    match = re.search(r'data-testid="avalanche-first-regions".*?</ul>', html, re.S)
-    return match.group(0) if match else ""
-
-
 class TestGuards:
     """Who may ask, and what may keep the answer."""
 
@@ -238,57 +232,52 @@ class TestARow:
         assert "No danger rating" in _text(_get(reader))
 
 
-class TestTheLists:
-    """The first three, and all of them."""
+class TestTheList:
+    """Every region, under a reveal that starts open."""
 
-    def test_three_or_fewer_have_no_second_list(
-        self, reader: Client, user: User
-    ) -> None:
-        """Every row is in the first view, A to Z whatever the danger."""
-        for name, key in (("Zermatt", "high"), ("arolla", "low"), ("Bagnes", "low")):
-            _follow(user, name, key)
+    def test_every_region_shows_a_to_z(self, reader: Client, user: User) -> None:
+        """However many there are, and whatever the danger (SNOW-1766)."""
+        for name, key in (
+            ("Zermatt", "high"),
+            ("arolla", "low"),
+            ("Davos", "considerable"),
+            ("Bagnes", "low"),
+            ("Conthey", "moderate"),
+        ):
+            _follow(user, name, key, country="CH")
         html = _get(reader)
         names = [_text(row).split("Danger")[0].split()[-1] for row in _rows(html)]
-        assert names == ["arolla", "Bagnes", "Zermatt"]
-        assert "data-panel-show-all" not in html
-
-    def test_more_than_three_wait_behind_show_all(
-        self, reader: Client, user: User
-    ) -> None:
-        """The row counts them and says no more (SNOW-1766)."""
-        for name, key in (
-            ("Arolla", "low"),
-            ("Bagnes", "moderate"),
-            ("Conthey", "low"),
-            ("Davos", "high"),
-        ):
-            _follow(user, name, key)
-        html = _get(reader)
-        assert "Davos" not in _first(html)
-        assert "Show all 4 regions" in _text(html)
+        assert names == ["arolla", "Bagnes", "Conthey", "Davos", "Zermatt"]
+        assert re.search(
+            r'<details[^>]*data-panel-reveal="regions"[^>]*\sopen\s*>', html
+        )
+        assert "Show all" not in html
         assert "Highest" not in _text(html)
-        assert len(_rows(html)) == 3 + 4
 
-    def test_the_full_list_is_by_country_released_first(
+    def test_several_countries_are_headed_released_first(
         self, reader: Client, user: User
     ) -> None:
-        """Headed as Today heads its sections."""
+        """As Today heads its sections, each region once."""
         _follow(user, "Arolla", country="FR")
         for name in ("Bagnes", "Conthey", "Davos"):
             _follow(user, name, "low", country="CH")
         html = _get(reader)
         assert re.findall(r'data-country="(\w+)"', html) == ["CH", "FR"]
+        assert "Switzerland" in _text(html)
         assert "not yet available" in _text(html)
-        # The first view has no one country to say it of.
-        first_view = html.split("avalanche-first-regions")[0]
-        assert "today-section-status" not in first_view
+        assert len(_rows(html)) == 4
+        # The reveal has no one country to say it of.
+        assert "today-section-status" not in html.split("</summary>")[0]
 
-    def test_one_countrys_release_heads_the_first_view(
+    def test_one_country_has_its_release_on_the_reveal(
         self, reader: Client, user: User
     ) -> None:
-        """Who released the bulletin, and when, beside the title."""
-        _follow(user, "Arolla", "low")
-        assert re.search(r"Your regions SLF · released \d\d:\d\d", _text(_get(reader)))
+        """Who released the bulletin, and when, beside the title and only there."""
+        _follow(user, "Arolla", "low", country="CH")
+        html = _get(reader)
+        assert re.search(r"Your regions SLF · released \d\d:\d\d", _text(html))
+        assert "Switzerland" not in _text(html)
+        assert html.count("today-section-status") == 1
 
 
 class TestTheDay:

@@ -5242,18 +5242,12 @@ def test_each_subject_panel_carries_its_rows() -> None:
     ],
 )
 def test_a_panel_asks_for_its_body(subject: str, route: str) -> None:
-    """The fragment the script fills it from; Avalanche has two views of it."""
+    """The fragment the script fills it from."""
     content = _subject_map()
     start = content.index(f'<template id="subject-{subject}-sheet-template">')
     panel = content[start : content.index("</template>", start)]
     assert f'data-subject-url="{reverse(route)}"' in panel
     assert re.search(r'data-subject-error="[^"]+could not be loaded\.', panel)
-    views = re.findall(r'data-panel-view="(\w+)"( hidden)?', panel)
-    if subject == "weather":
-        assert views == []
-        return
-    assert views == [("first", ""), ("all", " hidden"), ("first", "")]
-    assert 'aria-label="Back to Avalanche"' in panel
 
 
 @pytest.mark.django_db

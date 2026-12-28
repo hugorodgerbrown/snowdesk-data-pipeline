@@ -7,15 +7,15 @@ Avalanche panel under its switches, for the day the map is showing
 Rendered by apps.public.avalanche_panel and put in the panel by
 static/js/subject_panel_body.js.
 
-TWO VIEWS, as in the Weather panel:
-``data-panel-view="first"`` is the panel as it opens, with three regions
-A to Z, and "all" every region by country, headed as Today heads its
-sections. With three or fewer there is only the first.
+ONE LIST, as Your places is in the Weather panel: every region, A to Z, under
+a reveal that starts open, and the panel scrolls. ``data-panel-reveal`` names
+it to that script, which keeps the reader's choice over a change of day. With
+regions in one country its bulletin's release is on the reveal; with several,
+each country has a heading of its own, as on Today.
 
 Context:
   day        — the map's day.
   regions    — avalanche_panel.FollowedRegions.
-  first_rows — the rows the first view lists.
   next_day   — tomorrow, once any listed region has its bulletin and the
                map is on today; None otherwise.
   signin_url — sign in, and come back to this panel.
@@ -25,64 +25,38 @@ Context:
     data-panel-label="{% trans 'Avalanche' %}"
     data-avalanche-day="{{ day|date:'Y-m-d' }}"
 >
-    <div data-panel-view="first">
-        <div class="flex items-baseline justify-between gap-3 px-2 pt-3 pb-1">
-            <h3 class="text-label font-semibold text-text-1">{% trans "Your regions" %}</h3>
-            {% if regions.only_section %}
-                {% include "public/partials/_section_status.html" with section=regions.only_section only %}
-            {% endif %}
-        </div>
-        {% if next_day %}
-            <button
-                type="button"
-                class="flex min-h-11 w-full items-center justify-between gap-3 rounded-sm px-2 text-left text-sm font-semibold text-accent hover-affordance"
-                data-panel-go-to="{{ next_day|date:'Y-m-d' }}"
-                data-testid="avalanche-next-day"
-            >
-                {% trans "Tomorrow's bulletin is out" %}
+    {% if regions.rows %}
+        <details class="group" data-panel-reveal="regions" data-testid="avalanche-regions" open>
+            <summary class="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-sm px-2 py-2.5 hover-affordance [&::-webkit-details-marker]:hidden">
+                <span class="min-w-0 flex-1 text-label font-semibold text-text-1">{% trans "Your regions" %}</span>
+                {% if regions.only_section %}
+                    {% include "public/partials/_section_status.html" with section=regions.only_section only %}
+                {% endif %}
                 <span
-                    class="flex-none text-text-3"
-                >{% include "includes/_icon_chevron.html" with svg_class="-rotate-90" only %}</span>
-            </button>
-        {% endif %}
-        {% if first_rows %}
-            <ul class="divide-y divide-border px-2" data-testid="avalanche-first-regions">
-                {% for row in first_rows %}
-                    <li>{% include "includes/_region_danger_row.html" with row=row only %}</li>
-                {% endfor %}
-            </ul>
-            {% if regions.has_more %}
+                    class="flex-none text-text-3 group-open:rotate-180"
+                >{% include "includes/_icon_chevron.html" only %}</span>
+            </summary>
+            {% if next_day %}
                 <button
                     type="button"
-                    class="flex min-h-12 w-full items-center justify-between gap-3 border-t border-border px-2 py-1.5 text-left hover-affordance"
-                    data-panel-show-all
+                    class="flex min-h-11 w-full items-center justify-between gap-3 rounded-sm px-2 text-left text-sm font-semibold text-accent hover-affordance"
+                    data-panel-go-to="{{ next_day|date:'Y-m-d' }}"
+                    data-testid="avalanche-next-day"
                 >
-                    <span class="flex-none text-sm font-semibold text-accent">
-                        {% blocktrans with n=regions.rows|length trimmed %}Show all {{ n }} regions{% endblocktrans %}
-                    </span>
+                    {% trans "Tomorrow's bulletin is out" %}
+                    <span
+                        class="flex-none text-text-3"
+                    >{% include "includes/_icon_chevron.html" with svg_class="-rotate-90" only %}</span>
                 </button>
             {% endif %}
-        {% else %}
-            <p class="px-2 pb-3 text-sm text-text-2" data-testid="avalanche-regions-none">
-                {% trans "Tap a region or a resort on the map, then its star, to see its danger here." %}
-            </p>
-        {% endif %}
-        {% if not user.is_authenticated %}
-            <a
-                href="{{ signin_url }}"
-                class="flex min-h-11 items-center px-2 text-sm font-semibold text-accent hover:text-accent-hover"
-                data-testid="avalanche-alerts-signin"
-            >{% trans "Sign in for alerts about your regions" %}</a>
-        {% endif %}
-    </div>
-    {% if regions.has_more %}
-        <div data-panel-view="all" hidden>
             {% for section in regions.sections %}
-                <section class="pb-3" data-testid="avalanche-country" data-country="{{ section.country }}">
-                    <div class="flex items-baseline justify-between gap-3 border-b border-border px-2 pt-2 pb-1.5">
-                        <h3 class="text-label font-semibold text-text-1">{{ section.name }}</h3>
-                        {% include "public/partials/_section_status.html" with section=section only %}
-                    </div>
+                <section data-testid="avalanche-country" data-country="{{ section.country }}">
+                    {% if not regions.only_section %}
+                        <div class="flex items-baseline justify-between gap-3 border-b border-border px-2 pt-2 pb-1.5">
+                            <h3 class="text-sm font-semibold text-text-2">{{ section.name }}</h3>
+                            {% include "public/partials/_section_status.html" with section=section only %}
+                        </div>
+                    {% endif %}
                     <ul class="divide-y divide-border px-2">
                         {% for row in section.rows %}
                             <li>{% include "includes/_region_danger_row.html" with row=row only %}</li>
@@ -90,6 +64,20 @@ Context:
                     </ul>
                 </section>
             {% endfor %}
+        </details>
+    {% else %}
+        <div class="px-2 pt-3 pb-3">
+            <h3 class="pb-1 text-label font-semibold text-text-1">{% trans "Your regions" %}</h3>
+            <p class="text-sm text-text-2" data-testid="avalanche-regions-none">
+                {% trans "Tap a region or a resort on the map, then its star, to see its danger here." %}
+            </p>
         </div>
+    {% endif %}
+    {% if not user.is_authenticated %}
+        <a
+            href="{{ signin_url }}"
+            class="flex min-h-11 items-center px-2 text-sm font-semibold text-accent hover:text-accent-hover"
+            data-testid="avalanche-alerts-signin"
+        >{% trans "Sign in for alerts about your regions" %}</a>
     {% endif %}
 </div>

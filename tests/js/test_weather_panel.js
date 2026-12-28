@@ -15,9 +15,9 @@ const URL_ = '/partials/weather-panel/';
 /** The server's fragment for a day, with `places` followed. */
 const answer = (day, { places = 4, extra = '' } = {}) => `
   <div data-weather-day="${day}">
-    <details data-weather-alps><summary><span>Across the Alps</span></summary></details>
+    <details data-panel-reveal="alps"><summary><span>Across the Alps</span></summary></details>
     ${extra}
-    <details data-weather-places open><summary><span>Your places</span></summary>
+    <details data-panel-reveal="places" open><summary><span>Your places</span></summary>
       <ul>${Array.from({ length: places }, (_, i) => `<li>Place ${i}</li>`).join('')}</ul></details>
   </div>`;
 
@@ -89,31 +89,31 @@ afterEach(() => {
 describe('Across the Alps', () => {
   it("stays as the reader set it over a change of day, until the panel shuts", async () => {
     await open();
-    expect($('[data-weather-alps]').open).toBe(false);
-    $('[data-weather-alps] summary span').click();
+    expect($('[data-panel-reveal="alps"]').open).toBe(false);
+    $('[data-panel-reveal="alps"] summary span').click();
     await settle();
-    expect($('[data-weather-alps]').open).toBe(true);
+    expect($('[data-panel-reveal="alps"]').open).toBe(true);
     await moveTo('2026-12-28');
-    expect($('[data-weather-alps]').open).toBe(true);
+    expect($('[data-panel-reveal="alps"]').open).toBe(true);
     await shut();
     await open();
-    expect($('[data-weather-alps]').open).toBe(false);
+    expect($('[data-panel-reveal="alps"]').open).toBe(false);
   });
 });
 
 describe('Your places', () => {
   it('starts open, and stays as the reader set it until the panel shuts', async () => {
     await open();
-    expect($('[data-weather-places]').open).toBe(true);
-    $('[data-weather-places] summary span').click();
+    expect($('[data-panel-reveal="places"]').open).toBe(true);
+    $('[data-panel-reveal="places"] summary span').click();
     await settle();
     await moveTo('2026-12-28');
-    expect($('[data-weather-places]').open).toBe(false);
+    expect($('[data-panel-reveal="places"]').open).toBe(false);
     // Each reveal is its own.
-    expect($('[data-weather-alps]').open).toBe(false);
+    expect($('[data-panel-reveal="alps"]').open).toBe(false);
     await shut();
     await open();
-    expect($('[data-weather-places]').open).toBe(true);
+    expect($('[data-panel-reveal="places"]').open).toBe(true);
   });
 });
 

@@ -114,9 +114,11 @@ flag off.
   switches, **Add observation** and the settings, **Your regions** has one
   row for each region the reader follows, has a resort in, or crosses on a
   trip that day, where Today has a card for each place: three resorts in one
-  region share one bulletin. The first three show, A to Z, then "Show all N
-  regions", which turns the panel over to the whole list by country. It named
-  the one with the highest danger until 28 Dec 2026 (too much detail, SNOW-1766). A region with no level says why in
+  region share one bulletin. They are one list, A to Z, that scrolls, under a
+  reveal that starts open, as in Weather. Until 28 Dec 2026 the first three
+  showed, then "Show all N regions", naming the highest danger (too much
+  detail, SNOW-1766). With regions in several countries each has a heading
+  with who released its bulletin and when; with one, that is on the reveal. A region with no level says why in
   words. The panel is one fragment (`avalanche_panel.py`,
   `public:avalanche_panel_partial`), for the map's day.
 - **An alert opens Avalanche on today.** `pwaTodayPanel.open()` hands over to
@@ -128,7 +130,7 @@ flag off.
   leads to it. Opening the panel clears the dot. Everywhere else Today is as
   it was.
 - **One script fills a panel** (`subject_panel_body.js`): the map's day, the
-  kept answers, the two views. A panel marks where its content goes with
+  kept answers, the reveals the reader set. A panel marks where its content goes with
   `data-subject-body`; `weather_panel.js` adds only what Weather alone does.
 - **Weather is the Alps, then your places** (SNOW-1750). The panel opens on
   the weather page's snowfall table for the map's day. Once the reader

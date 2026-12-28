@@ -111,7 +111,6 @@
    */
   function focusOn(sheet, side) {
     const wanted = side === 'back' ? '[role="heading"]' : '[data-panel-turn]';
-    // Avalanche has a front header for each of its two views.
     const target = /** @type {HTMLElement[]} */ (
       partsOf(sheet, side).flatMap((part) => Array.from(part.querySelectorAll(wanted)))
     ).find((el) => !el.closest('[hidden]'));

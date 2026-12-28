@@ -12,9 +12,10 @@ follows a resort in it, or has a saved trip that crosses it that day, the
 reads Today makes (``alerts.account_places``, ``alerts.trip_places``). A
 dropped pin adds none, as in Today.
 
-A to Z and never by danger, so a region stays where it was yesterday. The
-first three show; "Show all" opens the full list, grouped by country with who
-released its bulletin and when (``today_body.country_sections``).
+A to Z and never by danger, so a region stays where it was yesterday. Every
+region shows, in one list that scrolls under a reveal that starts open (Hugo,
+28 Dec 2026), with who released the bulletin and when. Regions in several
+countries are grouped by country (``today_body.country_sections``).
 
 A region with no rating says why in words. Nothing here reads as safe.
 
@@ -60,9 +61,6 @@ from apps.regions.models import MicroRegion
 
 logger = logging.getLogger(__name__)
 
-# How many regions the panel's first view lists before "Show all".
-FIRST_REGIONS = 3
-
 
 @dataclass(frozen=True)
 class FollowedRegions:
@@ -76,11 +74,6 @@ class FollowedRegions:
 
     rows: list[dict[str, Any]] = field(default_factory=list)
     sections: list[TodaySection] = field(default_factory=list)
-
-    @property
-    def has_more(self) -> bool:
-        """Return whether the first view leaves any out."""
-        return len(self.rows) > FIRST_REGIONS
 
     @property
     def only_section(self) -> TodaySection | None:
@@ -254,7 +247,6 @@ def avalanche_panel_partial(request: HttpRequest) -> HttpResponse:
         {
             "day": day,
             "regions": regions,
-            "first_rows": regions.rows[:FIRST_REGIONS],
             "next_day": next_day
             if day == today and regions.rows and next_day_is_out(regions.rows, day)
             else None,

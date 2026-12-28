@@ -9,7 +9,7 @@
  *   - a day's answer is kept and shown at once, and dropped when the
  *     followed places change;
  *   - a failed load says so, and never replaces an answer in hand;
- *   - Show all and the back arrow swap the two views and take the keyboard;
+ *   - a reveal the reader sets holds over a change of day, until the panel shuts;
  *   - the panel's way to another day moves the date row;
  *   - opened by an alert it asks for no day, and the date row goes to the
  *     one the server answers.
@@ -22,19 +22,13 @@ const URL_ = '/partials/avalanche-panel/';
 /** The server's fragment for a day, with `places` followed. */
 const answer = (day, { places = 4, extra = '' } = {}) => `
   <div data-day="${day}">
-    <div data-panel-view="first">
-      <p id="first-only">First</p>
-      ${extra}
-    </div>
-    <ul>${Array.from({ length: places }, (_, i) => `
-      <li ${i >= 3 ? 'data-panel-view="all" hidden' : ''}>Place ${i}</li>`).join('')}</ul>
-    ${places > 3 ? '<div data-panel-view="first"><button data-panel-show-all>Show all</button></div>' : ''}
+    ${extra}
+    <details data-panel-reveal="list" open><summary><span>Your list</span></summary>
+      <ul>${Array.from({ length: places }, (_, i) => `<li>Place ${i}</li>`).join('')}</ul></details>
   </div>`;
 
 const PANEL = `
-  <div data-panel-view="first" id="first-header">Avalanche</div>
-  <div data-panel-view="all" id="all-header" hidden>
-    <button data-sheet-view-back>back</button></div>
+  <div>Avalanche</div>
   <div data-panel-scroll>
     <div data-subject-body data-subject-url="${URL_}" data-subject-error="No luck."><p data-sheet-loading>Loading…</p></div>
   </div>`;
@@ -216,42 +210,30 @@ describe('a failed load', () => {
   });
 });
 
-describe('the two views', () => {
-  const visible = () => [...body().querySelectorAll('li')].filter((li) => !li.hidden).length;
+describe('a reveal', () => {
+  const reveal = () => $('[data-panel-reveal]');
 
-  it('swap on Show all and on the back arrow, with the keyboard', async () => {
+  it('stays as the reader set it over a change of day, until the panel shuts', async () => {
     await open();
-    expect(visible()).toBe(3);
-    $('[data-panel-show-all]').click();
-    expect(visible()).toBe(4);
-    expect($('#first-header').hidden).toBe(true);
-    expect($('#all-header').hidden).toBe(false);
-    expect($('#first-only').parentElement.hidden).toBe(true);
-    expect(document.activeElement).toBe($('[data-sheet-view-back]'));
-    $('[data-sheet-view-back]').click();
-    expect(visible()).toBe(3);
-    expect($('#first-header').hidden).toBe(false);
-    expect(document.activeElement).toBe($('[data-panel-show-all]'));
-  });
-
-  it('hold over a change of day, and start again when the panel does', async () => {
-    await open();
-    $('[data-panel-show-all]').click();
+    expect(reveal().open).toBe(true);
+    $('[data-panel-reveal] summary span').click();
+    await settle();
+    expect(reveal().open).toBe(false);
     await moveTo('2026-12-28');
-    expect(visible()).toBe(4);
+    expect(reveal().open).toBe(false);
     await shut();
     await open();
-    expect(visible()).toBe(3);
+    expect(reveal().open).toBe(true);
   });
 
-  it('go back to the first when there is no longer more to show', async () => {
+  it('is left as the server has it when the reader has not touched it', async () => {
+    answers = (day) => ({
+      ok: true,
+      text: async () => answer(day).replace(' open>', day === '2026-12-28' ? '>' : ' open>'),
+    });
     await open();
-    $('[data-panel-show-all]').click();
-    answers = (day) => ({ ok: true, text: async () => answer(day, { places: 2 }) });
-    document.dispatchEvent(new CustomEvent('snowdesk:favourites-changed'));
-    await settle();
-    expect($('#first-header').hidden).toBe(false);
-    expect($('#all-header').hidden).toBe(true);
+    await moveTo('2026-12-28');
+    expect(reveal().open).toBe(false);
   });
 });
 

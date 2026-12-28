@@ -57,6 +57,7 @@ from tests.factories import (
 pytestmark = pytest.mark.django_db
 
 URL = "/partials/weather-panel/"
+ALPS_OPEN = r'<details[^>]*data-panel-reveal="alps"[^>]*\sopen\b'
 
 
 def _summary(day: dt.date, top: float | None) -> DaySummary:
@@ -217,13 +218,13 @@ class TestAcrossTheAlps:
 
     def test_open_with_no_place(self, reader: Client) -> None:
         """It is what a new reader sees first."""
-        assert re.search(r"<details[^>]*data-weather-alps[^>]*\sopen\b", _get(reader))
+        assert re.search(ALPS_OPEN, _get(reader))
 
     def test_shut_once_a_place_is_followed(self, reader: Client, user: User) -> None:
         """One row, with the wind on it."""
         _follow(user, "Verbier")
         content = _get(reader)
-        assert not re.search(r"<details[^>]*data-weather-alps[^>]*\sopen\b", content)
+        assert not re.search(ALPS_OPEN, content)
         summary = content[content.index("<summary") : content.index("</summary>")]
         assert "Northwesterly winds at 3,000 m" in summary
 
@@ -233,7 +234,7 @@ class TestAcrossTheAlps:
             user=user, region=MicroRegionFactory.create(), location=None, resort=None
         )
         content = _get(reader)
-        assert re.search(r"<details[^>]*data-weather-alps[^>]*\sopen\b", content)
+        assert re.search(ALPS_OPEN, content)
         assert _rows(content) == []
 
     @pytest.mark.parametrize(
@@ -413,7 +414,9 @@ class TestYourPlaces:
         rows = _rows(content)
         assert len(rows) == 7
         assert not any("hidden" in row.split(">")[0] for row in rows)
-        assert re.search(r"<details[^>]*data-weather-places[^>]*\sopen\s*>", content)
+        assert re.search(
+            r'<details[^>]*data-panel-reveal="places"[^>]*\sopen\s*>', content
+        )
         assert "Show all" not in content
 
     def test_an_unnamed_pin_is_listed_last(self, reader: Client, user: User) -> None:

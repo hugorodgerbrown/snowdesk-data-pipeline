@@ -1325,7 +1325,7 @@ for you.
 
 > Manual for the app, as P14 is. What the panel says is asserted in
 > [tests/map/test_weather_panel.py](../tests/map/test_weather_panel.py), and
-> loading, the two views and the ways out in
+> loading, the reveals and the ways out in
 > [tests/js/test_subject_panel_body.js](../tests/js/test_subject_panel_body.js)
 > and [tests/js/test_weather_panel.js](../tests/js/test_weather_panel.js).
 
@@ -1363,8 +1363,8 @@ through resorts, and bulletin alerts on.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Tap **Avalanche** | The switches, **Add observation** and **Display settings**, then **Your regions** with the first three, A to Z, each with its danger tile and the resorts it is followed for |
-| 2 | Tap **Show all N regions**, then the arrow in the header | Every region under its country, with who released the bulletin and when; then the first three again |
+| 1 | Tap **Avalanche** | The switches, **Add observation** and **Display settings**, then **Your regions**, open, with every region, A to Z, each with its danger tile and the resorts it is followed for |
+| 2 | Scroll to the last region, then tap **Your regions** twice | Every region is there, under its country when there are several, with who released the bulletin and when. The first tap hides the list and the second shows it |
 | 3 | Tap a region, then **‹ Avalanche** in its sheet | The region's bulletin opens on the map's day; the pill brings the panel back |
 | 4 | Move the date row to a day with no bulletin | Each row says there is none, and its tile is a dash |
 | 5 | Tap **Add observation**, then come back and tap **Display settings** | The observation form opens. The bulletin providers and opacity open in a card titled "Display settings", with **Problem terrain** and its two choices one level in |

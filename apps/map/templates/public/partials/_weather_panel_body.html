@@ -39,7 +39,7 @@ Context:
     {% endif %}
     <details
         class="group border-t border-border"
-        data-weather-alps
+        data-panel-reveal="alps"
         data-testid="weather-alps"
         {% if not places.rows %}open{% endif %}
     >
@@ -129,7 +129,12 @@ Context:
         </div>
     </details>
     {% if places.rows %}
-        <details class="group border-t border-border" data-weather-places data-testid="weather-places-section" open>
+        <details
+            class="group border-t border-border"
+            data-panel-reveal="places"
+            data-testid="weather-places-section"
+            open
+        >
             <summary class="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-sm px-2 py-2.5 hover-affordance [&::-webkit-details-marker]:hidden">
                 <span class="min-w-0 flex-1 text-label font-semibold text-text-1">{% trans "Your places" %}</span>
                 <span class="text-meta text-text-3" data-testid="weather-places-day">{{ day|date:"D j" }}</span>

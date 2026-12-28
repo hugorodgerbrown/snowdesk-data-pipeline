@@ -2538,15 +2538,6 @@ SHEET_HEADER_VARIANTS: tuple[dict[str, Any], ...] = (
             "handle": True,
         },
     },
-    {
-        "caption": "A panel's second view (back arrow in the glyph's place)",
-        "context": {
-            "title": "Your places",
-            "back_label": "Back to Weather",
-            "close_action": "dismiss",
-            "title_class": "text-lg font-semibold",
-        },
-    },
 )
 
 
