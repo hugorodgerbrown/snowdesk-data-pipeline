@@ -563,10 +563,19 @@
       show();
       return;
     }
+    // Asked again a task later, not in the observer's microtask: the intro
+    // hides first and phone_guide.js opens the walkthrough from a timer
+    // queued as it closed, so the microtask saw neither up (SNOW-1771).
+    let pending = false;
     const observer = new MutationObserver(() => {
-      if (!ready()) return;
-      observer.disconnect();
-      show();
+      if (pending || !ready()) return;
+      pending = true;
+      window.setTimeout(() => {
+        pending = false;
+        if (!ready()) return;
+        observer.disconnect();
+        show();
+      }, 0);
     });
     firsts.forEach((el) => {
       if (el) observer.observe(el, { attributes: true, attributeFilter: ['hidden', 'class'] });

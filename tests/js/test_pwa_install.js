@@ -636,6 +636,23 @@ describe('the first-launch card', () => {
     await vi.waitFor(() => expect(card().classList.contains('hidden')).toBe(false));
   });
 
+  it('waits for the walkthrough phone_guide.js opens from a timer as the intro goes (SNOW-1771)', async () => {
+    window.pwaDb = fakeDb();
+    globalThis.Notification = { permission: 'default' };
+    await boot({
+      standalone: true,
+      extraHtml: `${CARD}<div id="map-intro"></div><div id="map-help-overlay" hidden></div>`,
+    });
+    // As on the first launch: the intro hides, and phone_guide.js opens the
+    // walkthrough a task later (setTimeout(openOwed, 0)), not in the same one.
+    document.getElementById('map-intro').hidden = true;
+    setTimeout(() => { document.getElementById('map-help-overlay').hidden = false; }, 0);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(card().classList.contains('hidden')).toBe(true);
+    document.getElementById('map-help-overlay').hidden = true;
+    await vi.waitFor(() => expect(card().classList.contains('hidden')).toBe(false));
+  });
+
   it('does not wait for an intro that did not open', async () => {
     const welcome = '<div id="map-intro" hidden></div>';
     window.pwaDb = fakeDb();
