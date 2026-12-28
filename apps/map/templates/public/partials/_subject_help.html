@@ -128,7 +128,7 @@ Parameters (passed via {% include … with … only %}):
             {% trans "Field conditions reports. Can be viewed by anyone." as text %}
             {% include "includes/_panel_help_entry.html" with icon="observation" label=name text=text covers="saved-observations" only %}
             {% trans "Downloads" as name %}
-            {% trans "Areas to use with no signal. The list is in your account, but the maps are only on this phone. Another device has to download them again." as text %}
+            {% trans "Areas that have been downloaded for offline access." as text %}
             {% include "includes/_panel_help_entry.html" with icon="downloads" label=name text=text covers="saved-downloads" only %}
         {% endif %}
         <a
