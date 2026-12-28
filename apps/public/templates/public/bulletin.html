@@ -137,13 +137,12 @@ reachable via the SNOW-81 deep-link in the masthead.
 {% endblock %}
 
 {% block nav %}
-    {# The page nav carries the season-sheet trigger top-right (SNOW-117) when #}
-    {# the bulletin has a non-empty heatmap to show; otherwise the bar is      #}
-    {# wayfinding-only (back link + wordmark).                                  #}
-    {# map_url is built in the view (SNOW-183) with date + region fragment so  #}
-    {# the map opens with the scrubber on the right day and the region sheet   #}
-    {# at peek.                                                                 #}
-    {% include "includes/nav.html" with back_url=map_url back_label="Map" season_trigger=season_calendar %}
+    {# SNOW-1772: the map's own header. Its logo goes back to the map on this #}
+    {# region and day: map_url is built in the view (SNOW-183) with the date  #}
+    {# and the region fragment. The back link and the season sheet's trigger #}
+    {# went: the logo did what the back link did, and the header overflowed  #}
+    {# a 375 px phone.                                                        #}
+    {% include "includes/nav.html" with wordmark_href=map_url %}
 {% endblock %}
 
 {% block content %}
@@ -152,23 +151,6 @@ reachable via the SNOW-81 deep-link in the masthead.
     {% if page_date and not is_today %}
         {% url 'public:bulletin' region_id=region.canonical_region_id slug=slug as today_url %}
         {% include "includes/_another_day_strip.html" with day=page_date href=today_url only %}
-    {% endif %}
-    {# ── Danger calendar sheet ────────────────────────────────────────── #}
-    {# The shell is fixed-position; rendering it at the top of the content #}
-    {# area keeps it logically adjacent to the trigger. The inner grid is  #}
-    {# deferred: a #season-grid placeholder fires one HTMX GET on first    #}
-    {# open via the custom snowdesk:load event (SNOW-170). Hidden when      #}
-    {# season_header returns None (a region with no rated row, SNOW-1431). #}
-    {% if season_calendar %}
-        {% include "public/partials/_season_sheet.html" %}
-        {# SNOW-621: the sheet's behaviour lives in static/js/season_sheet.js #}
-        {# rather than inline here. The touch threshold and the first-open   #}
-        {# latch both have exact numeric behaviour that is easy to break and #}
-        {# hard to notice, and inline script cannot be reached by the Vitest #}
-        {# harness — see tests/js/test_season_sheet.js. Deferred, and inside #}
-        {# this same guard, so the markup above always exists by the time it #}
-        {# runs; the module also returns early if it does not.              #}
-        <script src="{% static 'js/season_sheet.js' %}" defer nonce="{{ request.csp_nonce }}"></script>
     {% endif %}
     <script nonce="{{ request.csp_nonce }}">
         document.addEventListener('DOMContentLoaded', function () {
@@ -186,14 +168,9 @@ reachable via the SNOW-81 deep-link in the masthead.
                 return ['INPUT', 'TEXTAREA', 'SELECT'].indexOf(tag.toUpperCase()) !== -1;
             }
 
-            function sheetOpen() {
-                var sheet = document.querySelector('[data-season-sheet]');
-                return sheet && sheet.dataset.seasonSheet === 'open';
-            }
-
             document.addEventListener('keydown', function (e) {
                 if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-                if (inputFocused() || sheetOpen()) return;
+                if (inputFocused()) return;
                 e.preventDefault();
                 if (e.key === 'ArrowLeft') navigate(prevUrl);
                 if (e.key === 'ArrowRight') navigate(nextUrl);
@@ -201,17 +178,12 @@ reachable via the SNOW-81 deep-link in the masthead.
 
             var touchStartX = null;
             document.addEventListener('touchstart', function (e) {
-                // Skip gesture tracking when the season sheet is open; scrolling
-                // its horizontal date strip otherwise registers as a page swipe
-                // and navigates to prev/next day on touchend.
-                if (sheetOpen()) { touchStartX = null; return; }
                 touchStartX = e.touches[0].clientX;
             }, { passive: true });
             document.addEventListener('touchend', function (e) {
                 if (touchStartX === null) return;
                 var delta = touchStartX - e.changedTouches[0].clientX;
                 touchStartX = null;
-                if (sheetOpen()) return;
                 if (Math.abs(delta) < 50) return;
                 navigate(delta > 0 ? nextUrl : prevUrl);
             }, { passive: true });
@@ -299,8 +271,10 @@ reachable via the SNOW-81 deep-link in the masthead.
         </script>
     {% endif %}
     {# ── Outermost container: font-sans overrides any serif from @theme ── #}
+    {# SNOW-1772: w-full. An auto-margined item of body's flex column sizes  #}
+    {# to its min-content, which a truncated line made wider than a phone.   #}
     <div
-        class="font-sans max-w-narrow mx-auto px-4 py-4"
+        class="font-sans w-full max-w-narrow mx-auto px-4 py-4"
         {% if prev_date %}
             data-prev-url="{% url 'public:bulletin_date' region_id=region.canonical_region_id slug=slug date_str=prev_date|date:'Y-m-d' %}"
         {% endif %}
@@ -310,8 +284,7 @@ reachable via the SNOW-81 deep-link in the masthead.
     >
         {% comment %}
            SECTION 1 — Page chrome
-           Region name, date/validity. Date picker lives in the page nav
-           as the season-sheet trigger (SNOW-117). No Close button —
+           Region name, date/validity. No Close button —
            an artefact of WR's own modal-over-map application, not part of
            the provider's bulletin (docs/design-system.md, "Why the page
            renders the bulletin whole").

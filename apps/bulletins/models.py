@@ -594,7 +594,7 @@ class RegionDayRatingQuerySet(models.QuerySet["RegionDayRating"]):
         Return the rows a bulletin actually rated (SNOW-1431).
 
         A *rated row* has a ``source_bulletin`` and a ``max_rating`` other
-        than ``no_rating``: the test ``build_season_grid`` uses for
+        than ``no_rating``: the test ``build_season_ribbon`` uses for
         ``has_bulletin``. ``recompute_region_day`` writes a ``no_rating`` row
         for a (region, day) with no qualifying bulletin, and a provider can
         publish a ``no_rating`` bulletin; neither is data a window should

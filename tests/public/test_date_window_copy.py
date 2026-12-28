@@ -2,11 +2,12 @@
 tests/public/test_date_window_copy.py — no fixed-season copy is left on the
 surfaces SNOW-1431 moved to data-driven date windows.
 
-The map's timeline, the bulletin page's calendar, ``/resorts/`` and
+The map's timeline, ``/resorts/`` and
 ``/help/`` used to name "the season" (1 November – 30 April or 31 May) in
 their user-facing strings. Those windows now follow the data
 (docs/decisions/date-windows-follow-the-data.md), so the copy says
-"timeline" and "calendar" instead.
+"timeline" and "calendar" instead. (SNOW-1772 removed the bulletin
+page's calendar.)
 
 Two halves:
   - The touched templates' translatable strings (``trans`` / ``translate``
@@ -14,7 +15,7 @@ Two halves:
     kept resort and closure strings. Read from the template source, because
     a string behind a branch the test does not render would otherwise be
     missed.
-  - The new strings render on the map, bulletin-calendar, ``/resorts/`` and
+  - The new strings render on the map, ``/resorts/`` and
     ``/help/`` pages.
 """
 
@@ -46,12 +47,9 @@ TOUCHED_TEMPLATES: tuple[str, ...] = (
     "apps/map/templates/public/partials/_season_scrubber_controls.html",
     "apps/map/templates/public/partials/_season_ribbon.html",
     "apps/design_system/templates/public/partials/_season_scrubber_demo.html",
-    "apps/public/templates/public/partials/_season_sheet.html",
-    "apps/public/templates/public/partials/_season_calendar.html",
     "templates/includes/nav.html",
     "apps/public/templates/public/resorts_index.html",
     "apps/public/templates/public/help.html",
-    "apps/public/templates/public/help/_topic_calendar.html",
     "apps/public/templates/public/help/_topic_timeline.html",
     "apps/public/templates/public/help/_topic_overview.html",
 )
@@ -95,7 +93,7 @@ def test_no_fixed_season_copy(path: str) -> None:
 @pytest.mark.django_db
 @freeze_time("2026-02-15")
 def test_the_new_strings_render() -> None:
-    """The map, bulletin, ``/resorts/`` and ``/help/`` pages carry the new copy."""
+    """The map, ``/resorts/`` and ``/help/`` pages carry the new copy."""
     region = MicroRegionFactory.create(region_id="CH-4115", name="Valais")
     RegionDayRatingFactory.create(
         region=region,
@@ -119,18 +117,8 @@ def test_the_new_strings_render() -> None:
     ):
         assert text in map_page, text
 
-    bulletin_page = client.get(
-        reverse(
-            "public:bulletin_date",
-            kwargs={"region_id": "ch-4115", "slug": "valais", "date_str": "2026-02-01"},
-        )
-    ).content.decode()
-    assert 'aria-label="Show danger calendar"' in bulletin_page
-    assert 'aria-label="Danger calendar"' in bulletin_page
-
     resorts = client.get(reverse("public:resorts")).content.decode()
     help_page = client.get(reverse("public:help")).content.decode()
-    assert "The calendar" in help_page
     assert "The timeline" in help_page
     assert "The season calendar" not in help_page
     assert "The season timeline" not in help_page

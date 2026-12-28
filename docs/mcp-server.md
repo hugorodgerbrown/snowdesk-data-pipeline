@@ -497,7 +497,7 @@ once per region — for CH's 149 MicroRegions, 149 sequential lookups per
 `RegionDayRating.objects.filter(region__in=…, date=…)` query.
 `danger_level` reads `RegionDayRating.max_rating` — the same
 peak-rating semantic already established for the choropleth, map
-tooltip, and season calendar (`docs/compressed-views-rating-rule.md`)
+tooltip, and season ribbon (`docs/compressed-views-rating-rule.md`)
 and already read by `get_danger_history` / `get_danger_trend`.
 `min_rating` is included alongside it at zero extra query cost (same
 row) — split-day variability is exactly what a "where to go" caller

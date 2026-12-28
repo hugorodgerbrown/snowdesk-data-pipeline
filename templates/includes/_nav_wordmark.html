@@ -12,21 +12,18 @@ the map. The explorer's URL conf has no public:map to reverse, so the link
 must come from the caller. Without brand_prefix nothing changes.
 
 Context:
-    back_url      from nav.html: set, the wordmark takes the smaller size
-                  that sits beside the back link.
+    wordmark_href optional, SNOW-1772: where the plain wordmark links to,
+                  instead of the bare map (the bulletin page's map on its
+                  region and day).
     brand_prefix  optional words before "Snowdesk" ("GPX by").
     brand_href    with brand_prefix, where the wordmark links to.
 {% endcomment %}
 <a
-    href="{% if brand_prefix %}{{ brand_href }}{% else %}{% url 'public:map' %}{% endif %}"
-    class="inline-flex items-center gap-2 text-text-1 leading-none font-semibold tracking-tight hover:opacity-80 {% if back_url %}text-label{% else %}text-lg{% endif %}"
+    href="{% if brand_prefix %}{{ brand_href }}{% elif wordmark_href %}{{ wordmark_href }}{% else %}{% url 'public:map' %}{% endif %}"
+    class="inline-flex items-center gap-2 text-text-1 leading-none font-semibold tracking-tight hover:opacity-80 text-lg"
     {% if brand_prefix %}data-testid="nav-wordmark-prefixed"{% endif %}
 >
-    {% if back_url %}
-        {% include "includes/_logo_mark.html" with svg_class="block shrink-0 size-[18px]" only %}
-    {% else %}
-        {% include "includes/_logo_mark.html" with svg_class="block shrink-0 size-[22px]" only %}
-    {% endif %}
+    {% include "includes/_logo_mark.html" with svg_class="block shrink-0 size-[22px]" only %}
     <span class="nav-wordmark-words installed-hidden" data-testid="nav-wordmark-words">
         {% if brand_prefix %}
             <span class="text-text-2">{{ brand_prefix }}</span> Snowdesk

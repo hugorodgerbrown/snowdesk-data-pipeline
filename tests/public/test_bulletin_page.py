@@ -2787,111 +2787,56 @@ class TestBulletinPageContent:
 
 
 # ---------------------------------------------------------------------------
-# Test: season heatmap sheet (SNOW-117)
+# Test: the map's header (SNOW-1772)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
-class TestSeasonSheet:
+class TestMapHeader:
     """
-    Danger calendar sheet — slide-down dialog surfaced from the page nav's
-    ``🗓 CALENDAR`` trigger. Replaces the old month-grid drawer.
-
-    Markup contract: a `[data-season-sheet="closed"]` wrapper holding a
-    backdrop and a `role="dialog"` body. The sheet only renders when
-    ``season_calendar`` is non-empty — for a region with no rated row
-    (SNOW-1431) the page drops the trigger and the sheet entirely.
-
-    The grid markup is deferred — served by the season_calendar_partial
-    view on first open. The bulletin page itself does NOT contain
-    data-testid="season-calendar" or any .season-day cell.
+    The bulletin page wears the map's header (SNOW-1772): the logo links back
+    to the map on this region and day, and there is no back link, no Calendar
+    button and no danger-calendar sheet, even for a region with rated days.
     """
 
     @pytest.fixture(autouse=True)
     def _rated_day(self, region: MicroRegion) -> None:
-        """Give the region a rated row, which is what opens its calendar."""
+        """Give the region a rated row, which used to open its calendar."""
         RegionDayRatingFactory.create(
             region=region,
             date=date(2026, 3, 1),
             source_bulletin=BulletinFactory.create(),
         )
 
-    def test_renders_sheet_and_trigger_when_season_active(
+    def test_the_logo_links_to_this_day_on_the_map(
         self, client: Client, simple_bulletin: Bulletin, region: MicroRegion
     ) -> None:
-        """A bulletin with a populated season header renders trigger + closed sheet shell."""
-        url = _url("ch-4115", "valais", "2026-03-15")
-        response = client.get(url)
+        """The wordmark's link is the page's own map URL."""
+        response = client.get(_url("ch-4115", "valais", "2026-03-15"))
+        map_url = response.context["map_url"]
+        nav = response.content.decode().split('id="nav-controls"')[0]
+        assert f'href="{map_url}"' in nav
+        assert 'data-testid="nav-wordmark-words"' in nav
+
+    def test_no_back_link_calendar_or_sheet(
+        self, client: Client, simple_bulletin: Bulletin, region: MicroRegion
+    ) -> None:
+        """Neither "‹ Map", the Calendar button nor its sheet renders."""
+        response = client.get(_url("ch-4115", "valais", "2026-03-15"))
         content = response.content.decode()
-        assert 'data-season-sheet="closed"' in content
-        assert "data-season-trigger" in content
-        assert 'data-testid="season-sheet"' in content
-        # Grid is deferred — the bulletin page must NOT contain the grid markup.
-        assert 'data-testid="season-calendar"' not in content
-        assert 'class="season-day' not in content
-
-    def test_sheet_has_no_selected_day_readout(
-        self, client: Client, simple_bulletin: Bulletin, region: MicroRegion
-    ) -> None:
-        """SNOW-1163: one tap on a day opens its bulletin, so there is no readout."""
-        url = _url("ch-4115", "valais", "2026-03-15")
-        content = client.get(url).content.decode()
-        assert "data-season-readout" not in content
-        assert "data-readout-link" not in content
-
-    def test_sheet_heading_names_the_region_and_no_season(
-        self, client: Client, simple_bulletin: Bulletin, region: MicroRegion
-    ) -> None:
-        """SNOW-1158's eyebrow, without SNOW-1431's dropped "• 2025/26"."""
-        url = _url("ch-4115", "valais", "2026-03-15")
-        content = client.get(url).content.decode()
-        sheet = content.split('data-testid="season-sheet"')[1]
-        eyebrow = " ".join(sheet.split("</span>")[0].split())
-        assert eyebrow.endswith(f"Avalanche danger • {region.name} region")
-        assert 'aria-label="Danger calendar"' in content
-        assert 'aria-label="Close"' in sheet
-
-    def test_trigger_says_calendar(
-        self, client: Client, simple_bulletin: Bulletin, region: MicroRegion
-    ) -> None:
-        """The nav trigger reads "Calendar", with no season label (SNOW-1431)."""
-        url = _url("ch-4115", "valais", "2026-03-15")
-        content = client.get(url).content.decode()
-        trigger = content.split("data-season-trigger")[1].split("</button>")[0]
-        assert 'aria-label="Show danger calendar"' in trigger
-        assert "Calendar" in trigger
-        assert "Season" not in trigger
-        assert "25/26" not in trigger
-
-    def test_season_grid_placeholder_in_sheet(
-        self, client: Client, simple_bulletin: Bulletin, region: MicroRegion
-    ) -> None:
-        """When the season is active the shell contains the #season-grid HTMX placeholder."""
-        url = _url("ch-4115", "valais", "2026-03-15")
-        response = client.get(url)
-        content = response.content.decode()
-        assert 'id="season-grid"' in content
-        assert "hx-trigger" in content
-        assert "snowdesk:load" in content
-
-
-@pytest.mark.django_db
-class TestSeasonSheetWithoutRatedRow:
-    """A region with no rated row has no calendar to open (SNOW-1431)."""
-
-    def test_omits_sheet_when_the_region_has_no_rated_row(
-        self, client: Client, simple_bulletin: Bulletin, region: MicroRegion
-    ) -> None:
-        """No rated row for the region: season_header is None and the sheet is omitted."""
-        url = _url("ch-4115", "valais", "2026-03-15")
-        response = client.get(url)
-        content = response.content.decode()
-        # The bare string 'data-season-sheet' appears in a JS querySelector
-        # outside the {% if season_calendar %} block, so assert the specific
-        # HTML attribute+value form that only exists when the sheet renders.
-        assert 'data-season-sheet="closed"' not in content
-        assert 'data-testid="season-sheet"' not in content
         assert "data-season-trigger" not in content
+        assert "data-season-sheet" not in content
+        assert 'id="season-grid"' not in content
+        assert "season_sheet.js" not in content
+        assert "Show danger calendar" not in content
+        assert "season_calendar" not in response.context
+
+    def test_the_column_fills_a_narrow_phone(
+        self, client: Client, simple_bulletin: Bulletin, region: MicroRegion
+    ) -> None:
+        """The page column is full width, so a long line can't widen it."""
+        content = client.get(_url("ch-4115", "valais", "2026-03-15")).content
+        assert b"font-sans w-full max-w-narrow mx-auto" in content
 
 
 # ---------------------------------------------------------------------------
@@ -3263,17 +3208,6 @@ class TestOGMetaTags:
         # The og_locale filter converts "en-gb" → "en_GB".
         assert 'property="og:locale"' in content
         assert "en_GB" in content
-
-    def test_htmx_partial_omits_og_tags(
-        self, client: Client, region: MicroRegion
-    ) -> None:
-        """An HTMX partial response does not include OG tags (no base.html inheritance)."""
-        url = reverse("public:season_partial", kwargs={"region_id": "ch-4115"})
-        response = client.get(url, HTTP_HX_REQUEST="true")
-        # The partial returns 404 because there is no bulletin, but even a 200
-        # partial does not extend base.html so it contains no og:site_name.
-        content = response.content.decode()
-        assert 'property="og:site_name"' not in content
 
 
 # ---------------------------------------------------------------------------

@@ -97,7 +97,6 @@ from apps.bulletins.models import (
     RegionDayRating,
 )
 from apps.bulletins.services.day_rating import (
-    season_calendar_cache_key,
     target_day_for_valid_from,
 )
 from apps.bulletins.services.render_model import (
@@ -106,7 +105,6 @@ from apps.bulletins.services.render_model import (
 from apps.bulletins.services.selection import (
     issues_for_date as _issues_for_date,
 )
-from apps.core.decorators import require_htmx
 from apps.core.http import client_ip, is_speculative
 from apps.core.services.request_log import capture as capture_request_log
 from apps.core.sw_shell import inject_cache_version, served_cache_version
@@ -159,12 +157,6 @@ from .map_shared import (
     map_3d_view_enabled,
     map_modes_enabled,
     offline_audit_context,
-)
-from .season_calendar import (
-    build_season_grid,
-    build_season_months,
-    season_header,
-    summarise_season,
 )
 from .site_environment import PWAEnvironmentIdentity
 from .sitemaps import (
@@ -2982,7 +2974,6 @@ def _bulletin_detail_response(
                 "prev_date": prev_date,
                 "next_date": next_date,
                 "year": datetime.date.today().year,
-                "season_calendar": season_header(region, today),
                 "canonical_url": canonical_url,
                 "map_url": map_url,
             },
@@ -2998,7 +2989,6 @@ def _bulletin_detail_response(
     body = build_bulletin_body(request, region, page_date, selected, skipped)
     panel = body["panel"]
     next_update_time = body["next_update_time"]
-    season_calendar = season_header(region, today)
 
     # Emit bulletin_viewed (no-ops silently on /examples/* paths). The page
     # only: the map's region sheet renders the same body without counting
@@ -3020,8 +3010,6 @@ def _bulletin_detail_response(
         "prev_date": prev_date,
         "next_date": next_date,
         "year": today.year,
-        # Season heatmap — surfaced as a slide-down sheet (SNOW-117).
-        "season_calendar": season_calendar,
         "subregion_name": subregion_name,
         # Canonical form-3 URL — see SNOW-99.
         "canonical_url": canonical_url,
@@ -3994,75 +3982,6 @@ def share_redirect(request: HttpRequest, token: str) -> HttpResponse:
     redir = HttpResponseRedirect(redirect_url)
     redir["Cache-Control"] = "no-store"
     return redir
-
-
-# ---------------------------------------------------------------------------
-# Season calendar partial — HTMX-deferred heatmap grid (SNOW-170)
-# ---------------------------------------------------------------------------
-
-
-@lowercase_region_id
-@require_htmx
-def season_calendar_partial(request: HttpRequest, region_id: str) -> HttpResponse:
-    """
-    Return the season heatmap grid fragment for a given region.
-
-    Called by HTMX on the first open of the season sheet. Subsequent opens
-    reuse the cached DOM — no second request fires.
-
-    To guarantee zero DB queries on a cache hit, this view calls
-    ``cache.get(cache_key)`` before touching the DB. On a hit it returns
-    ``HttpResponse(cached_body)`` immediately. On a miss, ``build_season_grid``
-    runs, the template renders, and ``cache.set(cache_key, response.content,
-    90000)`` stores the raw bytes for subsequent requests. The key is
-    invalidated by ``apply_bulletin_day_ratings`` after each ingest so the
-    next open re-queries with fresh data.
-
-    Args:
-        request: The incoming HTMX GET request.
-        region_id: EAWS micro-region identifier (e.g. ``"CH-4115"``).
-
-    Returns:
-        Rendered ``public/partials/_season_calendar.html`` fragment.
-
-    """
-    today = timezone.localdate()
-    today_iso = today.isoformat()
-
-    # Check the response cache before touching the DB.  ``canonical_region_id``
-    # is ``slugify(region_id)`` — computable from the URL parameter alone — so
-    # the cache hit path issues zero DB queries.  The key is shared with
-    # ``apply_bulletin_day_ratings`` (which deletes it after ingest) so fresh
-    # data is always served after the next bulletin lands.
-    canonical_id = slugify(region_id)
-    cache_key = season_calendar_cache_key(
-        canonical_id, today_iso, get_language() or settings.LANGUAGE_CODE
-    )
-    cached_body: bytes | None = cache.get(cache_key)
-    if cached_body is not None:
-        return HttpResponse(cached_body)
-
-    region = get_object_or_404(
-        MicroRegion.objects.select_related("subregion"), region_id__iexact=region_id
-    )
-    grid = build_season_grid(region, today)
-    # SNOW-1158: the shared month-shaped calendar, linked. No server ring —
-    # the selected day is ringed client-side, so this body is one per day.
-    response = render(
-        request,
-        "public/partials/_season_calendar.html",
-        {
-            "region": region,
-            "season_months": build_season_months(grid, today),
-            "season_summary": summarise_season(grid),
-            "linked": True,
-        },
-    )
-    # Cache the full rendered body so subsequent hits are byte-for-byte
-    # identical and issue zero DB queries.  25 hours — safe because ingest
-    # invalidates the key via apply_bulletin_day_ratings.
-    cache.set(cache_key, response.content, 90000)
-    return response
 
 
 # ---------------------------------------------------------------------------

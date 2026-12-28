@@ -94,11 +94,6 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, timedelta
 from typing import Any
 
-from django.conf import settings
-from django.core.cache import cache
-from django.core.cache.utils import make_template_fragment_key
-from django.utils import timezone, translation
-
 from apps.bulletins.models import Bulletin, RegionDayRating
 from apps.ingest.public import (
     DAY_RATING_FIELDS,
@@ -270,77 +265,6 @@ def day_rating_pairs(
     return pairs
 
 
-# Bumped whenever the season calendar's markup changes shape, so a deploy
-# never serves a body cached by the previous release against the new CSS
-# for the rest of its 25-hour life (SNOW-1163 removed the counted key and
-# its .season-cal-key-full rules).
-SEASON_CALENDAR_MARKUP_VERSION = "2"
-
-
-def season_calendar_cache_key(
-    canonical_region_id: str, day_iso: str, language: str
-) -> str:
-    """Return the cache key for one region's rendered season calendar.
-
-    Shared by ``season_calendar_partial`` (which stores the body) and
-    :func:`apply_bulletin_day_ratings` (which deletes it after ingest). The
-    body is rendered text — month names and level labels in the request's
-    language — so the language is part of the key (SNOW-1128), and so is
-    :data:`SEASON_CALENDAR_MARKUP_VERSION` (SNOW-1163). ``language``
-    is normalised to its ``settings.LANGUAGES`` code, so the active
-    ``"en-gb"`` and the listed ``"en"`` name the same key.
-
-    Args:
-        canonical_region_id: The region's slugified id, e.g. ``"ch-4115"``.
-        day_iso: The calendar day the body was rendered on, ISO format.
-        language: A language code, e.g. ``translation.get_language()``.
-
-    Returns:
-        The cache key string.
-
-    """
-    code = translation.get_supported_language_variant(language)
-    return make_template_fragment_key(
-        "season_calendar",
-        [SEASON_CALENDAR_MARKUP_VERSION, canonical_region_id, day_iso, code],
-    )
-
-
-def invalidate_season_calendars(regions: Iterable["MicroRegion"]) -> None:
-    """
-    Delete every language's cached season calendar for each of ``regions``.
-
-    Reads only ``canonical_region_id`` (derived from ``region_id``), so the
-    slim regions :func:`day_rating_pairs` returns are sufficient. Cache
-    failures are logged and never abort ingest.
-
-    Args:
-        regions: The regions whose season-calendar bodies are now stale.
-
-    """
-    # Invalidate the season-calendar response cache for each affected region so
-    # the next HTMX open re-queries with the freshly written RegionDayRating rows.
-    # Keyed to today (the date the response was cached on), not the bulletin's
-    # target day — the cache is per-calendar-day, not per-bulletin.
-    # Uses make_template_fragment_key to produce the same key that
-    # season_calendar_partial stores on a cache miss.
-    # SNOW-1128: one cached body per language, so every language's key goes.
-    today_iso = timezone.localdate().isoformat()
-    for region in regions:
-        cache_keys = [
-            season_calendar_cache_key(region.canonical_region_id, today_iso, code)
-            for code, _name in settings.LANGUAGES
-        ]
-        try:
-            cache.delete_many(cache_keys)
-        except Exception:
-            logger.exception(
-                "Failed to invalidate season_calendar cache key for region=%s;"
-                " ingest continues.",
-                region.canonical_region_id,
-            )
-
-
 def apply_bulletin_day_ratings(
     bulletin: "Bulletin",
     *,
@@ -375,11 +299,6 @@ def apply_bulletin_day_ratings(
     low to high danger must not leave the old low rating live. A missing row is
     rendered as ``no_rating`` ("no current data") downstream, which is the
     correct, safe fallback (SNOW-461).
-
-    After recomputing, invalidates the season-calendar fragment cache key for
-    each affected region (current and prior) so the next HTMX open re-queries
-    rather than serving stale markup. Cache failures are logged and never
-    abort ingest.
 
     Designed to be called inline from ``upsert_bulletin`` after the
     RegionBulletin links are created. Day-rating failures never abort ingest
@@ -435,9 +354,6 @@ def apply_bulletin_day_ratings(
                     day,
                 )
 
-    regions = {region.pk: region for region, _day in pairs.values()}
-    invalidate_season_calendars(regions.values())
-
     logger.debug(
         "apply_bulletin_day_ratings: bulletin=%s target_day=%s pairs=%d failed=%d",
         bulletin.bulletin_id,
@@ -491,7 +407,6 @@ def apply_day_rating_item(item: dict[str, Any], *, commit: bool = True) -> str:
     if item["version"] != DAY_RATING_VERSION or (item["bulletin_id"] and not bulletin):
         if commit:
             recompute_region_day(region, day)
-            invalidate_season_calendars([region])
         return DAY_RATING_RECOMPUTED
 
     values: dict[str, Any] = {
@@ -510,7 +425,6 @@ def apply_day_rating_item(item: dict[str, Any], *, commit: bool = True) -> str:
         RegionDayRating.objects.update_or_create(
             region=region, date=day, defaults=values
         )
-        invalidate_season_calendars([region])
     return OUTCOME_CREATED if existing is None else OUTCOME_UPDATED
 
 

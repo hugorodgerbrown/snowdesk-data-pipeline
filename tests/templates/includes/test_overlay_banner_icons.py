@@ -12,22 +12,19 @@ the other direction:
   * **calendar** — the mark the off-season strip carried, which ALSO
     existed inline in ``includes/nav.html``'s season trigger at a
     different size. Two copies that had to be edited in step, and would
-    not have been. That strip has since been dropped, so the nav is the
-    only caller left; the strip's own render is exercised here directly.
+    not have been. That strip and the nav's trigger (SNOW-1772) have since
+    been dropped; the strip's own render is exercised here directly.
   * **location-off** — the off-map nudge's struck-through pin, five
     subpaths that only read correctly at 18px when all five agree.
 
 Both are ``_icon_*.html`` partials now, so what is pinned here is that the
 banner *includes* them: the mark reaches the page, the caller's size and
-class overrides survive the include, and the same partial serves the nav's
-copy. A test asserting only "a calendar appears" would pass just as well
+class overrides survive the include. A test asserting only "a calendar appears" would pass just as well
 against a re-inlined path, which is the regression this file exists to
 catch.
 """
 
 from __future__ import annotations
-
-import datetime
 
 from django.template.loader import render_to_string
 
@@ -147,59 +144,3 @@ class TestOneSourcePerMark:
         ).read_text(encoding="utf-8")
 
         assert "<svg" not in source
-
-    def test_the_nav_shares_the_calendar_partial(self) -> None:
-        """``nav.html`` includes the same partial rather than its own copy.
-
-        The second copy is the reason this mark is a partial at all, so a
-        test that only covered the banner would miss the half of the
-        problem that motivated the extraction.
-        """
-        from pathlib import Path  # noqa: PLC0415 - test-local, not a hot path
-
-        from django.conf import settings
-
-        source = (
-            Path(settings.BASE_DIR) / "templates" / "includes" / "nav.html"
-        ).read_text(encoding="utf-8")
-
-        assert 'include "includes/_icon_calendar.html"' in source
-        assert CALENDAR_GRID not in source
-
-
-class TestRenderedInTheNav:
-    """The nav's season trigger still draws its mark after the extraction.
-
-    The include passes ``size=14``, and a silently-failing include renders
-    nothing at all rather than raising — so the mark is checked against a
-    render rather than only in the template source.
-
-    Rendered from ``nav.html`` with the trigger's own context. An earlier
-    cut fetched ``/`` instead, which never carried a season trigger at all
-    (``season_trigger`` is a bulletin-page parameter): the calendar it
-    found there came from the off-season strip above the map, so the check
-    went green while asserting nothing about the nav, and it broke when
-    that strip was dropped.
-    """
-
-    def test_the_season_trigger_keeps_its_glyph(self) -> None:
-        """The nav draws the calendar at its own 14px size."""
-        html = render_to_string(
-            "includes/nav.html",
-            {"season_trigger": {"first_date": datetime.date(2025, 11, 20)}},
-        )
-
-        assert CALENDAR_GRID in html
-        assert 'width="14"' in html
-
-    def test_the_season_trigger_says_calendar(self) -> None:
-        """SNOW-1431: "Calendar", with no fixed-season label."""
-        html = render_to_string(
-            "includes/nav.html",
-            {"season_trigger": {"first_date": datetime.date(2025, 11, 20)}},
-        )
-
-        assert 'aria-label="Show danger calendar"' in html
-        assert "<span>Calendar</span>" in html
-        assert "Season" not in html
-        assert "25/26" not in html

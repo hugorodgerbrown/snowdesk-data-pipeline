@@ -118,12 +118,6 @@ class TestTheStylesheet:
         assert "calc(env(safe-area-inset-top, 0px) + 20px)" in intro
         assert "calc(env(safe-area-inset-top, 0px) + 12px)" in short
 
-    def test_the_danger_calendar_clears_the_status_bar(self) -> None:
-        """The season sheet hangs from the top of the screen, as the header does."""
-        css = _uncommented(MAIN_CSS)
-        body = css.split(".season-sheet {", 1)[1].split("}", 1)[0]
-        assert "padding-top: env(safe-area-inset-top, 0px)" in body
-
     def test_the_toast_banner_clears_the_status_bar(self) -> None:
         """The mutation-queue banner drops from the top edge, so it pads too."""
         css = _uncommented(MAIN_CSS)

@@ -80,7 +80,7 @@ function buildFixture({ sheetOpen = false, app = false } = {}) {
         Upload a GPX track.
       </li>
       <li data-control="#map-calendar-toggle" data-also="#map-day-prev" data-label="Day shown"
-          data-topic="help-topic-calendar" data-open="Open the calendar">
+          data-topic="help-topic-timeline" data-open="Open the calendar">
         One day at a time.
       </li>
       <li data-control="#app-tab-saved" data-label="Saved" data-topic="help-topic-favourites" data-open="Open Saved">

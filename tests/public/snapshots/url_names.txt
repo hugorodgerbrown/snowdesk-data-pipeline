@@ -90,7 +90,6 @@ public:device_pin_sheet_partial  partials/device-pin-sheet/  apps.map.place_shee
 public:place_sheet_partial  partials/place-sheet/place/<short_id:short_id>/  apps.map.place_sheet.place_sheet_partial
 public:place_suggest  partials/place-sheet/place/<short_id:short_id>/suggest/  apps.map.place_suggest.place_suggest_partial
 public:location_sheet_partial  partials/place-sheet/location/  apps.map.place_sheet.location_sheet_partial
-public:season_partial  partials/season/<region_id:region_id>/  apps.public.views.season_calendar_partial
 public:region_root  <region_id:region_id>/  apps.public.views.bulletin_detail
 public:bulletin  <region_id:region_id>/<slug:slug>/  apps.public.views.bulletin_detail
 public:bulletin_date  <region_id:region_id>/<slug:slug>/<str:date_str>/  apps.public.views.bulletin_detail

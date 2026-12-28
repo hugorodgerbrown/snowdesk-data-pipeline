@@ -55,11 +55,8 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from django.core.cache import cache
 from django.db import connection
-from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
-from django.utils import timezone
 
 from apps.bulletins.models import Bulletin, RegionBulletin, RegionDayRating
 from apps.bulletins.services.day_rating import (
@@ -69,7 +66,6 @@ from apps.bulletins.services.day_rating import (
     current_streak,
     day_rating_pairs,
     recompute_region_day,
-    season_calendar_cache_key,
     target_day_for_valid_from,
 )
 from apps.bulletins.services.render_model import (
@@ -1035,26 +1031,6 @@ class TestApplyBulletinDayRatings:
         new_row = RegionDayRating.objects.get(region=region, date=new_day)
         assert new_row.max_rating == "low"
         assert new_row.source_bulletin == bulletin
-
-    @override_settings(LANGUAGES=[("en", "English"), ("de", "Deutsch")])
-    def test_dropped_region_season_calendars_are_invalidated(self) -> None:
-        """The dropped region's cached calendars go, in every language."""
-        region_a = MicroRegionFactory.create(region_id="CH-1111")
-        region_b = MicroRegionFactory.create(region_id="CH-2222")
-        bulletin = self._two_region_bulletin(region_a, region_b)
-        prior = day_rating_pairs([bulletin])
-        self._narrow_to(bulletin, region_b, "high")
-        today_iso = timezone.localdate().isoformat()
-        keys = [
-            season_calendar_cache_key(region_a.canonical_region_id, today_iso, code)
-            for code in ("en", "de")
-        ]
-        for key in keys:
-            cache.set(key, b"stale", 90000)
-
-        apply_bulletin_day_ratings(bulletin, prior_pairs=prior)
-
-        assert [cache.get(key) for key in keys] == [None, None]
 
     def test_prior_only_pair_failure_is_deleted_and_counted(self) -> None:
         """A failed recompute of a prior-only pair deletes its row and counts."""

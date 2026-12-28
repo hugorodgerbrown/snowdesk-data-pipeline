@@ -149,8 +149,6 @@ from apps.design_system._component_fixtures import (
     RUN_STRIP_VARIANTS,
     SAVED_ADD_ROUNDEL_VARIANTS,
     SAVED_TABS_VARIANTS,
-    SEASON_CALENDAR_VARIANTS,
-    SEASON_CELL_VARIANTS,
     SEASON_SCRUBBER_VARIANTS,
     SEGMENTED_OPTION_VARIANTS,
     SHEET_HEADER_VARIANTS,
@@ -1829,40 +1827,6 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         panel_layout="stack",
     ),
     FoundationCategory(
-        slug="season-calendar",
-        label="Season calendar",
-        description=(
-            "The one season calendar (public/partials/_season_calendar.html, "
-            "SNOW-1158) — the resort page's season section, the bulletin "
-            "page's season sheet, the /help/ illustration. Months as rows and "
-            "one dot per day against a 1·5·10…30 axis; in a narrow container "
-            "(a container query) months become columns of short bars. "
-            "Unlinked: one role=img with the season summary as its "
-            "aria-label and the short key. Linked: each day with a bulletin "
-            "links to it, and the full key counts each level."
-        ),
-        kind="components",
-        partial="public/partials/_season_calendar_demo.html",
-        variants=SEASON_CALENDAR_VARIANTS,
-        panel_layout="stack",
-    ),
-    FoundationCategory(
-        slug="season-cell",
-        label="Season cell",
-        description=(
-            "Every state a day of the season calendar draws (.season-day, "
-            "data-state): no bulletin (outlined), the five EAWS levels, two "
-            "levels in one day (an afternoon rise, an AM/PM split or an ALBINA "
-            "band split — lower level left, the peak right), the 2px ring, "
-            "and not yet (faint). Drawn by the shared calendar partial; there "
-            "is no separate cell partial."
-        ),
-        kind="components",
-        partial="public/partials/_season_calendar_demo.html",
-        variants=SEASON_CELL_VARIANTS,
-        panel_layout="stack",
-    ),
-    FoundationCategory(
         slug="season-scrubber",
         label="Season scrubber",
         description=(
@@ -2309,11 +2273,12 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="nav",
         label="Nav",
         description=(
-            "Persistent top navigation bar — wordmark, optional back-chevron link, "
-            "optional season-trigger button, and a right-side auth/admin area "
+            "Persistent top navigation bar — wordmark (the logo mark alone in "
+            "the installed app; wordmark_href overrides its link) and a "
+            "right-side auth/admin area "
             "carrying the sync badge and the network menu (connectivity glyph, "
             "offline-mode switch, debug-log entry). "
-            "Variants cover the bare logo-only state, back link, season trigger, "
+            "Variants cover the bare logo-only state, "
             "an authenticated user, and the GPX Explorer's explorer mode (the "
             "prefixed wordmark, and of the right-hand area only Sign in or the "
             "account menu, linking back to snowdesk.info; SNOW-1541)."
@@ -2637,7 +2602,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Nav wordmark",
         description=(
             "The Snowdesk wordmark link at the left of the nav, opening the "
-            "flat map, the logo mark before it. Smaller beside a back link. "
+            "flat map, the logo mark before it. "
             "With brand_prefix "
             'it is the GPX Explorer\'s "GPX by Snowdesk", the prefix in '
             "text-text-2, linking to brand_href."

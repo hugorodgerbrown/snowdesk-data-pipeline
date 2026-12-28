@@ -60,17 +60,11 @@ Offline mode switch (SNOW-748, moved by SNOW-921):
 
 Parameters
 ----------
-back_url : str, optional
-    URL for a back-chevron link. Omit on pages where "back" has no
-    obvious target (home, map). When present, a thin vertical divider
-    separates the chevron from the wordmark.
-back_label : str, optional
-    Label shown next to the chevron. Defaults to "Back" — prefer a
-    destination-specific label ("Map", "Calendar") where possible so the
-    user knows where the arrow leads.
-season_trigger : bool, optional
-    When truthy, a labelled "CALENDAR" button is rendered right-aligned: it
-    opens the bulletin page's danger calendar (season_header's dict).
+wordmark_href : str, optional
+    SNOW-1772: where the wordmark links to, instead of the bare map. The
+    bulletin page passes the map on its region and day. The back link and
+    the season sheet's "Calendar" trigger it once drew here went with it:
+    it was their only caller.
 explorer : bool, optional
     SNOW-1540: the GPX Explorer's header, at gpx.snowdesk.info. The same row,
     at the same height, so nothing jumps between the two sites; the
@@ -97,8 +91,7 @@ reload_roundel_always : bool, optional
 Usage
 -----
     {% include "includes/nav.html" %}
-    {% include "includes/nav.html" with back_url="/" back_label="Map" %}
-    {% include "includes/nav.html" with back_url=map_url back_label="Map" season_trigger=True %}
+    {% include "includes/nav.html" with wordmark_href=map_url %}
     {% include "includes/nav.html" with explorer=True explorer_href="/" %}
     {% include "includes/nav.html" with map_controls=True %}
 {% endcomment %}
@@ -114,47 +107,11 @@ Usage
     {# wordmark floating at the left edge of a centred column — see            #}
     {# docs/nav_implementation_spec.md.                                        #}
     <div class="flex items-center gap-3 px-4 py-2.5">
-        {% if back_url %}
-            {% trans "Back" as back_default %}
-            <a
-                href="{{ back_url }}"
-                class="flex items-center gap-1.5 text-text-2 text-sm hover:text-text-1"
-            >
-                <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                >
-                    <path d="m15 18-6-6 6-6" />
-                </svg>
-                {{ back_label|default:back_default|force_escape }}
-            </a>
-            <div class="h-4 w-px bg-border" aria-hidden="true"></div>
-        {% endif %}
         {% if explorer %}
             {% trans "GPX by" context "the GPX Explorer's wordmark: GPX by Snowdesk" as explorer_prefix %}
             {% include "includes/_nav_wordmark.html" with brand_prefix=explorer_prefix brand_href=explorer_href %}
         {% else %}
-            {% include "includes/_nav_wordmark.html" %}
-        {% endif %}
-        {% if season_trigger %}
-            <button
-                type="button"
-                class="ml-auto inline-flex items-center gap-1.5 px-1.5 py-1 text-text-2 hover:text-text-1 rounded font-mono text-caption uppercase tracking-widest"
-                data-season-trigger
-                aria-haspopup="dialog"
-                aria-expanded="false"
-                aria-label="{% trans 'Show danger calendar' %}"
-            >
-                <span>{% trans "Calendar" %}</span>
-                {% include "includes/_icon_calendar.html" with size=14 %}
-            </button>
+            {% include "includes/_nav_wordmark.html" with wordmark_href=wordmark_href %}
         {% endif %}
 
         {# ── Right-side auth + admin area ── #}
@@ -166,7 +123,7 @@ Usage
         {# looks for the header controls help mode on the map must name.    #}
         <div
             {% if not explorer %}id="nav-controls"{% endif %}
-            class="flex items-center gap-1.5 {% if not season_trigger %}ml-auto{% endif %}"
+            class="flex items-center gap-1.5 ml-auto"
         >
             {# SNOW-1541: the explorer keeps only the account menu (or Sign in): #}
             {# the sync badge and the network menu belong to the main site's app. #}

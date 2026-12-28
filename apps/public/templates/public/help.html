@@ -120,12 +120,6 @@ Routes and Offline downloads came to have neither.
         {% translate "Avalanche problems" as t_problems %}
         {% include "includes/_collapsible_panel.html" with title=t_problems data_testid="help-topic-problems" anchor_id="help-topic-problems" illustration="public/help/illustrations/_rating_block.html" body_template="public/help/_topic_problems.html" %}
 
-        {# Split from one "season timeline & calendar" panel: the heatmap is #}
-        {# opened from a bulletin page, so it belongs here, while the        #}
-        {# scrubber is a map control and sits in the map group below.        #}
-        {% translate "The calendar" as t_calendar %}
-        {% include "includes/_collapsible_panel.html" with title=t_calendar data_testid="help-topic-calendar" anchor_id="help-topic-calendar" illustration="public/help/illustrations/_season_calendar.html" body_template="public/help/_topic_calendar.html" %}
-
         {# SNOW-761: weather is not a bulletin, but it is read on the same    #}
         {# three pages a bulletin is, so it sits in this group rather than    #}
         {# in the map group. The map's OWN weather overlay is a separate      #}

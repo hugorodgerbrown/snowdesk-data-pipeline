@@ -405,7 +405,6 @@
  "tests/public/test_route_point_card.py": 0.9,
  "tests/public/test_route_rail.py": 8.2,
  "tests/public/test_season_calendar.py": 0.7,
- "tests/public/test_season_partial.py": 0.6,
  "tests/public/test_share_api.py": 0.2,
  "tests/public/test_share_redirect.py": 1.8,
  "tests/public/test_shell_csrf_cookie.py": 0.4,

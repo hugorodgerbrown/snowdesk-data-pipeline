@@ -1,6 +1,6 @@
 ---
 name: compressed-views-rating-rule
-description: Peak-rating rule — choropleth, map tooltip and season calendar always show RegionDayRating.max_rating on split days
+description: Peak-rating rule — choropleth, map tooltip and season ribbon always show RegionDayRating.max_rating on split days
 status: current
 last-reviewed: 2026-11-12
 ---
@@ -69,8 +69,7 @@ SNOW-252 regression fixture; see
 |---------|-------|------------|
 | Map choropleth | `apps/map/api.py` `_build_ratings_payload` | `max_rating` via `_RATING_TO_INT` |
 | Map tooltip (region summary chip) | `apps/map/api.py` `region_summary` → `apps/map/templates/public/_region_tooltip.html` | `day_rating.max_rating` |
-| Season calendar cells (resort page, bulletin season sheet) | `apps/public/season_calendar.py` `build_season_grid` → `build_season_months` → `apps/public/templates/public/partials/_season_calendar.html` | `rdr.max_rating` as `max_rating_key` → `MonthDay.level` (`data-level`). A two-level day draws both halves, but its upper half is always the peak and its `data-level` is the peak |
-| Bulletin season sheet selected-day readout | `static/js/season_sheet.js` `fillReadout` | the selected cell's `data-level` (the peak) |
+| Map season ribbon | `apps/public/season_calendar.py` `build_season_ribbon` | `rdr.max_rating` as `RibbonDay.max_rating_key` |
 
 ## Explicit exclusion
 
@@ -92,8 +91,7 @@ inline from `upsert_bulletin` after each ingest). The same function:
 
 The `ratings` endpoint at `apps/map/api.py` uses a 5-minute server-side
 `cache.get_or_set` keyed on `(country, date)`. After a new bulletin lands the
-choropleth colour is stale for at most 5 minutes; the season calendar is
-invalidated immediately.
+choropleth colour is stale for at most 5 minutes.
 
 ## Regression tests
 

@@ -36,7 +36,7 @@ groups:
       - {name: Avalanche problems, status: live, what: "Aspects and heights per problem, with EAWS terms explained on tap"}
       - {name: Problem terrain, status: live, what: "The bulletin's aspects and heights drawn in purple on the slopes they mean, over the region's danger colour"}
       - {name: Since yesterday, status: live, what: "What came, changed or went since the last bulletin, at the top of a region"}
-      - {name: Any past day, status: live, what: "Season calendar and a scrubber to replay the map day by day"}
+      - {name: Any past day, status: live, what: "A scrubber to replay the map day by day"}
       - {name: Resort pages, status: live, what: "Today's danger and forecast for a resort, plus an index of every resort"}
       - {name: Across the Alps today, status: live, what: "Homepage read of what moved since yesterday, country by country; each opens the map on its country"}
       - {name: Learn to read a bulletin, status: live, what: "Primer, worked examples at each level, a random example"}

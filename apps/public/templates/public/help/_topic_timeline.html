@@ -5,12 +5,9 @@ panel body.
 Content partial for the help page (SNOW-456); included via the
 body_template parameter of includes/_collapsible_panel.html.
 
-Split from the old combined "season timeline & calendar" topic: the
-scrubber is a MAP control and belongs in the map group, while the season
-heatmap is opened from a bulletin page and now has its own
-_topic_calendar.html under Bulletins. One panel covering both meant a
-reader on the map was reading about a surface they could not reach from
-where they were standing.
+Split from the old combined "season timeline & calendar" topic. The
+bulletin page's season calendar, and its own Help topic, were removed in
+SNOW-1772; the map's day controls point here.
 {% endcomment %}
 {% load i18n %}
 <div class="text-sm leading-prose text-text-2">
