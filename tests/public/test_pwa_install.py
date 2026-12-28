@@ -49,6 +49,19 @@ def _card(body: str) -> str:
 class TestInstallCard:
     """One "Install Snowdesk" card for every install moment (SNOW-1589)."""
 
+    def test_says_why_it_is_here_only_when_told_to(self) -> None:
+        """SNOW-1767: the reasons ship hidden, the saves one with Sign in."""
+        card = _card(Client().get("/").content.decode())
+        for why, words in (
+            ("download", "Downloads need the installed app."),
+            ("download-guest", "and a free account. Sign in or create one"),
+            ("saves", "Your saves stay in this browser. Sign in before"),
+        ):
+            part = card.partition(f'data-pwa-install-why="{why}"')[2]
+            assert " hidden" in part.split(">", 1)[0].replace("\n", " ")
+            assert words in part.partition("data-pwa-install")[0]
+        assert 'id="pwa-install-signin"' in card
+
     def test_ships_hidden_on_every_page(self) -> None:
         """pwa_install.js reveals it; the server never shows it."""
         body = Client().get("/").content.decode()

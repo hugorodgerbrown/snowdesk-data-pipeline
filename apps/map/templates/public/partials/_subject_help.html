@@ -99,7 +99,7 @@ Parameters (passed via {% include … with … only %}):
             {% endif %}
             {% include "includes/_panel_help_entry.html" with icon="route" label=name text=text covers="routes saved-routes" only %}
             {% if routes_upload_eligible %}
-                {% trans "Your season" as name %}
+                {% trans "Your recordings" as name %}
                 {% trans "Shows the track you recorded on the selected day. Change the date to revisit another day in the mountains." as text %}
                 {% include "includes/_panel_help_entry.html" with icon="calendar" label=name text=text covers="your_season" only %}
             {% endif %}
@@ -110,7 +110,7 @@ Parameters (passed via {% include … with … only %}):
             {% endif %}
             {% trans "Upload GPX" as name %}
             {% if routes_upload_eligible %}
-                {% trans "Files without timestamps become routes. Files with timestamps become trips under Your season." as text %}
+                {% trans "Files without timestamps become routes. Files with timestamps become trips under Your recordings." as text %}
             {% else %}
                 {% trans "Files become routes, saved on this device. When you sign in, files with timestamps become trips." as text %}
             {% endif %}

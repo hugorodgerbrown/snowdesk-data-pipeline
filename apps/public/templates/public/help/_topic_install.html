@@ -66,6 +66,18 @@ Hugo dropped the lines about the header's signal symbol and Offline mode.
     </ol>
 
     <ul class="mt-4 pt-4 border-t border-border grid gap-3">
+        <li
+            class="flex items-start gap-3 group-has-[[value=android]:checked]/install:hidden"
+            data-testid="help-install-saves"
+        >
+            {% include "includes/_icon_favourite.html" with size=18 svg_class="shrink-0 mt-0.5 text-text-1" only %}
+            <span>
+                {% blocktrans trimmed %}
+                    Saved places or routes without an account? <strong class="font-semibold text-text-1">Sign in before
+                        installing</strong>, or they stay in the browser.
+                {% endblocktrans %}
+            </span>
+        </li>
         <li class="flex items-start gap-3" data-testid="help-install-staleness">
             {% include "includes/_icon_wifi_off.html" with size=18 svg_class="shrink-0 mt-0.5 text-text-1" only %}
             <span>

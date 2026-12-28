@@ -234,8 +234,8 @@ describe("the key's figures kept whole (SNOW-1742)", () => {
   const NB = '\u00a0';
 
   it('break only after a separator', () => {
-    expect(core.keepFiguresWhole('Your season · Sun 21 Dec · 22.8 km · 2,322 m ↓')).toBe(
-      `Your${NB}season${NB}· Sun${NB}21${NB}Dec${NB}· 22.8${NB}km${NB}· 2,322${NB}m${NB}↓`,
+    expect(core.keepFiguresWhole('Your recordings · Sun 21 Dec · 22.8 km · 2,322 m ↓')).toBe(
+      `Your${NB}recordings${NB}· Sun${NB}21${NB}Dec${NB}· 22.8${NB}km${NB}· 2,322${NB}m${NB}↓`,
     );
   });
 

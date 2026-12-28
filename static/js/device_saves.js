@@ -56,8 +56,8 @@
   const limit = Number(config.limit) || 0;
 
   const STRINGS = self.pwaStrings.read('device-saves-strings-template', {
-    'first-save': 'Saved on this device only. Sign in to keep it and see it on your other devices.',
-    'may-go': 'Your browser may delete it.',
+    'first-save-browser': 'Saved in this browser only. It may delete them if you do not come back for a while. Sign in to keep them.',
+    'first-save-app': 'Saved on this device only. Sign in to keep them and see them on your other devices.',
     full: "You've reached your saved-pin limit. Delete one to save another.",
     unnamed: 'Unnamed pin',
   });
@@ -261,8 +261,7 @@
       return false;
     }
     const installed = window.pwaDb.context().install_state === 'standalone';
-    const line = STRINGS['first-save'] + (installed ? '' : ' ' + STRINGS['may-go']);
-    say(line);
+    say(STRINGS[installed ? 'first-save-app' : 'first-save-browser']);
     return true;
   }
 

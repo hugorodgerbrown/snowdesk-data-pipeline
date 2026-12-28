@@ -382,7 +382,8 @@ class TestStatusPageChildren:
         # (marked by `max-w-md`) so the nav's own "Sign in" anchor button —
         # which legitimately carries `inline-block` for anonymous viewers —
         # does not register as a false CTA.
-        status_card = html.split("max-w-md", 1)[1]
+        # It ends at the install card, whose Sign in link is hidden (SNOW-1767).
+        status_card = html.split("max-w-md", 1)[1].split('id="pwa-install-card"')[0]
         assert "inline-block" not in status_card
 
     def test_link_expired_has_cta_button(self, anon_request: HttpRequest) -> None:

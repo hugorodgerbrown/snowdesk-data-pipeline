@@ -33,7 +33,7 @@
  *   - A trip's line at rest is filtered out while that trip is selected:
  *     its own `trip-route-*` layers draw it then.
  *   - SNOW-1742: a Recorded line, its casing and its lift rides draw only
- *     on their own day, and only with Conditions on and Your season
+ *     on their own day, and only with Conditions on and Your recordings
  *     ticked (`recordedDay`); Planned lines draw at rest whatever the day
  *     (docs/decisions/recorded-days-show-on-their-own-day.md).
  *
@@ -217,7 +217,7 @@
 
   /**
    * The day whose recordings the map draws (SNOW-1742): the date row's day,
-   * while Conditions is on and the Your season row is ticked; null
+   * while Conditions is on and the Your recordings row is ticked; null
    * otherwise, and while no day is known.
    *
    * @param {{dated: boolean, enabled: boolean, date: ?string}} state
@@ -310,7 +310,7 @@
   const NO_BREAK_SPACE = '\u00a0';
 
   /**
-   * Keep each " · "-separated figure of the key's Your season line on one
+   * Keep each " · "-separated figure of the key's Your recordings line on one
    * line (SNOW-1742): the spaces inside a figure become no-break spaces,
    * and so does the one before each "·", so a narrow screen breaks the
    * line only after a separator. A line with no separator (a translation
@@ -318,7 +318,7 @@
    * `keep_figures_whole` (apps/public/templatetags/components.py) is its
    * twin, for the key's previews.
    *
-   * @param {string} text The line, such as "Your season · Sun 21 Dec · 22.8 km".
+   * @param {string} text The line, such as "Your recordings · Sun 21 Dec · 22.8 km".
    * @returns {string}
    */
   function keepFiguresWhole(text) {

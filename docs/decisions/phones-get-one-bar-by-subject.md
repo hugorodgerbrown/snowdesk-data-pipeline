@@ -19,7 +19,7 @@ flag off.
 - **A panel holds what the map can show for its subject.** Avalanche has
   the danger colours, problem terrain and observations; Weather its layer;
   Terrain the terrain layer, steep terrain and the wildlife rest zones;
-  Routes the SAC routes, your routes and your season. The rows
+  Routes the SAC routes, your routes and your recordings. The rows
   are in `_subject_surfaces.html`, one per `_panel_layer_row.html`, and
   each carries the same condition as the Layers row it presses.
 - **A switch presses its Layers row.** `phone_tabs.js` clicks the row and

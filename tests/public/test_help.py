@@ -95,7 +95,7 @@ LAYERS_GROUP_TESTIDS = [
     "help-layers-bulletins",
     "help-layers-weather",
     "help-layers-observations",
-    # SNOW-1742: the Your season row.
+    # SNOW-1742: the Your recordings row.
     "help-layers-your-season",
     "help-layers-boundaries",
     "help-layers-basemaps",
@@ -1591,7 +1591,7 @@ class TestHelpOverviewCoverage:
 
 
 # ---------------------------------------------------------------------------
-# SNOW-1742: Recordings and Your season
+# SNOW-1742: Recordings and Your recordings
 # ---------------------------------------------------------------------------
 
 
@@ -1620,13 +1620,13 @@ class TestRecordingsAndYourSeason:
         body = client.get(reverse("public:help")).content.decode()
         routes = body[body.index('id="help-topic-routes"') :]
 
-        assert "Recordings and Your season" in routes
+        assert "Recordings" in routes
         assert "the whole day as your watch kept it" in _paragraph(
             routes, "help-routes-recordings"
         )
         where = _paragraph(routes, "help-routes-your-season")
         assert "only on its own day" in where
-        assert "Your season row in the layers menu, under Observations" in where
+        assert "Your recordings row in the layers menu, under Observations" in where
         assert "Conditions" not in where
         key = _paragraph(routes, "help-routes-your-season-key")
         assert "closing it keeps the day you moved to" in key
@@ -1655,14 +1655,16 @@ class TestRecordingsAndYourSeason:
         assert 'aria-hidden="true"' in wrapper
         season = row[row.index('data-overlay-key="your_season"') :]
         assert 'aria-checked="true"' in season[: season.index(">")]
-        assert "Recorded track for the selected day" in season
+        assert "Recordings for the selected day" in season
         assert "basemap-menu-layer-row--tick" not in row
 
         wrapper, key = _illustration(body, "help-routes-your-season-key-illustration")
         assert "inert" in wrapper
         assert 'aria-hidden="true"' in wrapper
         assert 'id="help-illustration-map-line-key"' in key
-        assert "Your season · Sun 21 Dec · 22.8 km · 2,322 m ↓" in " ".join(key.split())
+        assert "Your recordings · Sun 21 Dec · 22.8 km · 2,322 m ↓" in " ".join(
+            key.split()
+        )
         # SNOW-1742: each figure is kept whole, so the line breaks only
         # after a "·".
         nbsp = "\u00a0"
@@ -1690,11 +1692,11 @@ class TestRecordingsAndYourSeason:
         ugc = _paragraph(body, "help-layers-ugc")
         assert "Routes draws your routes and your planned trips" in ugc
         assert "every track you have uploaded" not in ugc
-        assert "Your season draws them" in ugc
+        assert "Your recordings are not part of Routes" in ugc
         lines = _paragraph(body, "help-map-key-lines")
         assert "Every trip and route you have is on the map" not in lines
-        assert "drawn only on its own day, through Your season" in lines
+        assert "drawn only on its own day, through Your recordings" in lines
         key = _paragraph(body, "help-map-key-your-season")
-        assert "the key beside the (i) button reads Your season" in key
+        assert "the key beside the (i) button reads Your recordings" in key
         assert "names them" not in lines
         assert "Conditions" not in key

@@ -107,7 +107,7 @@ groups:
       - {name: Recorded trips, status: live, what: "A timed GPX becomes the day's trip, with lifts found automatically; its line is already in your routes, so there is nothing to save"}
       - {name: Share a trip's line, status: live, what: "Anyone on a planned trip sends its line alone; no notes or people. A recorded day offers no Share line: save the part to send with Save as line"}
       - {name: Every line on one map, status: live, who: signed in, what: "Your planned trips and routes at once, Planned and Other, listed in Saved with your recordings; where lines overlap, a tap opens the nearest and keeps the open one"}
-      - {name: Your season, status: live, who: signed in, what: "With the calendar on, your recording from the day shown, with its distance and descent in the key"}
+      - {name: Your recordings, status: live, who: signed in, what: "With the calendar on, your recording from the day shown, with its distance and descent in the key"}
       - {name: Plan with Claude, status: live, what: "Ask Claude to find options and create the trip, from /claude/"}
       - {name: Bring in Suunto workouts, status: live, flag: suunto_workout_import, what: "Recorded tours arrive as trips, old and new"}
       - {name: Share a shortlist, status: planned, tickets: [SNOW-1673], what: "Send friends a list of saved places, no account needed"}
@@ -131,7 +131,7 @@ groups:
       - {name: Bar by subject, status: live, flag: phone_tabs, who: installed app on a phone, what: "Avalanche, Weather, Terrain, Routes and Saved, each a panel over one map; closing one, or Android's Back, returns to what was open"}
       - {name: Avalanche panel, status: live, flag: phone_tabs, who: installed app on a phone, what: "The danger in every region you follow for the day on the map, in one list you can hide, with its layers and a new observation; where an alert opens"}
       - {name: Weather panel, status: live, flag: phone_tabs, who: installed app on a phone, what: "The Alpine snowfall forecast, then every place you follow with its sky, high and new snow, for the day on the map; you can hide either list"}
-      - {name: Routes panel, status: live, flag: phone_tabs, who: installed app on a phone, what: "SAC routes, their summits and huts, your routes and your season on the map, with your saved routes, drawing and GPX upload in one place"}
+      - {name: Routes panel, status: live, flag: phone_tabs, who: installed app on a phone, what: "SAC routes, their summits and huts, your routes and your recordings on the map, with your saved routes, drawing and GPX upload in one place"}
       - {name: Saved by name, status: live, flag: phone_tabs, who: installed app on a phone, what: "A switch for your places on the map, then places, saved routes, trips, observations and downloads as five named rows, each with a way back"}
       - {name: Panel help, status: live, flag: phone_tabs, who: installed app on a phone, what: "A ? on each panel turns it over to how it works, with a signal or without"}
       - {name: How to use the map, status: live, flag: phone_tabs, who: installed app on a phone, what: "One map, five panels: a card after the first-launch pictures says what each tab is for; the map's ? brings it back, with one for the controls on the map"}

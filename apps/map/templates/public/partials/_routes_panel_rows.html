@@ -31,7 +31,6 @@ only in the hook name and the noun.
 {% if not routes_upload_eligible %}
     <ul data-routes-device data-testid="route-device-list" hidden class="flex flex-col"></ul>
     <div data-routes-device-note hidden>
-        {% trans "Saved on this device only. Sign in to keep these routes and see them on your other devices." as device_note %}
-        {% include "favourites/partials/_device_note.html" with note=device_note only %}
+        {% include "favourites/partials/_device_note.html" only %}
     </div>
 {% endif %}

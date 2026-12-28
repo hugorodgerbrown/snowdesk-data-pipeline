@@ -53,8 +53,8 @@ Registers three template abstractions that replace copy-pasted markup:
 * ``keep_figures_whole`` — filter that keeps each " · "-separated figure of
   a line on one line (SNOW-1742): the spaces inside a figure become
   no-break spaces, and the separator's own leading space too, so a narrow
-  screen breaks the line only after a "·". The map line key's Your season
-  item ("Your season · Sun 21 Dec · 22.8 km · 2,322 m ↓") wraps with it;
+  screen breaks the line only after a "·". The map line key's Your recordings
+  item ("Your recordings · Sun 21 Dec · 22.8 km · 2,322 m ↓") wraps with it;
   ``static/js/map_lines_core.js`` ``keepFiguresWhole`` is its twin.
 """
 
@@ -635,7 +635,7 @@ def keep_figures_whole(value: str | None) -> str:
     ``is_safe``: only spaces change, so an escaped value stays escaped.
 
     Args:
-        value: The line, such as "Your season · Sun 21 Dec · 22.8 km".
+        value: The line, such as "Your recordings · Sun 21 Dec · 22.8 km".
 
     Returns:
         The line with its figures kept whole; "" for None.

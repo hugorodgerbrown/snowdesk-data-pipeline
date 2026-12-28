@@ -206,7 +206,7 @@
     'upload-failed': "That route couldn't be uploaded. Try again.",
     'tour-action-failed': "That couldn't be done. Try again.",
     'under-routes': 'On the map under Your routes.',
-    'under-season': 'On the map under Your season, on %(day)s.',
+    'under-season': 'On the map under Your recordings, on %(day)s.',
     'share-copied': 'Link copied.',
     'share-failed': "That link couldn't be created. Try again.",
     'failed-invalid': "The line couldn't be saved as a route. Edit it and try again.",
@@ -591,7 +591,7 @@
    * SNOW-1742: a Planned trip's row leaves the day where it is and
    * switches Routes on, which draws it; a Recorded day's row
    * (`data-trip-kind="recorded"`) moves the date row to its day, where
-   * Your season draws it, and leaves the Routes switch as it is, its
+   * Your recordings draws it, and leaves the Routes switch as it is, its
    * offline fallback included: that moves the day from the trip lines the
    * map holds (`pwaTripOpener.revealRecordedDay`) before it frames.
    *
@@ -610,7 +610,7 @@
     const tripUuid = label.getAttribute('data-trip-open');
     if (tripUuid && window.pwaTripOpener) {
       const recorded = label.getAttribute('data-trip-kind') === 'recorded';
-      // A recorded day is Your season's, not Routes'.
+      // A recorded day is Your recordings', not Routes'.
       const rowOverlay = recorded ? null : overlay;
       if (rowOverlay && !rowOverlay.isEnabled() && rowOverlay.show) rowOverlay.show();
       closeSheet();
@@ -1083,7 +1083,7 @@
 
   /** Show a new recording's line, and say where it is (SNOW-1753).
    *
-   * Your season draws the date row's day only, so the row moves to the
+   * Your recordings draws the date row's day only, so the row moves to the
    * trip's day; it stays there, as it does when a recorded day is opened
    * from Saved. Elsewhere than the phone's bar nothing moves.
    *

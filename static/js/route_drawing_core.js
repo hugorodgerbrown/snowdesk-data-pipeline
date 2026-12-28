@@ -573,7 +573,7 @@
    *
    * SNOW-1742: Planned and Recorded have a casing each (`-planned-casing`,
    * `-recorded-casing`), both under both lines, because two switches draw
-   * them: Routes the planned pair, Your season the recorded line, its
+   * them: Routes the planned pair, Your recordings the recorded line, its
    * casing and its lift rides. `plannedVisible` and `recordedVisible` say
    * whether each starts drawn; either left out takes `visible`.
    *

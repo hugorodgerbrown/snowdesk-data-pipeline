@@ -73,7 +73,7 @@
    *
    * Conditions' own are the day: the bulletins, their grouping, the
    * problem-terrain sync, the weather and (SNOW-1586) the field
-   * observations, and (SNOW-1742) the reader's recordings, Your season,
+   * observations, and (SNOW-1742) the reader's recordings, Your recordings,
    * so switching Conditions off hides them too. The region
    * tiers (`l1`, `l2`, `l4`) are not the day's: a region is fixed, and
    * exists beyond the day's bulletin (Hugo, 4 Nov 2026).

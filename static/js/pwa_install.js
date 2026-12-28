@@ -28,6 +28,10 @@
  *             (``data-pwa-install="menu"``). Ignores the cool-off and the
  *             once-per-visit key, so it works after a dismissal.
  *
+ * The card says why it is here (SNOW-1767): a download needs the app, and a
+ * guest an account too; and a guest on an iPhone with saves on the device is
+ * told to sign in first, because the app will not have them.
+ *
  * The card shows one foot: the iPhone steps, the Install button (a deferred
  * ``beforeinstallprompt``), or the browser-menu line. A shown moment emits
  * ``pwa.install.prompted`` with ``{moment}``; ``visit``, ``alerts`` and
@@ -303,8 +307,45 @@
       part.hidden = part.getAttribute('data-pwa-install-foot') !== foot;
     });
     card.setAttribute('data-pwa-install-moment', moment);
+    showReasons(card, moment);
     card.classList.remove('hidden');
     return true;
+  }
+
+  /**
+   * Say why the card is here (SNOW-1767): what a tapped Download needs, and,
+   * to a guest on an iPhone who has saved something, that it stays behind.
+   * A Home Screen app does not share Safari's storage, so signing in here
+   * first is what takes the saves along; Android's app shares its browser's.
+   * @param {Element} card
+   * @param {string} moment
+   */
+  function showReasons(card, moment) {
+    const guest = !isSignedIn();
+    const download = moment === 'download' ? (guest ? 'download-guest' : 'download') : '';
+    card.querySelectorAll('[data-pwa-install-why]').forEach((part) => {
+      part.hidden = part.getAttribute('data-pwa-install-why') !== download;
+    });
+    if (!guest || installPlatform() !== 'ios') return;
+    hasDeviceSaves().then((has) => {
+      const saves = card.querySelector('[data-pwa-install-why="saves"]');
+      if (!has || !saves) return;
+      const link = document.getElementById('pwa-install-signin');
+      if (link) window.snowdeskSigninCta?.bindNext(link, saves.getAttribute('data-signin-url'));
+      saves.hidden = false;
+    });
+  }
+
+  /** @returns {Promise<boolean>} whether a guest's places or routes are on this device. */
+  async function hasDeviceSaves() {
+    for (const store of [window.pwaSavedPlaces, window.pwaSavedRoutes]) {
+      try {
+        if (store && (await store.list()).length) return true;
+      } catch (_err) {
+        // Unreadable storage holds nothing we can name.
+      }
+    }
+    return false;
   }
 
   /**

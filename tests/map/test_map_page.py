@@ -5100,12 +5100,12 @@ class TestWeatherDeepLink:
 
 
 # ---------------------------------------------------------------------------
-# SNOW-1742: Your season, the reader's recordings on the date row's day
+# SNOW-1742: Your recordings, the reader's recordings on the date row's day
 # ---------------------------------------------------------------------------
 
 
 def _your_season_row(content: str) -> str:
-    """The Your season row's markup, from its ``<li>`` to its end."""
+    """The Your recordings row's markup, from its ``<li>`` to its end."""
     start = content.index('data-overlay-key="your_season"')
     return content[content.rindex("<li", 0, start) : content.index("</li>", start)]
 
@@ -5113,7 +5113,7 @@ def _your_season_row(content: str) -> str:
 @pytest.mark.django_db
 @pytest.mark.parametrize("flag", [True, False])
 def test_your_season_follows_observations_with_its_hint(flag: bool) -> None:
-    """A row after Observations, with "Recorded track for the selected day" under its
+    """A row after Observations, with "Recordings for the selected day" under its
     name and a sync dot, rendered unticked for map.js to seed, whichever
     menu the map_modes flag draws.
     """
@@ -5128,10 +5128,10 @@ def test_your_season_follows_observations_with_its_hint(flag: bool) -> None:
     assert 'role="menuitemcheckbox"' in row
     assert "basemap-menu-item--overlay" in row
     assert 'aria-checked="false"' in row
-    assert "<span data-row-label>Your season</span>" in row
+    assert "<span data-row-label>Your recordings</span>" in row
     assert (
         '<span class="basemap-menu-item-detail" data-row-hint>'
-        "Recorded track for the selected day</span>"
+        "Recordings for the selected day</span>"
     ) in row
     assert 'class="sync-dot" data-sync-state="unknown"' in row
 
@@ -5269,7 +5269,7 @@ def test_a_gated_row_goes_with_its_gate() -> None:
 
 @pytest.mark.django_db
 def test_a_guest_can_draw_and_upload() -> None:
-    """Both work signed out; Your season is an account's (SNOW-1762)."""
+    """Both work signed out; Your recordings is an account's (SNOW-1762)."""
     content = _subject_map(signed_in=False)
     assert _panel_rows(content, "routes") == [
         "ski_tours",

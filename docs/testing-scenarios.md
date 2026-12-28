@@ -615,7 +615,7 @@ pages redirect into the map's sheets.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Signed out, open a resort on the map and press its star | It fills and the resort's dot turns blue. Once on this device, a line reads "Saved on this device only. Sign in to keep it and see it on your other devices." In a browser it adds "Your browser may delete it." |
+| 1 | Signed out, open a resort on the map and press its star | It fills and the resort's dot turns blue. Once on this device, a line reads "Saved in this browser only. It may delete them if you do not come back for a while. Sign in to keep them." In the installed app it is "Saved on this device only. Sign in to keep them and see them on your other devices." |
 | 2 | Hold on the map, **Save pin**, name it and save; pin a region from its sheet | Both save, with no sign-in |
 | 3 | Open Saved › Places | The region, the resort and the pin are listed as an account's are, the pin with its height, and the list ends with where they are kept and **Sign in** |
 | 4 | Rename the pin, then delete the resort from its "…" | Both show at once |
@@ -1412,14 +1412,14 @@ that has none.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Tap **Routes** | **SAC routes**, **Summits and huts**, **Your routes** and **Your season**, then **Saved routes**, **Draw a route** and **Upload GPX** |
+| 1 | Tap **Routes** | **SAC routes**, **Summits and huts**, **Your routes** and **Your recordings**, then **Saved routes**, **Draw a route** and **Upload GPX** |
 | 2 | Zoom in over Swiss mountains, then switch **SAC routes** and **Summits and huts** off and on | Each hides and shows its own: the lines, and the black dots and rings |
 | 3 | Tap **Upload GPX** and pick the file with no times | "Route saved!", with "On the map under Your routes."; the map frames the line |
-| 4 | Upload the file with times | "Trip saved!", with "On the map under Your season" and the day; the date row is on that day and the recording is drawn |
+| 4 | Upload the file with times | "Trip saved!", with "On the map under Your recordings" and the day; the date row is on that day and the recording is drawn |
 | 5 | Tap **Upload GPX**, then cancel the picker | The Routes panel is still open |
 | 6 | Tap **Saved routes**, then **‹ Routes** | Saved opens at Routes; the pill brings the panel back |
 | 7 | Tap **Draw a route** | The panel closes and drawing starts |
-| 8 | Sign out and tap **Routes** | No **Your season** and no **Upload GPX**; **Draw a route** still starts drawing |
+| 8 | Sign out and tap **Routes** | No **Your recordings** and no **Upload GPX**; **Draw a route** still starts drawing |
 
 ### Scenario P14h: Saved's five rows (SNOW-1752, behind `phone_tabs`)
 

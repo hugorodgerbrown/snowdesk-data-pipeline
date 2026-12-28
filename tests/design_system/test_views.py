@@ -227,7 +227,7 @@ class TestComponentLibraryPanel:
 
         assert response.status_code == 200
         body = " ".join(response.content.decode().split())
-        assert "Your season · Sun 21 Dec · 22.8 km · 2,322 m ↓" in body
+        assert "Your recordings · Sun 21 Dec · 22.8 km · 2,322 m ↓" in body
         assert 'id="component-library-map-line-key-season"' in body
         assert 'id="map-line-key"' not in body
         assert 'id="map-line-key-strings-template"' not in body
@@ -242,7 +242,7 @@ class TestComponentLibraryPanel:
         body = " ".join(response.content.decode().split())
         assert 'data-overlay-key="your_season"' in body
         assert "basemap-menu-layer-row--tick" in body
-        assert "Recorded track for the selected day" in body
+        assert "Recordings for the selected day" in body
         assert 'aria-checked="true"' in body
         assert 'aria-checked="false"' in body
 

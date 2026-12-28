@@ -227,7 +227,7 @@ describe('the date row\'s switch', () => {
 });
 
 describe('suppression, never preference', () => {
-  it('holds Conditions\' own, observations and Your season included, and releases the rest, holds first', async () => {
+  it('holds Conditions\' own, observations and Your recordings included, and releases the rest, holds first', async () => {
     await load();
     dateRowSwitch().click();
 

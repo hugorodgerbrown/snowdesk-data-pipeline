@@ -4,10 +4,10 @@ public/partials/_map_line_key.html — the map's key to the day's recordings
 (SNOW-1731; SNOW-1742).
 
 A recording, solid green, is on the map on its own day only, with Conditions
-on and Your season ticked
+on and Your recordings ticked
 (docs/decisions/recorded-days-show-on-their-own-day.md). This small key names
 it beside a sample of its look (includes/_line_sample.html), with the day's
-figures: "Your season · Sun 21 Dec · 22.8 km · 2,322 m ↓", summed over the
+figures: "Your recordings · Sun 21 Dec · 22.8 km · 2,322 m ↓", summed over the
 day's recordings. Planned and Other had items here until 28 Dec 2026 and were
 removed as adding nothing (docs/decisions/every-line-is-on-the-map.md).
 
@@ -36,7 +36,7 @@ Context:
                      out, it is the live `map-line-key`, with its strings
                      template and test id.
     season_day     : str, optional — a preview's day ("Sun 21 Dec"); with
-                     `season_km`, renders the Your season item filled.
+                     `season_km`, renders the Your recordings item filled.
     season_km      : str, optional — the day's length, km ("22.8").
     season_descent : str, optional — the day's descent, m ("2,322"); left
                      out when unknown.
@@ -52,11 +52,11 @@ Context:
         {% if season_day %}
             {% if season_descent %}
                 {% blocktrans trimmed with day=season_day km=season_km m=season_descent asvar season_line %}
-                    Your season · {{ day }} · {{ km }} km · {{ m }} m ↓
+                    Your recordings · {{ day }} · {{ km }} km · {{ m }} m ↓
                 {% endblocktrans %}
             {% else %}
                 {% blocktrans trimmed with day=season_day km=season_km asvar season_line %}
-                    Your season · {{ day }} · {{ km }} km
+                    Your recordings · {{ day }} · {{ km }} km
                 {% endblocktrans %}
             {% endif %}
             {{ season_line|keep_figures_whole }}
@@ -65,9 +65,11 @@ Context:
     {% if not key_id %}
         {# What map.js writes into the key (SNOW-1742). #}
         <template id="map-line-key-strings-template">
-            <span data-string="season">{% blocktrans trimmed with day="%(day)s" km="%(km)s" m="%(m)s" %}Your season ·
+            <span data-string="season">{% blocktrans trimmed with day="%(day)s" km="%(km)s" m="%(m)s" %}Your recordings
+                    ·
                     {{ day }} · {{ km }} km · {{ m }} m ↓{% endblocktrans %}</span>
-            <span data-string="season-no-descent">{% blocktrans trimmed with day="%(day)s" km="%(km)s" %}Your season ·
+            <span data-string="season-no-descent">{% blocktrans trimmed with day="%(day)s" km="%(km)s" %}Your recordings
+                    ·
                     {{ day }} · {{ km }} km{% endblocktrans %}</span>
         </template>
     {% endif %}
