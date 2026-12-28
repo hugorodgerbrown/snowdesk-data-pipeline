@@ -16,6 +16,20 @@ Before adding or moving a destination, write down the question it answers. Ask s
 
 Treat this table as a hypothesis. Give every action a clear home. Keep shortcuts when they save a detour. Leave a panel short when the map already answers the question.
 
+### What should change across devices and accounts?
+
+Change one dimension at a time. Ask what the person needs to do differently and why. These principles guide design reviews. Record what the tested release actually allows separately, including any rollout restrictions.
+
+| Dimension | Determines | Decision test |
+| --- | --- | --- |
+| Screen size | Layout and navigation | Can someone find the same five panels in a phone browser and the installed phone app? On a larger screen, can they reach the same tasks using the extra space? |
+| Installation | Device-specific capabilities | Which capability requires installation on this platform? Explain the requirement when someone tries the action. Preserve their map, date and plan through the next step. |
+| Account | Synchronisation, identity and collaboration | Can a guest complete the task locally? Identify the step that needs an account, such as sharing a route, syncing across devices or publishing an observation with a verified email. |
+
+**Example — offline maps.** Review phone installation and sign-in separately. If the browser cannot start a download, explain how to install. If a signed-out user still cannot download after installation, record the reason for the account requirement. Keep guest downloads open for review. Show which areas are available on this device.
+
+**Example — saving a tour.** A guest should be able to reopen a local save after restarting. At the point of saving, explain where it lives, how browser storage can be cleared and what signing in would protect. Include a returning guest on iPhone Safari. Check whether saved items survive installation and sign-in before promising continuity.
+
 ## 2. Run the same journeys each month
 
 Give the prompt without naming controls. Use the same starting area, day, data and zoom for each comparison. Begin as a guest on a phone. Repeat in the installed app and mobile browser. Include returning users and signed-in paths where relevant. Alternate which version people see first.
@@ -28,6 +42,8 @@ Give the prompt without naming controls. Use the same starting area, day, data a
 | Explore | “Inspect the steep ground on the way up, then return to the tour.” | They find terrain controls, know what remains visible and recover their place. |
 | Plan | “Keep this tour and a place for later. Come back tomorrow and find both.” | They can find Saved and reopen both after restart. Record any guest restrictions and what they expected to sync. |
 | Plan | “Prepare for losing signal. Where can you check what is on this phone?” | They locate downloads and coverage. Verify offline operation separately. |
+
+For the planning journeys, compare guest and signed-in paths on the same phone, then compare browser and installed paths with the same account state. Repeat on a larger screen. Ask where a GPX with timestamps will appear before importing it. Check whether the interface and Help predict the actual outcome (a local route for guests or a dated trip for signed-in users in the reviewed build).
 
 Check the cost of the new structure too. Can people still reach Today, Trips, Help and account settings? Can they start from a shared link and get back to the map?
 
@@ -44,7 +60,8 @@ For each destination, sketch **before → action → after → return** using th
 Copy the block below into a dated file alongside the baseline. Keep previous reviews intact. Use one row per journey and starting state. Pair screenshots at the same scale. Distinguish design inspection, observed walkthroughs and participant tests.
 
 > - **Date / release / design version / reviewer**
-> - **Device / browser or installed / account / map state**
+> - **Screen size / platform / browser or installed / account / rollout access / map state**
+> - **What differs, which dimension explains it and what evidence justifies the restriction?**
 > - **Evidence type / participants / limitations**
 > - **Proposed change and expected improvement**
 
