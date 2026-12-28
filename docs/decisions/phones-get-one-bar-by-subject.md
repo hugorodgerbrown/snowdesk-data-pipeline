@@ -1,6 +1,6 @@
 ---
 name: phones-get-one-bar-by-subject
-description: Phone bar by subject (Avalanche, Weather, Terrain, Routes, Saved) behind phone_tabs (phone_tabs_browser for browsers) — subject panels, blue icons, no Conditions, ?tab=
+description: Phone bar by subject (Avalanche, Weather, Terrain, Routes, Saved), phone_tabs, phone_tabs_browser, data-app-bar, ?tab=
 status: current
 last-reviewed: 2026-12-28
 ---

@@ -1404,8 +1404,8 @@ class TestTerrainFilterHelpTopic:
             override_flag("phone_tabs_browser", active=True),
         ):
             content = client.get(reverse("public:help")).content.decode()
-        assert "<strong>On a phone.</strong>" in content
-        assert "<strong>On a computer or a tablet.</strong>" in content
+        assert re.search(r"<strong\s*>On a phone\.</strong>", content)
+        assert re.search(r"<strong\s*>On a computer or a tablet\.</strong>", content)
         assert "In the app on a phone." not in content
         assert "a tablet or in a browser." not in content
 
