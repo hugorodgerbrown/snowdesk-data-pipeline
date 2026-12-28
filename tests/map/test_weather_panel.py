@@ -421,7 +421,7 @@ class TestYourPlaces:
         folded = ['data-panel-view="all" hidden' in row for row in _rows(content)]
         assert folded == [False, False, False, True, True]
         assert "Show all 5 places" in _text(content)
-        assert "Most: D 22 cm" in _text(content)
+        assert "Most snow: D 22 cm" in _text(content)
 
     def test_no_snowiest_without_snow(self, reader: Client, user: User) -> None:
         """Under a centimetre anywhere names nobody."""
@@ -435,7 +435,7 @@ class TestYourPlaces:
         """Equal most snow goes to the first in the list's own order."""
         for name, snow in (("D", 9.0), ("C", 1.0), ("B", 9.0), ("A", 2.0)):
             _follow(user, name, snow=snow)
-        assert "Most: B 9 cm" in _text(_get(reader))
+        assert "Most snow: B 9 cm" in _text(_get(reader))
 
     def test_an_unnamed_pin_can_be_the_snowiest(
         self, reader: Client, user: User
@@ -448,7 +448,7 @@ class TestYourPlaces:
         pin.location, pin.resort, pin.name = pin.resort.location, None, ""
         pin.save()
         content = _get(reader)
-        assert "Most: Unnamed pin 30 cm" in _text(content)
+        assert "Most snow: Unnamed pin 30 cm" in _text(content)
         assert "Unnamed pin" in _rows(content)[-1]
 
     def test_a_retired_resort_is_a_pin(self, reader: Client, user: User) -> None:

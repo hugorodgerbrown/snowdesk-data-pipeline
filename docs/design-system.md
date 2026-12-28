@@ -431,6 +431,22 @@ to become one (the Saved card's half and full are a list's heights, not an
 object's). Mechanics, and why phones
 only: [`docs/decisions/sheet-detents-are-phone-only.md`](decisions/sheet-detents-are-phone-only.md).
 
+### A phone panel's two sides
+
+A phone subject panel (Avalanche, Weather, Terrain, Routes, Saved) has a front
+and a back, and the "?" beside its × turns it over (SNOW-1757, SNOW-1766).
+
+1. **The front says what I can do. The back says what it means:** what changes
+   on the map, when there is data, and where its limits are.
+2. **Both sides have the same title.** The lit "?" says which side is up.
+3. **The "?" does not move.** The back stands at the front's height and
+   scrolls, so a second tap in the same place turns it back.
+4. **A layer's name is a noun**, the same on both sides, in Layers and in Help:
+   "Steep terrain", not "Display steep terrain".
+5. **A warning that matters to a decision is on the front or the map too**,
+   never only on the back. Exceptions are in
+   [the decision record](decisions/phones-get-one-bar-by-subject.md).
+
 ### A selected map object
 
 Hugo stated this rule on 4 Dec 2026, when it reached the wildlife rest

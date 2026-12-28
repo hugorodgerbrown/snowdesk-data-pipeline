@@ -14,7 +14,7 @@ window (the symbols simply do not draw).
 {% endcomment %}
 {% load i18n %}
 <div class="text-sm leading-prose text-text-2">
-    {% trans "Switch on Display weather in the Weather tab. The same tab has the snow forecast across the Alps, and the forecast for each place you follow." as on_a_phone %}
+    {% trans "Switch on Weather points in the Weather tab. The same tab has the snow forecast across the Alps, and the forecast for each place you follow." as on_a_phone %}
     {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-weather-layer-phone" %}
     <p class="mb-3 last:mb-0">
         {% include "public/help/_on_a_phone.html" with other=True %}

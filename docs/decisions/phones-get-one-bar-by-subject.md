@@ -65,10 +65,13 @@ flag off.
 - **A panel explains itself** (SNOW-1757). A "?" beside its × turns it over to
   how it works, and the back is part of the map page, so it reads offline. One
   entry for each switch and each list, with its row's icon and under its row's
-  gate (`_subject_help.html`); a test fails when a row has no words. The back
-  is as tall as its words, and the front comes back as it was. Back turns a
+  gate (`_subject_help.html`); a test fails when a row has no words. Both
+  sides have the same title. The back keeps the front's height and its words
+  scroll, so the "?" stays under the thumb and a second tap turns it back
+  (SNOW-1766; until 28 Dec 2026 the back was as tall as its words, which moved
+  the "?" by 29 to 181 px). The front comes back as it was. Back turns a
   panel to its front before it closes it. A warning that matters to a decision
-  is never only on the back, which is why "No colour does not mean safe" now
+  is never only on the back, which is why "Uncoloured slopes may still be dangerous" now
   stands under Problem terrain. Sync with bulletin's is the exception (28 Dec
   2026): it is in Help, which its entry on the back links to.
 - **Onboarding points at the panels** (SNOW-1756). The eight-card intro stays:
@@ -107,7 +110,7 @@ flag off.
   the app. The sun and the avatar menu's Today do not: Avalanche lists the
   same bulletins (SNOW-1751).
 - **Avalanche is the layers, then your regions** (SNOW-1751). Under the
-  switches, **New observation** and the settings, **Your regions** has one
+  switches, **Add observation** and the settings, **Your regions** has one
   row for each region the reader follows, has a resort in, or crosses on a
   trip that day, where Today has a card for each place: three resorts in one
   region share one bulletin. The first three show, A to Z, then "Show all N

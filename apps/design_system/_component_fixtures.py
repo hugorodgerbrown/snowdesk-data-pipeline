@@ -2498,7 +2498,7 @@ OVERLAY_SHEET_VARIANTS: tuple[dict[str, Any], ...] = (
 SHEET_HEADER_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "Report sheet",
-        "context": {"title": "New observation", "close_action": "dismiss"},
+        "context": {"title": "Add observation", "close_action": "dismiss"},
     },
     {
         "caption": "Places sheet",
@@ -2904,7 +2904,7 @@ MAP_LAYERS_SWITCH_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
         "context": {
             "key": "your_season",
             "label": "Your season",
-            "hint": "Your recording on the day",
+            "hint": "Recorded track for the selected day",
             "icon": "route",
             "sync": True,
             "tick": True,
@@ -5033,7 +5033,7 @@ PANEL_LAYER_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "Switch row, on",
         "context": {
             "switch": "danger",
-            "label": "Danger level (EAWS)",
+            "label": "Danger level",
             "icon": "danger",
             "checked": True,
         },
@@ -5043,7 +5043,7 @@ PANEL_LAYER_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
         "context": {
             "switch": "your_season",
             "label": "Your season",
-            "detail": "Your recording on the day",
+            "detail": "Recorded track for the selected day",
             "icon": "calendar",
         },
     },
@@ -5113,8 +5113,8 @@ PANEL_HELP_ENTRY_VARIANTS: tuple[dict[str, Any], ...] = (
             "icon": "observation",
             "label": "Observations",
             "text": (
-                "What people saw out there: cracks, powder, a busy trail. Anyone "
-                "can read them. To add yours, sign in and tap New observation."
+                "See conditions reported by other people in the mountains. Tap "
+                "Add observation to share your own."
             ),
             "covers": "community_reports new-observation",
         },

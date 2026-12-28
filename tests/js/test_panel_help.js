@@ -154,16 +154,38 @@ describe('the "?"', () => {
     expect(sheet().hasAttribute('data-panel-turning')).toBe(false);
   });
 
-  it('rests the back at full, and puts the front back as it was', async () => {
+  it('holds the front’s height on the back, and puts the front back as it was', async () => {
+    await load({ reduced: true });
+    tab('weather').click();
+    for (const detent of ['half', 'full']) {
+      window.pwaPhoneTabs.rest(detent);
+      $('.front-scroll').scrollTop = 120;
+      turnButton().click();
+      expect(sheet().dataset.detent).toBe(detent);
+      expect(sheet().dataset.sheetHeightHeld).toBe(detent);
+      turnButton().click();
+      expect(sheet().dataset.detent).toBe(detent);
+      expect(sheet().hasAttribute('data-sheet-height-held')).toBe(false);
+      expect($('.front-scroll').scrollTop).toBe(120);
+    }
+  });
+
+  it('rises from the peek to half before it turns, and stays there', async () => {
     await load({ reduced: true });
     tab('weather').click();
     window.pwaPhoneTabs.rest('peek');
-    $('.front-scroll').scrollTop = 120;
     turnButton().click();
-    expect(sheet().dataset.detent).toBe('full');
+    expect(sheet().dataset.detent).toBe('half');
     turnButton().click();
-    expect(sheet().dataset.detent).toBe('peek');
-    expect($('.front-scroll').scrollTop).toBe(120);
+    expect(sheet().dataset.detent).toBe('half');
+  });
+
+  it('lets the height go when the panel closes on its back', async () => {
+    await load({ reduced: true });
+    tab('weather').click();
+    turnButton().click();
+    tab('weather').click();
+    expect(sheet().hasAttribute('data-sheet-height-held')).toBe(false);
   });
 
   it('changes no switch', async () => {

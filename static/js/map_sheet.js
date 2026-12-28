@@ -972,6 +972,9 @@
      * @param {string} name
      */
     function fit(name) {
+      // A phone panel on its help keeps the height of the front it turned
+      // from (panel_help.js), whatever the length of the words.
+      if (el.getAttribute('data-sheet-height-held') === name) return;
       var measured = card ? heightsAtRoom() : heights();
       if (!Object.prototype.hasOwnProperty.call(measured, name)) return;
       var value = measured[name] + 'px';
@@ -1112,6 +1115,7 @@
       suppressClick = false;
       el.removeAttribute('data-detent');
       el.removeAttribute('data-sheet-dragging');
+      el.removeAttribute('data-sheet-height-held');
       el.style.removeProperty('--sheet-drag-height');
       el.style.removeProperty('--sheet-half-height');
       el.style.removeProperty('--sheet-full-height');

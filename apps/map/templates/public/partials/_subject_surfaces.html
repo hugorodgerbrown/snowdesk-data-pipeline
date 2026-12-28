@@ -50,17 +50,17 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
     </div>
     <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4" data-panel-side="front" data-panel-scroll>
         <div data-panel-view="first">
-            {% trans "Danger level (EAWS)" as row_danger %}
+            {% trans "Danger level" as row_danger %}
             {% include "includes/_panel_layer_row.html" with switch="danger" label=row_danger icon="danger" only %}
             {% if terrain_filter_eligible %}
                 {% trans "Problem terrain" as row_problem_terrain %}
-                {% trans "No colour does not mean safe" as row_problem_terrain_detail %}
+                {% trans "Uncoloured slopes may still be dangerous." as row_problem_terrain_detail %}
                 {% include "includes/_panel_layer_row.html" with switch="problem_terrain" label=row_problem_terrain detail=row_problem_terrain_detail icon="slope" only %}
             {% endif %}
             {% trans "Observations" as row_observations %}
             {% include "includes/_panel_layer_row.html" with switch="community_reports" label=row_observations icon="observation" only %}
             <div class="mt-1 border-t border-border pt-1">
-                {% trans "New observation" as row_new_observation %}
+                {% trans "Add observation" as row_new_observation %}
                 {% include "includes/_panel_layer_row.html" with lead="new-observation" label=row_new_observation icon="plus" only %}
                 {% trans "Display settings" as row_avalanche_settings %}
                 {% include "includes/_panel_layer_row.html" with lead="avalanche-settings" label=row_avalanche_settings icon="layers" only %}
@@ -75,8 +75,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
             <p class="px-2 py-3 text-sm text-text-2" data-sheet-loading>{% trans "Loading your regions…" %}</p>
         </div>
     </div>
-    {% trans "Avalanche Danger" as avalanche_help_title %}
-    {% include "public/partials/_subject_help.html" with subject="avalanche" title=avalanche_help_title icon_template="includes/_icon_danger.html" topic="bulletins" terrain_filter_eligible=terrain_filter_eligible only %}
+    {% include "public/partials/_subject_help.html" with subject="avalanche" title=avalanche_title icon_template="includes/_icon_danger.html" topic="bulletins" terrain_filter_eligible=terrain_filter_eligible user=user only %}
 </template>
 {% include "includes/_overlay_sheet.html" with id="subject-weather-sheet" aria_label=weather_title scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
 <template id="subject-weather-sheet-template">
@@ -92,7 +91,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
     </div>
     <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4" data-panel-side="front" data-panel-scroll>
         <div data-panel-view="first">
-            {% trans "Display weather" as row_weather_points %}
+            {% trans "Weather points" as row_weather_points %}
             {% include "includes/_panel_layer_row.html" with switch="weather" label=row_weather_points icon="cloud" only %}
         </div>
         <div
@@ -104,8 +103,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
             <p class="px-2 py-3 text-sm text-text-2" data-sheet-loading>{% trans "Loading the forecast…" %}</p>
         </div>
     </div>
-    {% trans "Weather display options" as weather_help_title %}
-    {% include "public/partials/_subject_help.html" with subject="weather" title=weather_help_title icon_template="includes/_icon_cloud.html" topic="weather" only %}
+    {% include "public/partials/_subject_help.html" with subject="weather" title=weather_title icon_template="includes/_icon_cloud.html" topic="weather" only %}
 </template>
 {% include "includes/_overlay_sheet.html" with id="subject-terrain-sheet" aria_label=terrain_title scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
 <template id="subject-terrain-sheet-template">
@@ -114,7 +112,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
     </div>
     <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4" data-panel-side="front">
         {% if terrain_filter_eligible %}
-            {% trans "Display steep terrain" as row_steep_terrain %}
+            {% trans "Steep terrain" as row_steep_terrain %}
             {% include "includes/_panel_layer_row.html" with switch="terrain" label=row_steep_terrain icon="slope" only %}
             {% trans "Sync with bulletin" as row_sync %}
             {% include "includes/_panel_layer_row.html" with toggle="terrain-sync" label=row_sync icon="calendar" only %}
@@ -130,8 +128,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
             </div>
         {% endif %}
     </div>
-    {% trans "Terrain data" as terrain_help_title %}
-    {% include "public/partials/_subject_help.html" with subject="terrain" title=terrain_help_title icon_template="includes/_icon_slope.html" topic="terrain-filter" terrain_filter_eligible=terrain_filter_eligible route_drawing_enabled=route_drawing_enabled only %}
+    {% include "public/partials/_subject_help.html" with subject="terrain" title=terrain_title icon_template="includes/_icon_slope.html" topic="terrain-filter" terrain_filter_eligible=terrain_filter_eligible route_drawing_enabled=route_drawing_enabled only %}
 </template>
 {% include "includes/_overlay_sheet.html" with id="subject-routes-sheet" aria_label=routes_title scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
 <template id="subject-routes-sheet-template">
@@ -152,7 +149,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
         {% include "includes/_panel_layer_row.html" with switch="routes" label=row_your_routes icon="route" only %}
         {% if routes_upload_eligible %}
             {% trans "Your season" as row_your_season %}
-            {% trans "Your recording on the day" as row_your_season_detail %}
+            {% trans "Recorded track for the selected day" as row_your_season_detail %}
             {% include "includes/_panel_layer_row.html" with switch="your_season" label=row_your_season detail=row_your_season_detail icon="calendar" only %}
         {% endif %}
         <div class="mt-1 border-t border-border pt-1">
@@ -170,8 +167,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
             {% endif %}
         </div>
     </div>
-    {% trans "Routes" as routes_help_title %}
-    {% include "public/partials/_subject_help.html" with subject="routes" title=routes_help_title icon_template="includes/_icon_route.html" topic="routes" route_drawing_enabled=route_drawing_enabled routes_upload_eligible=routes_upload_eligible only %}
+    {% include "public/partials/_subject_help.html" with subject="routes" title=routes_title icon_template="includes/_icon_route.html" topic="routes" route_drawing_enabled=route_drawing_enabled routes_upload_eligible=routes_upload_eligible only %}
 </template>
 {% include "includes/_overlay_sheet.html" with id="subject-saved-sheet" aria_label=saved_panel_title scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
 <template id="subject-saved-sheet-template">
@@ -195,8 +191,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
         {% trans "Downloads" as row_downloads %}
         {% include "includes/_panel_layer_row.html" with open="saved-downloads" label=row_downloads icon="downloads" only %}
     </div>
-    {% trans "Saved items" as saved_help_title %}
-    {% include "public/partials/_subject_help.html" with subject="saved" title=saved_help_title icon_template="includes/_icon_favourite.html" topic="favourites" user=user only %}
+    {% include "public/partials/_subject_help.html" with subject="saved" title=saved_panel_title icon_template="includes/_icon_favourite.html" topic="favourites" user=user only %}
 </template>
 {# The words terrain_panel.js assembles. #}
 <template id="terrain-panel-strings-template">
