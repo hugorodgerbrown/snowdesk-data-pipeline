@@ -6,7 +6,7 @@ token with the OAuth 2 client-credentials grant — or is handed one minted
 ahead of time with ``mint_feed_token`` (SNOW-1254) — then walks a feed page
 by page, following ``next_cursor`` until the server says there is no more.
 
-Three rules, each a refusal rather than a warning:
+Four rules:
 
 * **HTTPS only.** The feed carries a bearer token and the token request
   carries the client secret, so a plain-HTTP URL is refused — except for a
@@ -20,6 +20,11 @@ Three rules, each a refusal rather than a warning:
   retries that page once. A second 401 is a real refusal and raises. A
   minted token cannot be renewed, so its first 401 raises at once and says
   so: it has expired or been revoked.
+* **Paced under production's rate limit.** The feed answers at most 240
+  requests a minute from one address; a walk of the storm grid's forecasts
+  is hundreds of pages, so requests are spaced at least
+  ``MIN_REQUEST_INTERVAL`` apart. A 429 is waited out (its ``Retry-After``,
+  capped) and the page asked for again, up to ``RATE_LIMIT_RETRIES`` times.
 
 Plain ``requests`` with a module-level timeout, as every other outbound
 call in the project.
@@ -30,6 +35,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterator
 from dataclasses import dataclass
+from time import monotonic, sleep
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -41,6 +47,18 @@ logger = logging.getLogger(__name__)
 
 # Seconds. A page is at most MAX_LIMIT rows from one indexed query.
 REQUEST_TIMEOUT = 60
+
+# Seconds between the starts of two requests: at most 200 a minute, under
+# the 240 a minute production's feed view allows one address.
+MIN_REQUEST_INTERVAL = 0.3
+
+# How often a 429 is waited out before the page counts as refused.
+RATE_LIMIT_RETRIES = 3
+
+# Seconds to wait on a 429 with no usable Retry-After, and the most a
+# Retry-After is believed: production's limit is per minute.
+RATE_LIMIT_DEFAULT_WAIT = 60
+RATE_LIMIT_MAX_WAIT = 120
 
 # Hosts a plain-HTTP feed URL is allowed for: a local runserver.
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1"})
@@ -91,6 +109,25 @@ class FeedPage:
 
     results: list[dict[str, Any]]
     count: int | None
+
+
+def _retry_after(response: requests.Response) -> float:
+    """Return the seconds a 429 asks the client to wait, within bounds.
+
+    Args:
+        response: A 429 response.
+
+    Returns:
+        Its ``Retry-After`` in seconds, at most ``RATE_LIMIT_MAX_WAIT``;
+        ``RATE_LIMIT_DEFAULT_WAIT`` when it is missing or not a number of
+        seconds.
+
+    """
+    try:
+        seconds = int(response.headers.get("Retry-After", ""))
+    except ValueError:
+        return RATE_LIMIT_DEFAULT_WAIT
+    return min(max(seconds, 0), RATE_LIMIT_MAX_WAIT)
 
 
 def _json(response: requests.Response) -> Any:
@@ -210,6 +247,7 @@ class FeedClient:
         self._session = session or requests.Session()
         self._minted = bool(token)
         self._token: str | None = token or None
+        self._last_request: float | None = None
 
     def _fetch_token(self) -> str:
         """Exchange the client credentials for a token bound to the feed.
@@ -245,8 +283,58 @@ class FeedClient:
         logger.debug("data feed: token issued by %s", self.token_url)
         return token
 
+    def _pace(self) -> None:
+        """Wait until ``MIN_REQUEST_INTERVAL`` has passed since the last request."""
+        if self._last_request is not None:
+            wait = MIN_REQUEST_INTERVAL - (monotonic() - self._last_request)
+            if wait > 0:
+                sleep(wait)
+        self._last_request = monotonic()
+
+    def _send(self, url: str, params: dict[str, str]) -> requests.Response:
+        """GET one page, paced, waiting out each 429 up to ``RATE_LIMIT_RETRIES``.
+
+        Args:
+            url: The feed URL.
+            params: Query parameters.
+
+        Returns:
+            The first answer that is not a 429, or the last 429.
+
+        Raises:
+            FeedError: The request could not be made.
+
+        """
+        retries = 0
+        while True:
+            self._pace()
+            try:
+                response = self._session.get(
+                    url,
+                    params=params,
+                    headers={"Authorization": f"Bearer {self._token}"},
+                    timeout=REQUEST_TIMEOUT,
+                )
+            except requests.RequestException as exc:
+                raise FeedError(f"GET {url} failed: {exc}") from exc
+            if response.status_code != 429 or retries == RATE_LIMIT_RETRIES:
+                return response
+            retries += 1
+            wait = _retry_after(response)
+            logger.warning(
+                "data feed: %s is rate limited; waiting %ss (retry %d of %d)",
+                url,
+                wait,
+                retries,
+                RATE_LIMIT_RETRIES,
+            )
+            sleep(wait)
+
     def _get(self, url: str, params: dict[str, str]) -> dict[str, Any]:
         """GET one page, renewing the token once if it has expired.
+
+        Rate limiting is ``_send``'s: a 429 that outlasts its retries is
+        refused here like any other non-200.
 
         Args:
             url: The feed URL.
@@ -264,15 +352,7 @@ class FeedClient:
         for attempt in (1, 2):
             if self._token is None:
                 self._token = self._fetch_token()
-            try:
-                response = self._session.get(
-                    url,
-                    params=params,
-                    headers={"Authorization": f"Bearer {self._token}"},
-                    timeout=REQUEST_TIMEOUT,
-                )
-            except requests.RequestException as exc:
-                raise FeedError(f"GET {url} failed: {exc}") from exc
+            response = self._send(url, params)
             if response.status_code == 401 and self._minted:
                 raise FeedError(
                     f"GET {url} refused the feed token: it has expired or been "

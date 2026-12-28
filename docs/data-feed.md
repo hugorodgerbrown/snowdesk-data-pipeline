@@ -1,8 +1,8 @@
 ---
 name: data-feed
-description: Data feed /api/data/v1/ + v2, from/to windows, service clients, pull_reference_data, pull_production_data, DATA_FEED_*, mint_feed_token
+description: Data feed /api/data/v1/ + v2, from/to windows, 429 rate limit, service clients, pull_reference_data, pull_production_data, mint_feed_token
 status: current
-last-reviewed: 2026-12-23
+last-reviewed: 2026-12-28
 ---
 
 # The production data feed
@@ -187,6 +187,19 @@ leaves production. The column lists in
 `contract.py` are allowlists too: a new column is not published until
 someone adds it, and `tests/data_feed/test_contract.py` fails until they
 decide.
+
+## Rate limit
+
+One address may make 240 requests a minute (`FEED_RATE` in
+`apps/data_feed/views.py`). Past that the feed answers `429` with
+`Retry-After: 60` and `{"error": "rate_limited"}`, before it looks at the
+token. `FeedClient` stays under the limit by leaving at least 0.3 s
+between requests (`MIN_REQUEST_INTERVAL`, at most 200 a minute). If it
+still gets a 429 it waits for `Retry-After` (capped at 120 s) and asks
+again, up to three times. Before 28 Dec 2026 the limit answered `403
+forbidden`, which looked like a refused token. That day `grid-forecasts`
+(about 780 pages) was walked at about 270 requests a minute, and the
+staging pull failed with it and every feed after it.
 
 ## Authentication: OAuth 2 client credentials
 

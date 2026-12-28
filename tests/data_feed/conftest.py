@@ -17,6 +17,12 @@ FEED = "http://testserver/api/data/v1/"
 
 
 @pytest.fixture(autouse=True)
+def no_pacing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let the feed client send requests back to back; pacing has its own tests."""
+    monkeypatch.setattr("apps.data_feed.client.MIN_REQUEST_INTERVAL", 0)
+
+
+@pytest.fixture(autouse=True)
 def clear_caches() -> None:
     """Clear the cache, where the rate-limit counters live."""
     cache.clear()
