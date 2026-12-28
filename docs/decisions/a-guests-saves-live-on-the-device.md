@@ -1,6 +1,6 @@
 ---
 name: a-guests-saves-live-on-the-device
-description: Guest saving — data:device_saves, data:device_routes, pwaSavedPlaces, pwaSavedRoutes, device_import (SNOW-1760, 1761)
+description: Guest saving — data:device_saves, data:device_routes, pwaSavedPlaces, pwaSavedRoutes, device_import (SNOW-1760 to 1762)
 status: current
 last-reviewed: 2026-12-27
 ---
@@ -62,8 +62,25 @@ one write at a time, the claim and the move.
   trusted, and the reader's name for it is kept.
 - A guest's own rows and a followed link's route are drawn together.
   `data-routes-eligible` says only whether the server has a list to read.
-- Sharing a line and planning a trip go to sign-in. Uploading a file needs an
-  account.
+- Sharing a line and planning a trip go to sign-in.
+
+### GPX files (SNOW-1762)
+
+A file, or a route carried over from the GPX Explorer, is a third kind of row
+in the same store. `routes:device_file` reads it, answers and keeps nothing.
+
+- **The row holds the server's own reading, not the file.** `track` is the
+  parsed route, compressed and signed
+  (`apps/routes/services/device_tracks.py`). Signing in hands it back, and
+  the server accepts only what it signed. It carries a version, because a
+  device may hold one for months.
+- **A file with times is a route until sign-in, then that day's trip.** Trips
+  are an account's. The save message names the day.
+- **One file gives one row and one route or trip.** The track has no
+  timestamp in it, so the device can tell it holds that file already, and the
+  account's own copy is looked for under the user's lock.
+- **A track over 100 km is drawn from its own heights** until it is in an
+  account: a request with no account samples no further.
 
 Trips, observations, alerts and downloads that follow your content still need
 an account: they reach other people, or a phone that is not in your hand.
@@ -83,6 +100,14 @@ a second renderer to keep in step with the first, translated strings and all.
 
 **Why rows are claimed before the first is sent.** On a shared phone, a
 sign-out half way through must not hand one person's places to the next.
+
+**Why the reading and not the file.** A file can be 5 MB and the device may
+hold 25. The GPX Explorer has no file left to give. A GPX written again from
+the thinned line would lose the pauses, so the trip would show the wrong
+moving time.
+
+**Why it is signed.** The track is written to an account without being parsed
+again, so the server must know it wrote it.
 
 ## Consequences
 

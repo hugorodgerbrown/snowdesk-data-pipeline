@@ -5,11 +5,12 @@
  *
  * A row, in the `data:device_routes` store (db.js):
  *
- *   {id, kind, ref, name, points, feature, build, saved_at, claimed_by}
+ *   {id, kind, ref, name, points, track, feature, build, saved_at, claimed_by}
  *
- * `kind` is "tour" (an SAC tour, `ref` its swisstopo uuid) or "line" (drawn
- * on the map, `points` its waypoints). `feature` is the GeoJSON Feature the
- * server describes that tour or line with, so the map, the profile and the
+ * `kind` is "tour" (an SAC tour, `ref` its swisstopo uuid), "line" (drawn on
+ * the map, `points` its waypoints) or "file" (a GPX file, SNOW-1762, `track`
+ * the server's signed reading of it, which nothing here can open). `feature`
+ * is the GeoJSON Feature the server describes the route with, so the map, the profile and the
  * list need nothing else, with or without a signal. `build` is the app
  * version it was described for: "" for a line the server has not seen yet,
  * and a row whose build is not today's is described again.
@@ -22,8 +23,8 @@
   /**
    * @typedef {{type: string, geometry: any, properties: Record<string, any>}} Feature
    * @typedef {{
-   *   id: string, kind: 'tour'|'line', ref: string, name: string,
-   *   points: number[][], feature: Feature, build: string,
+   *   id: string, kind: 'tour'|'line'|'file', ref: string, name: string,
+   *   points: number[][], track?: string, feature: Feature, build: string,
    *   saved_at: number, claimed_by: ?string,
    * }} DeviceRoute
    * @typedef {{id: string, now: number, build: string}} Stamp
@@ -115,6 +116,37 @@
   }
 
   /**
+   * @param {{feature: Feature, track: string}} answer `routes:device_file`'s.
+   * @param {Stamp} stamp
+   * @returns {DeviceRoute}
+   */
+  function fileRow(answer, stamp) {
+    return {
+      id: stamp.id,
+      kind: 'file',
+      ref: '',
+      name: String(answer.feature.properties.name || '').slice(0, NAME_MAX),
+      points: [],
+      track: answer.track,
+      feature: answer.feature,
+      build: stamp.build,
+      saved_at: stamp.now,
+      claimed_by: null,
+    };
+  }
+
+  /**
+   * The row for a file already kept: the server reads one file one way.
+   *
+   * @param {DeviceRoute[]} rows
+   * @param {string} track
+   * @returns {?DeviceRoute}
+   */
+  function heldTrack(rows, track) {
+    return rows.find((row) => row.kind === 'file' && row.track === track) || null;
+  }
+
+  /**
    * The Feature the map draws: the one `routes:geojson` gives an account
    * for the same route, with the row's id for its uuid and `on_device`.
    *
@@ -185,8 +217,13 @@
    * @returns {object}
    */
   function payload(row, account) {
-    const from = row.kind === 'tour' ? { ref: row.ref } : { points: row.points };
-    return { kind: row.kind, name: row.name, account: account, ...from };
+    /** @type {Record<string, object>} */
+    const from = {
+      tour: { ref: row.ref },
+      line: { points: row.points },
+      file: { track: row.track },
+    };
+    return { kind: row.kind, name: row.name, account: account, ...from[row.kind] };
   }
 
   /**
@@ -243,6 +280,8 @@
     heldTour: heldTour,
     tourRow: tourRow,
     lineRow: lineRow,
+    fileRow: fileRow,
+    heldTrack: heldTrack,
     mapFeature: mapFeature,
     feedOf: feedOf,
     renamed: renamed,

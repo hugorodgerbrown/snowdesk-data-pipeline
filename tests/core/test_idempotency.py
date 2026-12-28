@@ -590,6 +590,7 @@ def test_exempt_paths_match_the_urlconf() -> None:
             "public:device_pin_sheet_partial",
             "public:weather_panel_partial",
             "public:avalanche_panel_partial",
+            "routes:device_file",
         )
     )
 

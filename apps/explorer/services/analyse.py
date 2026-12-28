@@ -63,9 +63,8 @@ from django.conf import settings
 from apps.core.durations import split_hours_minutes
 from apps.explorer.services.legs import simplify, timeline
 from apps.regions.services.basemap_tiles import SUPPORTED_AREA_BOUNDS
-from apps.routes.services.drawn import MAX_DRAWN_DISTANCE_M
 from apps.routes.services.gpx import ParsedRoute, parse_gpx
-from apps.routes.services.slope_segments import build_slope_samples
+from apps.routes.services.slope_segments import build_slope_samples, walkable_in_request
 from apps.routes.services.track_render import lift_ranges_of
 from track.day_breakdown import day_breakdown
 from track.render import build_track_render
@@ -361,15 +360,10 @@ def _numbered(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def should_sample(parsed: ParsedRoute, *, outside: bool) -> bool:
     """Return whether the terrain sampler may run on this track.
 
-    The sampler allocates a boundary every 25 m of track before it looks
-    at terrain coverage, so its cost follows the track's length, not its
-    point count. ``parse_gpx`` bounds only the points, and a small file
-    whose points leap across the Alps would allocate tens of millions of
-    boundaries on this anonymous request path. A track longer than the
-    drawn-route budget (``MAX_DRAWN_DISTANCE_M``, the same bound
-    ``route_draw_preview`` keeps), or wholly outside the supported area
-    where there is no terrain model, is drawn from the device's own
-    heights instead.
+    A track too long to walk in the request (``walkable_in_request``, the
+    bound ``route_draw_preview`` keeps), or wholly outside the supported area
+    where there is no terrain model, is drawn from the device's own heights
+    instead.
 
     Args:
         parsed: The parsed file.
@@ -379,7 +373,7 @@ def should_sample(parsed: ParsedRoute, *, outside: bool) -> bool:
         True when sampling is bounded and can find terrain.
 
     """
-    return not outside and parsed.distance_m <= MAX_DRAWN_DISTANCE_M
+    return not outside and walkable_in_request(parsed.distance_m)
 
 
 def analyse_gpx(raw: bytes, min_leg_height_m: float | None = None) -> Analysis:

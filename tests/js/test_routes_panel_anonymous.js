@@ -7,7 +7,7 @@
  * link is a third module instance: test_routes_panel_pending_share.js.
  *
  * window.pwaSavedRoutes is a stub here; test_device_routes.js covers the
- * real one, over IndexedDB. Uploading a file still needs an account.
+ * real one, over IndexedDB, a chosen file's reading among it (SNOW-1762).
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,6 +24,7 @@ document.body.innerHTML = `
           data-route-list-url="/routes/partials/list/?variant=map"
           data-route-rename-url-template="/routes/partials/__UUID__/rename/"></button>
   <div id="route-sheet" hidden></div>
+  <div id="map-sheet-toast" class="hidden"><span data-toast-body></span></div>
   <template id="route-list-template">
     <div>
       <div data-routes-rows><p>Loading your routes…</p></div>
@@ -46,6 +47,12 @@ document.body.innerHTML = `
         <li><button role="menuitem" data-device-route-remove>Delete</button></li>
       </ul>
     </li>
+  </template>
+  <template id="route-confirmation-template">
+    <p>Route saved!</p>
+    <input data-card-name-input>
+    <p data-route-confirmation-notice hidden></p>
+    <div data-route-confirmation-tools hidden><div data-open-tool="edit"></div></div>
   </template>
   <template id="route-device-empty-template"><p>No routes yet</p></template>
   <form id="route-upload-form" hidden>
@@ -71,6 +78,8 @@ window.pwaSavedRoutes = {
     return true;
   }),
   request: vi.fn(async () => new Response(null, { status: 200 })),
+  saveFile: vi.fn(),
+  savePending: vi.fn(),
 };
 await import('../../static/js/routes.js');
 // SNOW-1520: the roundel's tap is Saved's (window.pwaSavedPanel.openAt).
@@ -167,10 +176,14 @@ describe('the signed-out branch', () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
-  it('removes the add CTA — there is nothing behind it yet', () => {
+  it('offers the upload, and opens the picker', () => {
     btn.click();
+    const picker = vi.spyOn(uploadInput, 'click').mockImplementation(() => {});
 
-    expect(sheet.querySelector('[data-panel-add]')).toBeNull();
+    sheet.querySelector('[data-panel-add]').click();
+
+    expect(picker).toHaveBeenCalledTimes(1);
+    picker.mockRestore();
   });
 
   it('never requests the list', () => {
@@ -180,32 +193,58 @@ describe('the signed-out branch', () => {
 
     expect(globalThis.htmx.ajax).not.toHaveBeenCalled();
   });
+});
 
-  it('does not open the file picker even if an add CTA is present', () => {
-    // Belt and braces: the CTA is removed above, but the click handler
-    // guards on eligibility too, so a surface that rendered one anyway
-    // cannot start an upload that would 403.
-    btn.click();
-    const rows = sheet.querySelector('[data-routes-rows]');
-    const cta = document.createElement('button');
-    cta.setAttribute('data-panel-add', '');
-    rows.appendChild(cta);
-    const picker = vi.spyOn(uploadInput, 'click');
+describe('a guest\'s file (SNOW-1762)', () => {
+  const kept1 = { ...row('f-1', 'Morning'), kind: 'file' };
 
-    cta.click();
-
-    expect(picker).not.toHaveBeenCalled();
-    picker.mockRestore();
-  });
-
-  it('uploads nothing if a file somehow reaches the input', () => {
+  /** Choose a file, as the picker's `change` does. */
+  async function choose() {
     Object.defineProperty(uploadInput, 'files', {
       configurable: true,
       value: [new File(['<gpx></gpx>'], 'x.gpx')],
     });
-
     uploadInput.dispatchEvent(new Event('change', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  beforeEach(() => {
+    window.pwaRowFocus = { reveal: vi.fn() };
+  });
+
+  it('is kept on the device, named, and shown on the map', async () => {
+    window.pwaSavedRoutes.saveFile.mockResolvedValue({ status: 'saved', row: kept1, http: 200, notice: 'It becomes your trip.' });
+    const changed = vi.fn();
+    document.addEventListener('snowdesk:routes-changed', changed);
+    btn.click();
+    await choose();
+    document.removeEventListener('snowdesk:routes-changed', changed);
 
     expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(sheet.textContent).toContain('Route saved!');
+    expect(sheet.querySelector('[data-card-name-input]').value).toBe('Morning');
+    const notice = sheet.querySelector('[data-route-confirmation-notice]');
+    expect([notice.hidden, notice.textContent]).toEqual([false, 'It becomes your trip.']);
+    // Edit recording is an account's.
+    expect(sheet.querySelector('[data-route-confirmation-tools]').hidden).toBe(true);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(window.pwaRowFocus.reveal).toHaveBeenCalledWith(
+      expect.objectContaining({ coordinates: [7, 46, 7.1, 46.1] }),
+    );
+  });
+
+  it.each([
+    ['is not a GPX', async () => ({ status: 'refused', http: 400, row: null }), /GPX/],
+    ['is too large', async () => ({ status: 'refused', http: 413, row: null }), /too large/],
+    ['is one too many', async () => ({ status: 'full', http: 200, row: null }), /limit/],
+    ['got no answer', async () => { throw new TypeError('no signal'); }, /Try again/],
+  ])('that %s is a toast, and the list stays', async (_when, answer, words) => {
+    window.pwaSavedRoutes.saveFile.mockImplementation(answer);
+    btn.click();
+    await choose();
+
+    expect(sheet.textContent).not.toContain('Route saved!');
+    expect(document.getElementById('map-sheet-toast').textContent).toMatch(words);
+    expect(sheet.querySelector('[data-routes-rows]')).not.toBeNull();
   });
 });

@@ -179,27 +179,9 @@ Context:
         {# SNOW-1568: NO DURATION AND NO RECORDED DAY. A route is a line; time #}
         {# belongs to the trip it was skied on, so the row is the figures      #}
         {# alone, even for a legacy route that still stores its times.         #}
-        {# SNOW-996: which track of a multi-track upload this is. Only        #}
-        {# route_create passes `track_import`, so re-rendering the row later #}
-        {# (route_list, a rename) drops the line. N counts every track of    #}
-        {# the chosen type in the file, usable or not (Hugo, 2026-11-02), so #}
-        {# an empty first track reads "track 2 of 2". `count` is plural-     #}
-        {# selected even though N > 1 here: other locales have more forms.   #}
-        {% if track_import and track_import.count > 1 %}
-            {% if track_import.position == 1 %}
-                {% blocktrans trimmed count count=track_import.count asvar row_notice %}
-                    Imported the first of {{ count }} track
-                {% plural %}
-                    Imported the first of {{ count }} tracks
-                {% endblocktrans %}
-            {% else %}
-                {% blocktrans trimmed count count=track_import.count with position=track_import.position asvar row_notice %}
-                    Imported track {{ position }} of {{ count }}
-                {% plural %}
-                    Imported track {{ position }} of {{ count }}
-                {% endblocktrans %}
-            {% endif %}
-        {% endif %}
+        {# SNOW-996: which track of a multi-track upload this is            #}
+        {# (TrackImport.notice). Only route_create passes `track_import`, so #}
+        {# re-rendering the row later (route_list, a rename) drops the line. #}
         {% trans "Route name" as rename_label %}
         {# The bbox, only on the map variant. Four indexes off the JSON field    #}
         {# rather than the field itself: the tag formats each ordinate through   #}
@@ -236,7 +218,7 @@ Context:
             {% endif %}
             {% include "includes/_ugc_panel_row.html" with row_id="route-share-"|add:pending_share.token row_target="#route-share-"|add:pending_share.token line_sample="other" route_open=pending_share.token label=row_label label_testid="route-list-row-label" meta=shared_meta focus_target=row_focus_target focus_label=row_focus_label actions_template="routes/partials/_route_row_actions.html" %}
         {% else %}
-            {% include "includes/_ugc_panel_row.html" with row_id="route-"|add:uuid row_target="#route-"|add:uuid line_sample="other" route_open=uuid label=row_label label_testid="route-list-row-label" meta=row_meta notice=row_notice renameable=True rename_label=rename_label focus_target=row_focus_target focus_label=row_focus_label actions_template="routes/partials/_route_row_actions.html" %}
+            {% include "includes/_ugc_panel_row.html" with row_id="route-"|add:uuid row_target="#route-"|add:uuid line_sample="other" route_open=uuid label=row_label label_testid="route-list-row-label" meta=row_meta notice=track_import.notice renameable=True rename_label=rename_label focus_target=row_focus_target focus_label=row_focus_label actions_template="routes/partials/_route_row_actions.html" %}
         {% endif %}
     {% endwith %}
 {% endwith %}

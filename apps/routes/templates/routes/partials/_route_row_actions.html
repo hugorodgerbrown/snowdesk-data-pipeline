@@ -97,10 +97,9 @@ Context:
     pending_upload : bool, optional — SNOW-1542: this row is the session's
                     route carried over from the GPX Explorer. It takes the
                     pending branch, posting to routes:upload_claim (which
-                    reads the session, so the URL carries nothing), and its
-                    signed-out link comes back to the map with the route
-                    framed (``pending_upload_signin_url``).
-    pending_upload_signin_url : str — routes:list's, for that link.
+                    reads the session, so the URL carries nothing). A guest's
+                    Save (``data-route-keep-pending``, SNOW-1762) keeps it on
+                    their device instead.
 {% endcomment %}
 {% if pending_share.is_example %}
     {% comment %}
@@ -173,8 +172,12 @@ Context:
         {% endcomment %}
         {% trans "Sign in to save this route" as claim_signin_label %}
         {% if pending_upload %}
-            {# SNOW-1542: back to the map with the route framed, its Save in view. #}
-            {% include "includes/_button.html" with label=claim_signin_label href=pending_upload_signin_url variant="primary" size="compact" %}
+            {# SNOW-1762: a guest keeps their own file on this device; routes.js #}
+            {# reads the press.                                                 #}
+            {% trans "Save route" as keep_label %}
+            <div data-route-keep-pending>
+                {% include "includes/_button.html" with label=keep_label button_type="button" variant="primary" size="compact" %}
+            </div>
         {% else %}
             {% url 'accounts:sign_in' as claim_signin_url %}
             {% include "includes/_button.html" with label=claim_signin_label href=claim_signin_url variant="primary" size="compact" %}

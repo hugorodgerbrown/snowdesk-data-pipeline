@@ -473,7 +473,7 @@ def _locked_upsert(user: User, area_id: str, defaults: dict[str, Any]) -> HttpRe
     user row serialises them, so the second re-check counts the first
     insert. The lock is on the user because there is no row to lock for an
     area that does not exist yet; this mirrors routes'
-    ``_locked_cap_recheck``. On SQLite (tests) ``FOR UPDATE`` is a silent
+    ``lock_owner``. On SQLite (tests) ``FOR UPDATE`` is a silent
     no-op, so the race itself is argued rather than demonstrated.
 
     Args:

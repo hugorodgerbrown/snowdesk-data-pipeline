@@ -30,8 +30,14 @@ Since SNOW-1562 a track with times is saved as a tour instead, through
 which no cap limits since SNOW-1737
 ([a-trip-is-a-day-a-route-is-a-line](a-trip-is-a-day-a-route-is-a-line.md)).
 
+Since SNOW-1762 a Save needs no account. For a guest it asks
+`routes:device_file` for the track and keeps it on the device, then drops the
+entry by its id with a second request, so an answer that is lost loses
+nothing and a second route carried over meanwhile stays
+([a-guests-saves-live-on-the-device](a-guests-saves-live-on-the-device.md)).
+
 **Why the session.** The visitor is usually signed out on the explorer, and
-the route has to survive the sign-in that a Save needs. A session carries
+the route has to survive a sign-in before the Save. A session carries
 data across `login()`, needs no schema and expires by itself. It is also
 already shared between the two hosts, so the hand-off needs no
 cross-origin POST, no token in a URL and no second request from the browser.

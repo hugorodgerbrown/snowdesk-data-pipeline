@@ -38,7 +38,8 @@ parsed and dropped, as every upload's is; see
 
 **The datetime round trip.** The session uses Django's JSON serializer, and
 ``ParsedRoute.started_at`` / ``finished_at`` are aware datetimes, which JSON
-cannot hold. They are stored as ISO-8601 strings and parsed back on read.
+cannot hold. They are stored as ISO-8601 strings and parsed back on read
+(``device_tracks.track_fields``, which a guest's device shares).
 Anything that does not parse back to the shape this module writes — a
 datetime with no offset among them — reads as no entry, so a stale or
 tampered row never raises halfway through rendering the map page.
@@ -46,14 +47,12 @@ tampered row never raises halfway through rendering the map page.
 
 from __future__ import annotations
 
-import dataclasses
 import logging
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib.sessions.models import Session
@@ -62,6 +61,12 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.routes.models import Route
+from apps.routes.services.device_tracks import (
+    aware,
+    draft_track_route,
+    read_track_fields,
+    track_fields,
+)
 from apps.routes.services.gpx import ParsedRoute
 from apps.routes.services.routes import _assert_under_cap, save_parsed_route
 
@@ -87,9 +92,6 @@ PENDING_UPLOAD_TOKEN = "upload"  # noqa: S105 — an identity, not a secret
 # static/js/route_upload_core.js consumes and strips.
 DEEP_LINK_PARAM = "route_upload"
 
-# The ParsedRoute fields held as ISO-8601 strings in the session.
-_DATETIME_FIELDS = ("started_at", "finished_at")
-
 
 class NoPendingUpload(Exception):
     """Raised when a claim finds no live pending upload in the session."""
@@ -114,44 +116,6 @@ class PendingUpload:
     entry_id: str
 
 
-def _encode(parsed: ParsedRoute) -> dict[str, Any]:
-    """Return a ParsedRoute as JSON-safe fields, datetimes as ISO strings.
-
-    Args:
-        parsed: The parsed track.
-
-    Returns:
-        A dict the JSON session serializer can hold.
-
-    """
-    fields = dataclasses.asdict(parsed)
-    for name in _DATETIME_FIELDS:
-        value = fields[name]
-        fields[name] = value.isoformat() if value is not None else None
-    return fields
-
-
-def _aware(value: object) -> datetime:
-    """Parse one stored ISO-8601 string back to an aware datetime.
-
-    Args:
-        value: What the session held.
-
-    Returns:
-        The aware datetime.
-
-    Raises:
-        ValueError: When the value is not an ISO string with an offset.
-
-    """
-    if not isinstance(value, str):
-        raise ValueError(f"not an ISO string: {value!r}")
-    parsed = datetime.fromisoformat(value)
-    if parsed.tzinfo is None:
-        raise ValueError(f"naive datetime: {value!r}")
-    return parsed
-
-
 def _decode(raw: object) -> PendingUpload:
     """Rebuild a PendingUpload from what the session held.
 
@@ -168,15 +132,6 @@ def _decode(raw: object) -> PendingUpload:
     """
     if not isinstance(raw, dict):
         raise TypeError("entry is not a dict")
-    fields = dict(raw["parsed"])
-    for name in _DATETIME_FIELDS:
-        value = fields[name]
-        fields[name] = None if value is None else _aware(value)
-    if not isinstance(fields.get("points"), list):
-        raise TypeError("points is not a list")
-    bounds = fields.get("bounds")
-    if not isinstance(bounds, list) or len(bounds) != 4:
-        raise TypeError("bounds is not a bbox")
     filename = raw["source_filename"]
     if not isinstance(filename, str):
         raise TypeError("source_filename is not a string")
@@ -186,9 +141,9 @@ def _decode(raw: object) -> PendingUpload:
     return PendingUpload(
         # An unknown or missing field is a TypeError here, which is the
         # stale-shape case this function exists to refuse.
-        parsed=ParsedRoute(**fields),
+        parsed=read_track_fields(raw["parsed"]),
         source_filename=filename,
-        expires_at=_aware(raw["expires_at"]),
+        expires_at=aware(raw["expires_at"]),
         entry_id=entry_id,
     )
 
@@ -201,20 +156,6 @@ def map_url() -> str:
 
     """
     return f"{reverse('public:map')}?{DEEP_LINK_PARAM}=1"
-
-
-def signin_url() -> str:
-    """Return the sign-in URL that comes back to the pending upload.
-
-    The panel row's "Sign in to save this route" and the map rail's both
-    send the visitor here, so signing in lands back on the map with the
-    route framed and its Save in view, rather than on a bare map.
-
-    Returns:
-        ``/accounts/sign-in/?next=/map/%3Froute_upload%3D1``.
-
-    """
-    return f"{reverse('accounts:sign_in')}?{urlencode({'next': map_url()})}"
 
 
 def stash_pending_upload(
@@ -236,7 +177,7 @@ def stash_pending_upload(
     )
     session[PENDING_UPLOAD_SESSION_KEY] = {
         "id": secrets.token_hex(8),
-        "parsed": _encode(parsed),
+        "parsed": track_fields(parsed),
         "source_filename": source_filename,
         "expires_at": expires_at.isoformat(),
     }
@@ -307,26 +248,7 @@ def draft_pending_route(upload: PendingUpload) -> Route:
         A Route instance that has not been written to the database.
 
     """
-    parsed = upload.parsed
-    name_max = Route._meta.get_field("name").max_length or 0
-    filename_max = Route._meta.get_field("source_filename").max_length or 0
-    return Route(
-        name=parsed.name[:name_max],
-        source_filename=upload.source_filename[:filename_max],
-        points=parsed.points,
-        breaks=list(parsed.breaks),
-        distance_m=parsed.distance_m,
-        ascent_m=parsed.ascent_m,
-        descent_m=parsed.descent_m,
-        started_at=parsed.started_at,
-        finished_at=parsed.finished_at,
-        timing=parsed.timing,
-        gpx_element=parsed.element.upper(),
-        gpx_creator=parsed.creator,
-        point_count=parsed.point_count,
-        source_point_count=parsed.source_point_count,
-        bounds=parsed.bounds,
-    )
+    return draft_track_route(upload.parsed, upload.source_filename)
 
 
 def _take_stored_entry(session: "SessionBase", entry_id: str) -> bool:
@@ -366,6 +288,23 @@ def _take_stored_entry(session: "SessionBase", entry_id: str) -> bool:
     row.session_data = session.encode(stored)
     row.save(update_fields=["session_data"])
     return True
+
+
+def release_pending_upload(session: "SessionBase", entry_id: str) -> None:
+    """Let go of an entry a guest's device has kept (SNOW-1762).
+
+    Only that one: another tab may have carried a second route over since
+    the device read the first. It is taken from the stored row alone, and
+    the request's own copy of the session is left unmodified, because saving
+    that copy would write over the second route too.
+
+    Args:
+        session: The request's session.
+        entry_id: The id of the entry the device read.
+
+    """
+    with transaction.atomic():
+        _take_stored_entry(session, entry_id)
 
 
 def claim_pending_upload(

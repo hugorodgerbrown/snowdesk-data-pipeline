@@ -221,10 +221,9 @@ Optional context:
     {# A staff reader may tune the overlays (map_layer_tuning.js). #}
     {% if layer_tuning %}data-layer-tuning{% endif %}
     data-route-claim-url-template="{{ route_claim_url_template }}"
-    {# SNOW-1542: a route carried over from the GPX Explorer saves here,    #}
-    {# and its signed-out link comes back to /map/?route_upload=1.         #}
+    {# SNOW-1542: a route carried over from the GPX Explorer saves here; a  #}
+    {# guest's is kept on their device (SNOW-1762).                        #}
     data-route-upload-claim-url="{{ route_upload_claim_url }}"
-    data-route-upload-signin-url="{{ route_upload_signin_url }}"
     data-routes-upload-eligible="{{ routes_upload_eligible|yesno:'true,false' }}"
     data-routes-signin-url="{{ routes_signin_url }}"
     {# SNOW-1230: the example walkthrough's exit drops the example from the  #}

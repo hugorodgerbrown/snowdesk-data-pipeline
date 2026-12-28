@@ -54,6 +54,7 @@ from apps.core.command_tasks import (
     wait_for_slot,
 )
 from apps.routes.models import Route
+from apps.routes.services.drawn import MAX_DRAWN_DISTANCE_M
 from track.slope_samples import build_slope_samples as walk_slope_samples
 from track.terrain_grid import load_grid
 from track.timing import same_geometry, strip_time
@@ -127,6 +128,25 @@ def partly_unsurveyed(record: dict[str, Any] | None) -> bool:
     if not isinstance(sampled, int | float) or not isinstance(surveyed, int | float):
         return False
     return float(surveyed) < float(sampled)
+
+
+def walkable_in_request(distance_m: float) -> bool:
+    """Return whether a track is short enough to walk while its reader waits.
+
+    The sampler allocates a boundary every 25 m of track before it looks at
+    terrain coverage, so its cost follows the track's length, not its point
+    count. ``parse_gpx`` bounds only the points, and a small file whose points
+    leap across the Alps would allocate tens of millions of boundaries on a
+    request that needs no account. The bound is the drawn route's.
+
+    Args:
+        distance_m: The track's length.
+
+    Returns:
+        True when it may be walked in the request.
+
+    """
+    return distance_m <= MAX_DRAWN_DISTANCE_M
 
 
 def build_slope_samples(

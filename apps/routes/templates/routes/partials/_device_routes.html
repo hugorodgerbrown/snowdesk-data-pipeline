@@ -23,9 +23,13 @@ Context (all from the tag):
         data-preview="{{ urls.preview }}"
         data-tour="{{ urls.tour }}"
         data-tour-terrain="{{ urls.tour_terrain }}"
+        data-file="{{ urls.file }}"
         data-import="{{ urls.import }}"
     ></template>
     <template id="device-routes-strings-template">
         <span data-string="full">{% trans "You've reached your saved-route limit. Delete one to save another." %}</span>
+        {% if on_device %}
+            <span data-string="saved">{% trans "Route saved." %}</span>
+        {% endif %}
     </template>
 {% endif %}

@@ -8,6 +8,8 @@
  *   onDevice()              whether this reader's routes are kept here
  *   saveTour(feature)       keep an SAC tour, once
  *   saveLine(line)          keep a line drawn on the map
+ *   saveFile(file)          keep a GPX file, once (SNOW-1762)
+ *   savePending()           keep the route carried over from the GPX Explorer
  *   list()                  the guest's rows, newest first
  *   remove(id)              drop one
  *   feed(url)               in place of `fetch` for `routes:geojson`
@@ -22,7 +24,11 @@
  *
  * A followed link, and a file carried over from the GPX Explorer, are the
  * session's and not the device's: `#map`'s `data-routes-eligible` says there
- * is one, and `feed` then asks the server too.
+ * is one, and `feed` then asks the server too. Saving the Explorer's takes it
+ * out of the session once the device has it.
+ *
+ * A GPX FILE is read by the server, so saving one needs a signal. The device
+ * keeps the server's signed reading and not the file.
  *
  * DESCRIBED AGAIN. The Feature is what the server drew on the day, for the
  * script of the day. A row described for another version of the app, or not
@@ -49,6 +55,7 @@
 
   const STRINGS = self.pwaStrings.read('device-routes-strings-template', {
     full: "You've reached your saved-route limit. Delete one to save another.",
+    saved: 'Route saved.',
   });
 
   /** @returns {string} The app version a row is described for. */
@@ -102,6 +109,68 @@
   /** @param {any} line `device_routes_core.js` lineRow's. */
   function saveLine(line) {
     return save((stamp) => core.lineRow(line, stamp));
+  }
+
+  /**
+   * Have the server read a file, or something it has read before.
+   *
+   * @param {Record<string, string|File>} fields `routes:device_file`'s.
+   * @returns {Promise<Response>}
+   */
+  function postFile(fields) {
+    const body = new FormData();
+    for (const [name, value] of Object.entries(fields)) body.append(name, value);
+    return fetch(config.file || '', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-CSRFToken': device.csrfToken() },
+      body: body,
+    });
+  }
+
+  /**
+   * @param {Record<string, string|File>} fields
+   * @returns {Promise<{status: 'saved'|'full'|'failed'|'refused', row: any,
+   *   told: boolean, http: number, notice: string, entry: string}>} `http`: the server's
+   *   status, for a file it refused. `notice`: what it says of this one.
+   *   `entry`: the session's name for a pending one.
+   */
+  async function read(fields) {
+    const response = await postFile(fields);
+    if (!response.ok) {
+      return { status: 'refused', row: null, told: false, http: response.status, notice: '', entry: '' };
+    }
+    const answer = await response.json();
+    const saved = await save(
+      (stamp) => core.fileRow(answer, stamp),
+      (rows) => core.heldTrack(rows, answer.track)
+    );
+    return {
+      ...saved,
+      http: response.status,
+      notice: answer.notice || '',
+      entry: answer.entry || '',
+    };
+  }
+
+  /** @param {File} file The chosen .gpx file. */
+  function saveFile(file) {
+    return read({ file: file });
+  }
+
+  /**
+   * Keep the GPX Explorer's route, then say so and let the session's go: that
+   * one by name, since another tab may have carried a second over. One left
+   * behind by a lost request goes by itself within the hour.
+   */
+  async function savePending() {
+    const saved = await read({ pending: '1' });
+    if (!saved.row) return saved;
+    await postFile({ drop: saved.entry }).catch(function () {});
+    window.pwaTelemetry?.emit('map.route.claimed', {});
+    document.dispatchEvent(new CustomEvent(CHANGED, { detail: null }));
+    if (saved.notice || !saved.told) window.MapSheet?.toast(saved.notice || STRINGS.saved);
+    return saved;
   }
 
   // -------------------------------------------------------------------
@@ -209,6 +278,7 @@
    * @returns {Promise<Response>}
    */
   function ask(row) {
+    if (row.kind === 'file') return postFile({ track: row.track });
     if (row.kind === 'line') return postJson(config.preview || '', { points: row.points });
     const url = (config.tour || '').replace('__UUID__', encodeURIComponent(row.ref));
     return fetch(url + '?sample=1', { credentials: 'same-origin' });
@@ -221,7 +291,7 @@
     let changed = false;
     for (const row of (await list()).filter((each) => each.build !== now)) {
       const response = await device.orOffline(ask(row));
-      // A tour that has gone, or a line no longer accepted: what is held
+      // A tour that has gone, or a line or track no longer accepted: what is held
       // is all there will be, so it is not asked about again.
       const gone = response && (response.status === 404 || response.status === 400);
       if (!response || (!response.ok && !gone)) break;
@@ -233,6 +303,18 @@
   }
 
   /**
+   * @param {any} row
+   * @returns {Promise<Response>}
+   */
+  function askTerrain(row) {
+    if (row.kind === 'file') return postFile({ track: row.track, rows: '1' });
+    if (row.kind === 'line') {
+      return postJson(config.preview || '', { points: row.points, rows: true });
+    }
+    return fetch((config.tourTerrain || '').replace('__UUID__', encodeURIComponent(row.ref)));
+  }
+
+  /**
    * The terrain rows behind the point card, for a route kept here.
    *
    * @param {string} id
@@ -241,10 +323,7 @@
   async function terrain(id) {
     const row = (await list()).find((each) => each.id === id);
     if (!row) return [];
-    const asking = row.kind === 'line'
-      ? postJson(config.preview || '', { points: row.points, rows: true })
-      : fetch((config.tourTerrain || '').replace('__UUID__', encodeURIComponent(row.ref)));
-    const response = await asking;
+    const response = await askTerrain(row);
     if (!response.ok) return [];
     const body = await response.json();
     return Array.isArray(body.rows) ? body.rows : [];
@@ -254,13 +333,19 @@
   // Moving into the account
   // -------------------------------------------------------------------
 
+  /** Whether this move made a trip: a file with times is one (SNOW-1762). */
+  let madeTrip = false;
+
   /**
    * @param {Response} response
    * @returns {Promise<string>}
    */
   async function outcome(response) {
     let error = '';
-    if (response.status === 409) {
+    if (response.ok) {
+      const body = await response.clone().json().catch(() => null);
+      madeTrip = madeTrip || body?.trip === true;
+    } else if (response.status === 409) {
       const body = await response.json().catch(() => null);
       error = String(body?.error || '');
     }
@@ -278,6 +363,8 @@
           window.pwaTelemetry?.emit('map.route.device_routes_moved', { count: result.moved });
           document.dispatchEvent(new CustomEvent(CHANGED, { detail: { uploaded: true } }));
         }
+        if (madeTrip) document.dispatchEvent(new CustomEvent('snowdesk:trips-changed'));
+        madeTrip = false;
         if (result.full) device.refused(STRINGS.full);
       },
     });
@@ -286,6 +373,8 @@
     onDevice: () => guest,
     saveTour: saveTour,
     saveLine: saveLine,
+    saveFile: saveFile,
+    savePending: savePending,
     list: list,
     remove: remove,
     feed: feed,

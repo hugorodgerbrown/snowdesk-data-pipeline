@@ -153,7 +153,7 @@ class TestRouteList:
     """The panel lists the pending upload first, with its Save."""
 
     def test_an_anonymous_session_with_one_gets_the_row(self, client: Client) -> None:
-        """The row, keyed on its fixed id, offering sign-in rather than Save."""
+        """The row, keyed on its fixed id, with a Save the device answers."""
         _stash(client)
 
         response = client.get(LIST_URL, **HTMX_HEADERS)
@@ -161,8 +161,9 @@ class TestRouteList:
         assert response.status_code == 200
         body = response.content.decode()
         assert 'id="route-upload-pending"' in body
-        assert "Sign in to save this route" in body
-        assert "next=%2Fmap%2F%3Froute_upload%3D1" in body
+        assert "data-route-keep-pending" in body
+        assert "Save route" in body
+        assert "Sign in to save this route" not in body
         assert 'hx-post="/routes/partials/upload/claim/"' not in body
 
     def test_a_signed_in_visitor_gets_save(self, client: Client) -> None:

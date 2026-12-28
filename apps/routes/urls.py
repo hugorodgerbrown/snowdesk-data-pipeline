@@ -120,6 +120,12 @@ urlpatterns = [
         views.route_device_import,
         name="device_import",
     ),
+    # SNOW-1762: a GPX file read for a guest, who keeps the answer.
+    path(
+        "device/file/",
+        views.route_device_file,
+        name="device_file",
+    ),
     path(
         "drawn/preview/",
         views.route_draw_preview,

@@ -53,6 +53,8 @@ that MAKES a drawn route, and none of the surfaces that read one):
 - ``route_create_drawn`` (POST) — stores the waypoints as a Route.
 - ``route_device_import`` (POST) — SNOW-1761: moves a route a guest kept on
   their device into the account that signs in. Not behind the flag.
+- ``route_device_file`` (POST) — SNOW-1762: reads a GPX file for a guest,
+  who keeps the answer on their device. Writes no row.
 - ``route_gpx`` (GET) — any of the owner's routes as a ``.gpx`` download.
 
 There is no full page here. ``my_routes`` (SNOW-713) rendered
@@ -127,6 +129,7 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.formats import date_format
+from django.utils.translation import gettext
 from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from django_ratelimit.decorators import ratelimit
@@ -143,6 +146,12 @@ from apps.routes.device import (
     parse_route,
 )
 from apps.routes.models import Route, RouteShare, SkiTour
+from apps.routes.services.device_tracks import (
+    BadTrack,
+    decode_track,
+    draft_track_route,
+    encode_track,
+)
 from apps.routes.services.drawn import (
     DrawnRouteError,
     clean_name,
@@ -170,7 +179,7 @@ from apps.routes.services.pending_uploads import (
     claim_pending_upload,
     draft_pending_route,
     pending_upload,
-    signin_url as pending_upload_signin_url,
+    release_pending_upload,
 )
 from apps.routes.services.routes import (
     RouteLimitReached,
@@ -197,13 +206,18 @@ from apps.routes.services.ski_tours import (
     tour_properties,
     tour_slope_samples,
 )
-from apps.routes.services.slope_segments import build_slope_samples
+from apps.routes.services.slope_segments import build_slope_samples, walkable_in_request
 from apps.routes.services.track_render import current_render
 from apps.suunto.services import has_connection as has_suunto_connection, suunto_enabled
 from apps.trips.models import Trip
 from apps.trips.services.pace import own_pace
 from apps.trips.services.trip_naming import place_name
-from apps.trips.services.trips import create_tour, recorded_trip_offers
+from apps.trips.services.trips import (
+    create_tour,
+    keep_recording,
+    recorded_trip_offers,
+    recording_day,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -364,6 +378,12 @@ _DRAW_CREATE_RATE = "10/m"
 # A sign-in moves a device's routes in one after another (SNOW-1761), 25 at
 # most, so this leaves room for the whole of it and a retry.
 _DEVICE_IMPORT_RATE = "60/m"
+
+# SNOW-1762: a file read for a guest, keyed on the client IP. Reading one is
+# an upload's work, so it has an upload's budget; describing again a track
+# that is already on the device has the preview's, since a release has a
+# device ask about every one it holds.
+_DEVICE_FILE_RATE = "10/m"
 
 # Fixed reply for waypoints that cannot make a route. The validation message
 # itself is logged, never returned — the same rule ``route_create`` keeps for
@@ -736,6 +756,66 @@ def _tour_created(
     )
 
 
+class _UploadRefused(Exception):
+    """A posted file that is missing, too large or not a GPX we can read."""
+
+    def __init__(self, message: str, status: int) -> None:
+        """Hold the answer.
+
+        Args:
+            message: What to say; it repeats nothing from the file.
+            status: The HTTP status.
+
+        """
+        super().__init__(message)
+        self.message = message
+        self.status = status
+
+
+def _read_upload(request: HttpRequest) -> tuple[ParsedRoute, str]:
+    """Read the posted GPX file, cheapest check first: presence, size, parse.
+
+    Shared by an account's upload and a guest's (SNOW-1762), so the two take
+    the same files and refuse the same ones.
+
+    Args:
+        request: The multipart POST request.
+
+    Returns:
+        ``(parsed, source_filename)``.
+
+    Raises:
+        _UploadRefused: 400 with no file or an unreadable one, 413 over
+            ``settings.ROUTE_UPLOAD_MAX_BYTES``.
+
+    """
+    upload = request.FILES.get(_UPLOAD_FIELD)
+    if upload is None:
+        raise _UploadRefused("A .gpx file is required.", 400)
+    if upload.size is not None and upload.size > settings.ROUTE_UPLOAD_MAX_BYTES:
+        logger.info(
+            "Route upload rejected: user=%s size=%s exceeds %s bytes",
+            request.user.pk,
+            upload.size,
+            settings.ROUTE_UPLOAD_MAX_BYTES,
+        )
+        raise _UploadRefused(
+            f"That file is too large — the limit is "
+            f"{settings.ROUTE_UPLOAD_MAX_BYTES} bytes.",
+            413,
+        )
+    try:
+        return parse_gpx(upload.read()), upload.name or ""
+    except GPXParseError as exc:
+        # The parser's own message is logged, never returned. It carries
+        # internals a caller has no use for — expat's line/column detail,
+        # and for a rejected entity payload the attacker's own system_id
+        # reflected back — so the response is a fixed string and the
+        # diagnosis lives in the log.
+        logger.info("Route upload rejected: user=%s %s", request.user.pk, exc)
+        raise _UploadRefused(_GPX_REJECTED_MESSAGE, 400) from exc
+
+
 @require_htmx
 @require_POST
 @ratelimit(key="user", rate="10/m", block=False)
@@ -795,44 +875,19 @@ def route_create(request: HttpRequest) -> HttpResponse:
             status=429,
         )
 
-    upload = request.FILES.get(_UPLOAD_FIELD)
-    if upload is None:
-        return HttpResponse("A .gpx file is required.", status=400)
-
-    if upload.size is not None and upload.size > settings.ROUTE_UPLOAD_MAX_BYTES:
-        logger.info(
-            "Route upload rejected: user=%s size=%s exceeds %s bytes",
-            request.user.pk,
-            upload.size,
-            settings.ROUTE_UPLOAD_MAX_BYTES,
-        )
-        return HttpResponse(
-            f"That file is too large — the limit is "
-            f"{settings.ROUTE_UPLOAD_MAX_BYTES} bytes.",
-            status=413,
-        )
-
     try:
-        parsed = parse_gpx(upload.read())
-    except GPXParseError as exc:
-        # The parser's own message is logged, never returned. It carries
-        # internals a caller has no use for — expat's line/column detail,
-        # and for a rejected entity payload the attacker's own system_id
-        # reflected back — so the response is a fixed string and the
-        # diagnosis lives in the log.
-        logger.info("Route upload rejected: user=%s %s", request.user.pk, exc)
-        return HttpResponse(_GPX_REJECTED_MESSAGE, status=400)
+        parsed, source_filename = _read_upload(request)
+    except _UploadRefused as refused:
+        return HttpResponse(refused.message, status=refused.status)
 
     # SNOW-1562: a GPX with times is what was skied, so it becomes a TOUR
     # under Trips and no Route at all, so the routes cap is never consulted
     # for it (and trips have no cap, SNOW-1737).
     if parsed.started_at is not None:
-        return _tour_created(request, request.user, parsed, upload.name or "")
+        return _tour_created(request, request.user, parsed, source_filename)
 
     try:
-        route = save_parsed_route(
-            request.user, parsed, source_filename=upload.name or ""
-        )
+        route = save_parsed_route(request.user, parsed, source_filename=source_filename)
     except RouteLimitReached:
         logger.info("Route create blocked: user=%s hit the cap", request.user.pk)
         return render(request, "routes/partials/_route_limit.html", {}, status=409)
@@ -1081,7 +1136,6 @@ def route_list(request: HttpRequest) -> HttpResponse:
             # of the pending rows, and where its signed-out Save sends the
             # visitor: back to the map with the route framed.
             "pending_upload_route": upload,
-            "pending_upload_signin_url": pending_upload_signin_url(),
             # SNOW-1230: the empty clause offers the example route. Only
             # asked when the clause will render, so a list with rows pays
             # no query for it.
@@ -2293,7 +2347,8 @@ def route_device_import(request: HttpRequest) -> JsonResponse:
         403 — anonymous request; or ``account`` is not who is signed in, for
             a tab left open by the last reader, whose routes these are.
         404 — the SAC tour it was saved from is gone.
-        409 — the account holds ``settings.ROUTES_MAX_PER_USER``.
+        409 — the account holds ``settings.ROUTES_MAX_PER_USER``; never for
+            a file with times.
         429 — over the rate limit: try again later.
 
     Args:
@@ -2301,7 +2356,8 @@ def route_device_import(request: HttpRequest) -> JsonResponse:
             ``account``, the page's ``pwa-user-id``.
 
     Returns:
-        ``{"uuid": …}``, the account's route, or an error.
+        ``{"uuid": …, "trip": …}``, the account's route, or the trip a file
+        with times became; or an error.
 
     """
     if not request.user.is_authenticated:
@@ -2312,7 +2368,7 @@ def route_device_import(request: HttpRequest) -> JsonResponse:
         body = _json_object(request)
         if body.get("account") != request_identity(request):
             return JsonResponse({"error": "another_account"}, status=403)
-        route = import_route(request.user, parse_route(body))
+        kept = import_route(request.user, parse_route(body), keep_recording)
     except DrawnRouteError, BadDeviceRoute:
         return JsonResponse({"error": "invalid_route"}, status=400)
     except UnknownTour:
@@ -2320,7 +2376,145 @@ def route_device_import(request: HttpRequest) -> JsonResponse:
     except RouteLimitReached:
         logger.info("Device route refused: user=%s hit the cap", request.user.pk)
         return JsonResponse({"error": "route_limit_reached"}, status=409)
-    return JsonResponse({"uuid": str(route.uuid)})
+    return JsonResponse({"uuid": str(kept.uuid), "trip": isinstance(kept, Trip)})
+
+
+def _kept_notice(parsed: ParsedRoute) -> str:
+    """Return what a guest should know of the file they are keeping.
+
+    Args:
+        parsed: The parsed file.
+
+    Returns:
+        Which track of several it is, and that one with times becomes a trip;
+        "" for a plain route.
+
+    """
+    lines = [TrackImport(parsed.track_count, parsed.track_position).notice]
+    if parsed.started_at is not None:
+        day = date_format(recording_day(parsed.started_at), "D j M")
+        lines.append(
+            gettext(
+                "Saved on this device as a route. "
+                "When you sign in, it becomes your trip on %(day)s."
+            )
+            % {"day": day}
+        )
+    return " ".join(f"{line.removesuffix('.')}." for line in lines if line)
+
+
+def _device_file_rate(group: str, request: HttpRequest) -> str:
+    """Return the budget of a guest's file: an upload's, or a preview's.
+
+    Args:
+        group: The django-ratelimit group name (unused).
+        request: The current HTTP request.
+
+    Returns:
+        A django-ratelimit rate string. Each rate counts on its own.
+
+    """
+    if _UPLOAD_FIELD in request.FILES or "pending" in request.POST:
+        return _DEVICE_FILE_RATE
+    return _DRAW_PREVIEW_RATE
+
+
+def _device_track(request: HttpRequest) -> tuple[ParsedRoute, str, str]:
+    """Return the track a guest's device asks about, and its file's name.
+
+    Args:
+        request: The POST request ``route_device_file`` takes.
+
+    Returns:
+        ``(parsed, source_filename, entry_id)``. The last names the
+        session's waiting route, and is empty for the other two.
+
+    Raises:
+        _UploadRefused: There is none to read.
+
+    """
+    if "pending" in request.POST:
+        waiting = pending_upload(request.session)
+        if waiting is None:
+            raise _UploadRefused("No route is waiting.", 404)
+        return waiting.parsed, waiting.source_filename, waiting.entry_id
+    if "track" in request.POST:
+        try:
+            return decode_track(request.POST["track"]), "", ""
+        except BadTrack as exc:
+            logger.info("Device track refused: %s", exc)
+            raise _UploadRefused("That track cannot be read.", 400) from exc
+    return *_read_upload(request), ""
+
+
+@require_POST
+@cache_control(private=True, no_store=True)
+@ratelimit(key=_draw_preview_rate_limit_key, rate=_device_file_rate, block=False)
+def route_device_file(request: HttpRequest) -> JsonResponse:
+    """Read a GPX file for a guest, who keeps the answer (SNOW-1762).
+
+    Nothing is written. The device gets the Feature the map draws and the
+    parsed track signed (``services/device_tracks.py``), which it posts to
+    ``route_device_import`` when its reader signs in.
+
+    One of these is posted, as a form:
+
+    * ``file`` — a ``.gpx`` file, read as an account's upload is;
+    * ``pending`` — the route carried over from the GPX Explorer. It stays
+      in the session until the device has kept it. The answer's ``entry``
+      names it, and posting that as ``drop`` takes it out, unless another
+      has replaced it;
+    * ``track`` — one the device holds, to be described again. ``rows``
+      adds the point card's terrain rows.
+
+    The terrain is walked while the reader waits, as a drawn line's is. A
+    track too long for that is drawn from the file's own heights, and is
+    walked once it is in an account.
+
+    Errors:
+        400 — no file, or one that cannot be read.
+        404 — no route is waiting in the session.
+        413 — the file exceeds ``settings.ROUTE_UPLOAD_MAX_BYTES``.
+        429 — rate limit exceeded.
+
+    Args:
+        request: The incoming POST request.
+
+    Returns:
+        ``{"feature", "track", "notice"}`` (``_kept_notice``), ``entry`` for
+        ``pending`` and ``rows`` when asked; ``{}`` for ``drop``.
+
+    """
+    if getattr(request, "limited", False):
+        return JsonResponse({"error": "rate_limit_exceeded"}, status=429)
+    if "drop" in request.POST:
+        release_pending_upload(request.session, request.POST["drop"])
+        return JsonResponse({})
+    try:
+        parsed, source_filename, entry = _device_track(request)
+    except _UploadRefused as refused:
+        return JsonResponse({"error": refused.message}, status=refused.status)
+
+    draft = draft_track_route(parsed, source_filename)
+    # A file that names nothing goes by its own name, as in the routes list.
+    draft.name = draft.name or draft.source_filename
+    if walkable_in_request(parsed.distance_m):
+        draft.slope_samples = build_slope_samples(parsed.points, "device file")
+    logger.info(
+        "Device file read: points=%d sampled=%s",
+        parsed.point_count,
+        draft.slope_samples is not None,
+    )
+    answer: dict[str, Any] = {
+        "feature": _route_feature(draft, {"draft": True}),
+        "track": encode_track(parsed),
+        "notice": _kept_notice(parsed),
+    }
+    if entry:
+        answer["entry"] = entry
+    if "rows" in request.POST:
+        answer["rows"] = current_render(draft)["rows"]
+    return JsonResponse(answer)
 
 
 def _ski_tour_feature_rate(group: str, request: HttpRequest) -> str:

@@ -40,6 +40,20 @@ describe('a row', () => {
     expect(row.feature.properties).toMatchObject({ distance_m: 1300, ascent_m: null, descent_m: null });
   });
 
+  it('of a file keeps the server\'s reading of it', () => {
+    const feature = { ...TOUR, properties: { name: 'Morning', draft: true } };
+    const row = core.fileRow({ feature, track: 'signed', notice: 'x' }, STAMP);
+    expect(row).toEqual({
+      id: 'row-1', kind: 'file', ref: '', name: 'Morning', points: [], track: 'signed',
+      feature, build: 'b1', saved_at: 5, claimed_by: null,
+    });
+    expect(core.heldTrack([row], 'signed')).toBe(row);
+    expect(core.heldTrack([row], 'other')).toBeNull();
+    expect(core.payload(row, 'me')).toEqual({ kind: 'file', track: 'signed', name: 'Morning', account: 'me' });
+    expect(core.mapFeature(row).properties).toMatchObject({ uuid: 'row-1', on_device: true });
+    expect(core.mapFeature(row).properties).not.toHaveProperty('draft');
+  });
+
   it('is found again by its tour', () => {
     const row = core.tourRow(TOUR, STAMP);
     expect(core.heldTour([row], 'sac-1')).toBe(row);

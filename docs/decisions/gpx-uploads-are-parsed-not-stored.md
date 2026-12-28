@@ -60,6 +60,9 @@ the smaller the exposure. Simplification (see `MAX_POINTS` in
   `request.session`, until the visitor saves it or opens another. Still no
   file anywhere
   ([why](a-pending-upload-lives-in-the-session.md)).
+- **A guest's file is kept as its reading, on their device** (SNOW-1762). The
+  server reads it, hands the parsed track back signed, and stores nothing
+  ([why](a-guests-saves-live-on-the-device.md)).
 - An upload that parses is stored; an upload that does not is a 400 with
   nothing kept. There is no "quarantine the bad file and look at it later"
   path, and diagnosing a rejected file means asking the user for it.

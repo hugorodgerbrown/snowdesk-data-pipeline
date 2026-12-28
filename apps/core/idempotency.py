@@ -45,16 +45,16 @@ Design notes
   view, or the claim could not be settled (transient — retry);
   ``{"error": "idempotency_key_reused"}`` for a fingerprint mismatch
   (permanent). The mutation queue classifies on it.
-* Machine endpoints are exempt (SNOW-1169), and a guest's reads of the
-  places on their device (SNOW-1760). ``IDEMPOTENCY_EXEMPT_PATHS``
-  — the MCP endpoint, the OAuth token / register / revoke endpoints and
-  those reads — pass straight through: no reservation, no replay, no
-  ``pwa.idempotency.missing`` log. The MCP endpoint authenticates its
-  bearer token *inside* the view, so the fingerprint's principal is
-  always ``""`` and a replay would hand the cached 200 to anyone holding
-  the key and body — with no token, a revoked one, and past the rate
-  limits. None of these endpoints has a first-party caller that sends
-  the header, so there is nothing to deduplicate there.
+* Machine endpoints are exempt (SNOW-1169), and so are a guest's reads of the
+  places and files on their device (SNOW-1760, SNOW-1762).
+  ``IDEMPOTENCY_EXEMPT_PATHS`` — the MCP endpoint, the OAuth token / register /
+  revoke endpoints and those reads — pass straight through: no reservation, no
+  replay, no ``pwa.idempotency.missing`` log. The MCP endpoint authenticates
+  its bearer token *inside* the view, so the fingerprint's principal is always
+  ``""`` and a replay would hand the cached 200 to anyone holding the key and
+  body — with no token, a revoked one, and past the rate limits. None of these
+  endpoints has a first-party caller that sends the header, so there is nothing
+  to deduplicate there.
 
 The retention window is 24h in ``IDEMPOTENCY_RECORD_TTL_SECONDS``.
 Cleanup of expired rows is not automated in this ticket — the table is
@@ -116,7 +116,9 @@ IDEMPOTENCY_RECORD_TTL_SECONDS: int = 24 * 60 * 60
 # * The device paths and the two panels are reads (SNOW-1760): a guest's
 #   device posts its saved places and the server draws them, storing
 #   nothing. There is nothing to deduplicate, and a kept answer would be
-#   a copy of somebody's places.
+#   a copy of somebody's places. ``/routes/device/file/`` reads a GPX file
+#   for a guest the same way (SNOW-1762), and a kept answer would be their
+#   track.
 #
 # No first-party client sends ``Idempotency-Key`` to any of them, so
 # exempting them loses nothing. Exact matches only — the paths are
@@ -136,6 +138,7 @@ IDEMPOTENCY_EXEMPT_PATHS: frozenset[str] = frozenset(
         "/partials/device-pin-sheet/",
         "/partials/weather-panel/",
         "/partials/avalanche-panel/",
+        "/routes/device/file/",
     }
 )
 

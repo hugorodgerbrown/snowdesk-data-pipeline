@@ -21,9 +21,8 @@
  *   - WHICH SAVE. A pending share's Save posts to the token-templated
  *     routes:share_claim; a pending upload's posts to routes:upload_claim,
  *     which reads the session and names nothing. Signed out, a share sends
- *     the visitor to sign in and back to where they tapped; an upload sends
- *     them to a sign-in URL whose `next` is already `/map/?route_upload=1`,
- *     so the route is framed again once they are in.
+ *     the visitor to sign in and back to where they tapped; an upload is
+ *     kept on their device instead (map.js, SNOW-1762).
  *
  * ## Exports (frozen `self.pwaRouteUploadCore`)
  *
@@ -71,7 +70,6 @@
    * @property {?string} claimTemplate routes:share_claim, on `__TOKEN__`.
    * @property {?string} uploadClaimUrl routes:upload_claim.
    * @property {?string} signinUrl The bare sign-in URL.
-   * @property {?string} uploadSigninUrl Sign-in, `next` back to the upload.
    */
 
   /**
@@ -86,10 +84,7 @@
   function saveUrlsFor(props, urls) {
     const p = props || {};
     if (p.upload === true) {
-      return {
-        claim: urls.uploadClaimUrl || null,
-        signin: urls.uploadSigninUrl || urls.signinUrl || null,
-      };
+      return { claim: urls.uploadClaimUrl || null, signin: urls.signinUrl || null };
     }
     const token = p.token ? String(p.token) : '';
     return {
