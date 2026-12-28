@@ -196,7 +196,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
         {% include "includes/_panel_layer_row.html" with open="saved-downloads" label=row_downloads icon="downloads" only %}
     </div>
     {% trans "Saved items" as saved_help_title %}
-    {% include "public/partials/_subject_help.html" with subject="saved" title=saved_help_title icon_template="includes/_icon_favourite.html" topic="favourites" only %}
+    {% include "public/partials/_subject_help.html" with subject="saved" title=saved_help_title icon_template="includes/_icon_favourite.html" topic="favourites" user=user only %}
 </template>
 {# The words terrain_panel.js assembles. #}
 <template id="terrain-panel-strings-template">

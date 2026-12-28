@@ -5476,6 +5476,18 @@ def test_the_help_leads_to_topics_that_exist() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("signed_in", [True, False])
+def test_the_saved_help_says_where_the_reader_keeps_things(signed_in: bool) -> None:
+    """Places and routes are in an account, or on the device until there is one."""
+    _front, back = _panel_sides(_subject_map(signed_in=signed_in), "saved")
+    kept, other = "Kept in your account.", "Kept on this device until you sign in."
+    if not signed_in:
+        kept, other = other, kept
+    assert back.count(kept) == 2
+    assert other not in back
+
+
+@pytest.mark.django_db
 def test_the_problem_terrain_warning_is_on_the_front() -> None:
     """A warning that matters to a decision is never only on the back."""
     front, _back = _panel_sides(_subject_map(), "avalanche")
