@@ -5578,9 +5578,11 @@ def test_layers_leaves_out_on_a_phone_what_a_panel_switches() -> None:
     menu = html[html.index('id="basemap-menu"') : html.index('id="map-saved-rail"')]
     gated = {}
     for li in re.split(r"(?=<li\b)", menu):
-        key = re.search(r'data-(?:overlay-key|layer-master|layers-open)="([\w-]+)"', li)
-        if key:
-            gated[key.group(1)] = 'data-phone-gate="out"' in li.split(">", 1)[0]
+        found = re.search(
+            r'data-(?:overlay-key|layer-master|layers-open)="([\w-]+)"', li
+        )
+        if found:
+            gated[found.group(1)] = 'data-phone-gate="out"' in li.split(">", 1)[0]
     for key in ("terrain", "ski_touring", "ski_tours", "rest_zones", "routes"):
         assert gated[key], key
     for key in ("ski_summits", "boundaries", "basemap", "favourites", "downloads"):
