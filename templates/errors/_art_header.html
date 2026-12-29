@@ -1,0 +1,13 @@
+{% comment %}
+templates/errors/_art_header.html — Full-bleed drawing and status code at the top of an error card.
+
+Shared by ``errors/page.html`` and ``errors/_standalone.html`` so the two
+renderings of one status cannot drift. The negative margins undo the
+card's ``p-8`` so the drawing runs edge to edge; the card itself carries
+``overflow-hidden`` to clip it to the rounded corners.
+
+Context:
+    page : ``apps.public.errors.ErrorPage`` with a non-empty ``illustration``.
+{% endcomment %}
+<div class="-mx-8 -mt-8 mb-5">{% include page.illustration %}</div>
+<p class="font-mono text-meta text-text-3 tracking-wider mb-1">{{ page.status }}</p>

@@ -23,6 +23,10 @@ to remove. Every child overrides page_meta itself, with sharing=False and
 a comment saying why.
 
 Blocks exposed to child templates:
+    status_art     : optional markup above the heading, inside the card.
+                     The card clips its overflow, so a child can bleed a
+                     drawing to the card's edges with negative margins
+                     (``errors/page.html`` does).
     status_heading : ``<h1>`` text inside the card (required).
     status_body    : body paragraph(s) inside the card (required).
     status_cta     : optional call-to-action slot below the body.  Wrapped
@@ -36,7 +40,8 @@ Blocks exposed to child templates:
 {% block content %}
     <div class="flex min-h-[80vh] items-center justify-center px-4 py-12">
         <div class="w-full max-w-md">
-            {% card padding="p-8" center=True %}
+            {% card padding="p-8" center=True extra="overflow-hidden" %}
+            {% block status_art %}{% endblock %}
             {# The one page heading that cannot use includes/_page_title.html: #}
             {# the copy arrives through {% block status_heading %}, and an       #}
             {# include cannot take a block. Class string kept identical to the   #}

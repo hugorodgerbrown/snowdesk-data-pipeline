@@ -11,7 +11,9 @@ Wired in ``config/urls.py`` as ``handler400`` / ``handler403`` /
   to parse an HTML page to learn it asked for something that isn't there.
 * **Plain text** — for HTMX requests. htmx does not swap a 4xx/5xx response
   by default, so a full page here would be bytes nobody renders; the
-  one-line body is what ``htmx:responseError`` listeners can show.
+  page's body sentence is what ``htmx:responseError`` listeners can show.
+  The body, not the heading: a heading like "Whiteout" is the joke, and
+  says nothing on its own in a toast.
 * **HTML** — everyone else.
 
 The HTML pages come in two kinds, and the split is the point of this module
@@ -74,8 +76,8 @@ _FALLBACK_HTML = (
     "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
     "<meta name='viewport' content='width=device-width, initial-scale=1'>"
     "<title>Error — Snowdesk</title></head><body>"
-    "<h1>Something went wrong</h1>"
-    "<p>Snowdesk couldn't load this page. Try again in a minute.</p>"
+    "<h1>Whiteout</h1>"
+    "<p>Something went wrong at our end.</p>"
     "<p><a href='/'>Go to the homepage</a></p></body></html>"
 )
 
@@ -87,11 +89,16 @@ class ErrorPage:
     Attributes:
         status: The HTTP status code returned.
         slug: Machine-readable error name — the JSON ``error`` value.
-        heading: The page's ``<h1>``; also the HTMX plain-text body.
-        body: One or two sentences under the heading.
+        heading: The page's ``<h1>``.
+        body: One or two sentences under the heading; also the HTMX
+            plain-text body.
         full_site: True when the HTML page renders ``errors/page.html``
             with the request (nav, account menu); False when it is only
             ever rendered context-free.
+        illustration: Template of the line drawing shown across the top of
+            the card, or ``""`` for none. Drawn in ``currentColor`` and the
+            card token, so it follows the theme without any extra assets —
+            the context-free 500 shell can include it too.
 
     """
 
@@ -100,6 +107,7 @@ class ErrorPage:
     heading: str | Promise
     body: str | Promise
     full_site: bool
+    illustration: str = ""
 
 
 ERROR_PAGES: dict[str, ErrorPage] = {
@@ -116,12 +124,10 @@ ERROR_PAGES: dict[str, ErrorPage] = {
     "403": ErrorPage(
         status=403,
         slug="forbidden",
-        heading=_("You don't have access to this page"),
-        body=_(
-            "It may belong to another account. If you have more than one, "
-            "check which one you're signed in with."
-        ),
+        heading=_("Piste closed"),
+        body=_("You don't have access to this page."),
         full_site=True,
+        illustration="errors/_art_403.html",
     ),
     "csrf": ErrorPage(
         status=403,
@@ -136,12 +142,10 @@ ERROR_PAGES: dict[str, ErrorPage] = {
     "404": ErrorPage(
         status=404,
         slug="not_found",
-        heading=_("Page not found"),
-        body=_(
-            "The link may be mistyped or out of date. The map and today's "
-            "bulletins are where you left them."
-        ),
+        heading=_("You're off-piste"),
+        body=_("This page does not exist."),
         full_site=True,
+        illustration="errors/_art_404.html",
     ),
     # SNOW-1404: a retired resort. The page existed and was indexed, so
     # Gone rather than Not Found tells a crawler to drop it for good.
@@ -158,9 +162,10 @@ ERROR_PAGES: dict[str, ErrorPage] = {
     "500": ErrorPage(
         status=500,
         slug="server_error",
-        heading=_("Something went wrong on our side"),
-        body=_("Snowdesk couldn't load this page. Try again in a minute."),
+        heading=_("Whiteout"),
+        body=_("Something went wrong at our end."),
         full_site=False,
+        illustration="errors/_art_500.html",
     ),
 }
 
@@ -294,7 +299,7 @@ def _negotiate(request: HttpRequest, kind: str) -> HttpResponse:
         )
     if _is_htmx(request):
         return HttpResponse(
-            str(page.heading),
+            str(page.body),
             status=page.status,
             content_type="text/plain; charset=utf-8",
         )

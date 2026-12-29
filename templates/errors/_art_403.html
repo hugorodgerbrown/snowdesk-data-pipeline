@@ -1,0 +1,52 @@
+{% comment %}
+templates/errors/_art_403.html — 403 drawing: a roped-off piste with a "closed" sign.
+
+Decorative (``aria-hidden``); the heading carries the meaning. Ink is
+``currentColor`` (``text-text-1``) and the snow is ``fill-card``, so the
+drawing follows the theme. Rendered by ``errors/page.html`` and
+``errors/_standalone.html`` through ``ErrorPage.illustration``.
+{% endcomment %}
+{% load i18n %}
+<svg class="block w-full h-auto text-text-1" viewBox="0 0 300 150" aria-hidden="true" focusable="false">
+    {% include "errors/_art_range.html" %}
+    <path class="fill-card" d="M0 128 Q150 116 300 128 V150 H0Z" />
+    <path d="M0 128 Q150 116 300 128" fill="none" stroke="currentColor" stroke-opacity="0.25" stroke-width="1.5" />
+    <g stroke-linecap="round" stroke-width="3">
+        <path d="M58 132 V66 M242 132 V66" stroke="currentColor" />
+        {# ds-lint-allow: piste-closure orange, SVG fill in a decorative drawing #}
+        <path d="M58 66 V82 M242 66 V82" stroke="#e8590c" />
+    </g>
+    <path d="M58 76 Q150 100 242 76" fill="none" stroke="currentColor" stroke-width="1.5" />
+    {# ds-lint-allow: piste-closure orange, SVG fill in a decorative drawing #}
+    <g fill="#e8590c">
+        <path d="M78 81.5 l6 1.6 l-4 8z" />
+        <path d="M98 86 l6 1.2 l-4.5 8z" />
+        <path d="M118 89 l6 .7 l-5 8z" />
+        <path d="M176 89.4 l6 -.3 l-3.5 8z" />
+        <path d="M196 86.6 l6 -1 l-3 8z" />
+        <path d="M216 82.6 l6 -1.5 l-2.5 8z" />
+    </g>
+    <path d="M150 94 V104" stroke="currentColor" stroke-width="1.5" />
+    {# ds-lint-allow: piste-closure orange, SVG fill in a decorative drawing #}
+    <rect x="128" y="104" width="44" height="26" rx="4" fill="#e8590c" />
+    <text
+        x="150"
+        y="121"
+        text-anchor="middle"
+        class="font-sans font-semibold"
+        font-size="9"
+        fill="white"
+        letter-spacing="0.06em"
+    >
+        {% trans "CLOSED" context "piste sign on the 403 page" %}
+    </text>
+    <g fill="currentColor" opacity="0.35">
+        <circle cx="120" cy="140" r="1.6" />
+        <circle cx="114" cy="146" r="1.6" />
+        <circle cx="128" cy="142" r="1.6" />
+        <circle cx="122" cy="148" r="1.6" />
+    </g>
+    <g stroke="currentColor" stroke-width="3" stroke-linecap="round">
+        <path d="M262 140 L276 100 M282 140 L268 100" />
+    </g>
+</svg>

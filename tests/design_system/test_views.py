@@ -635,7 +635,7 @@ class TestPreview:
         client.force_login(UserFactory.create(is_staff=True))
         response = client.get("/_errors/418/")
         assert response.status_code == 404
-        assert "Page not found" in response.content.decode()
+        assert "You&#x27;re off-piste" in response.content.decode()
 
 
 @pytest.mark.django_db

@@ -21,6 +21,12 @@ for the same status.
     {% include "includes/_page_meta.html" with title=page_title description=page.body sharing=False %}
 {% endblock page_meta %}
 
+{% block status_art %}
+    {% if page.illustration %}
+        {% include "errors/_art_header.html" %}
+    {% endif %}
+{% endblock %}
+
 {% block status_heading %}{{ page.heading }}{% endblock %}
 
 {% block status_body %}{{ page.body }}{% endblock %}
