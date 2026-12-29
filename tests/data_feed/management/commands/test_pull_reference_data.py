@@ -1505,7 +1505,10 @@ def test_tendencies_are_counted_then_copied_once(
     assert _counts()["tendencies_unchanged"] == 1
     assert _written(_counts()) == 0
 
-    SourceTendency.objects.filter(pk=row.pk).update(content_hash="0" * 64)
+    # Not "0" * 64: the factory's first hash is exactly that, so the stale
+    # hash must differ from whatever the served row carries.
+    stale = "f" * 64 if served.content_hash != "f" * 64 else "e" * 64
+    SourceTendency.objects.filter(pk=row.pk).update(content_hash=stale)
     _run("--feeds", "tendencies", "--commit")
     assert _counts()["tendencies_updated"] == 1
     row.refresh_from_db()
