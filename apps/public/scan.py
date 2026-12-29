@@ -21,7 +21,7 @@ The day is the place's region's: tomorrow once tomorrow's bulletin is out
 cells use), today until then. Everything on the page follows that day,
 the weather included (Hugo, 29 Dec 2026: "consistency").
 
-A resort in ``SCAN_MAP_PICTURES`` gets a map card above "Open the map": a
+A resort in ``SCAN_MAP_PICTURES`` gets a map card under its title: a
 fixed picture of the plain terrain map (no conditions: "very complex for a
 new user who hasn't seen the full map", Hugo, 29 Dec 2026) with the day's
 sky and high drawn live at each of the resort's points.
@@ -362,7 +362,7 @@ def _week_snow_cm(row: Weather) -> int | None:
 
 
 def _stated_snow_cm(week: SnowWeek | None) -> int | None:
-    """Return the top point's week as the weather card states it.
+    """Return the lead point's week as the weather card states it.
 
     Args:
         week: The lead point's snow week, or None.
@@ -464,7 +464,7 @@ def build_resort_scan(
         near: Whether it was found from the phone's location.
 
     Returns:
-        The resort's ``ScanBody``: the snow card when its top point's week
+        The resort's ``ScanBody``: the snow card when its lead point's week
         holds ``SCAN_SNOW_MIN_CM`` or more, else the weather card read at
         its Base (the village).
 

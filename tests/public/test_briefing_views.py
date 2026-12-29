@@ -222,10 +222,10 @@ class TestBriefingSlide:
     @freeze_time(NOON)
     def test_cover_led_by_snow(self, scene: Scene) -> None:
         """Snow due: its sentence replaces the problem's, and its chip comes first."""
-        snow_days(scene.top, {0: 8.0, 1: 8.0, 2: 0.0})
+        snow_days(scene.mid, {0: 8.0, 1: 8.0, 2: 0.0})
         html = Client().get(_slide(1)).content.decode()
         assert 'data-briefing-snow-lead="due"' in html
-        assert "12 cm of snow due on Mont Fort today and tomorrow." in html
+        assert "12 cm of snow due on Ruinettes today and tomorrow." in html
         assert "Gliding snow on all but N, NE, NW, below 2,600 m." not in html
         assert html.index("data-briefing-snow-chip") < html.index("Sunshine")
         assert "Next 48 h" in html
@@ -236,7 +236,7 @@ class TestBriefingSlide:
     @freeze_time(NOON)
     def test_cover_without_a_lead_shows_the_week(self, scene: Scene) -> None:
         """Under 10 cm: the problem sentence stays, the week's total is last."""
-        snow_days(scene.top, {1: 3.0, 3: 4.0})
+        snow_days(scene.mid, {1: 3.0, 3: 4.0})
         html = Client().get(_slide(1)).content.decode()
         assert "data-briefing-snow-lead" not in html
         assert "data-briefing-snow-chip" not in html
@@ -256,7 +256,7 @@ class TestBriefingSlide:
     @freeze_time(NOON)
     def test_snow_slide(self, scene: Scene) -> None:
         """Slide 2 draws the card's rows, highest first, and the Zurich update time."""
-        snow_days(scene.top, {1: 3.0, 3: 4.0})
+        snow_days(scene.mid, {1: 3.0, 3: 4.0})
         Weather.objects.update(
             fetched_at=datetime.datetime(2026, 12, 7, 5, 0, tzinfo=datetime.UTC)
         )

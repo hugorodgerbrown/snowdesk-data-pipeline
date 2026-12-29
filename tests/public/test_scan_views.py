@@ -154,14 +154,16 @@ class TestScanPage:
         assert sentence in html
         assert "Mostly small." not in html
 
-    def test_map_card_sits_above_the_button(self, client: Client) -> None:
-        """Verbier's map card links to the map, ahead of "Open the map"."""
+    def test_map_card_sits_under_the_title(self, client: Client) -> None:
+        """Verbier's map card comes straight after the title, before danger."""
         _verbier()
 
         html = _page(client)
 
-        assert html.index('data-testid="scan-map-card"') < html.index(
-            'id="scan-open-map"'
+        assert (
+            html.index('data-testid="scan-title"')
+            < html.index('data-testid="scan-map-card"')
+            < html.index('data-testid="scan-danger-tile"')
         )
         assert "verbier-map" in html
         assert "© swisstopo" in html
