@@ -121,6 +121,25 @@ class TestScanPage:
         assert "Terrain. Conditions. Tours." in html
         assert "BASE point, 1,500" in " ".join(html.split())
 
+    def test_danger_line_names_the_problem_and_where(self, client: Client) -> None:
+        """A typed problem: "Wind slabs, all aspects above 2,000 m."."""
+        _verbier()
+        bulletin = RegionDayRating.objects.get().source_bulletin
+        assert bulletin is not None
+        bulletin.render_model["traits"][0]["problems"][0].update(
+            {
+                "problem_type": "wind_slab",
+                "aspects": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
+                "elevation": {"lower": 2000, "upper": None},
+            }
+        )
+        bulletin.save(update_fields=["render_model"])
+
+        html = _page(client)
+
+        assert "Wind slabs, all aspects above 2,000\u00a0m." in html
+        assert "Weak layers above 2,200 m." not in html
+
     def test_danger_line_is_one_sentence_in_full(self, client: Client) -> None:
         """The first sentence, whole, under the tile and level word."""
         _verbier()
