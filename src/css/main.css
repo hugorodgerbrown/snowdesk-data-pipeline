@@ -3886,3 +3886,12 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
   display: inline-flex;
   flex: 0 0 auto;
 }
+
+/* Faint contour lines behind a static page's header: the sticker page's
+   wordmark and title (Hugo, 29 Dec 2026). One small SVG, drawn in the logo's
+   green at 10% opacity, fading out downwards. Tailwind can't express the
+   mask, so it lives here; other static pages can reuse the class. */
+.contour-band {
+  background: url("../img/contours.svg") right top / cover no-repeat;
+  mask-image: linear-gradient(to bottom, black 55%, transparent);
+}

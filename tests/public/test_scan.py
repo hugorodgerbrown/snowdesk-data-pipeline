@@ -19,10 +19,13 @@ from django.utils import timezone
 
 from apps.bulletins.models import RegionDayRating
 from apps.public.scan import (
+    SCAN_MAP_PICTURES,
     SCAN_NEAR_KM,
     SCAN_SNOW_MIN_CM,
+    MapPicture,
     ScanBody,
     _first_sentence,
+    _map_badges,
     _stated_snow_cm,
     build_region_scan,
     build_resort_scan,
@@ -229,6 +232,69 @@ class TestBuildResortScan:
         body = build_resort_scan(_resort([0.0] * 6), timezone.now(), near=True)
 
         assert body.eyebrow.startswith("Near you · ")
+
+
+class TestMapPicture:
+    """The map card: a picture for Verbier, live badges at its points."""
+
+    def test_verbier_has_the_card(self) -> None:
+        """Verbier's body carries its picture and a badge per point on it."""
+        resort = _resort([0.0] * 6)
+        assert resort.slug == "verbier"
+        picture = SCAN_MAP_PICTURES["verbier"]
+        for link in resort.resort_locations.select_related("location"):
+            link.location.latitude = (picture.north + picture.south) / 2
+            link.location.longitude = (picture.west + picture.east) / 2
+            link.location.save(update_fields=["latitude", "longitude"])
+
+        body = build_resort_scan(resort, timezone.now())
+
+        assert body.map_picture is not None
+        assert body.map_picture["src"] == "img/scan/verbier-map.webp"
+        assert [badge["temp_max_c"] for badge in body.map_picture["badges"]] == [3, 3]
+
+    def test_other_resorts_have_none(self) -> None:
+        """A resort with no picture keeps the plain button."""
+        resort = _resort([0.0] * 6)
+        resort.slug = "zermatt"
+        resort.save(update_fields=["slug"])
+
+        assert build_resort_scan(resort, timezone.now()).map_picture is None
+
+
+class TestMapBadges:
+    """``_map_badges`` places each point by Mercator on the picture."""
+
+    PICTURE = MapPicture(src="x.webp", west=7.0, south=46.0, east=8.0, north=47.0)
+
+    @staticmethod
+    def _point(latitude: float, longitude: float, temp: float | None = 2.6) -> Any:
+        """Return a point whose row sits at a new place."""
+        location = LocationFactory.create(latitude=latitude, longitude=longitude)
+        row = SimpleNamespace(
+            location_id=location.pk, temperature_2m_max=temp, weather_code=0
+        )
+        return {"weather": row}
+
+    def test_centre(self, django_assert_num_queries: Any) -> None:
+        """The middle longitude is 50 %; Mercator puts 46.5° a little low."""
+        points = [self._point(46.5, 7.5)]
+        with django_assert_num_queries(1):
+            (badge,) = _map_badges(points, self.PICTURE)
+        assert badge["left"] == "50.0"
+        assert 50.0 < float(badge["top"]) < 51.0
+        assert badge["temp_max_c"] == 3
+        assert badge["icon"].endswith(".svg")
+
+    def test_off_the_picture_or_no_row(self) -> None:
+        """A point past the edge, with no row or no high gets no badge."""
+        points = [
+            self._point(46.5, 7.01),
+            self._point(46.9, 7.5),
+            self._point(46.5, 7.5, temp=None),
+            {"weather": None},
+        ]
+        assert _map_badges(points, self.PICTURE) == []
 
 
 class TestFirstSentence:

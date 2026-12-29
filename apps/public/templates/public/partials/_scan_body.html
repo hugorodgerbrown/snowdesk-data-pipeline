@@ -1,4 +1,4 @@
-{% load i18n humanize components weather_icons %}
+{% load static i18n humanize components weather_icons %}
 {% comment %}
 public/partials/_scan_body.html — the sticker's scan page body (SNOW-1773).
 
@@ -135,6 +135,46 @@ Context:
                 {% endif %}
                 {% endcard %}
             </section>
+        {% endif %}
+        {% if body.map_picture %}
+            {# The map card (Hugo, 29 Dec 2026): the plain terrain map with   #}
+            {# the day's sky and high just above each point. The button under #}
+            {# it is the link for keyboards and screen readers; the picture is #}
+            {# one more place to tap.                                          #}
+            <a
+                href="{{ body.map_url }}"
+                class="relative mt-2 block aspect-[720/298] overflow-hidden rounded-card border border-border"
+                aria-hidden="true"
+                tabindex="-1"
+                data-testid="scan-map-card"
+            >
+                <img
+                    src="{% static body.map_picture.src %}"
+                    alt=""
+                    class="block h-full w-full"
+                    width="720"
+                    height="298"
+                    loading="lazy"
+                >
+                {% for badge in body.map_picture.badges %}
+                    <span
+                        class="absolute flex -translate-x-1/2 -translate-y-[115%] items-center gap-0.5 rounded-pill bg-card py-0.5 pr-1.5 pl-0.5 text-chip font-semibold text-text-1 shadow-sm"
+                        style="left: {{ badge.left }}%; top: {{ badge.top }}%"
+                        data-testid="scan-map-badge"
+                    >
+                        <img
+                            src="{% weather_icon_url badge.icon %}"
+                            alt=""
+                            class="size-5 {% weather_icon_class %}"
+                            width="20"
+                            height="20"
+                        >
+                        {{ badge.temp_max_c }}°
+                    </span>
+                {% endfor %}
+                <span class="absolute right-1 bottom-1 rounded-sm bg-card/80 px-1 text-caption text-text-3"
+                >© swisstopo</span>
+            </a>
         {% endif %}
         <div class="mt-2 flex flex-col gap-2.5">
             {% trans "Open the map" as open_map_label %}
