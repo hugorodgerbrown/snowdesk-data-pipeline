@@ -1,6 +1,6 @@
 # Page audits
 
-Most recent audit: [2026-12-20](2026-12-20.html)
+Most recent audit: [2026-12-27](2026-12-27.html)
 
 ## Purpose
 
@@ -83,6 +83,7 @@ Sections in order, omitting any that would be empty:
 
 | Date | Baseline | Headline |
 |------|----------|----------|
+| [2026-12-27](2026-12-27.html) | `b741f90` → `15811a5` | One closure (a first visit now gets an intro, N35): Swiss slopes and routes are now rated by a rebuilt avalanche-risk model that Help explains, while the homepage still says "No score and no verdict" and the Terms and colophon never mention it; permanent line links shipped with their Privacy and Help copy, but a link sent for a planned trip starts showing the recording once one is added; Cloudflare is 27 days live with no line in Privacy |
 | [2026-12-20](2026-12-20.html) | `7ec61b6` → `b741f90` | No closures: ALBINA now covers all of Austria and northern Italy and its copy reached Privacy, the Terms, Help and the homepage in the same PR (the map's share description and the bulletin guide were missed), but that edit left Cloudflare, §2g and the Terms' date untouched; the weather page now sits at snowdesk.info/weather/ one admin toggle from readers, with no way back to the site, no Open-Meteo credit and no Help |
 | [2026-12-13](2026-12-13.html) | `b5174b2` → `7ec61b6` | No closures: Privacy and the Terms had no commits, so Cloudflare has been live for 13 days with no line in Privacy, and N32–N34 now share one Backlog ticket; Suunto (send a route to a watch, import workouts as trips) is built behind superuser flags while Privacy, Help and its launch checklist say nothing about it; Your pace shipped with its own Help topic, linked from the Explorer |
 | [2026-12-06](2026-12-06.html) | `18a59f7` → `b5174b2` | Four of last week's findings closed within a day (Privacy §2h, snow alerts in Help and Settings, Stop sharing for a track, trips on the new `/claude/` page); Cloudflare went live on 30 November while Privacy still names two cookies and no edge provider, reader-written place suggestions have no line in Privacy, Help or the Terms, and §2g still says feedback keeps the page it came from |
