@@ -214,10 +214,27 @@ class TestBars:
 
 
 class TestLead:
-    """Top, else the highest point, else the first."""
+    """The ski area's band, else Top, else the highest, else the first."""
+
+    def test_the_ski_area_band_leads(self) -> None:
+        """A point in 2,000-3,000 m leads over a Top above it."""
+        week = _week(
+            _point("base", SNOWY, elevation_m=1500),
+            _point("mid", SNOWY, name="Ruinettes", elevation_m=2177),
+            _point("top", SNOWY, name="Mont Fort", elevation_m=3292),
+        )
+        assert week.lead.name == "Ruinettes"
+
+    def test_the_highest_in_the_band_leads(self) -> None:
+        """Two points in the band: the higher."""
+        week = _week(
+            _point("mid", SNOWY, name="Mid", elevation_m=2100),
+            _point("top", SNOWY, name="Top", elevation_m=2800),
+        )
+        assert week.lead.name == "Top"
 
     def test_top_leads(self) -> None:
-        """The Top point leads even when lower in the list."""
+        """Nothing in the band: the Top point leads even when lower in the list."""
         week = _week(
             _point("base", SNOWY, elevation_m=1500),
             _point("top", SNOWY, name="Mont Fort", elevation_m=3292),

@@ -987,13 +987,13 @@ class TestResortSnowWeek:
         _yesterdays_weather(top, 5.0)
         return resort
 
-    def test_the_card_leads_with_the_tops_week(self) -> None:
-        """52 cm on Mont Fort by the week's last day, from today to +6."""
+    def test_the_card_leads_with_the_ski_areas_week(self) -> None:
+        """Ruinettes, in 2,000-3,000 m, leads over Mont Fort (Hugo, 29 Dec 2026)."""
         content = Client().get(self._verbier().get_absolute_url()).content.decode()
 
         card = _section(content, "snow-week")
         assert 'data-state="snowy"' in card
-        assert _text(_section(card, "snow-week-lead")) == ("50 cm on Mont Fort by Wed")
+        assert _text(_section(card, "snow-week-lead")) == ("12 cm on Ruinettes by Wed")
 
     def test_one_row_per_point_highest_first(self) -> None:
         """Top, Mid, Base, each with its own total."""
@@ -1050,8 +1050,8 @@ class TestResortSnowWeek:
         source = _section(content, "snow-week-source")
         assert "Open-Meteo" in source
         assert "updated 11:00" in source
-        top = resort.resort_locations.get(role="TOP").location
-        assert f'href="{top.get_absolute_url()}"' in source
+        mid = resort.resort_locations.get(role="MID").location
+        assert f'href="{mid.get_absolute_url()}"' in source
 
     def test_a_dry_week_says_no_snow(self) -> None:
         """Under 1 cm at every point reads "No snow forecast this week"."""

@@ -7250,6 +7250,10 @@ _SCAN_MAP_PICTURE: dict[str, Any] = {
 }
 
 
+# The sticker page reads one point, in the ski area's band (Hugo, 29 Dec 2026).
+_SCAN_SNOW = _snow_week([("mid", "Ruinettes", 2177, [0, 0, 3, 14, 19, 0, 2, 4], set())])
+
+
 def _scan_body(**overrides: Any) -> Any:
     """Return a ScanBody for Verbier today, with ``overrides`` applied."""
     from apps.public.scan import ScanBody
@@ -7272,7 +7276,7 @@ SCAN_BODY_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "5 cm or more at the top: snow card, week row, map card",
         "context": {
             "body": _scan_body(
-                snow=_WEEK_SNOWY,
+                snow=_SCAN_SNOW,
                 weather={**_SCAN_WEATHER, "snow_cm": None},
                 map_picture=_SCAN_MAP_PICTURE,
             ),
