@@ -64,6 +64,16 @@ Context:
             Forecast for {{ place }}, {{ km }} km from this place.
         {% endblocktrans %}
     {% endif %}
+{% elif anchor == "you" %}
+    {% if source.elevation_m is not None %}
+        {% blocktrans trimmed with place=source.label height=source.elevation_m km=source.distance_km|floatformat:"-1" %}
+            Forecast for {{ place }} ({{ height }} m), {{ km }} km from you.
+        {% endblocktrans %}
+    {% else %}
+        {% blocktrans trimmed with place=source.label km=source.distance_km|floatformat:"-1" %}
+            Forecast for {{ place }}, {{ km }} km from you.
+        {% endblocktrans %}
+    {% endif %}
 {% elif anchor == "pin" %}
     {% if source.elevation_m is not None %}
         {% blocktrans trimmed with place=source.label height=source.elevation_m km=source.distance_km|floatformat:"-1" %}

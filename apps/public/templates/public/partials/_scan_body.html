@@ -7,7 +7,8 @@ One place on one day: the eyebrow ("Today · Tue 29 Dec", "Tomorrow · …",
 from the bulletin, then the snow card (the week at the resort's top, when
 it holds SCAN_SNOW_MIN_CM or more) or the weather card (the week's snow in
 words when the whole week is known, the week's sky, high and low at the
-village, and the day's 0° level and wind), then "Open the
+village, and the day's 0° level and wind; in a region, the borrowed
+point's name, height and distance, includes/_forecast_source.html), then "Open the
 map" and, on Verbier, "Show me local conditions". public/scan.html renders
 it on load; apps.public.views.scan_local returns it alone, swapped in by
 static/js/scan.js once the phone has given its position.
@@ -114,6 +115,11 @@ Context:
                                 Wind {{ kmh }} km/h {{ from }}
                             {% endblocktrans %}
                         {% endif %}
+                    </p>
+                {% endif %}
+                {% if body.weather.source %}
+                    <p class="mt-2 text-caption text-text-3" data-testid="scan-forecast-source">
+                        {% include "includes/_forecast_source.html" with source=body.weather.source anchor="you" only %}
                     </p>
                 {% endif %}
                 {% endcard %}

@@ -41,8 +41,9 @@ from apps.bulletins.models import RegionDayRating
 from apps.regions.models import MicroRegion, Resort
 from apps.regions.services.point_match import region_for_point
 from apps.weather.models import Weather
-from apps.weather.services.nearest import nearest_forecast
+from apps.weather.services.nearest import NearestForecast, nearest_forecast
 from apps.weather.services.snow_week import SnowWeek, lead_index
+from apps.weather.services.weather_display import following_rows
 from track.geo import haversine_km
 
 from .bulletin_panels import (
@@ -179,23 +180,26 @@ def _danger(region: MicroRegion, day: datetime.date) -> dict[str, Any] | None:
     }
 
 
-def _week_snow_cm(days: list[dict[str, Any]]) -> int | None:
-    """Return the week's snow, in whole centimetres, or None if any day lacks it.
+def _week_snow_cm(row: Weather) -> int | None:
+    """Return a point's week of snow, in whole centimetres, or None if unknown.
+
+    The daily figures are summed unrounded and only the week is rounded, so
+    seven days of 0.4 cm read 3 cm, not none.
 
     Args:
-        days: ``build_week``'s dicts, each with ``snow_cm``.
+        row: The point's row for the day shown; the six after it are read.
 
     Returns:
-        The sum, or None when the week is short or a day has no figure,
-        so the card never says "no snow" about a week it cannot see whole.
+        The rounded sum, or None when the week is short or a day has no
+        figure, so the card never says "no snow" about a week it cannot see
+        whole.
 
     """
-    figures: list[float] = [
-        day["snow_cm"] for day in days if day.get("snow_cm") is not None
-    ]
-    if len(days) < 7 or len(figures) < len(days):
+    figures = [r.snowfall_sum for r in (row, *following_rows(row))]
+    known = [cm for cm in figures if cm is not None]
+    if len(figures) < 7 or len(known) < len(figures):
         return None
-    return round(sum(figures))
+    return round(sum(known))
 
 
 def _stated_snow_cm(week: SnowWeek | None) -> int | None:
@@ -224,6 +228,7 @@ def _weather(
     freezing_level_m: int | None,
     *,
     snow_cm: int | None | Literal[False] = False,
+    source: NearestForecast | None = None,
 ) -> dict[str, Any] | None:
     """Return the weather card for one point's row of the day shown.
 
@@ -233,10 +238,13 @@ def _weather(
         snow_cm: The week's snow as the card should state it (a resort's
             top point), None when unknown, or False (the default) to sum
             this row's own week.
+        source: The borrowed point, when the row is not the place's own
+            (the region fallback), so the card can say where it is from.
 
     Returns:
         ``days`` (the week from the day, ``build_week``'s dicts),
         ``snow_cm`` (the heading's figure, or None for no heading),
+        ``source`` (the borrowed point, or None),
         ``freezing_level_m``, ``wind_kmh`` and ``wind_from``, or None
         without a row.
 
@@ -252,7 +260,8 @@ def _weather(
             }
             for day in days
         ],
-        "snow_cm": _week_snow_cm(days) if snow_cm is False else snow_cm,
+        "snow_cm": _week_snow_cm(row) if snow_cm is False else snow_cm,
+        "source": source,
         "freezing_level_m": freezing_level_m,
         "wind_kmh": (
             round(row.wind_speed_10m_max)
@@ -370,7 +379,7 @@ def build_region_scan(
         day=day,
         danger=_danger(region, day),
         snow=None,
-        weather=_weather(row, freezing),
+        weather=_weather(row, freezing, source=nearest),
         map_url=_map_url(region_id=region.region_id),
     )
 

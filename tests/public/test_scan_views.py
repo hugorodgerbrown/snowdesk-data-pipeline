@@ -230,13 +230,20 @@ class TestScanLocal:
             region_id="CH-9999", name="Far region", boundary=SQUARE
         )
         ResortFactory.create(name="Elsewhere", latitude=47.5, longitude=9.0)
-        location = LocationFactory.create(latitude=46.4, longitude=7.4)
+        location = LocationFactory.create(
+            latitude=46.4, longitude=7.4, name="Col point", elevation_m=2400.0
+        )
+        region.centroid_location = location
+        region.save(update_fields=["centroid_location"])
         WeatherFactory.create(location=location)
 
         html = _local(client, lat="46.45", lon="7.45").content.decode()
 
         assert region.name in html
         assert "#CH-9999" in html
+        assert 'data-testid="scan-forecast-source"' in html
+        assert "(2400 m)" in html or "(2,400 m)" in html
+        assert "km from you." in html
 
     def test_off_the_map(self, client: Client) -> None:
         """Outside every region: Verbier again, in the map's own words."""

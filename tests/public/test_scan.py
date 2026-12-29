@@ -266,9 +266,23 @@ class TestBuildRegionScan:
         assert body.weather is not None
         assert body.weather["freezing_level_m"] == 2500
         assert body.weather["snow_cm"] == 6
+        assert body.weather["source"] is not None
+        assert body.weather["source"].location == location
         assert body.danger is not None
         assert body.map_url.endswith("#CH-4115")
         assert "utm_source=sticker" in body.map_url
+
+    def test_light_snow_is_summed_before_rounding(self) -> None:
+        """Seven days of 0.4 cm are about 3 cm, never "no snow"."""
+        location = LocationFactory.create(latitude=46.2, longitude=7.3)
+        region = MicroRegionFactory.create(centroid_location=location)
+        WeatherFactory.create(location=location, snowfall_sum=0.4)
+        following_days(location, timezone.localdate(), [0] * 6, snow=[0.4] * 6)
+
+        body = build_region_scan(region, 46.2, 7.3, timezone.now())
+
+        assert body.weather is not None
+        assert body.weather["snow_cm"] == 3
 
 
 class TestNearestPlace:
