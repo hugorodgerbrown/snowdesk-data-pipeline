@@ -390,8 +390,33 @@ def _aspects_phrase(aspects: list[str]) -> str:
     }
 
 
+def _metres(value: int) -> str:
+    """Return a height in words that never break: "2,000 m"."""
+    return f"{value:,}\u00a0m"
+
+
+def _bound(elevation: dict[str, Any], side: str) -> str:
+    """Return one end of a height band: a height, the tree line, or ``""``.
+
+    Args:
+        elevation: The render model's parsed elevation.
+        side: ``"lower"`` or ``"upper"``.
+
+    Returns:
+        The end in words, ``""`` when the band is open that side.
+
+    """
+    if elevation.get("treeline") and elevation.get("treeline_side") == side:
+        return _("the tree line")
+    value = elevation.get(side)
+    return _metres(value) if isinstance(value, int) else ""
+
+
 def _height_phrase(elevation: dict[str, Any] | None) -> str:
     """Return a problem's height band: "above 2,000 m", "below the tree line".
+
+    Either end may be CAAML's tree line instead of a height; both ends are
+    kept whichever form each takes.
 
     Args:
         elevation: The render model's parsed elevation, or None.
@@ -402,21 +427,17 @@ def _height_phrase(elevation: dict[str, Any] | None) -> str:
     """
     if not elevation:
         return ""
-    if elevation.get("treeline"):
-        if elevation.get("treeline_side") == "lower":
-            return _("above the tree line")
-        return _("below the tree line")
-    lower, upper = elevation.get("lower"), elevation.get("upper")
-
-    def metres(value: int) -> str:
-        return f"{value:,}\u00a0m"
-
-    if lower is not None and upper is not None:
-        return f"{lower:,}–{metres(upper)}"
-    if lower is not None:
-        return _("above %(m)s") % {"m": metres(lower)}
-    if upper is not None:
-        return _("below %(m)s") % {"m": metres(upper)}
+    low, high = _bound(elevation, "lower"), _bound(elevation, "upper")
+    if isinstance(elevation.get("lower"), int) and isinstance(
+        elevation.get("upper"), int
+    ):
+        return f"{elevation['lower']:,}–{high}"
+    if low and high:
+        return _("from %(low)s to %(high)s") % {"low": low, "high": high}
+    if low:
+        return _("above %(low)s") % {"low": low}
+    if high:
+        return _("below %(high)s") % {"high": high}
     return ""
 
 

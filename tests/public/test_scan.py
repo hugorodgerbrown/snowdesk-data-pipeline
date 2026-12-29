@@ -366,6 +366,45 @@ class TestDangerLine:
         """The board's wording, built from type, aspects and height."""
         assert _danger_line(model) == line
 
+    @pytest.mark.parametrize(
+        ("elevation", "height"),
+        [
+            (
+                {
+                    "lower": None,
+                    "upper": 2600,
+                    "treeline": True,
+                    "treeline_side": "lower",
+                },
+                "from the tree line to 2,600\u00a0m",
+            ),
+            (
+                {
+                    "lower": 1800,
+                    "upper": None,
+                    "treeline": True,
+                    "treeline_side": "upper",
+                },
+                "from 1,800\u00a0m to the tree line",
+            ),
+            (
+                {
+                    "lower": None,
+                    "upper": None,
+                    "treeline": True,
+                    "treeline_side": "upper",
+                },
+                "below the tree line",
+            ),
+        ],
+    )
+    def test_a_tree_line_bound_keeps_the_other(
+        self, elevation: dict[str, Any], height: str
+    ) -> None:
+        """A tree-line bound beside a height keeps both ends."""
+        model = _problems(("wet_snow", _ALL, elevation))
+        assert _danger_line(model) == f"Wet snow, all aspects {height}."
+
     def test_a_repeated_type_is_named_once(self) -> None:
         """Two wind-slab problems give one sentence."""
         model = _problems(
