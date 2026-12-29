@@ -41,6 +41,7 @@ from django.utils import timezone
 from pytest_django.fixtures import Settings
 from waffle.testutils import override_flag
 
+from apps.public.views import SCAN_STICKER_TARGET
 from apps.routes.models import Route
 from apps.trips.services.shares import mint_trip_share
 from tests.factories import (
@@ -139,6 +140,8 @@ def _htmx_pages() -> dict[str, tuple[Client, str]]:
         "explorer_landing": (Client(HTTP_HOST=_EXPLORER_HOST), "/"),
         # SNOW-1670: "Show older" fetches the next twelve months by htmx.
         "suunto_older": (suunto_client, reverse("suunto:older")),
+        # SNOW-1773: "Show me local conditions" swaps the body by htmx.
+        "scan_page": (Client(), SCAN_STICKER_TARGET),
     }
 
 

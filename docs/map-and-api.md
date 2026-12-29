@@ -442,13 +442,24 @@ takes effect on the next visit, with no deploy. The targets are
 `VERBIER_FLIER_HOME_TARGET` and `VERBIER_FLIER_TARGET` in
 `apps/public/views.py`; keep it a 302, since the cards are already printed.
 
-**`/scan` (SNOW-1710)** is the promo QR sticker's address, stuck up in bars in
-any resort and matched in any capitalisation: a never-cached 302
-(`public:scan_sticker`, `apps.public.views.scan_sticker`) to
-`/?utm_source=sticker&utm_medium=print&utm_campaign=stickers-2026`, the
-homepage, so fivebar counts sticker scans apart from the flier. It has no
-switch; the target is `SCAN_STICKER_TARGET` in `apps/public/views.py`, changed
-by a deploy. Keep it a 302, since the stickers are printed.
+**`/scan` (SNOW-1710, SNOW-1773)** is the promo QR sticker's address, stuck up
+in bars in any resort and matched in any capitalisation
+(`public:scan_sticker`, `apps.public.views.scan_sticker`). Without the
+sticker's utm tags it is a never-cached 302 to
+`/scan/?utm_source=sticker&utm_medium=print&utm_campaign=stickers-2026`
+(`SCAN_STICKER_TARGET`), so fivebar counts every scan; with them it renders
+the scan page, cacheable for five minutes. The page shows one place on one
+day, built by `apps/public/scan.py`: Verbier (`SCAN_DEFAULT_RESORT`), its
+region's danger tile and one bulletin line, then the snow card when the top
+point holds 5 cm or more this week, else the weather card; tomorrow once
+tomorrow's bulletin is out. "Open the map" goes to `/map/?resort=<slug>` (or
+`/map/#<region_id>`) with the same tags. "Show me local conditions" asks for
+the phone's position only on tap (`static/js/scan.js`) and swaps in
+`/partials/scan/local/?lat=&lon=` (`public:scan_local`, `require_htmx`,
+private and never stored; coordinates rounded to 0.01°): the nearest live
+resort within 30 km, else the region holding the point, else Verbier with the
+map's own "Off the map" words. Keep `/scan` answering, since the stickers are
+printed.
 
 **Favourites overlay (SNOW-414)**: the Favourites roundel
 (`#favourite-add-btn`) in the bottom-right control column
