@@ -6935,13 +6935,16 @@ body.map-framing #map-legend {
     }
 
     /* The resort and location sheets' save stars (.map-sheet-roundel) take
-       the same 32px, so every sheet's header actions are one size. */
-    [data-detents] :is([data-region-sheet-proxy], .map-sheet-roundel) {
+       the same 32px, so every sheet's header actions are one size. The
+       region sheet's Save and Download are rows of its "…" menu since
+       SNOW-1524 ([data-region-sheet-proxy]), so they are not sized here: a
+       32px box squeezed "Remove from saved places" onto the next row. */
+    [data-detents] .map-sheet-roundel {
         width: 32px;
         height: 32px;
     }
 
-    [data-detents] :is([data-region-sheet-proxy], .map-sheet-roundel) svg {
+    [data-detents] .map-sheet-roundel svg {
         width: 16px;
         height: 16px;
     }

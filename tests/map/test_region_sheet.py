@@ -1289,3 +1289,18 @@ class TestSlopesNoticeKey:
         settings.TERRAIN_CLASS_TILE_URL = _TILES
         region = MicroRegionFactory.create()
         assert _get(client, _key_url(region.region_id.lower())).content == b""
+
+
+def test_the_menu_rows_are_not_sized_as_roundels() -> None:
+    """Save and Download are "…" menu rows (SNOW-1524), not 32px roundels.
+
+    A phone-sheet rule once sized ``[data-region-sheet-proxy]`` 32px square,
+    which squeezed "Remove from saved places" one word per line over the
+    Download row.
+    """
+    css = (Path(settings.BASE_DIR) / "static" / "css" / "map.css").read_text(
+        encoding="utf-8"
+    )
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    rules = re.findall(r"([^{}]+)\{[^{}]*\b(?:width|height):\s*32px", css)
+    assert not [r for r in rules if "data-region-sheet-proxy" in r]
