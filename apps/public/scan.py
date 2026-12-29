@@ -150,24 +150,26 @@ def _map_badges(
 
     Returns:
         One dict per point with today's row whose place falls on the
-        picture: ``icon``, ``temp_max_c``, and ``left`` / ``top`` in per cent
-        of the picture.
+        picture: ``icon``, ``temp_max_c``, ``elevation_m`` and ``left`` /
+        ``top`` in per cent of the picture. The card draws each the way the
+        map's weather layer does (``installWeatherLayer`` in map.js).
 
     """
     top_y = _mercator_y(picture.north)
     span_y = top_y - _mercator_y(picture.south)
-    rows = [
-        point["weather"]
+    shown = [
+        point
         for point in points
         if point["weather"] is not None
         and point["weather"].temperature_2m_max is not None
     ]
     # One query for the points' places: the rows come without them.
     places = Location.objects.only("latitude", "longitude").in_bulk(
-        {row.location_id for row in rows}
+        {point["weather"].location_id for point in shown}
     )
     badges: list[dict[str, Any]] = []
-    for row in rows:
+    for point in shown:
+        row = point["weather"]
         location = places.get(row.location_id)
         if location is None:
             continue
@@ -185,6 +187,7 @@ def _map_badges(
                     weather_code_icon_bucket(row.weather_code), "day"
                 ),
                 "temp_max_c": round(row.temperature_2m_max),
+                "elevation_m": point["elevation_m"],
                 "left": f"{left_pct:.1f}",
                 "top": f"{top_pct:.1f}",
             }

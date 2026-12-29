@@ -3895,3 +3895,27 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
   background: url("../img/contours.svg") right top / cover no-repeat;
   mask-image: linear-gradient(to bottom, black 55%, transparent);
 }
+
+/* A weather station drawn in HTML the way the map's weather layer draws it
+   (installWeatherLayer in static/js/map.js): no box, the condition symbol
+   leading, the temperature beside it, the elevation mark and height under
+   them, dark ink with a white halo. The sizes are the layer's own
+   (WEATHER_TEXT_SIZE 13 px; temperature x1.2, height x0.95; 34 px symbol),
+   so change them together. The sticker page's map card uses it (Hugo,
+   29 Dec 2026: "don't invent a new style"). Tailwind can't express the halo,
+   so it lives here. */
+.map-weather-label {
+  color: var(--color-text-1);
+  font-size: 13px;
+  line-height: 1.15;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 4.4px rgb(255 255 255 / 0.95);
+}
+
+.map-weather-label__temp {
+  font-size: 15.6px;
+}
+
+.map-weather-label__height {
+  font-size: 12.35px;
+}

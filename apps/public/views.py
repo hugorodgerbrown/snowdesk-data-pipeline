@@ -67,6 +67,7 @@ from django.http import (
     HttpResponseRedirect,
 )
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
@@ -165,6 +166,7 @@ from .scan import (
     build_resort_scan,
     default_resort,
     nearest_scan_place,
+    shown_day,
 )
 from .site_environment import PWAEnvironmentIdentity
 from .sitemaps import (
@@ -618,6 +620,47 @@ SCAN_STICKER_TARGET = f"/scan/?{SCAN_TAGS}"
 # (public/base.html) names a signed-in reader, so theirs is never stored.
 _SCAN_PAGE_MAX_AGE = 300
 
+# The page's body is built from a bulletin issued twice a day and forecasts
+# fetched hourly, so it is kept rendered for ten minutes and the request only
+# reads it back (Hugo, 29 Dec 2026: "it essentially loads instantaneously").
+# The key names the release, so a deploy shows its own templates at once, and
+# the shown day, so the evening bulletin turns the page to tomorrow at once.
+_SCAN_BODY_CACHE_SECONDS = 600
+
+
+def _cached_scan_body(resort: Resort, now: datetime.datetime) -> str:
+    """Return the scan page's body for a resort, rendered, from the cache.
+
+    Args:
+        resort: The resort, with ``region`` and ``location`` loaded.
+        now: The current time.
+
+    Returns:
+        ``public/partials/_scan_body.html`` rendered for the resort, built
+        afresh only when the cache has no copy for this release, language,
+        date and shown day.
+
+    """
+    today = timezone.localdate(now)
+    key = ":".join(
+        [
+            "scan-body:v1",
+            settings.RELEASE_VERSION,
+            get_language() or "",
+            resort.slug,
+            today.isoformat(),
+            shown_day(resort.region, today).isoformat(),
+        ]
+    )
+    html: str | None = cache.get(key)
+    if html is None:
+        html = render_to_string(
+            "public/partials/_scan_body.html",
+            {"body": build_resort_scan(resort, now), "show_locate": True},
+        )
+        cache.set(key, html, _SCAN_BODY_CACHE_SECONDS)
+    return html
+
 
 def scan_sticker(request: HttpRequest) -> HttpResponseBase:
     """Render the sticker's scan page: one place's conditions on one screen.
@@ -642,12 +685,13 @@ def scan_sticker(request: HttpRequest) -> HttpResponseBase:
         add_never_cache_headers(response)
         return response
     resort = default_resort()
-    body = build_resort_scan(resort, timezone.now()) if resort is not None else None
+    body_html = _cached_scan_body(resort, timezone.now()) if resort is not None else ""
     response = render(
         request,
         "public/scan.html",
         {
-            "body": body,
+            "body": None,
+            "body_html": body_html,
             "show_locate": True,
             "local_url": reverse("public:scan_local"),
         },

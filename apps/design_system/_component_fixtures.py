@@ -7241,11 +7241,24 @@ _SCAN_MAP_PICTURE: dict[str, Any] = {
         {
             "icon": "partly_cloudy-day.svg",
             "temp_max_c": 3,
+            "elevation_m": 1494,
             "left": "33.8",
             "top": "32.7",
         },
-        {"icon": "clear-day.svg", "temp_max_c": 1, "left": "49.2", "top": "43.0"},
-        {"icon": "clear-day.svg", "temp_max_c": -6, "left": "89.0", "top": "66.9"},
+        {
+            "icon": "clear-day.svg",
+            "temp_max_c": 1,
+            "elevation_m": 2177,
+            "left": "49.2",
+            "top": "43.0",
+        },
+        {
+            "icon": "clear-day.svg",
+            "temp_max_c": -6,
+            "elevation_m": 3292,
+            "left": "89.0",
+            "top": "66.9",
+        },
     ],
 }
 
