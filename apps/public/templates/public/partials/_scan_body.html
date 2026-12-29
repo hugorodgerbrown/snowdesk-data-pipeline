@@ -41,35 +41,38 @@ Context:
             {% trans "Your location is outside the mapped regions." as offmap_body %}
             {% include "includes/_overlay_banner.html" with variant="floating" static=True id="scan-offmap" icon="location-off" title=offmap_title title_id="scan-offmap-title" body=offmap_body %}
         {% endif %}
-        {% card padding="p-4" extra="flex items-center gap-4" %}
+        {% card padding="p-4" %}
         {% if body.danger %}
-            {% include "includes/_danger_tile.html" with day_rating=body.danger.day_rating decorative=True testid="scan-danger-tile" only %}
-            <div class="min-w-0">
+            <div class="flex items-center gap-3">
+                {% include "includes/_danger_tile.html" with day_rating=body.danger.day_rating decorative=True testid="scan-danger-tile" only %}
                 <p class="text-lg font-semibold text-text-1" data-testid="scan-danger-label">
                     <span class="sr-only">{{ body.danger.region_name }}:</span>
                     {{ body.danger.label }}
                 </p>
-                {% if body.danger.summary %}
-                    <p class="line-clamp-2 text-sm leading-prose text-text-2" data-testid="scan-danger-summary">
-                        {{ body.danger.summary }}
-                    </p>
-                {% endif %}
             </div>
+            {% if body.danger.summary %}
+                <p class="mt-3 text-sm leading-prose text-text-2" data-testid="scan-danger-summary">
+                    {{ body.danger.summary }}
+                </p>
+            {% endif %}
         {% else %}
-            {% include "includes/_danger_tile_empty.html" %}
-            <p class="text-sm text-text-2" data-testid="scan-danger-none">
-                {% trans "No bulletin available on this date" %}
-            </p>
+            <div class="flex items-center gap-3">
+                {% include "includes/_danger_tile_empty.html" %}
+                <p class="text-sm text-text-2" data-testid="scan-danger-none">
+                    {% trans "No bulletin available on this date" %}
+                </p>
+            </div>
         {% endif %}
         {% endcard %}
         {% if body.snow %}
             <section data-testid="scan-snow">
                 {% card padding="px-4 py-5" %}
-                {% include "includes/_snow_week_chart.html" with snow_week=body.snow only %}
+                {% include "includes/_snow_week_chart.html" with snow_week=body.snow single=True hide_key=body.snow_hide_key only %}
                 {% endcard %}
             </section>
-        {% elif body.weather %}
-            <section data-testid="scan-weather">
+        {% endif %}
+        {% if body.weather %}
+            <section data-testid="{% if body.snow %}scan-week{% else %}scan-weather{% endif %}">
                 {% card padding="p-4" %}
                 {% if body.weather.snow_cm is not None %}
                     <p class="mb-3 text-lg font-semibold text-text-1" data-testid="scan-weather-snow">
@@ -102,7 +105,7 @@ Context:
                         </li>
                     {% endfor %}
                 </ol>
-                {% if body.weather.freezing_level_m is not None or body.weather.wind_kmh is not None %}
+                {% if not body.snow and body.weather.freezing_level_m is not None or not body.snow and body.weather.wind_kmh is not None %}
                     <p class="mt-3 border-t border-border pt-2 text-sm text-text-2" data-testid="scan-weather-line">
                         {% if body.weather.freezing_level_m is not None %}
                             {% blocktrans with m=body.weather.freezing_level_m|intcomma trimmed %}
@@ -121,13 +124,21 @@ Context:
                     <p class="mt-2 text-caption text-text-3" data-testid="scan-forecast-source">
                         {% include "includes/_forecast_source.html" with source=body.weather.source anchor="you" only %}
                     </p>
+                {% elif body.weather.place %}
+                    <p
+                        class="mt-2 border-t border-border pt-2 text-caption text-text-3"
+                        data-testid="scan-weather-place"
+                    >
+                        {{ body.weather.place }}{% if body.weather.elevation_m is not None %},
+                            {{ body.weather.elevation_m|intcomma }}&nbsp;m{% endif %}
+                    </p>
                 {% endif %}
                 {% endcard %}
             </section>
         {% endif %}
         <div class="mt-2 flex flex-col gap-2.5">
             {% trans "Open the map" as open_map_label %}
-            {% include "includes/_button.html" with label=open_map_label href=body.map_url full_width=True button_id="scan-open-map" only %}
+            {% include "includes/_button.html" with label=open_map_label href=body.map_url full_width=True button_id="scan-open-map" extra_classes="text-center" only %}
             {% if show_locate %}
                 {% trans "Show me local conditions" as locate_label %}
                 {% include "includes/_button.html" with label=locate_label variant="secondary" button_type="button" full_width=True button_id="scan-locate" data_action="scan-locate" only %}

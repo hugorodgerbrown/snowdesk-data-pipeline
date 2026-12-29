@@ -74,16 +74,20 @@ def _round(value: float | None) -> int | None:
     return round(value) if value is not None else None
 
 
-def danger_summary(render_model: dict[str, Any]) -> str:
+def danger_summary(
+    render_model: dict[str, Any], *, max_chars: int | None = _SUMMARY_MAX_CHARS
+) -> str:
     """Return the one-line danger summary the widget shows under the level.
 
     The first avalanche problem's comment, in the provider's editorial order
     (``traits[].problems[]``), is the forecaster's own one-line reason for
     the level. A bulletin naming no problem falls back to the snowpack
-    paragraph. Either is plain text, trimmed to ``_SUMMARY_MAX_CHARS``.
+    paragraph. Either is plain text, trimmed to ``max_chars``.
 
     Args:
         render_model: The source bulletin's stored render model.
+        max_chars: The widget's length limit; None returns the text whole,
+            for a caller that cuts it at a sentence instead (the sticker page).
 
     Returns:
         The summary, or ``""`` when the bulletin has neither.
@@ -101,8 +105,8 @@ def danger_summary(render_model: dict[str, Any]) -> str:
         prose = render_model.get("prose") or {}
         text = plain_text(prose.get("snowpack_structure"))
     text = " ".join(text.split())
-    if len(text) > _SUMMARY_MAX_CHARS:
-        text = text[: _SUMMARY_MAX_CHARS - 1].rstrip() + "…"
+    if max_chars is not None and len(text) > max_chars:
+        text = text[: max_chars - 1].rstrip() + "…"
     return text
 
 

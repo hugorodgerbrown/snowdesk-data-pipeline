@@ -99,6 +99,11 @@ class TestDangerSummary:
         assert len(summary) <= 280
         assert summary.endswith("…")
 
+    def test_no_limit_keeps_the_text_whole(self) -> None:
+        """With max_chars=None the text comes back untrimmed."""
+        summary = danger_summary(_render_model(comment="word " * 200), max_chars=None)
+        assert summary == ("word " * 200).strip()
+
     def test_empty_model(self) -> None:
         """An empty render model gives an empty summary."""
         assert danger_summary({}) == ""

@@ -21,6 +21,8 @@ from apps.bulletins.models import RegionDayRating
 from apps.public.scan import (
     SCAN_NEAR_KM,
     SCAN_SNOW_MIN_CM,
+    ScanBody,
+    _first_sentence,
     _stated_snow_cm,
     build_region_scan,
     build_resort_scan,
@@ -156,7 +158,11 @@ class TestBuildResortScan:
 
         assert SCAN_SNOW_MIN_CM == 5
         assert body.snow is not None
-        assert body.weather is None
+        assert body.weather is not None
+        assert body.weather["snow_cm"] is None
+        assert body.weather["place"] == "BASE point"
+        assert body.weather["elevation_m"] == 1500
+        assert body.snow_hide_key is True
         assert [p.role for p in body.snow.points] == ["top"]
         assert body.snow.lead.total == 5
 
@@ -223,6 +229,49 @@ class TestBuildResortScan:
         body = build_resort_scan(_resort([0.0] * 6), timezone.now(), near=True)
 
         assert body.eyebrow.startswith("Near you · ")
+
+
+class TestFirstSentence:
+    """The danger line is the bulletin's first sentence, whole."""
+
+    @pytest.mark.parametrize(
+        ("text", "first"),
+        [
+            (
+                "Wind slabs on north slopes. Mostly medium-sized.",
+                "Wind slabs on north slopes.",
+            ),
+            ("One sentence only.", "One sentence only."),
+            ("No stop at all", "No stop at all"),
+            ("Above 2,200 m. Then more.", "Above 2,200 m."),
+        ],
+    )
+    def test_first_sentence(self, text: str, first: str) -> None:
+        """Cut at the first stop followed by a space; 2,200 is not a stop."""
+        assert _first_sentence(text) == first
+
+
+class TestSnowKey:
+    """The colour key shows only when a bar is yesterday's."""
+
+    @pytest.mark.parametrize(("fell", "hidden"), [(True, False), (False, True)])
+    def test_key(self, fell: bool, hidden: bool) -> None:
+        """A solid bar for yesterday keeps the key; none drops it."""
+        days = (
+            SimpleNamespace(kind="fallen", has_bar=fell),
+            SimpleNamespace(kind="forecast", has_bar=True),
+        )
+        body = ScanBody(
+            title="Verbier",
+            eyebrow="",
+            day=timezone.localdate(),
+            danger=None,
+            snow=SimpleNamespace(lead=SimpleNamespace(days=days)),  # type: ignore[arg-type]
+            weather=None,
+            map_url="",
+        )
+
+        assert body.snow_hide_key is hidden
 
 
 class TestStatedSnow:
