@@ -119,6 +119,34 @@ class TestScanPage:
         assert "No snow forecast this week" in html
         assert "Freezing level 2,900 m" in html
         assert "Terrain. Conditions. Tours." in html
+        assert "BASE point, 1,500" in " ".join(html.split())
+
+    def test_danger_line_is_one_sentence_in_full(self, client: Client) -> None:
+        """The first sentence, whole, under the tile and level word."""
+        _verbier()
+        bulletin = RegionDayRating.objects.get().source_bulletin
+        assert bulletin is not None
+        bulletin.render_model["traits"][0]["problems"][0]["comment_html"] = (
+            "<p>Wind slabs above 2,200 m are easily released. Mostly small.</p>"
+        )
+        bulletin.save(update_fields=["render_model"])
+
+        html = _page(client)
+
+        assert "Wind slabs above 2,200 m are easily released." in html
+        assert "Mostly small." not in html
+        assert "line-clamp" not in html
+
+    def test_open_the_map_is_centred(self, client: Client) -> None:
+        """The anchor CTA carries text-center, like the button under it."""
+        _verbier()
+
+        html = _page(client)
+
+        anchor = html[
+            html.index('id="scan-open-map"') - 400 : html.index('id="scan-open-map"')
+        ]
+        assert "text-center" in anchor
 
     def test_some_snow_is_stated(self, client: Client) -> None:
         """Under five centimetres: the weather card says how much."""
@@ -138,6 +166,17 @@ class TestScanPage:
 
         assert 'data-testid="scan-snow"' in html
         assert 'data-testid="scan-weather"' not in html
+        # One total, the height in its line, no key with no bar for yesterday.
+        assert html.count('data-testid="snow-week-total"') == 1
+        assert 'data-testid="snow-week-point-total"' not in html
+        assert "(3,292 m)" in html
+        assert "</span>yesterday</span>" not in html
+        # The week's weather at the village, one row under it.
+        assert 'data-testid="scan-week"' in html
+        assert html.count('data-testid="scan-weather-day"') == 7
+        assert 'data-testid="scan-weather-place"' in html
+        assert "BASE point, 1,500" in " ".join(html.split())
+        assert 'data-testid="scan-weather-line"' not in html
 
     def test_buttons_and_script(self, client: Client) -> None:
         """The tagged map link, the locate button, its strings and its script."""

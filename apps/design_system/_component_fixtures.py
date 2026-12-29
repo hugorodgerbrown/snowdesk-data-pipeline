@@ -7224,6 +7224,9 @@ _SCAN_WEATHER = {
         )
     ],
     "snow_cm": 0,
+    "place": "Verbier village",
+    "elevation_m": 1494,
+    "source": None,
     "freezing_level_m": 1900,
     "wind_kmh": 15,
     "wind_from": "NW",
@@ -7249,9 +7252,11 @@ def _scan_body(**overrides: Any) -> Any:
 
 SCAN_BODY_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "Five centimetres or more at the top: the snow card",
+        "caption": "5 cm or more at the top: snow card, the week's weather under it",
         "context": {
-            "body": _scan_body(snow=_WEEK_SNOWY, weather=None),
+            "body": _scan_body(
+                snow=_WEEK_SNOWY, weather={**_SCAN_WEATHER, "snow_cm": None}
+            ),
             "show_locate": True,
         },
     },

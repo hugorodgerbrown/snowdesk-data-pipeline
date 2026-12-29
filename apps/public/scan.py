@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import datetime
 import logging
+import re
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -85,9 +86,11 @@ class ScanBody:
         danger: ``day_rating``, ``label``, ``summary`` and ``region_name``,
             or None when the region has no rating that day.
         snow: The snow card's week (the lead point alone), or None.
-        weather: The weather card's ``days`` (``build_week`` dicts with a
-            ``weekday``),
-            ``freezing_level_m`` and ``wind_kmh`` / ``wind_from``, or None.
+        weather: The week's weather at the village: ``days`` (``build_week``
+            dicts with a ``weekday``), ``place`` and ``elevation_m``,
+            ``snow_cm``, ``freezing_level_m``, ``wind_kmh`` / ``wind_from``
+            and ``source``, or None. Under a snow card it is drawn as one
+            row (SNOW-1773, Hugo 29 Dec); alone it is the weather card.
         map_url: Where "Open the map" goes.
 
     """
@@ -99,6 +102,19 @@ class ScanBody:
     snow: SnowWeek | None
     weather: dict[str, Any] | None
     map_url: str
+
+    @property
+    def snow_hide_key(self) -> bool:
+        """Return whether the snow card leaves out its colour key.
+
+        The key's "yesterday" names the solid bar for snow that has fallen;
+        with no such bar every bar is a forecast and the key says nothing.
+        """
+        if self.snow is None:
+            return True
+        return not any(
+            day.kind == "fallen" and day.has_bar for day in self.snow.lead.days
+        )
 
     def to_string(self) -> str:
         """Return the body in one line, for logs and test failures."""
@@ -155,6 +171,24 @@ def _eyebrow(day: datetime.date, today: datetime.date, *, near: bool) -> str:
     return _("Tomorrow · %(date)s") % {"date": date_text}
 
 
+def _first_sentence(text: str) -> str:
+    """Return the first sentence of the bulletin's line, whole.
+
+    The card shows one sentence in full rather than two lines cut off
+    mid-sentence (Hugo, 29 Dec 2026).
+
+    Args:
+        text: ``danger_summary``'s line.
+
+    Returns:
+        Up to and including the first full stop, question or exclamation
+        mark followed by a space; the whole text when there is none.
+
+    """
+    match = re.search(r"[.!?](?=\s)", text)
+    return text[: match.end()] if match else text
+
+
 def _danger(region: MicroRegion, day: datetime.date) -> dict[str, Any] | None:
     """Return the region's danger for the day, with its one line.
 
@@ -175,7 +209,9 @@ def _danger(region: MicroRegion, day: datetime.date) -> dict[str, Any] | None:
     return {
         "day_rating": day_rating,
         "label": str(bulletin["level_label"]),
-        "summary": danger_summary((source.render_model or {}) if source else {}),
+        "summary": _first_sentence(
+            danger_summary((source.render_model or {}) if source else {})
+        ),
         "region_name": region.name,
     }
 
@@ -229,6 +265,8 @@ def _weather(
     *,
     snow_cm: int | None | Literal[False] = False,
     source: NearestForecast | None = None,
+    place: str = "",
+    elevation_m: int | None = None,
 ) -> dict[str, Any] | None:
     """Return the weather card for one point's row of the day shown.
 
@@ -240,6 +278,8 @@ def _weather(
             this row's own week.
         source: The borrowed point, when the row is not the place's own
             (the region fallback), so the card can say where it is from.
+        place: The resort point's name ("Verbier village"), or "".
+        elevation_m: Its height, or None.
 
     Returns:
         ``days`` (the week from the day, ``build_week``'s dicts),
@@ -262,6 +302,8 @@ def _weather(
         ],
         "snow_cm": _week_snow_cm(row) if snow_cm is False else snow_cm,
         "source": source,
+        "place": place,
+        "elevation_m": elevation_m,
         "freezing_level_m": freezing_level_m,
         "wind_kmh": (
             round(row.wind_speed_10m_max)
@@ -321,20 +363,22 @@ def build_resort_scan(
             and week.lead.total >= SCAN_SNOW_MIN_CM
         ):
             snow = week
-        else:
-            base = next((p for p in points if p["role"] == "base"), points[0])
-            weather = _weather(
-                base["weather"],
-                resort_freezing_level(
-                    [
-                        p["weather"].freezing_level_height
-                        for p in points
-                        if p["weather"] is not None
-                        and p["weather"].freezing_level_height is not None
-                    ]
-                ),
-                snow_cm=_stated_snow_cm(week),
-            )
+        base = next((p for p in points if p["role"] == "base"), points[0])
+        row = base["weather"]
+        weather = _weather(
+            row,
+            resort_freezing_level(
+                [
+                    p["weather"].freezing_level_height
+                    for p in points
+                    if p["weather"] is not None
+                    and p["weather"].freezing_level_height is not None
+                ]
+            ),
+            snow_cm=None if snow is not None else _stated_snow_cm(week),
+            place=(row.location.name or resort.name) if row is not None else "",
+            elevation_m=base["elevation_m"],
+        )
     return ScanBody(
         title=resort.name,
         eyebrow=_eyebrow(day, today, near=near),

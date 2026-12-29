@@ -10,6 +10,11 @@ on one scale. The rules for the bars and states are in _snow_week.html.
 
 Context:
   snow_week — a SnowWeek (apps/weather/services/snow_week.py).
+  single    — optional: one point only (the sticker's scan page, SNOW-1773).
+              Its height joins the lead line and the row's own name and
+              total are left out, so the total is said once.
+  hide_key  — optional: leave out the colour key (the scan page, when no
+              bar is yesterday's).
 {% endcomment %}
 <p class="flex flex-wrap items-baseline gap-x-3 gap-y-1" data-testid="snow-week-lead">
     {% if snow_week.state == "no_snow" %}
@@ -24,9 +29,15 @@ Context:
             {% endblocktrans %}
         </span>
         <span class="text-text-2">
-            {% blocktrans with place=snow_week.lead.name day=snow_week.last_day|date:"D" trimmed %}
-                on {{ place }} by {{ day }}
-            {% endblocktrans %}
+            {% if single and snow_week.lead.elevation_m is not None %}
+                {% blocktrans with place=snow_week.lead.name height=snow_week.lead.elevation_m|intcomma day=snow_week.last_day|date:"D" trimmed %}
+                    on {{ place }} ({{ height }} m) by {{ day }}
+                {% endblocktrans %}
+            {% else %}
+                {% blocktrans with place=snow_week.lead.name day=snow_week.last_day|date:"D" trimmed %}
+                    on {{ place }} by {{ day }}
+                {% endblocktrans %}
+            {% endif %}
         </span>
         {% if snow_week.state == "partial" %}
             <span class="w-full font-mono text-meta text-text-3" data-testid="snow-week-known">
@@ -37,30 +48,32 @@ Context:
         {% endif %}
     {% endif %}
 </p>
-<div class="mt-5 flex flex-col" aria-hidden="true">
+<div class="{% if single %}mt-3{% else %}mt-5{% endif %} flex flex-col" aria-hidden="true">
     {% for point in snow_week.rows %}
         <div
-            class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-3 gap-y-1 border-b border-border py-3 sm:grid-cols-[8rem_minmax(0,1fr)_4rem]"
+            class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-3 gap-y-1 {% if not single %}border-b border-border py-3 sm:grid-cols-[8rem_minmax(0,1fr)_4rem]{% endif %}"
             data-testid="snow-week-row"
             data-role="{{ point.role }}"
         >
-            <div class="min-w-0 sm:pb-6">
-                <div class="truncate font-semibold text-text-1">{{ point.name }}</div>
-                {% if point.elevation_m is not None %}
-                    <div class="font-mono text-meta text-text-3">
-                        {{ point.elevation_m|intcomma }}&nbsp;m
-                    </div>
-                {% endif %}
-            </div>
-            <div class="text-right sm:order-last sm:pb-6" data-testid="snow-week-point-total">
-                {% if point.total_label %}
-                    <span class="text-xl font-semibold text-text-1">{{ point.total_label }}</span>
-                    <span class="text-sm text-text-3">{% translate "cm" %}</span>
-                {% else %}
-                    <span class="text-text-3">—</span>
-                {% endif %}
-            </div>
-            <ol class="col-span-2 grid grid-cols-8 gap-1.5 pt-4 sm:col-span-1">
+            {% if not single %}
+                <div class="min-w-0 sm:pb-6">
+                    <div class="truncate font-semibold text-text-1">{{ point.name }}</div>
+                    {% if point.elevation_m is not None %}
+                        <div class="font-mono text-meta text-text-3">
+                            {{ point.elevation_m|intcomma }}&nbsp;m
+                        </div>
+                    {% endif %}
+                </div>
+                <div class="text-right sm:order-last sm:pb-6" data-testid="snow-week-point-total">
+                    {% if point.total_label %}
+                        <span class="text-xl font-semibold text-text-1">{{ point.total_label }}</span>
+                        <span class="text-sm text-text-3">{% translate "cm" %}</span>
+                    {% else %}
+                        <span class="text-text-3">—</span>
+                    {% endif %}
+                </div>
+            {% endif %}
+            <ol class="col-span-2 grid grid-cols-8 gap-1.5 {% if single %}pt-2{% else %}pt-4 sm:col-span-1{% endif %}">
                 {% for day in point.days %}
                     <li
                         class="flex min-w-0 flex-col items-center"
@@ -99,14 +112,16 @@ Context:
             </ol>
         </div>
     {% endfor %}
-    <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-meta text-text-3">
-        <span class="inline-flex items-center gap-1.5"><span
-                class="inline-block size-2 rounded-sm bg-accent"
-            ></span>{% translate "yesterday" %}</span>
-        <span class="inline-flex items-center gap-1.5"><span
-                class="inline-block size-2 rounded-sm bg-accent/40"
-            ></span>{% translate "forecast" %}</span>
-    </p>
+    {% if not hide_key %}
+        <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-meta text-text-3">
+            <span class="inline-flex items-center gap-1.5"><span
+                    class="inline-block size-2 rounded-sm bg-accent"
+                ></span>{% translate "yesterday" %}</span>
+            <span class="inline-flex items-center gap-1.5"><span
+                    class="inline-block size-2 rounded-sm bg-accent/40"
+                ></span>{% translate "forecast" %}</span>
+        </p>
+    {% endif %}
 </div>
 <ul class="sr-only">
     {% for point in snow_week.rows %}
