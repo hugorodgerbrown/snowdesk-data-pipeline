@@ -760,16 +760,16 @@ class TestSnowLead:
     """Which snow, if any, leads the cover."""
 
     def test_snow_due_leads(self, verbier_day: Scene) -> None:
-        """12 cm in the next 48 hours at the Top: "due"."""
-        snow_days(verbier_day.top, {0: 8.0, 1: 8.0, 2: 0.0})
+        """12 cm in the next 48 hours at the Mid: "due"."""
+        snow_days(verbier_day.mid, {0: 8.0, 1: 8.0, 2: 0.0})
         lead = _briefing(verbier_day).snow_lead
-        assert lead == SnowLead(kind="due", cm=12, place="Mont Fort")
-        assert lead.sentence == "12 cm of snow due on Mont Fort today and tomorrow."
+        assert lead == SnowLead(kind="due", cm=12, place="Ruinettes")
+        assert lead.sentence == "12 cm of snow due on Ruinettes today and tomorrow."
         assert (lead.chip_value, lead.chip_label) == ("12 cm", "Next 48 h")
 
     def test_under_the_threshold_nothing_leads(self, verbier_day: Scene) -> None:
         """Just under 10 cm either side of now leads nothing."""
-        snow_days(verbier_day.top, {-1: 9.0, 0: 1.0, 1: 8.0, 2: 0.0})
+        snow_days(verbier_day.mid, {-1: 9.0, 0: 1.0, 1: 8.0, 2: 0.0})
         briefing = _briefing(verbier_day)
         assert briefing.snow_week is not None
         assert briefing.snow_week.last_48h_cm is not None
@@ -778,38 +778,38 @@ class TestSnowLead:
 
     def test_the_threshold_itself_leads(self, verbier_day: Scene) -> None:
         """Exactly 10 cm due is enough."""
-        snow_days(verbier_day.top, {0: 0.0, 1: 10.0, 2: 0.0})
+        snow_days(verbier_day.mid, {0: 0.0, 1: 10.0, 2: 0.0})
         lead = _briefing(verbier_day).snow_lead
         assert lead is not None
         assert (lead.kind, lead.cm) == ("due", 10)
 
     def test_a_sunny_day_after_snow_is_bluebird(self, verbier_day: Scene) -> None:
         """24 cm yesterday and a sunny Base today."""
-        snow_days(verbier_day.top, {-1: 24.0})
+        snow_days(verbier_day.mid, {-1: 24.0})
         lead = _briefing(verbier_day).snow_lead
-        assert lead == SnowLead(kind="bluebird", cm=24, place="Mont Fort")
-        assert lead.sentence == ("A bluebird day after 24 cm of new snow on Mont Fort.")
+        assert lead == SnowLead(kind="bluebird", cm=24, place="Ruinettes")
+        assert lead.sentence == ("A bluebird day after 24 cm of new snow on Ruinettes.")
         assert lead.chip_label == "Last 48 h"
 
     def test_a_grey_day_after_snow_is_fallen(self, verbier_day: Scene) -> None:
         """The same snow under a cloudy Base."""
         verbier_day.base.weather.update(sunshine_duration=0.0)
-        snow_days(verbier_day.top, {-1: 24.0})
+        snow_days(verbier_day.mid, {-1: 24.0})
         lead = _briefing(verbier_day).snow_lead
         assert lead is not None
         assert lead.kind == "fallen"
-        assert lead.sentence == ("24 cm of new snow on Mont Fort in the last 48 hours.")
+        assert lead.sentence == ("24 cm of new snow on Ruinettes in the last 48 hours.")
 
     def test_fallen_snow_comes_before_snow_due(self, verbier_day: Scene) -> None:
         """Both over 10 cm: the snow that has fallen leads."""
-        snow_days(verbier_day.top, {-1: 24.0, 0: 0.0, 1: 30.0})
+        snow_days(verbier_day.mid, {-1: 24.0, 0: 0.0, 1: 30.0})
         lead = _briefing(verbier_day).snow_lead
         assert lead is not None
         assert (lead.kind, lead.cm) == ("bluebird", 24)
 
     def test_a_past_day_measures_from_its_own_morning(self, verbier_day: Scene) -> None:
         """Two days on, DAY's cover is still "due", not led by snow since."""
-        snow_days(verbier_day.top, {1: 12.0, 2: 0.0})
+        snow_days(verbier_day.mid, {1: 12.0, 2: 0.0})
         with freeze_time("2026-12-09T12:00:00+00:00"):
             lead = _briefing(verbier_day).snow_lead
         assert lead is not None
@@ -826,14 +826,14 @@ class TestSnowLead:
 
     def test_week_total_and_slide_count(self, verbier_day: Scene) -> None:
         """The Top's week, in cm; five slides."""
-        snow_days(verbier_day.top, {1: 3.0, 3: 4.0})
+        snow_days(verbier_day.mid, {1: 3.0, 3: 4.0})
         briefing = _briefing(verbier_day)
         assert briefing.week_total == "7 cm"
         assert briefing.slide_count == SLIDE_COUNT == 5
 
     def test_a_dry_week_has_no_total(self, verbier_day: Scene) -> None:
         """Under 1 cm all week reads nothing, not "0 cm"."""
-        snow_days(verbier_day.top, {1: 0.4})
+        snow_days(verbier_day.mid, {1: 0.4})
         assert _briefing(verbier_day).week_total == ""
 
 
@@ -848,17 +848,17 @@ class TestCaptionSnowLine:
 
     def test_the_lead_sentence(self, verbier_day: Scene) -> None:
         """Snow due: the cover's sentence, straight after the danger line."""
-        snow_days(verbier_day.top, {0: 8.0, 1: 8.0, 2: 0.0})
+        snow_days(verbier_day.mid, {0: 8.0, 1: 8.0, 2: 0.0})
         lines = self._lines(verbier_day)
         danger = next(i for i, line in enumerate(lines) if "Avalanche danger" in line)
         assert lines[danger + 1] == (
-            "12 cm of snow due on Mont Fort today and tomorrow."
+            "12 cm of snow due on Ruinettes today and tomorrow."
         )
 
     def test_the_week_without_a_lead(self, verbier_day: Scene) -> None:
-        """No lead: the week's total at the Top."""
-        snow_days(verbier_day.top, {1: 3.0, 3: 4.0})
-        assert "Snow forecast this week: 7 cm on Mont Fort." in self._lines(verbier_day)
+        """No lead: the week's total at the Mid."""
+        snow_days(verbier_day.mid, {1: 3.0, 3: 4.0})
+        assert "Snow forecast this week: 7 cm on Ruinettes." in self._lines(verbier_day)
 
     def test_nothing_for_a_dry_week(self, verbier_day: Scene) -> None:
         """No snow line at all."""

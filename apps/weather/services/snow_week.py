@@ -20,8 +20,10 @@ The rules
              empty slot, never zero snow — and the total sums the days held.
   Rain       A day with at least ``RAIN_MIN_MM`` of precipitation but under
              ``NEW_SNOW_MIN_CM`` of snow is ``rain`` at that point.
-  Lead       The Top point, else the highest point with a height, else the
-             first. The card leads with its total.
+  Lead       The highest point between ``SKI_AREA_MIN_M`` and
+             ``SKI_AREA_MAX_M``, where most skiing is (Hugo, 29 Dec 2026);
+             else the Top point, else the highest point with a height, else
+             the first. The card leads with its total.
   State      Of the lead's week: ``no_data`` when it holds no day,
              ``partial`` when it holds some, ``no_snow`` only when every
              point holds every day and every point's week is under
@@ -68,6 +70,11 @@ logger = logging.getLogger(__name__)
 
 # Days ahead of today the week runs to; with today, seven days.
 AHEAD_DAYS: int = 6
+
+# Where most skiing is, in metres: the band a resort's snow is read in when
+# it has a point there (Hugo, 29 Dec 2026).
+SKI_AREA_MIN_M: int = 2000
+SKI_AREA_MAX_M: int = 3000
 
 # The snowfall, in cm, that fills a bar. Any more is drawn full and capped.
 WEEK_FULL_CM: float = 20.0
@@ -293,16 +300,25 @@ def build_snow_week(
 
 
 def lead_index(points: Sequence[tuple[str, int | None]]) -> int:
-    """Return the index of the Top point, else the highest, else the first.
+    """Return the index of the point a resort's snow is read at.
 
-    The map's place sheet draws its snow strip from the same point
-    (SNOW-1750), so a resort's sheet and page never give two figures for one
-    day.
+    The highest point in the ski area's band (``SKI_AREA_MIN_M`` to
+    ``SKI_AREA_MAX_M``: "that's generally where the ski area is", Hugo,
+    29 Dec 2026); with none there, the Top point, else the highest, else
+    the first. The map's place sheet and the sticker page draw from the
+    same point (SNOW-1750), so no two surfaces give two figures for one day.
 
     Args:
         points: Each point's role and height in metres, in order.
 
     """
+    in_band = [
+        (height, index)
+        for index, (_role, height) in enumerate(points)
+        if height is not None and SKI_AREA_MIN_M <= height <= SKI_AREA_MAX_M
+    ]
+    if in_band:
+        return max(in_band)[1]
     for index, (role, _height) in enumerate(points):
         if role == "top":
             return index
