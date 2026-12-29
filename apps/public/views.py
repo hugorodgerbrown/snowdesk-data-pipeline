@@ -60,6 +60,7 @@ from django.http import (
     Http404,
     HttpRequest,
     HttpResponse,
+    HttpResponseBadRequest,
     HttpResponseBase,
     HttpResponseGone,
     HttpResponseNotModified,
@@ -69,7 +70,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.cache import patch_cache_control
+from django.utils.cache import add_never_cache_headers, patch_cache_control
 from django.utils.html import strip_tags
 from django.utils.http import quote_etag
 from django.utils.text import slugify
@@ -79,7 +80,7 @@ from django.utils.translation import (
     gettext_lazy as _,
     ngettext,
 )
-from django.views.decorators.cache import never_cache
+from django.views.decorators.cache import cache_control, never_cache
 from django.views.decorators.http import (
     condition,
     require_http_methods,
@@ -105,6 +106,7 @@ from apps.bulletins.services.render_model import (
 from apps.bulletins.services.selection import (
     issues_for_date as _issues_for_date,
 )
+from apps.core.decorators import require_htmx
 from apps.core.http import client_ip, is_speculative
 from apps.core.services.request_log import capture as capture_request_log
 from apps.core.sw_shell import inject_cache_version, served_cache_version
@@ -157,6 +159,12 @@ from .map_shared import (
     map_3d_view_enabled,
     map_modes_enabled,
     offline_audit_context,
+)
+from .scan import (
+    SCAN_TAGS,
+    build_resort_scan,
+    default_resort,
+    nearest_scan_place,
 )
 from .site_environment import PWAEnvironmentIdentity
 from .sitemaps import (
@@ -599,29 +607,115 @@ def verbier_flier(request: HttpRequest) -> HttpResponseRedirect:
     return HttpResponseRedirect(VERBIER_FLIER_TARGET)
 
 
-# SNOW-1710: the promo QR sticker, stuck up in bars in any resort. The
-# homepage, which says what Snowdesk is, tagged so fivebar counts sticker
-# scans apart from the Verbier postcards. Change it here; nothing is printed.
-SCAN_STICKER_TARGET = "/?utm_source=sticker&utm_medium=print&utm_campaign=stickers-2026"
+# SNOW-1710: the promo QR sticker, stuck up in bars in any resort, encodes
+# /scan. Since SNOW-1773 /scan is the scan page itself; an untagged visit is
+# sent once to this tagged address so fivebar counts sticker scans apart from
+# the Verbier postcards.
+SCAN_STICKER_TARGET = f"/scan/?{SCAN_TAGS}"
+
+# SNOW-1773: the scan page's body is the same for every visitor, so a
+# signed-out page may be kept as long as the map's feeds. The shared shell
+# (public/base.html) names a signed-in reader, so theirs is never stored.
+_SCAN_PAGE_MAX_AGE = 300
 
 
-@never_cache
-def scan_sticker(request: HttpRequest) -> HttpResponseRedirect:
-    """
-    Send the promo QR sticker's address on to its current target.
+def scan_sticker(request: HttpRequest) -> HttpResponseBase:
+    """Render the sticker's scan page: one place's conditions on one screen.
 
-    A temporary (302), never-cached redirect, by browsers or Cloudflare,
-    because the stickers are printed and the target may change after they
-    are (SNOW-1710, after SNOW-1590's flier redirect).
+    A visit without the sticker's tags (the QR code itself, or a typed
+    address) is sent on to ``SCAN_STICKER_TARGET`` with a temporary,
+    never-cached redirect, so fivebar counts it under the sticker's campaign
+    (SNOW-1710). A tagged visit renders Verbier (``SCAN_DEFAULT_RESORT``)
+    through ``apps.public.scan.build_resort_scan`` (SNOW-1773): cacheable
+    for five minutes when signed out, private and never stored when signed
+    in, since the shell then names the reader.
 
     Args:
         request: The incoming HTTP request.
 
     Returns:
-        A 302 to the homepage, tagged for the sticker.
+        A 302 to the tagged page, or the rendered page.
 
     """
-    return HttpResponseRedirect(SCAN_STICKER_TARGET)
+    if "utm_source" not in request.GET:
+        response: HttpResponseBase = HttpResponseRedirect(SCAN_STICKER_TARGET)
+        add_never_cache_headers(response)
+        return response
+    resort = default_resort()
+    body = build_resort_scan(resort, timezone.now()) if resort is not None else None
+    response = render(
+        request,
+        "public/scan.html",
+        {
+            "body": body,
+            "show_locate": True,
+            "local_url": reverse("public:scan_local"),
+        },
+    )
+    if request.user.is_authenticated:
+        patch_cache_control(response, private=True, no_store=True)
+    else:
+        patch_cache_control(response, public=True, max_age=_SCAN_PAGE_MAX_AGE)
+    return response
+
+
+def _coordinate(raw: str | None, limit: float) -> float | None:
+    """Parse one coordinate from the query string, rounded to 2 decimals.
+
+    Args:
+        raw: The parameter's value, or None.
+        limit: Its absolute bound (90 for latitude, 180 for longitude).
+
+    Returns:
+        The coordinate, or None when it is missing, not a number or out of
+        range.
+
+    """
+    try:
+        value = float(raw) if raw is not None else None
+    except ValueError:
+        return None
+    if value is None or value != value or abs(value) > limit:
+        return None
+    return round(value, 2)
+
+
+@require_htmx
+@cache_control(private=True, no_store=True)
+def scan_local(request: HttpRequest) -> HttpResponse:
+    """Return the scan page's body for the place the phone is in (SNOW-1773).
+
+    "Show me local conditions" asks the phone for its position and swaps the
+    page's body for this fragment. The position travels only here, never in
+    the page's address, and the answer is never stored by any cache: it says
+    where the reader is.
+
+    The nearest ski resort within ``SCAN_NEAR_KM``; else the avalanche
+    region holding the point; else Verbier again, with the map's own off-map
+    words ("Off the map", Hugo, 29 Dec 2026).
+
+    Args:
+        request: The incoming HTMX request, with ``lat`` and ``lon``.
+
+    Returns:
+        The rendered body, or a 400 for a missing or unreadable position.
+
+    """
+    latitude = _coordinate(request.GET.get("lat"), 90)
+    longitude = _coordinate(request.GET.get("lon"), 180)
+    if latitude is None or longitude is None:
+        return HttpResponseBadRequest("lat and lon are required")
+    now = timezone.now()
+    body = nearest_scan_place(latitude, longitude, now)
+    off_map = body is None
+    if body is None:
+        resort = default_resort()
+        body = build_resort_scan(resort, now) if resort is not None else None
+    return render(
+        request,
+        "public/partials/_scan_body.html",
+        {"body": body, "off_map": off_map, "show_locate": off_map},
+    )
 
 
 def home(request: HttpRequest) -> HttpResponseBase:

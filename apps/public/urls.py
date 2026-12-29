@@ -15,10 +15,15 @@ URL structure:
                                                the map on Verbier, by the
                                                verbier_card_to_home switch
                                                (SNOW-1623). Any capitalisation.
-  /scan                                        Temporary 302 to the homepage,
-                                               tagged for the promo QR
-                                               sticker (SNOW-1710). Any
+  /scan                                        The promo QR sticker's scan
+                                               page (SNOW-1773): one place's
+                                               conditions. An untagged visit
+                                               302s once to the tagged
+                                               address (SNOW-1710). Any
                                                capitalisation.
+  /partials/scan/local/?lat=&lon=              The scan page's body for the
+                                               phone's place (HTMX only,
+                                               never cached).
   /today/                                      The Today page, where every
                                                alert lands: the day for each
                                                place the person follows;
@@ -122,11 +127,14 @@ urlpatterns = [
         name="verbier_flier",
     ),
     # SNOW-1710: the promo QR sticker's address, spelled like /verbier above.
+    # SNOW-1773: the scan page itself, once the visit carries the tags.
     re_path(
         r"^[sS][cC][aA][nN]/?$",
         views.scan_sticker,
         name="scan_sticker",
     ),
+    # SNOW-1773: the scan page's body for the phone's place (HTMX only).
+    path("partials/scan/local/", views.scan_local, name="scan_local"),
     # The marketing homepage. A request carrying map query parameters (the
     # map's URLs from when it lived here) is 301'd on to /map/ by the view.
     path("", views.home, name="home"),

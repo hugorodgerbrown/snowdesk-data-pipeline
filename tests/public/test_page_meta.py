@@ -34,6 +34,7 @@ from django.test import Client
 from django.urls import reverse
 from pytest_django.fixtures import Settings
 
+from apps.public.views import SCAN_STICKER_TARGET
 from apps.trips.services.shares import mint_trip_share
 from tests.factories import (
     MicroRegionFactory,
@@ -150,6 +151,8 @@ def opted_out_pages(db: None) -> dict[str, str]:
         # SNOW-1630. A briefing slide is raw material for a post, public
         # only so the screenshot job needs no session: no card, noindex.
         "briefing_slide": _briefing_slide_url(),
+        # SNOW-1773. The sticker's page lives only behind a QR code: noindex.
+        "scan_page": SCAN_STICKER_TARGET,
     }
 
 

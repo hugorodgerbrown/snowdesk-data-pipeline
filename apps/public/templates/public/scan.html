@@ -1,0 +1,50 @@
+{% extends "public/base.html" %}
+{% load static i18n %}
+{% comment %}
+public/scan.html — the sticker's scan page (SNOW-1773).
+
+The promo QR sticker says "Scan for today's conditions" and encodes /scan.
+This page answers it on one screen: Verbier's danger and the week's snow or
+weather (public/partials/_scan_body.html), "Open the map", and "Show me
+local conditions", which static/js/scan.js answers by swapping the body for
+apps.public.views.scan_local's fragment. A wordmark header and no footer:
+the page is a landing, and the map is where it leads.
+
+Context:
+  body        — the ScanBody for Verbier (apps/public/scan.py), or None.
+  show_locate — True: the page offers "Show me local conditions".
+  local_url   — the fragment's address (public:scan_local).
+{% endcomment %}
+
+{% block page_meta %}
+    {# A QR landing for people standing in a bar, not a page to share or  #}
+    {# to find in search: it unfurls nothing and is noindex.              #}
+    {% trans "Today's conditions" as scan_title %}
+    {% include "includes/_page_meta.html" with title=scan_title description="" sharing=False noindex=True %}
+{% endblock page_meta %}
+
+{% block nav %}
+    <header class="mx-auto w-full max-w-md px-5 pt-5">
+        {% include "includes/_nav_wordmark.html" %}
+    </header>
+{% endblock nav %}
+
+{% block content %}
+    <main class="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-4 pb-8">
+        <div id="scan-body" data-local-url="{{ local_url }}" aria-live="polite">
+            {% include "public/partials/_scan_body.html" %}
+        </div>
+        <p class="mt-6 text-center text-caption text-text-3">{% trans "Terrain. Conditions. Tours." %}</p>
+        <template id="scan-strings-template">
+            <span data-string="location-off">{% trans "Location is off" %}</span>
+            <span data-string="locating">{% trans "Finding you…" %}</span>
+        </template>
+    </main>
+{% endblock content %}
+
+{% block site_footer %}{% endblock site_footer %}
+
+{% block extra_js %}
+    <script src="{% static 'js/htmx.min.js' %}" defer></script>
+    <script src="{% static 'js/scan.js' %}" defer></script>
+{% endblock extra_js %}

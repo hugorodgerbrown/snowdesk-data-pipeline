@@ -1,0 +1,322 @@
+"""
+tests/public/test_scan.py — the sticker's scan page builders (SNOW-1773).
+
+Covers ``apps/public/scan.py``: the day shown (tomorrow once its bulletin is
+out), the danger line, the snow card from ``SCAN_SNOW_MIN_CM`` at the top
+point and the weather card below it, the map link, and the nearest place
+for a phone's position (a resort within ``SCAN_NEAR_KM``, else the region,
+else nothing).
+"""
+
+from __future__ import annotations
+
+import datetime
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from django.utils import timezone
+
+from apps.bulletins.models import RegionDayRating
+from apps.public.scan import (
+    SCAN_NEAR_KM,
+    SCAN_SNOW_MIN_CM,
+    _stated_snow_cm,
+    build_region_scan,
+    build_resort_scan,
+    nearest_resort,
+    nearest_scan_place,
+    shown_day,
+)
+from apps.regions.models import MicroRegion, Resort
+from tests.factories import (
+    BulletinFactory,
+    LocationFactory,
+    MicroRegionFactory,
+    RegionDayRatingFactory,
+    ResortFactory,
+    ResortLocationFactory,
+    WeatherFactory,
+    following_days,
+)
+
+pytestmark = pytest.mark.django_db
+
+# A square round Verbier: 7.0–7.5 E, 46.0–46.5 N.
+SQUARE = {
+    "type": "Polygon",
+    "coordinates": [[[7.0, 46.0], [7.5, 46.0], [7.5, 46.5], [7.0, 46.5], [7.0, 46.0]]],
+}
+
+
+def _render_model(comment: str) -> dict[str, Any]:
+    """Return a render model whose first problem says ``comment``."""
+    return {
+        "version": 1,
+        "traits": [
+            {"problems": [{"problem_type": "wind_slab", "comment_html": comment}]}
+        ],
+        "prose": {},
+    }
+
+
+def _rate(
+    region: MicroRegion, day: datetime.date, comment: str = "Wind slabs."
+) -> None:
+    """Give a region a Moderate bulletin for one day."""
+    RegionDayRatingFactory.create(
+        region=region,
+        date=day,
+        max_rating=RegionDayRating.Rating.MODERATE,
+        source_bulletin=BulletinFactory.create(render_model=_render_model(comment)),
+    )
+
+
+def _resort(top_snow: list[float], *, day: datetime.date | None = None) -> Resort:
+    """Return Verbier with a Base and a Top point and a week from ``day``.
+
+    Args:
+        top_snow: The Top point's snow for the six days after ``day``; the
+            day itself has none.
+        day: The week's first day; today when omitted.
+
+    """
+    day = day or timezone.localdate()
+    region = MicroRegionFactory.create(name="Martigny-Verbier", boundary=SQUARE)
+    resort = ResortFactory.create(
+        name="Verbier", region=region, latitude=46.1, longitude=7.23
+    )
+    for role, height, snow in (("BASE", 1500.0, [0.0] * 6), ("TOP", 3292.0, top_snow)):
+        location = LocationFactory.create(elevation_m=height, name=f"{role} point")
+        ResortLocationFactory.create(
+            resort=resort, location=location, role=role, is_primary=role == "BASE"
+        )
+        WeatherFactory.create(
+            location=location,
+            observed_on=day,
+            snowfall_sum=0.0,
+            temperature_2m_max=3.0,
+            temperature_2m_min=-1.0,
+            wind_speed_10m_max=19.6,
+            wind_direction_10m_dominant=225.0,
+            freezing_level_height=2900.0,
+        )
+        following_days(location, day, [0] * 6, snow=snow)
+    return resort
+
+
+class TestShownDay:
+    """Tomorrow once its bulletin is out, today until then."""
+
+    def test_today_before_the_release(self) -> None:
+        """No rated bulletin for tomorrow: today."""
+        region = MicroRegionFactory.create()
+        today = timezone.localdate()
+        _rate(region, today)
+
+        assert shown_day(region, today) == today
+
+    def test_tomorrow_after_the_release(self) -> None:
+        """A rated bulletin for tomorrow: tomorrow."""
+        region = MicroRegionFactory.create()
+        today = timezone.localdate()
+        _rate(region, today + datetime.timedelta(days=1))
+
+        assert shown_day(region, today) == today + datetime.timedelta(days=1)
+
+
+class TestBuildResortScan:
+    """One resort's body."""
+
+    def test_danger_and_eyebrow(self) -> None:
+        """The region's level and the bulletin's first problem, under "Today"."""
+        resort = _resort([0.0] * 6)
+        _rate(resort.region, timezone.localdate(), "<p>Weak layers above 2,200 m.</p>")
+
+        body = build_resort_scan(resort, timezone.now())
+
+        assert body.title == "Verbier"
+        assert body.eyebrow.startswith("Today · ")
+        assert body.danger is not None
+        assert body.danger["label"] == "Moderate"
+        assert body.danger["summary"] == "Weak layers above 2,200 m."
+        assert body.danger["region_name"] == "Martigny-Verbier"
+
+    def test_no_bulletin_no_danger(self) -> None:
+        """No rating for the day: no danger block."""
+        body = build_resort_scan(_resort([0.0] * 6), timezone.now())
+
+        assert body.danger is None
+
+    def test_snow_card_from_the_threshold(self) -> None:
+        """Five centimetres at the top in the week: the snow card, top point alone."""
+        resort = _resort([2.0, 3.0, 0.0, 0.0, 0.0, 0.0])
+
+        body = build_resort_scan(resort, timezone.now())
+
+        assert SCAN_SNOW_MIN_CM == 5
+        assert body.snow is not None
+        assert body.weather is None
+        assert [p.role for p in body.snow.points] == ["top"]
+        assert body.snow.lead.total == 5
+
+    def test_weather_card_below_the_threshold(self) -> None:
+        """Four centimetres: the weather card, read at the Base."""
+        resort = _resort([2.0, 2.0, 0.0, 0.0, 0.0, 0.0])
+
+        body = build_resort_scan(resort, timezone.now())
+
+        assert body.snow is None
+        assert body.weather is not None
+        assert len(body.weather["days"]) == 7
+        assert body.weather["days"][0]["temp_max_c"] == 3
+        assert body.weather["days"][0]["weekday"]
+        assert body.weather["freezing_level_m"] == 2900
+        assert body.weather["wind_kmh"] == 20
+        assert body.weather["wind_from"] == "SW"
+        assert body.weather["snow_cm"] == 4
+
+    def test_dry_week_says_no_snow(self) -> None:
+        """A whole week under a centimetre at the top: stated as none."""
+        body = build_resort_scan(_resort([0.0] * 6), timezone.now())
+
+        assert body.weather is not None
+        assert body.weather["snow_cm"] == 0
+
+    def test_snow_chart_stays_on_the_real_date(self) -> None:
+        """After the evening release the chart still marks today as today."""
+        today = timezone.localdate()
+        resort = _resort([2.0, 3.0, 0.0, 0.0, 0.0, 0.0])
+        _rate(resort.region, today + datetime.timedelta(days=1))
+
+        body = build_resort_scan(resort, timezone.now())
+
+        assert body.eyebrow.startswith("Tomorrow · ")
+        assert body.snow is not None
+        assert body.snow.last_day == today + datetime.timedelta(days=6)
+        assert body.snow.lead.total == 5
+
+    def test_tomorrow_moves_everything(self) -> None:
+        """After the release the eyebrow and the weather are tomorrow's."""
+        tomorrow = timezone.localdate() + datetime.timedelta(days=1)
+        resort = _resort([0.0] * 6, day=tomorrow)
+        _rate(resort.region, tomorrow)
+
+        body = build_resort_scan(resort, timezone.now())
+
+        assert body.day == tomorrow
+        assert body.eyebrow.startswith("Tomorrow · ")
+        assert body.weather is not None
+        assert body.weather["days"][0]["date"] == tomorrow.isoformat()
+
+    def test_map_link_is_tagged(self) -> None:
+        """The map link flies to the resort and carries the sticker's tags."""
+        body = build_resort_scan(_resort([0.0] * 6), timezone.now())
+
+        assert body.map_url == (
+            "/map/?resort=verbier&utm_source=sticker&utm_medium=print"
+            "&utm_campaign=stickers-2026"
+        )
+
+    def test_near_eyebrow(self) -> None:
+        """A resort found from the phone says "Near you"."""
+        body = build_resort_scan(_resort([0.0] * 6), timezone.now(), near=True)
+
+        assert body.eyebrow.startswith("Near you · ")
+
+
+class TestStatedSnow:
+    """The weather card states the week's snow only when it sees it whole."""
+
+    @pytest.mark.parametrize(
+        ("state", "total", "stated"),
+        [("no_snow", 0.4, 0), ("snowy", 3.6, 4), ("partial", 0.0, None)],
+    )
+    def test_states(self, state: str, total: float, stated: int | None) -> None:
+        """No snow is 0, some is its whole cm, a partial week says nothing."""
+        week = SimpleNamespace(state=state, lead=SimpleNamespace(total=total))
+
+        assert _stated_snow_cm(week) == stated  # type: ignore[arg-type]
+
+    def test_no_week(self) -> None:
+        """No week at all: nothing stated."""
+        assert _stated_snow_cm(None) is None
+
+
+class TestBuildRegionScan:
+    """The region the phone is in, past every resort."""
+
+    def test_region_body(self) -> None:
+        """The region's name and level, the nearest point's weather, the map on it."""
+        # The region's centre is a fetched point, so it can be the nearest.
+        location = LocationFactory.create(latitude=46.2, longitude=7.3)
+        region = MicroRegionFactory.create(
+            region_id="CH-4115", name="Martigny-Verbier", centroid_location=location
+        )
+        _rate(region, timezone.localdate())
+        WeatherFactory.create(
+            location=location, snowfall_sum=0.0, freezing_level_height=2500.0
+        )
+        following_days(location, timezone.localdate(), [0] * 6, snow=[1.0] * 6)
+
+        body = build_region_scan(region, 46.2, 7.3, timezone.now())
+
+        assert body.title == "Martigny-Verbier"
+        assert body.snow is None
+        assert body.weather is not None
+        assert body.weather["freezing_level_m"] == 2500
+        assert body.weather["snow_cm"] == 6
+        assert body.weather["source"] is not None
+        assert body.weather["source"].location == location
+        assert body.danger is not None
+        assert body.map_url.endswith("#CH-4115")
+        assert "utm_source=sticker" in body.map_url
+
+    def test_light_snow_is_summed_before_rounding(self) -> None:
+        """Seven days of 0.4 cm are about 3 cm, never "no snow"."""
+        location = LocationFactory.create(latitude=46.2, longitude=7.3)
+        region = MicroRegionFactory.create(centroid_location=location)
+        WeatherFactory.create(location=location, snowfall_sum=0.4)
+        following_days(location, timezone.localdate(), [0] * 6, snow=[0.4] * 6)
+
+        body = build_region_scan(region, 46.2, 7.3, timezone.now())
+
+        assert body.weather is not None
+        assert body.weather["snow_cm"] == 3
+
+
+class TestNearestPlace:
+    """The phone's place: a resort, else its region, else nothing."""
+
+    def test_resort_within_range(self, django_assert_num_queries: Any) -> None:
+        """A resort 4 km away is the place, in one query."""
+        resort = _resort([0.0] * 6)
+
+        with django_assert_num_queries(1):
+            found = nearest_resort(46.13, 7.25)
+
+        assert found == resort
+
+    def test_touring_terrain_and_retired_are_skipped(self) -> None:
+        """Only live ski resorts stand for a place."""
+        ResortFactory.create(
+            latitude=46.1, longitude=7.23, kind=Resort.Kind.TOURING_TERRAIN
+        )
+        ResortFactory.create(latitude=46.1, longitude=7.23, retired=True)
+
+        assert nearest_resort(46.1, 7.23) is None
+
+    def test_region_past_the_resorts(self) -> None:
+        """Beyond SCAN_NEAR_KM of every resort: the region holding the point."""
+        region = MicroRegionFactory.create(name="Far region", boundary=SQUARE)
+        ResortFactory.create(latitude=47.5, longitude=9.0)
+
+        body = nearest_scan_place(46.25, 7.25, timezone.now())
+
+        assert SCAN_NEAR_KM == 30
+        assert body is not None
+        assert body.title == region.name
+
+    def test_nothing_off_the_map(self) -> None:
+        """Outside every region and resort: nothing."""
+        assert nearest_scan_place(51.5, -0.12, timezone.now()) is None

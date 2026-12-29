@@ -1,0 +1,137 @@
+{% load i18n humanize components weather_icons %}
+{% comment %}
+public/partials/_scan_body.html — the sticker's scan page body (SNOW-1773).
+
+One place on one day: the eyebrow ("Today · Tue 29 Dec", "Tomorrow · …",
+"Near you · …"), the place's name, the region's danger tile with one line
+from the bulletin, then the snow card (the week at the resort's top, when
+it holds SCAN_SNOW_MIN_CM or more) or the weather card (the week's snow in
+words when the whole week is known, the week's sky, high and low at the
+village, and the day's 0° level and wind; in a region, the borrowed
+point's name, height and distance, includes/_forecast_source.html), then "Open the
+map" and, on Verbier, "Show me local conditions". public/scan.html renders
+it on load; apps.public.views.scan_local returns it alone, swapped in by
+static/js/scan.js once the phone has given its position.
+
+The danger level is the region's, never the resort's
+(docs/decisions/a-resort-has-no-avalanche-danger.md): the region's name is
+said to a screen reader before it.
+
+Context:
+  body    — a ScanBody (apps/public/scan.py), or None when the default
+            resort is missing (an empty database).
+  off_map — True when the phone is outside every region: the map's own
+            off-map words show above the buttons (Hugo, 29 Dec 2026).
+  show_locate — True to offer "Show me local conditions" (on Verbier,
+            before or after an off-map answer; not once a nearby place
+            shows).
+{% endcomment %}
+{% if body %}
+    <div class="flex flex-col gap-3" data-testid="scan-body" data-scan-day="{{ body.day|date:'Y-m-d' }}">
+        <div>
+            <p class="font-mono text-meta uppercase tracking-widest text-text-3" data-testid="scan-eyebrow">
+                {{ body.eyebrow }}
+            </p>
+            <h1 class="mt-1 text-4xl font-semibold tracking-tight text-text-1" data-testid="scan-title">
+                {{ body.title }}
+            </h1>
+        </div>
+        {% if off_map %}
+            {% trans "Off the map" as offmap_title %}
+            {% trans "Your location is outside the mapped regions." as offmap_body %}
+            {% include "includes/_overlay_banner.html" with variant="floating" static=True id="scan-offmap" icon="location-off" title=offmap_title title_id="scan-offmap-title" body=offmap_body %}
+        {% endif %}
+        {% card padding="p-4" extra="flex items-center gap-4" %}
+        {% if body.danger %}
+            {% include "includes/_danger_tile.html" with day_rating=body.danger.day_rating decorative=True testid="scan-danger-tile" only %}
+            <div class="min-w-0">
+                <p class="text-lg font-semibold text-text-1" data-testid="scan-danger-label">
+                    <span class="sr-only">{{ body.danger.region_name }}:</span>
+                    {{ body.danger.label }}
+                </p>
+                {% if body.danger.summary %}
+                    <p class="line-clamp-2 text-sm leading-prose text-text-2" data-testid="scan-danger-summary">
+                        {{ body.danger.summary }}
+                    </p>
+                {% endif %}
+            </div>
+        {% else %}
+            {% include "includes/_danger_tile_empty.html" %}
+            <p class="text-sm text-text-2" data-testid="scan-danger-none">
+                {% trans "No bulletin available on this date" %}
+            </p>
+        {% endif %}
+        {% endcard %}
+        {% if body.snow %}
+            <section data-testid="scan-snow">
+                {% card padding="px-4 py-5" %}
+                {% include "includes/_snow_week_chart.html" with snow_week=body.snow only %}
+                {% endcard %}
+            </section>
+        {% elif body.weather %}
+            <section data-testid="scan-weather">
+                {% card padding="p-4" %}
+                {% if body.weather.snow_cm is not None %}
+                    <p class="mb-3 text-lg font-semibold text-text-1" data-testid="scan-weather-snow">
+                        {% if body.weather.snow_cm == 0 %}
+                            {% trans "No snow forecast this week" %}
+                        {% else %}
+                            {% blocktrans with cm=body.weather.snow_cm trimmed %}
+                                {{ cm }} cm of snow forecast this week
+                            {% endblocktrans %}
+                        {% endif %}
+                    </p>
+                {% endif %}
+                <ol class="grid grid-cols-7 gap-1 text-center" aria-label="{% trans 'The week' %}">
+                    {% for day in body.weather.days %}
+                        <li class="flex flex-col items-center gap-0.5" data-testid="scan-weather-day">
+                            <img
+                                src="{% weather_icon_url day.icon %}"
+                                alt=""
+                                class="size-7 {% weather_icon_class %}"
+                                width="28"
+                                height="28"
+                            >
+                            <span class="font-mono text-chip text-text-1">
+                                {% if day.temp_max_c is not None %}{{ day.temp_max_c }}°{% else %}–{% endif %}
+                            </span>
+                            <span class="font-mono text-chip text-text-3">
+                                {% if day.temp_min_c is not None %}{{ day.temp_min_c }}°{% else %}–{% endif %}
+                            </span>
+                            <span class="font-mono text-meta uppercase text-text-3">{{ day.weekday|slice:":2" }}</span>
+                        </li>
+                    {% endfor %}
+                </ol>
+                {% if body.weather.freezing_level_m is not None or body.weather.wind_kmh is not None %}
+                    <p class="mt-3 border-t border-border pt-2 text-sm text-text-2" data-testid="scan-weather-line">
+                        {% if body.weather.freezing_level_m is not None %}
+                            {% blocktrans with m=body.weather.freezing_level_m|intcomma trimmed %}
+                                Freezing level {{ m }} m
+                            {% endblocktrans %}
+                        {% endif %}
+                        {% if body.weather.freezing_level_m is not None and body.weather.wind_kmh is not None %}·{% endif %}
+                        {% if body.weather.wind_kmh is not None %}
+                            {% blocktrans with kmh=body.weather.wind_kmh from=body.weather.wind_from|default_if_none:"" trimmed %}
+                                Wind {{ kmh }} km/h {{ from }}
+                            {% endblocktrans %}
+                        {% endif %}
+                    </p>
+                {% endif %}
+                {% if body.weather.source %}
+                    <p class="mt-2 text-caption text-text-3" data-testid="scan-forecast-source">
+                        {% include "includes/_forecast_source.html" with source=body.weather.source anchor="you" only %}
+                    </p>
+                {% endif %}
+                {% endcard %}
+            </section>
+        {% endif %}
+        <div class="mt-2 flex flex-col gap-2.5">
+            {% trans "Open the map" as open_map_label %}
+            {% include "includes/_button.html" with label=open_map_label href=body.map_url full_width=True button_id="scan-open-map" only %}
+            {% if show_locate %}
+                {% trans "Show me local conditions" as locate_label %}
+                {% include "includes/_button.html" with label=locate_label variant="secondary" button_type="button" full_width=True button_id="scan-locate" data_action="scan-locate" only %}
+            {% endif %}
+        </div>
+    </div>
+{% endif %}

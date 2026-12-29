@@ -149,6 +149,7 @@ from apps.design_system._component_fixtures import (
     RUN_STRIP_VARIANTS,
     SAVED_ADD_ROUNDEL_VARIANTS,
     SAVED_TABS_VARIANTS,
+    SCAN_BODY_VARIANTS,
     SEASON_SCRUBBER_VARIANTS,
     SEGMENTED_OPTION_VARIANTS,
     SHEET_HEADER_VARIANTS,
@@ -2222,6 +2223,22 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="includes/_snow_week.html",
         variants=SNOW_WEEK_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="scan-body",
+        label="Scan page body",
+        description=(
+            "The sticker's scan page, snowdesk.info/scan (SNOW-1773): one "
+            "place on one day — eyebrow, name, the region's danger tile with "
+            "one line from the bulletin, then the snow card (5 cm or more at "
+            "the top this week) or the weather card, then Open the map and "
+            "Show me local conditions. Built by apps/public/scan.py; the "
+            "local answer swaps this partial in by htmx."
+        ),
+        kind="components",
+        partial="public/partials/_scan_body.html",
+        variants=SCAN_BODY_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

@@ -7195,3 +7195,84 @@ BRIEFING_WEATHER_VARIANTS = _briefing_variants(
 BRIEFING_SNOWPACK_VARIANTS = _briefing_variants(
     "No snowpack text: the quote is left out", prose=False
 )
+
+# SNOW-1773: the sticker's scan page body, as apps.public.scan builds it —
+# Verbier with snow at the top, Verbier with a dry week, a nearby resort
+# without a bulletin, and Verbier again once the phone is off the map.
+_SCAN_DAY = datetime.date(2027, 1, 5)
+_SCAN_MAP = (
+    "/map/?resort=verbier&utm_source=sticker&utm_medium=print"
+    "&utm_campaign=stickers-2026"
+)
+_SCAN_DANGER = {
+    "day_rating": {"max_rating": "moderate", "max_subdivision": ""},
+    "label": "Moderate",
+    "summary": "Wind slabs on north-facing slopes above 2,200 m.",
+    "region_name": "Martigny-Verbier",
+}
+_SCAN_WEATHER = {
+    "days": [
+        {"icon": icon, "temp_max_c": high, "temp_min_c": low, "weekday": weekday}
+        for icon, high, low, weekday in (
+            ("clear-day.svg", 2, -6, "Tue"),
+            ("clear-day.svg", 3, -5, "Wed"),
+            ("partly_cloudy-day.svg", 1, -6, "Thu"),
+            ("cloudy.svg", -1, -7, "Fri"),
+            ("partly_cloudy-day.svg", 0, -8, "Sat"),
+            ("clear-day.svg", 2, -7, "Sun"),
+            ("clear-day.svg", 4, -4, "Mon"),
+        )
+    ],
+    "snow_cm": 0,
+    "freezing_level_m": 1900,
+    "wind_kmh": 15,
+    "wind_from": "NW",
+}
+
+
+def _scan_body(**overrides: Any) -> Any:
+    """Return a ScanBody for Verbier today, with ``overrides`` applied."""
+    from apps.public.scan import ScanBody
+
+    fields: dict[str, Any] = {
+        "title": "Verbier",
+        "eyebrow": "Today · Tue 5 Jan",
+        "day": _SCAN_DAY,
+        "danger": _SCAN_DANGER,
+        "snow": None,
+        "weather": _SCAN_WEATHER,
+        "map_url": _SCAN_MAP,
+    }
+    fields.update(overrides)
+    return ScanBody(**fields)
+
+
+SCAN_BODY_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Five centimetres or more at the top: the snow card",
+        "context": {
+            "body": _scan_body(snow=_WEEK_SNOWY, weather=None),
+            "show_locate": True,
+        },
+    },
+    {
+        "caption": "A dry week: the weather card",
+        "context": {"body": _scan_body(), "show_locate": True},
+    },
+    {
+        "caption": "Near you, no bulletin yet",
+        "context": {
+            "body": _scan_body(
+                title="Bruson",
+                eyebrow="Near you · Tue 5 Jan",
+                danger=None,
+                map_url="/map/?resort=bruson",
+            ),
+            "show_locate": False,
+        },
+    },
+    {
+        "caption": "Off the map: Verbier again, in the map's words",
+        "context": {"body": _scan_body(), "off_map": True, "show_locate": True},
+    },
+)

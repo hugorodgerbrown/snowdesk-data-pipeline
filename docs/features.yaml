@@ -162,6 +162,7 @@ groups:
       - {name: Compare, status: live, what: "Snowdesk beside WhiteRisk, SnowSafe, Whympr and others"}
       - {name: Explainers, status: live, what: "How a GPX becomes a line, the track scale, the fall line"}
       - {name: Printed card, status: live, what: "snowdesk.info/verbier lands on the homepage"}
+      - {name: Sticker scan page, status: live, what: "snowdesk.info/scan shows today's danger and snow or weather, Verbier or near you"}
       - {name: Link the hidden pages, status: planned, tickets: [SNOW-1595], what: "Explainers, /compare/ and worked examples from the site"}
 
 behind_the_scenes:
