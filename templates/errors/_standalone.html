@@ -48,7 +48,10 @@ context-processor values and includes the nav, whose account menu reads
         </nav>
         <main class="flex flex-1 items-center justify-center px-4 py-12">
             <div class="w-full max-w-md">
-                {% card padding="p-8" center=True %}
+                {% card padding="p-8" center=True extra="overflow-hidden" %}
+                {% if page.illustration %}
+                    {% include "errors/_art_header.html" %}
+                {% endif %}
                 {# Class string kept identical to _status_page.html's heading by hand. #}
                 <h1 class="text-2xl font-semibold tracking-tight mb-3">{{ page.heading }}</h1>
                 <p class="text-text-2 text-sm leading-relaxed">{{ page.body }}</p>

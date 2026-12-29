@@ -73,7 +73,7 @@ class TestNotFound:
         response = client.get("/no-such-page/at-all/")
         assert response.status_code == 404
         body = response.content.decode()
-        assert "Page not found" in body
+        assert "You&#x27;re off-piste" in body
         assert "<nav" in body
         assert 'href="/map/"' in body
 
@@ -86,7 +86,7 @@ class TestNotFound:
         response = client.get("/no-such-page/at-all/", **HTMX)
         assert response.status_code == 404
         assert response["Content-Type"].startswith("text/plain")
-        assert response.content.decode() == "Page not found"
+        assert response.content.decode() == "This page does not exist."
 
     @pytest.mark.parametrize("headers", [{}, JSON, HTMX])
     def test_every_shape_varies_on_accept_and_htmx(
@@ -100,7 +100,7 @@ class TestNotFound:
         with mock.patch.object(errors, "render", side_effect=RuntimeError):
             response = client.get("/no-such-page/at-all/")
         assert response.status_code == 404
-        assert "Page not found" in response.content.decode()
+        assert "You&#x27;re off-piste" in response.content.decode()
 
 
 @pytest.mark.django_db
@@ -110,7 +110,8 @@ class TestThroughMiddleware:
         response = client.get("/_test/denied/")
         assert response.status_code == 403
         body = response.content.decode()
-        assert "You don&#x27;t have access to this page" in body
+        assert "Piste closed" in body
+        assert "You don&#x27;t have access to this page." in body
         assert "not yours" not in body
 
     def test_permission_denied_json(self, client: Client) -> None:
@@ -137,7 +138,7 @@ class TestThroughMiddleware:
         response = client.get("/_test/boom/")
         assert response.status_code == 500
         body = response.content.decode()
-        assert "Something went wrong on our side" in body
+        assert "Whiteout" in body
         assert "boom" not in body
 
     def test_server_error_json(self) -> None:
@@ -150,7 +151,7 @@ class TestThroughMiddleware:
         client = Client(raise_request_exception=False)
         response = client.get("/_test/boom/", **HTMX)
         assert response.status_code == 500
-        assert response.content.decode() == "Something went wrong on our side"
+        assert response.content.decode() == "Something went wrong at our end."
 
     def test_csrf_failure(self) -> None:
         client = Client(enforce_csrf_checks=True)
@@ -162,7 +163,9 @@ class TestThroughMiddleware:
         client = Client(enforce_csrf_checks=True)
         response = client.post("/_test/form/", {"a": "b"}, **HTMX)
         assert response.status_code == 403
-        assert response.content.decode() == "This form has expired"
+        assert response.content.decode().startswith(
+            "Reload the page and submit it again."
+        )
 
 
 class TestOffTheMainSite:
@@ -219,7 +222,7 @@ class TestContextFree:
         assert response.status_code == 500
         body = response.content.decode()
         assert body.lstrip().startswith("<!DOCTYPE html>")
-        assert "Something went wrong on our side" in body
+        assert "Whiteout" in body
         assert "css/output.css" in body
 
     def test_bad_request_renders_without_database(self) -> None:
@@ -264,3 +267,36 @@ class TestFivebarStatus:
     def test_no_tag_without_a_domain(self) -> None:
         client = Client(raise_request_exception=False)
         assert "fiveb.ar" not in client.get("/_test/boom/").content.decode()
+
+
+@pytest.mark.django_db
+class TestIllustrations:
+    """403, 404 and 500 carry a drawing; the other statuses do not."""
+
+    @pytest.mark.parametrize("kind", ["403", "404", "500"])
+    def test_illustrated_pages_draw_their_scene(
+        self, client: Client, kind: str
+    ) -> None:
+        response = errors.error_response(RequestFactory().get("/x/"), kind)
+        body = response.content.decode()
+        assert '<svg class="block w-full h-auto text-text-1"' in body
+        assert 'aria-hidden="true"' in body
+        assert f'tracking-wider mb-1">{kind}</p>' in body
+
+    @pytest.mark.parametrize("kind", ["400", "csrf", "410"])
+    def test_other_pages_have_no_drawing(self, kind: str) -> None:
+        assert errors.ERROR_PAGES[kind].illustration == ""
+
+    def test_full_site_404_bleeds_the_drawing(self, client: Client) -> None:
+        body = client.get("/no-such-page/at-all/").content.decode()
+        assert '<div class="-mx-8 -mt-8 mb-5">' in body
+        assert "overflow-hidden" in body
+
+    def test_500_offers_the_homepage_not_a_retry(self) -> None:
+        body = errors.server_error(RequestFactory().get("/x/")).content.decode()
+        assert "Go to the homepage" in body
+        assert "Try again" not in body
+
+    def test_fallback_matches_500_copy(self) -> None:
+        assert "Whiteout" in errors._FALLBACK_HTML
+        assert "Something went wrong at our end." in errors._FALLBACK_HTML

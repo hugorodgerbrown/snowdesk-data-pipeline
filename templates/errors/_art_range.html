@@ -1,0 +1,31 @@
+{% comment %}
+templates/errors/_art_range.html — The mountain backdrop shared by the error-page drawings.
+
+Included inside the ``<svg viewBox="0 0 300 150">`` of each
+``errors/_art_*.html``. Two ridges in ``currentColor`` at low opacity, so
+they follow the theme's text colour.
+
+Context:
+    faint : bool — draw the ridges at half strength (the 500's whiteout).
+{% endcomment %}
+<g opacity="{% if faint %}0.45{% else %}1{% endif %}">
+    <rect width="300" height="150" fill="currentColor" opacity="0.03" />
+    <path
+        d="M0 98 L38 70 L62 82 L104 40 L132 60 L168 30 L212 72 L240 58 L300 92 V150 H0Z"
+        fill="currentColor"
+        opacity="0.07"
+    />
+    <path
+        d="M104 40 L118 50 L112 56 L124 54 L132 60 L150 44 L168 30 L182 44 L172 46 L186 52 L176 54"
+        fill="none"
+        stroke="currentColor"
+        stroke-opacity="0.18"
+        stroke-width="1.5"
+        stroke-linejoin="round"
+    />
+    <path
+        d="M0 116 L54 84 L86 100 L130 70 L170 94 L206 80 L250 102 L300 90 V150 H0Z"
+        fill="currentColor"
+        opacity="0.11"
+    />
+</g>

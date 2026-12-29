@@ -366,6 +366,9 @@ class TestTripPanelPlansAndTours:
         for _ in range(3):
             RouteFactory.create(skied=True, user=reader)
         client.force_login(reader)
+        # Warm the per-process caches (the CSP rules are read once and
+        # cached), so neither measured request pays for them.
+        client.get(LIST_URL, **_HTMX)
         with CaptureQueriesContext(connection) as few:
             client.get(LIST_URL, **_HTMX)
         RouteFactory.create(skied=True, user=reader)

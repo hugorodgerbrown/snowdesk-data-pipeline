@@ -1,0 +1,41 @@
+{% comment %}
+templates/errors/_art_404.html — 404 drawing: ski tracks fading out by a signpost to nowhere.
+
+Decorative (``aria-hidden``); the heading carries the meaning. Ink is
+``currentColor`` (``text-text-1``) and the snow and sign boards are
+``fill-card``, so the drawing follows the theme. Rendered by
+``errors/page.html`` through ``ErrorPage.illustration``.
+{% endcomment %}
+{% load i18n %}
+<svg class="block w-full h-auto text-text-1" viewBox="0 0 300 150" aria-hidden="true" focusable="false">
+    {% include "errors/_art_range.html" %}
+    <path class="fill-card" d="M0 122 Q120 110 300 124 V150 H0Z" />
+    <path d="M0 122 Q120 110 300 124" fill="none" stroke="currentColor" stroke-opacity="0.25" stroke-width="1.5" />
+    <g fill="none" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.5" stroke-linecap="round">
+        <path d="M10 150 C40 140 30 134 62 130 S96 122 118 120" />
+        <path d="M20 150 C50 140 40 134 72 130 S104 123 124 121" />
+    </g>
+    <g fill="currentColor" opacity="0.25">
+        <circle cx="134" cy="120" r="1.2" />
+        <circle cx="141" cy="120" r="1" />
+        <circle cx="147" cy="119.5" r="0.8" />
+    </g>
+    <path d="M196 134 V54" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+    <g class="fill-card" stroke="currentColor" stroke-width="1.5">
+        <path d="M198 58 H244 l8 7 l-8 7 H198Z" />
+        <path d="M194 78 H152 l-8 7 l8 7 H194Z" />
+        <path d="M198 98 H246 l8 7 l-8 7 H198Z" transform="rotate(14 198 98)" />
+    </g>
+    <g class="font-mono" font-size="9" fill="currentColor" text-anchor="middle">
+        <text x="221" y="69">404 m</text>
+        <text x="170" y="89">???</text>
+        <text x="224" y="108.5" transform="rotate(14 198 98)">
+            {% trans "here?" context "signpost on the 404 page" %}
+        </text>
+    </g>
+    <path class="fill-card" d="M190 54 Q196 48 202 54Z" stroke="currentColor" stroke-width="1.2" />
+    <g transform="translate(258 92)">
+        <path d="M10 0 L20 18 H14 L22 32 H-2 L6 18 H0Z" fill="currentColor" opacity="0.55" />
+        <path d="M10 32 V38" stroke="currentColor" stroke-width="2" />
+    </g>
+</svg>
