@@ -7233,6 +7233,23 @@ _SCAN_WEATHER = {
 }
 
 
+# Verbier's map card: its picture, and today's badges at the village,
+# Ruinettes and Mont Fort, placed as ``apps.public.scan._map_badges`` does.
+_SCAN_MAP_PICTURE: dict[str, Any] = {
+    "src": "img/scan/verbier-map.webp",
+    "badges": [
+        {
+            "icon": "partly_cloudy-day.svg",
+            "temp_max_c": 3,
+            "left": "33.8",
+            "top": "32.7",
+        },
+        {"icon": "clear-day.svg", "temp_max_c": 1, "left": "49.2", "top": "43.0"},
+        {"icon": "clear-day.svg", "temp_max_c": -6, "left": "89.0", "top": "66.9"},
+    ],
+}
+
+
 def _scan_body(**overrides: Any) -> Any:
     """Return a ScanBody for Verbier today, with ``overrides`` applied."""
     from apps.public.scan import ScanBody
@@ -7252,10 +7269,12 @@ def _scan_body(**overrides: Any) -> Any:
 
 SCAN_BODY_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "5 cm or more at the top: snow card, the week's weather under it",
+        "caption": "5 cm or more at the top: snow card, week row, map card",
         "context": {
             "body": _scan_body(
-                snow=_WEEK_SNOWY, weather={**_SCAN_WEATHER, "snow_cm": None}
+                snow=_WEEK_SNOWY,
+                weather={**_SCAN_WEATHER, "snow_cm": None},
+                map_picture=_SCAN_MAP_PICTURE,
             ),
             "show_locate": True,
         },

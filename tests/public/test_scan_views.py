@@ -154,6 +154,24 @@ class TestScanPage:
         assert sentence in html
         assert "Mostly small." not in html
 
+    def test_map_card_sits_above_the_button(self, client: Client) -> None:
+        """Verbier's map card links to the map, ahead of "Open the map"."""
+        _verbier()
+
+        html = _page(client)
+
+        assert html.index('data-testid="scan-map-card"') < html.index(
+            'id="scan-open-map"'
+        )
+        assert "verbier-map" in html
+        assert "© swisstopo" in html
+
+    def test_contour_band(self, client: Client) -> None:
+        """The header carries the contour band."""
+        _verbier()
+
+        assert "contour-band" in _page(client)
+
     def test_open_the_map_is_centred(self, client: Client) -> None:
         """The anchor CTA carries text-center, like the button under it."""
         _verbier()

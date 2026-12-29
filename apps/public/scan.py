@@ -21,6 +21,11 @@ The day is the place's region's: tomorrow once tomorrow's bulletin is out
 cells use), today until then. Everything on the page follows that day,
 the weather included (Hugo, 29 Dec 2026: "consistency").
 
+A resort in ``SCAN_MAP_PICTURES`` gets a map card above "Open the map": a
+fixed picture of the plain terrain map (no conditions: "very complex for a
+new user who hasn't seen the full map", Hugo, 29 Dec 2026) with the day's
+sky and high drawn live at each of the resort's points.
+
 The danger level is the region's, never the resort's
 (``docs/decisions/a-resort-has-no-avalanche-danger.md``): the region's name
 rides with it, for the tile's accessible label.
@@ -30,6 +35,7 @@ from __future__ import annotations
 
 import datetime
 import logging
+import math
 import re
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -39,12 +45,17 @@ from django.utils.formats import date_format
 from django.utils.translation import gettext as _
 
 from apps.bulletins.models import RegionDayRating
+from apps.locations.models import Location
 from apps.regions.models import MicroRegion, Resort
 from apps.regions.services.point_match import region_for_point
 from apps.weather.models import Weather
 from apps.weather.services.nearest import NearestForecast, nearest_forecast
 from apps.weather.services.snow_week import SnowWeek, lead_index
-from apps.weather.services.weather_display import following_rows
+from apps.weather.services.weather_display import (
+    following_rows,
+    weather_code_icon_bucket,
+    weather_icon_filename,
+)
 from track.geo import haversine_km
 
 from .bulletin_panels import (
@@ -75,6 +86,113 @@ SCAN_TAGS = "utm_source=sticker&utm_medium=print&utm_campaign=stickers-2026"
 
 
 @dataclass(frozen=True)
+class MapPicture:
+    """A fixed picture of the terrain map around a resort, and where it is.
+
+    Attributes:
+        src: The picture's static path.
+        west: The picture's left edge, in degrees of longitude.
+        south: Its bottom edge, in degrees of latitude.
+        east: Its right edge.
+        north: Its top edge.
+
+    """
+
+    src: str
+    west: float
+    south: float
+    east: float
+    north: float
+
+
+# The resorts with a map card. Each picture is a screenshot of the map in
+# Terrain mode (``?mode=terrain``), 720 × 298 CSS pixels at 2×, its edges
+# read from the map's ``getBounds()`` at the same moment.
+SCAN_MAP_PICTURES: dict[str, MapPicture] = {
+    "verbier": MapPicture(
+        src="img/scan/verbier-map.webp",
+        west=7.17346,
+        south=46.06459,
+        east=7.33654,
+        north=46.11140,
+    ),
+}
+
+# How close to the picture's edge a point may sit, in per cent, before its
+# badge is left out rather than drawn half off the card. The badge sits just
+# above its point, so the place's name on the map stays readable, and needs
+# more room at the top.
+_BADGE_MARGIN_PCT = 6.0
+_BADGE_TOP_MIN_PCT = 22.0
+
+
+def _mercator_y(latitude: float) -> float:
+    """Return a latitude's Web Mercator y, in the map's own projection.
+
+    Args:
+        latitude: Degrees north.
+
+    Returns:
+        The unscaled Mercator y.
+
+    """
+    return math.log(math.tan(math.pi / 4 + math.radians(latitude) / 2))
+
+
+def _map_badges(
+    points: list[dict[str, Any]], picture: MapPicture
+) -> list[dict[str, Any]]:
+    """Return the map card's weather badges, one per point on the picture.
+
+    Args:
+        points: ``_resort_forecast_points``'s points.
+        picture: The resort's map picture.
+
+    Returns:
+        One dict per point with today's row whose place falls on the
+        picture: ``icon``, ``temp_max_c``, and ``left`` / ``top`` in per cent
+        of the picture.
+
+    """
+    top_y = _mercator_y(picture.north)
+    span_y = top_y - _mercator_y(picture.south)
+    rows = [
+        point["weather"]
+        for point in points
+        if point["weather"] is not None
+        and point["weather"].temperature_2m_max is not None
+    ]
+    # One query for the points' places: the rows come without them.
+    places = Location.objects.only("latitude", "longitude").in_bulk(
+        {row.location_id for row in rows}
+    )
+    badges: list[dict[str, Any]] = []
+    for row in rows:
+        location = places.get(row.location_id)
+        if location is None:
+            continue
+        left = (location.longitude - picture.west) / (picture.east - picture.west)
+        top = (top_y - _mercator_y(location.latitude)) / span_y
+        left_pct, top_pct = left * 100, top * 100
+        if not (
+            _BADGE_MARGIN_PCT <= left_pct <= 100 - _BADGE_MARGIN_PCT
+            and _BADGE_TOP_MIN_PCT <= top_pct <= 100 - _BADGE_MARGIN_PCT
+        ):
+            continue
+        badges.append(
+            {
+                "icon": weather_icon_filename(
+                    weather_code_icon_bucket(row.weather_code), "day"
+                ),
+                "temp_max_c": round(row.temperature_2m_max),
+                "left": f"{left_pct:.1f}",
+                "top": f"{top_pct:.1f}",
+            }
+        )
+    return badges
+
+
+@dataclass(frozen=True)
 class ScanBody:
     """What the scan page shows for one place on one day.
 
@@ -92,6 +210,8 @@ class ScanBody:
             and ``source``, or None. Under a snow card it is drawn as one
             row (SNOW-1773, Hugo 29 Dec); alone it is the weather card.
         map_url: Where "Open the map" goes.
+        map_picture: The map card: ``src`` (static path) and ``badges``
+            (``_map_badges``), or None for a place with no picture.
 
     """
 
@@ -102,6 +222,7 @@ class ScanBody:
     snow: SnowWeek | None
     weather: dict[str, Any] | None
     map_url: str
+    map_picture: dict[str, Any] | None = None
 
     @property
     def snow_hide_key(self) -> bool:
@@ -381,6 +502,12 @@ def build_resort_scan(
             place=(row.location.name or resort.name) if row is not None else "",
             elevation_m=base["elevation_m"],
         )
+    picture = SCAN_MAP_PICTURES.get(resort.slug)
+    map_picture = (
+        {"src": picture.src, "badges": _map_badges(points, picture)}
+        if picture is not None
+        else None
+    )
     return ScanBody(
         title=resort.name,
         eyebrow=_eyebrow(day, today, near=near),
@@ -389,6 +516,7 @@ def build_resort_scan(
         snow=snow,
         weather=weather,
         map_url=_map_url(resort_slug=resort.slug),
+        map_picture=map_picture,
     )
 
 
