@@ -247,250 +247,6 @@ def _build_day_windows_variants() -> tuple[dict[str, Any], ...]:
 DAY_WINDOWS_VARIANTS: tuple[dict[str, Any], ...] = _build_day_windows_variants()
 
 
-# Season calendar variants (SNOW-1158) --------------------------------------
-# The one season calendar (public/partials/_season_calendar.html), drawn from
-# synthetic SeasonGrids reshaped by the real build_season_months. The
-# "season-calendar" entry shows the three ways the pages render it; the
-# "season-cell" entry one month holding every cell state, unlinked and
-# linked. No database access.
-
-# The design board's season, one character per day: "-" no bulletin, "1"–"5"
-# a level, "m" a moderate/considerable day. Nov 2025 – Apr 2026.
-_SEASON_BOARD: tuple[str, ...] = (
-    "-" + "2" * 4 + "-" * 10 + "1" + "2" * 7 + "3" * 6 + "2",
-    "2" * 6 + "3" * 4 + "2" * 18 + "1" * 3,
-    "1" * 2 + "2" * 5 + "3" + "4" * 3 + "3" * 20,
-    "3" * 10 + "4" * 3 + "3" * 2 + "4" * 6 + "3" * 7,
-    "2" * 14 + "3" + "2" * 10 + "3" * 3 + "2" * 3,
-    "3" * 2
-    + "2" * 3
-    + "m" * 2
-    + "3"
-    + "m" * 4
-    + "3" * 2
-    + "m" * 5
-    + "2" * 3
-    + "3" * 3
-    + "2" * 5,
-)
-_SEASON_BOARD_KEYS: dict[str, str] = {
-    "1": "low",
-    "2": "moderate",
-    "3": "considerable",
-    "4": "high",
-    "5": "very_high",
-}
-
-
-def _synthetic_grid(cells: list[Any]) -> Any:
-    """Pack synthetic cells into a ``SeasonGrid`` of Monday-first weeks."""
-    from apps.public.season_calendar import SeasonGrid
-
-    lead = cells[0].date.weekday()
-    flat: list[Any] = [None] * lead + cells
-    while len(flat) % 7:
-        flat.append(None)
-    columns = [tuple(flat[i : i + 7]) for i in range(0, len(flat), 7)]
-    return SeasonGrid(columns=columns, month_labels=[""] * len(columns))
-
-
-def _board_cell(date: datetime.date, char: str) -> Any:
-    """Build one synthetic ``SeasonCell`` from a board character."""
-    from apps.public.season_calendar import SeasonCell
-
-    if char == "-":
-        return SeasonCell(
-            date=date,
-            min_rating_key="no_rating",
-            max_rating_key="no_rating",
-            subdivision="",
-            has_bulletin=False,
-        )
-    if char == "m":
-        return SeasonCell(
-            date=date,
-            min_rating_key="moderate",
-            max_rating_key="considerable",
-            subdivision="",
-            has_bulletin=True,
-        )
-    key = _SEASON_BOARD_KEYS[char]
-    return SeasonCell(
-        date=date,
-        min_rating_key=key,
-        max_rating_key=key,
-        subdivision="",
-        has_bulletin=True,
-    )
-
-
-def _build_season_calendar_variants() -> tuple[dict[str, Any], ...]:
-    """Build the season calendar's three page variants for the library.
-
-    A finished run of bulletins (today ringed, SNOW-1163), the same run so
-    far (today ringed, the rest of the month "not yet") — both the unlinked
-    calendar the help page draws — and the bulletin page's linked one.
-    Grid-only since SNOW-1431: the months drawn run from the first bulletin
-    to the later of the last bulletin and tomorrow.
-
-    Returns:
-        The variants, each a context for ``_season_calendar_demo.html``.
-
-    """
-    from apps.public.season_calendar import (
-        build_season_months,
-        summarise_season,
-    )
-
-    cells: list[Any] = []
-    for offset, row in enumerate(_SEASON_BOARD):
-        month = 11 + offset
-        first = datetime.date(2025 + (month - 1) // 12, (month - 1) % 12 + 1, 1)
-        cells += [
-            _board_cell(first + datetime.timedelta(days=i), char)
-            for i, char in enumerate(row)
-        ]
-    full = _synthetic_grid(cells)
-    finished_today = datetime.date(2026, 4, 29)
-
-    so_far_today = datetime.date(2026, 1, 14)
-    so_far = _synthetic_grid([c for c in cells if c.date <= so_far_today])
-
-    region = SimpleNamespace(canonical_region_id="CH-4115", name_slug="verbier")
-    return (
-        {
-            "caption": "Not linked — a finished run, today ringed",
-            "context": {
-                "season_months": build_season_months(
-                    full,
-                    finished_today,
-                    ring_date=finished_today,
-                ),
-                "season_summary": summarise_season(full),
-                "linked": False,
-            },
-        },
-        {
-            "caption": "Not linked — the run so far, today ringed, rest not yet",
-            "context": {
-                "season_months": build_season_months(
-                    so_far,
-                    so_far_today,
-                    ring_date=so_far_today,
-                ),
-                "season_summary": summarise_season(so_far),
-                "linked": False,
-            },
-        },
-        {
-            "caption": "Bulletin page — linked days (JS rings the page's day)",
-            "context": {
-                "season_months": build_season_months(full, finished_today),
-                "season_summary": summarise_season(full),
-                "linked": True,
-                "region": region,
-            },
-        },
-    )
-
-
-SEASON_CALENDAR_VARIANTS: tuple[dict[str, Any], ...] = _build_season_calendar_variants()
-
-
-def _build_season_cell_variants() -> tuple[dict[str, Any], ...]:
-    """Build one month holding every season-calendar cell state.
-
-    No bulletin, the five levels, the three ways a day holds two levels
-    (an afternoon rise in min/max, an AM/PM split, an ALBINA band split —
-    all drawn as one "split" cell, peak on the right), the ring, and the
-    days after today ("not yet"). Unlinked and linked.
-
-    Returns:
-        The two variants, each a context for ``_season_calendar_demo.html``.
-
-    """
-    from apps.public.season_calendar import (
-        SeasonCell,
-        build_season_months,
-        summarise_season,
-    )
-
-    first = datetime.date(2026, 1, 1)
-    today = datetime.date(2026, 1, 12)
-
-    def day(n: int) -> datetime.date:
-        return first + datetime.timedelta(days=n - 1)
-
-    cells: list[Any] = [
-        _board_cell(day(1), "-"),
-        _board_cell(day(2), "1"),
-        _board_cell(day(3), "2"),
-        _board_cell(day(4), "3"),
-        _board_cell(day(5), "4"),
-        _board_cell(day(6), "5"),
-        _board_cell(day(7), "m"),
-        SeasonCell(
-            date=day(8),
-            min_rating_key="considerable",
-            max_rating_key="high",
-            subdivision="",
-            has_bulletin=True,
-            am_rating_key="considerable",
-            pm_rating_key="high",
-        ),
-        SeasonCell(
-            date=day(9),
-            min_rating_key="low",
-            max_rating_key="considerable",
-            subdivision="",
-            has_bulletin=True,
-            source="ALBINA",
-            bands=[
-                {
-                    "band_id": "above-2200",
-                    "label": "Above 2200 m",
-                    "rating_key": "considerable",
-                    "time_period": "all_day",
-                },
-                {
-                    "band_id": "below-2200",
-                    "label": "Below 2200 m",
-                    "rating_key": "low",
-                    "time_period": "all_day",
-                },
-            ],
-        ),
-        _board_cell(day(10), "2"),
-        _board_cell(day(11), "3"),
-        _board_cell(day(12), "3"),
-    ]
-    grid = _synthetic_grid(cells)
-    months = build_season_months(grid, today, ring_date=today)
-    region = SimpleNamespace(canonical_region_id="CH-4115", name_slug="verbier")
-    return (
-        {
-            "caption": "Every cell state — unlinked (role=img, short key)",
-            "context": {
-                "season_months": months,
-                "season_summary": summarise_season(grid),
-                "linked": False,
-            },
-        },
-        {
-            "caption": "Every cell state — linked (bulletin page, full key)",
-            "context": {
-                "season_months": months,
-                "season_summary": summarise_season(grid),
-                "linked": True,
-                "region": region,
-            },
-        },
-    )
-
-
-SEASON_CELL_VARIANTS: tuple[dict[str, Any], ...] = _build_season_cell_variants()
-
-
 # Button variants (SNOW-200) ------------------------------------------------
 # Covers all three visual variants × both sizes, plus a full-width example.
 
@@ -1413,7 +1169,11 @@ DANGER_TILE_EMPTY_VARIANTS: tuple[dict[str, Any], ...] = (
 
 NAV_WORDMARK_VARIANTS: tuple[dict[str, Any], ...] = (
     {"caption": "Text wordmark", "context": {}},
-    {"caption": "Beside a back link", "context": {"back_url": "/"}},
+    # SNOW-1772: the bulletin page links the mark back to its own day on the map.
+    {
+        "caption": "Linked to a given map view",
+        "context": {"wordmark_href": "/map/#CH-4115"},
+    },
     # SNOW-1540: the GPX Explorer's wordmark, "GPX by Snowdesk".
     {
         "caption": "GPX Explorer — GPX by Snowdesk",
@@ -4760,8 +4520,8 @@ TENDENCY_OUTLOOK_VARIANTS: tuple[dict[str, Any], ...] = (
 
 
 # ── Nav (SNOW-201) ──────────────────────────────────────────────────────────
-# Covers the four meaningful states of the persistent top bar:
-# bare logo, back-link variant, season-trigger variant, and authed subscriber.
+# Covers the meaningful states of the persistent top bar:
+# bare logo and authed subscriber.
 # ``request.user`` is overridden via SimpleNamespace so the partial's
 # auth-area branches can be exercised without a real request.
 
@@ -4807,35 +4567,6 @@ NAV_VARIANTS: tuple[dict[str, Any], ...] = (
                     is_authenticated=True,
                     is_staff=True,
                     email="alice@example.com",
-                ),
-                csp_nonce="",
-            ),
-        },
-    },
-    {
-        "caption": "With back link",
-        "context": {
-            "back_url": "/regions/CH-VS-3431/",
-            "back_label": "Back to bulletin",
-            "request": SimpleNamespace(
-                user=SimpleNamespace(
-                    is_authenticated=False,
-                    is_staff=False,
-                    email="",
-                ),
-                csp_nonce="",
-            ),
-        },
-    },
-    {
-        "caption": "With calendar trigger",
-        "context": {
-            "season_trigger": {"first_date": datetime.date(2025, 11, 20)},
-            "request": SimpleNamespace(
-                user=SimpleNamespace(
-                    is_authenticated=False,
-                    is_staff=False,
-                    email="",
                 ),
                 csp_nonce="",
             ),

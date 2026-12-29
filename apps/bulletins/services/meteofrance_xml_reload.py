@@ -48,7 +48,6 @@ from django_tasks import task
 from apps.bulletins.models import Bulletin, BulletinShare, PipelineRun
 from apps.bulletins.services.day_rating import (
     day_rating_pairs,
-    invalidate_season_calendars,
     recompute_region_day,
 )
 from apps.bulletins.services.meteofrance_fetcher import run_meteofrance_pipeline
@@ -387,8 +386,6 @@ def purge_one_pdf_bulletin(
             # Not caught: a failure here must roll the delete back with it.
             recompute_region_day(region, day, commit=True)
         refresh_source_day_ratings(source_pairs)
-        regions = list({region.pk: region for region, _day in instance_pairs}.values())
-        transaction.on_commit(lambda: invalidate_season_calendars(regions))
     logger.info("Météo-France purge: %s replaced by %s", row.bulletin_id, sibling)
     return PURGED
 

@@ -1,104 +1,40 @@
 ---
 name: calendar
-description: RegionDayRating, day_rating policy, the danger calendar (_season_calendar.html, build_season_months, first_rated_date, season_header)
+description: RegionDayRating, day_rating policy, first_rated_date, the map's season ribbon (build_season_ribbon); the removed danger calendar
 status: current
-last-reviewed: 2026-11-12
+last-reviewed: 2026-12-28
 ---
 
 # Calendar and RegionDayRating
 
-The bulletin page hosts the region's danger calendar, opened from the
-"Calendar" trigger in the top nav (`includes/nav.html` with `season_trigger`; see
-[`nav_implementation_spec.md`](nav_implementation_spec.md)). The calendar
-is a server-rendered HTMX fragment backed by a denormalised per-(region,
-date) rating table — no JSON API, no per-day render-model reads at
-request time.
+`RegionDayRating` is a denormalised per-(region, date) rating table: the
+map's choropleth, the map's season ribbon and the CSV export read it, so
+no request reads per-day render models.
 
-**One component** (SNOW-1158). Every season calendar — the bulletin
-page's sheet, the /help/ illustration and the component library (`season-calendar` and `season-cell`) — is
-drawn by `public/partials/_season_calendar.html`, from the design
-system's SeasonCalendar / SeasonHistory boards. There is no second copy
-of its markup or its CSS (`.season-cal`, `.season-day` in
-`src/css/main.css`), so the pages cannot drift.
-- **Shape** — `build_season_months(grid, today, ring_date=None)`
-  reshapes the week-column `SeasonGrid` into `SeasonMonths`: one
-  `SeasonMonth` per month of the span, each with one `MonthDay` per day
-  of that month — 28 to 31, February 29 in a leap year — plus the
-  31-slot axis labels (1, 6, 11 … 26, the first day of each group of
-  five). There is no season name (SNOW-1431).
-- **Span** — the data's, not a season's (SNOW-1431,
-  [`decisions/date-windows-follow-the-data.md`](decisions/date-windows-follow-the-data.md)).
-  `build_season_grid(region, today)` runs from the region's first rated
-  day (`RegionDayRatingQuerySet.first_rated_date`: a source bulletin and
-  a rating other than `no_rating`) to `today + 1`, and is empty for a
-  region with none. The months drawn run from that day's month to the
-  later of the last bulletin and tomorrow (`_last_drawn_day`), with no
-  padding to 30 April: an October bulletin draws October, and after an
-  April run the months since are drawn too, their days "no bulletin" up
-  to today and "not yet" after it.
-- **Layout** — months are rows (a 36px label column, 31 dot slots, the
-  axis row above); a container query under 30rem re-lays the same markup
-  as month columns of 10px bars with the axis down the left. A container
-  query, not a media query, because the calendar decides by its own
-  width: a ~700px resort column, a 640px sheet. In both layouts the days
-  are grouped in fives (SNOW-1163) — 1–5, 6–10 … 26–31, the last group six
-  days long — by an 8px gap before days 6, 11, 16, 21 and 26: a taller
-  margin on a phone, a gap track in the wide grid. CSS draws it with
-  `:nth-child`, so the markup and the cached fragment are unchanged.
-- **Cell states** (`data-state`) — `none` (no bulletin: outlined), the
-  five rating keys (filled), `split` (two levels in one day: `data-lo`
-  left, `data-hi` right) and `future` (not yet: a day after today with no
-  bulletin, faint). A day holds two levels when its `min_rating`, its
-  AM/PM peaks or its ALBINA band ratings include a level below its peak;
-  the lower half is the lowest of them and the upper half is always the
-  peak, `max_rating` — the [compressed-views rule](compressed-views-rating-rule.md).
-  `data-level` is the peak on every cell. The AM/PM direction and the
-  ALBINA band geometry the old heatmap drew (left/right by time, top/bottom
-  and 2×2 by band) are no longer drawn — the day's title names both levels.
-- **Ring** — `.season-day-ring`, a 2px `--color-text-1` ring, always on
-  the day the page shows (SNOW-1163), passed as `ring_date` where the
-  calendar is rendered server-side (help, library); SNOW-1163 removed
-  `season_ring_date` and its off-season "first High day" ring. On the
-  bulletin page it is the page's own day, added client-side (below).
-- **Variants** — unlinked (help, library): the calendar is one
-  `role="img"` whose `aria-label` is the summary ("150 days with a
-  bulletin, 40 at Considerable or higher." — SNOW-1431 dropped its
-  "Season 2025/26:" prefix), each cell has
-  a `title` ("14 Jan 2026 · Considerable"), nothing is a link, and the
-  key reads No bulletin, Low, Moderate, Considerable, High (Very high
-  only when a day reached it). Linked (bulletin sheet): each day with a
-  bulletin is a link to that day with an `aria-label`, and the calendar is
-  not an image (its links would leave the accessibility tree). Both
-  variants share that one key — colours only, no counts, no entries for
-  the split cell or the ring (SNOW-1163, which retired the linked
-  variant's counted key).
+**The danger calendar is gone** (SNOW-1772, December 2026). The bulletin
+page's "Calendar" button opened a month-shaped heatmap of the region's
+days (SNOW-117, redrawn by SNOW-1158) in a slide-down sheet, loaded over
+HTMX from `/partials/season/<region_id>/` and cached per language. It was
+the only way in (the resort page lost its copy to SNOW-1431), and its
+Help topic and component-library entries went with it. Git history holds
+`_season_calendar.html`, `build_season_grid`, `build_season_months`,
+`season_header` and `season_sheet.js` if it is ever wanted back. The
+bulletin page now wears the map's header, and its own prev/next arrows
+and swipe still step a day.
 
-**The resort page's season calendar** (SNOW-1126, redrawn by SNOW-1158)
-is gone from the resort page. Its fixed window — `season_window`,
-`SeasonWindow`, `SEASON_OPENS` / `SEASON_CLOSES`, 1 November to 30 April —
-was deleted by SNOW-1431 with the component-library fixtures that still
-used it, which now build grid-only calendars.
-
-**The sheet's trigger.** `season_header(region, today)` returns
-`{"first_date": <date>}` when the region has a rated day on or before
-tomorrow, else `None`; `bulletin.html` and `nav.html` gate the trigger and
-the sheet on it. The trigger reads "Calendar" (aria-label "Show danger
-calendar"), the sheet "Danger calendar" under the eyebrow "Avalanche
-danger • {region} region".
-- **Summary** — `summarise_season(grid)` counts the days with a bulletin,
-  the days per level, and the days at Considerable or higher. There is
-  deliberately no season peak: nearly every resort reaches 3 or 4 in a
-  winter, so it carries no information (SNOW-1153). SNOW-1158 removed the
-  visible summary sentence and level-count list; the summary survives as
-  the calendar's `aria-label`. A falsy summary (no day with a bulletin)
-  omits the whole section.
+**The season ribbon** (`apps/public/season_calendar.py`,
+`build_season_ribbon`) is what is left of the module: one `RibbonDay`
+per day from the region's first rated day (a source bulletin and a
+rating other than `no_rating`, SNOW-1431,
+[`decisions/date-windows-follow-the-data.md`](decisions/date-windows-follow-the-data.md))
+through today, coloured by the day's peak. It docks beside the map's
+scrubber and is never empty: a region with no rated day gets today alone.
 
 **Model**: `apps.bulletins.models.RegionDayRating` — one row per
 `(region, calendar day)` with:
 - `min_rating` / `max_rating` — `Rating` `TextChoices`
   (`no_rating`, `low`, `moderate`, `considerable`, `high`, `very_high`).
-  Equal on uniform days, unequal on variable days — the calendar cell
-  draws a two-level split (lower left, peak right) when they differ.
+  Equal on uniform days, unequal on variable days.
 - `min_subdivision` / `max_subdivision` — the `+` / `-` / `=` suffix
   from the source bulletin's aggregate `danger.subdivision`, carried
   through as stored, or `""` when the bulletin has none.
@@ -117,7 +53,7 @@ danger • {region} region".
   `""` on every row (SNOW-1054). v10 (SNOW-1437): a bulletin whose render
   model carries no rating (`danger.key == "no_rating"`, from a CAAML with
   no valid `dangerRatings`) rates the day `no_rating` with no source
-  bulletin. v9 rated it low / low, so the map and calendar showed level 1
+  bulletin. v9 rated it low / low, so the map and the old calendar showed level 1
   for a region SLF had not assessed.
 - `unique_together = (region, date)`; ordering `["-date", "region__region_id"]`.
 
@@ -159,10 +95,8 @@ every instance shows the service's numbers:
 **Ingest hook**: `upsert_bulletin` calls
 `apply_bulletin_day_ratings(bulletin)` inline after the render model is
 built — never via `post_save`. Failures are logged and ingest continues
-(the bulletin is still stored; the calendar tile picks up on the next
-rebuild). The same call deletes the `season_calendar` cache key for each
-affected region, in every `settings.LANGUAGES` language, so the next open
-re-renders. On an update, `upsert_bulletin` first captures the stored row's
+(the bulletin is still stored; the rating picks up on the next
+rebuild). On an update, `upsert_bulletin` first captures the stored row's
 `(region, day)` pairs with `day_rating_pairs` and passes them as
 `prior_pairs`, so a correction that drops a region or moves off a day
 reconciles the rating it leaves behind (SNOW-1168).
@@ -175,41 +109,5 @@ settle on the right rating in any order
 ([why](decisions/day-ratings-are-recomputed-inside-each-rebuild-task.md)).
 Pass `--skip-day-ratings` to suppress that step when you only want to
 refresh the render models (e.g. debugging a render-model bug without
-touching the calendar). `recompute_day_ratings` enqueues a recompute of
+touching the ratings). `recompute_day_ratings` enqueues a recompute of
 the table's stale rows on its own (`--all` for every row).
-
-**Season partial**: `apps.public.views.season_calendar_partial` at
-`/partials/season/<region_id>/` (name: `public:season_partial`). The
-sheet shell (`public/partials/_season_sheet.html`) is included on the
-bulletin page; its empty `#season-grid` placeholder fires one HTMX GET on
-first open (`hx-trigger="snowdesk:load once"`, SNOW-170) and the linked
-calendar (`public/partials/_season_calendar.html`, from
-`build_season_grid` → `build_season_months`) is swapped in with
-`hx-swap="innerHTML"`. The rendered body is cached for 25 hours under
-`season_calendar_cache_key(canonical_region_id, today, language)` in
-`apps/bulletins/services/day_rating.py`, so a cache hit issues zero DB
-queries. The language is in the key because the body is rendered text:
-the month labels are Django's own translated month names (`MONTHS_3`) and
-the cell labels are `blocktrans` sentences (SNOW-1128). The key also carries
-`SEASON_CALENDAR_MARKUP_VERSION`: bump it whenever the calendar's markup
-changes shape, or a deploy serves the previous release's cached body
-against the new CSS for up to 25 hours (SNOW-1163). The grid runs from
-`settings.SEASON_START_DATE` to `today + 1` (the afternoon bulletin
-targets tomorrow); the calendar draws only the span above. The body is
-the same for every day of the season: nothing in it is per page.
-
-**The page's own day** (SNOW-1158, made one-tap by SNOW-1163). The
-bulletin page's day is carried as `data-selected-date` on `#season-grid`;
-after the swap `static/js/season_sheet.js` adds `.season-day-ring` and
-`aria-current="date"` to that day's cell. Every rated day is a plain link,
-and nothing intercepts the click, so one tap opens that day's bulletin.
-SNOW-1158's select-then-read readout panel ("Read the bulletin for …")
-was removed by SNOW-1163: it cost a second tap to reach a bulletin. The
-sheet's header carries the resort page's eyebrow and the title "Danger
-calendar". `season_header` returns only `{"first_date": …}`, so the header
-names no season (SNOW-1431). There are no tabs: the grid is one span, from
-the region's first rated day to tomorrow.
-
-**Route ordering**: `partials/season/...` is registered before
-`<region_id:region_id>/` in [`apps/public/urls.py`](../apps/public/urls.py). Same
-top-to-bottom concern as `/map/` — don't reorder.

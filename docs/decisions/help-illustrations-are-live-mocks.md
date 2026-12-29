@@ -2,7 +2,7 @@
 name: help-illustrations-are-live-mocks
 description: /help/ illustrations render real partials from apps/public/component_previews.py, not screenshots; inert wrappers, namespaced ids
 status: current
-last-reviewed: 2026-10-19
+last-reviewed: 2026-12-29
 ---
 
 # Help illustrations are live mocks, not screenshots
@@ -100,3 +100,10 @@ map's stylesheet onto a text page to decorate one panel is the wrong trade
 against the Lighthouse budget, so that topic is unillustrated and the
 scrubber moved to SNOW-745 with the other surfaces that need a demo form of
 their own.
+
+## Update: the calendar topic is gone (SNOW-1772)
+
+On 28 December 2026 the Help topic "The calendar" was removed with the danger
+calendar it explained, and its synthetic grid left `component_previews.py`.
+The decision stands for every remaining illustration; the season-calendar
+example above is history.

@@ -109,7 +109,6 @@ Fragment endpoints return an inner HTML snippet, not a full page, and are
 guarded by `require_htmx` (a plain HTTP request gets a 400 — invariant 4 in
 [`AGENTS.md`](../AGENTS.md)). They live under a `partials/` prefix:
 
-- `/partials/season/<region_id>/` — the bulletin page's danger calendar, from the region's first rated day ([`docs/calendar.md`](calendar.md))
 - `/partials/region-sheet/<region_id>/` — the phone region sheet's body, opened by any region selection on a phone (SNOW-1098, `apps/map/region_sheet.py`)
 - `/partials/place-sheet/resort/<slug>/` and `/partials/place-sheet/favourite/<uuid>/` — the phone place sheet's body, opened by a resort-pin or saved-pin tap on a phone; the favourite one is owner-only, a 404 for anyone else (SNOW-1100, `apps/map/place_sheet.py`)
 - `/partials/avalanche-panel/?d=<date>` — Your regions, under the switches of the phone's Avalanche panel: one row per followed region with the day's danger; with no `?d` it is today's, named in `HX-Trigger`; `private, no-store` (SNOW-1751, `apps/public/avalanche_panel.py`)

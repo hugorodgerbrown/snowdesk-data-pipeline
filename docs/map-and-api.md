@@ -159,7 +159,7 @@ calendar pick before the run
 **The grid carries the danger colour.** `buildMonthGrid` takes a
 `ratings` map — date key to EAWS int for the focused region — and each day
 cell is filled from it, in the saturated palette with the `--color-eaws-*-fg`
-ink the bulletin page's own season calendar uses. That is the fact the
+ink. That is the fact the
 scrubber ribbon paints into its track, and moving it here is what lets the
 scrubber be dropped entirely below 640px.
 

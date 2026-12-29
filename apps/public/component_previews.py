@@ -13,14 +13,7 @@ the translations, and breaks loudly when the component changes.
 WHY THIS IS NOT ``_component_fixtures.py``. That module serves the staff-only
 component library at ``/_components/`` and says in its own docstring that
 nothing in it is a public import surface; ``/help/`` is public, so importing
-it here would break that contract for the sake of reuse. The reuse would also
-have been thin: the library's season-calendar fixture is a hand-curated
-thirteen-week grid covering every cell state including the ALBINA band splits,
-because its job is exhaustive coverage for a designer. The help page's job is
-to teach, so it wants a short grid a reader can take in at a glance. Different
-data for a different purpose — what the two genuinely share is the
-``SeasonGrid``/``SeasonCell`` dataclasses, and those already live in the public
-``apps.public.season_calendar``. See
+it here would break that contract. See
 docs/decisions/help-illustrations-are-live-mocks.md.
 
 Everything here is synthetic and constructed in memory. No database access —
@@ -36,174 +29,11 @@ from typing import Any
 from django.utils import formats
 from django.utils.translation import gettext, gettext_lazy as _
 
-from apps.public.season_calendar import (
-    SeasonCell,
-    SeasonGrid,
-    build_season_months,
-    summarise_season,
-)
 from apps.weather.services.weather_display import weather_icon_filename
 
-# The illustrated grid's own calendar. Fixed dates rather than something
-# derived from today: the point of the picture is the SHAPE of a season —
-# a quiet opening, a rise, a spell at considerable — and a grid anchored to
-# the real today would be empty in October and unreadable in May.
-_GRID_START = datetime.date(2025, 12, 1)  # a Monday, so no leading padding
+# The illustrations' own today. Fixed rather than derived from the real
+# today, so the pictures never drift with the calendar.
 _GRID_TODAY = datetime.date(2026, 1, 11)
-
-# Six weeks of ratings, Monday-first, one entry per day. A plain string is a
-# uniform day; a (min, max) pair is a day whose rating varied across the
-# region, which the template paints as a diagonal split. ``None`` is a day
-# the provider published nothing for.
-#
-# The sequence is chosen to make the three things the copy talks about
-# visible in one picture: the flat opening spell, the climb into
-# considerable over the Christmas storm, and one split day.
-_SCHEDULE: tuple[Any, ...] = (
-    # Dec 1–7 — a settled opening
-    "low",
-    "low",
-    "low",
-    "low",
-    "low",
-    "moderate",
-    "moderate",
-    # Dec 8–14
-    "moderate",
-    "moderate",
-    "low",
-    "low",
-    "low",
-    "moderate",
-    "moderate",
-    # Dec 15–21 — building
-    "moderate",
-    "moderate",
-    "considerable",
-    "considerable",
-    "moderate",
-    "moderate",
-    "moderate",
-    # Dec 22–28 — the storm, and the one day that varied by region
-    "considerable",
-    "considerable",
-    ("considerable", "high"),
-    "high",
-    "considerable",
-    "considerable",
-    "moderate",
-    # Dec 29 – Jan 4 — settling again
-    "moderate",
-    "moderate",
-    "moderate",
-    "low",
-    "low",
-    "low",
-    "moderate",
-    # Jan 5–11 — a gap in what the provider published, then today
-    "moderate",
-    "moderate",
-    None,
-    None,
-    "low",
-    "low",
-    "moderate",
-)
-
-_DAYS_PER_WEEK = 7
-
-
-def _cell(index: int, entry: Any) -> SeasonCell:
-    """
-    Build one synthetic heatmap tile.
-
-    Args:
-        index: Offset in days from ``_GRID_START``.
-        entry: A rating key, a ``(min, max)`` pair for a day that varied, or
-            ``None`` for a day with no bulletin.
-
-    Returns:
-        The tile, with ``month_parity`` set so the template's month-boundary
-        tint lands on the right day.
-
-    """
-    date = _GRID_START + datetime.timedelta(days=index)
-    # December is the first dated month, so it takes parity 0 and January 1.
-    parity = 0 if date.month == _GRID_START.month else 1
-
-    if entry is None:
-        return SeasonCell(
-            date=date,
-            min_rating_key="no_rating",
-            max_rating_key="no_rating",
-            subdivision="",
-            has_bulletin=False,
-            month_parity=parity,
-        )
-
-    minimum, maximum = entry if isinstance(entry, tuple) else (entry, entry)
-    return SeasonCell(
-        date=date,
-        min_rating_key=minimum,
-        max_rating_key=maximum,
-        subdivision="",
-        has_bulletin=True,
-        is_today=date == _GRID_TODAY,
-        month_parity=parity,
-        source="SLF",
-    )
-
-
-def synthetic_season_grid() -> SeasonGrid:
-    """
-    Build the six-week heatmap shown in the "season calendar" help topic.
-
-    Returns:
-        A ``SeasonGrid`` of six week-columns with a month label on the first
-        column of each calendar month, matching what ``build_season_grid``
-        produces from real ``RegionDayRating`` rows.
-
-    """
-    cells = [_cell(index, entry) for index, entry in enumerate(_SCHEDULE)]
-    columns: list[tuple[SeasonCell | None, ...]] = [
-        tuple(cells[start : start + _DAYS_PER_WEEK])
-        for start in range(0, len(cells), _DAYS_PER_WEEK)
-    ]
-
-    # One label per column, non-empty only where a calendar month opens.
-    labels: list[str] = []
-    seen: set[int] = set()
-    for column in columns:
-        label = ""
-        for cell in column:
-            if cell is not None and cell.date.month not in seen:
-                seen.add(cell.date.month)
-                label = cell.date.strftime("%b")
-                break
-        labels.append(label)
-
-    return SeasonGrid(columns=columns, month_labels=labels)
-
-
-def synthetic_season_calendar() -> dict[str, Any]:
-    """
-    Build the help topic's season calendar context (SNOW-1158).
-
-    The six-week grid from :func:`synthetic_season_grid`, reshaped by the
-    real ``build_season_months`` with the illustration's own today, so the
-    picture draws December and January with today ringed and the rest of
-    January "not yet" — exactly what the shared
-    ``public/partials/_season_calendar.html`` draws on a resort page.
-
-    Returns:
-        ``season_months`` and ``season_summary`` for the partial.
-
-    """
-    grid = synthetic_season_grid()
-    return {
-        "season_months": build_season_months(grid, _GRID_TODAY, ring_date=_GRID_TODAY),
-        "season_summary": summarise_season(grid),
-    }
 
 
 # Each entry feeds includes/_ugc_panel.html — the one shell behind the
@@ -393,8 +223,7 @@ def help_illustrations() -> dict[str, Any]:
     Build the illustration context for the /help/ page.
 
     Returns:
-        A mapping consumed by ``public/help.html``: ``season_months`` and
-        ``season_summary`` for the season calendar topic, ``panels`` keyed
+        A mapping consumed by ``public/help.html``: ``panels`` keyed
         by topic for the four that share the UGC panel shell, and
         ``weather_panel`` for the weather topic. SNOW-1742: and
         ``your_season_row`` and ``your_season_key`` for the routes topic's
@@ -411,7 +240,6 @@ def help_illustrations() -> dict[str, Any]:
         "weather_panel": _WEATHER_PANEL,
         "recording_save_line": _recording_save_line(),
     }
-    context.update(synthetic_season_calendar())
     context.update(_bulletin_illustrations())
     context.update(_your_season_illustrations())
     return context

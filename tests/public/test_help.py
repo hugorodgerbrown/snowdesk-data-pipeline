@@ -64,7 +64,6 @@ ALWAYS_ON_TESTIDS = [
     "help-topic-overview",
     "help-topic-bulletins",
     "help-topic-problems",
-    "help-topic-calendar",
     "help-topic-map",
     "help-topic-timeline",
     "help-topic-layers",
@@ -175,7 +174,7 @@ class TestHelpTopicAnchorsAndFilter:
         ):
             content = client.get(reverse("public:help")).content.decode()
         panels = _panel_attrs(content)
-        assert len(panels) == (23 if gated_on else 21)
+        assert len(panels) == (22 if gated_on else 20)
         for attrs in panels:
             assert attrs.get("id") == attrs["data-testid"], attrs
         ids = re.findall(r'\bid="(help-topic-[a-z0-9-]+)"', content)
@@ -1155,7 +1154,6 @@ class TestHelpIllustrations:
     ILLUSTRATED = {
         "help-topic-bulletins": b'data-testid="day-windows-panel"',
         "help-topic-problems": b"Wind slab",
-        "help-topic-calendar": b"season-day",
         # Each panel illustration is marked by its own add-CTA label, which
         # is the one string that differs between the four. (SNOW-904 moved
         # these off the switch ids; the switch is back, but the labels are

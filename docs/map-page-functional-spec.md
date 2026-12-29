@@ -316,7 +316,7 @@ users. They are shown as reference, not as authoritative geography.
   matters" line (only when written), the bulletin card, the day's problem
   cards, the Base / Mid / Top forecast, the last week's snowfall at the
   highest point (SNOW-1750),
-  the danger calendar and the facts, in one column. On a desktop the same
+  and the facts, in one column. On a desktop the same
   body is the inset panel. A forward day reads today's forecast row.
 - **Pin size carries the tier (SNOW-543).** Each resort has a curated
   `tier` — Core, Standard or Minor — and the pin radius is interpolated
@@ -1325,8 +1325,8 @@ carries the danger-by-day colour that was the only other thing it offered.
 
   **The grid carries the danger colour too** (SNOW-794). Once a region is
   focused, each day is filled with that region's rating in the EAWS palette
-  — the same fact the scrubber paints into its track, and the same
-  saturated colours the bulletin page's own danger calendar uses. A day
+  — the same fact the scrubber paints into its track, in the saturated
+  EAWS colours. A day
   with no bulletin keeps the plain tint, so a gap still reads as a gap. This is what makes dropping the scrubber on a phone
   honest rather than a loss.
 

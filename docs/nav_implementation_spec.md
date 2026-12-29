@@ -1,8 +1,8 @@
 ---
 name: nav_implementation_spec
-description: templates/includes/nav.html — back_url/back_label/season_trigger, account and staff dropdowns, network menu, sync badge
+description: templates/includes/nav.html — wordmark_href, account and staff dropdowns, network menu, sync badge; no back link or calendar
 status: current
-last-reviewed: 2026-11-05
+last-reviewed: 2026-12-28
 ---
 
 # Navigation implementation spec
@@ -21,12 +21,10 @@ drifted from the template — don't reintroduce one.
 
 Left to right:
 
-1. Optional back-chevron link + a thin vertical divider (`back_url`).
-2. The Snowdesk wordmark, always linking home. It renders at `text-lg`
-   standalone and drops to `text-label` when sharing the row with a back link.
-3. Optional right-aligned **Calendar** button (`season_trigger`), on
-   bulletin pages only. It opens the danger calendar.
-4. The right-side cluster: sync badge, then the connectivity symbol (which
+1. The Snowdesk wordmark at `text-lg`: the logo mark and the word, the mark
+   alone in the installed app. It links to the map, or to `wordmark_href`
+   where a page passes one (the bulletin page: the map on its region and day).
+2. The right-side cluster: sync badge, then the connectivity symbol (which
    opens the network menu), then account auth, then staff admin.
 
 ### Right-side cluster
@@ -74,9 +72,7 @@ load-bearing.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `back_url` | str | Optional. URL for the chevron-back link. Omit where "back" has no obvious target (home/map). |
-| `back_label` | str | Optional. Defaults to a translated "Back" — prefer a destination-specific label ("Map") so the user knows where the arrow leads. |
-| `season_trigger` | dict | Optional. The `season_header(region, today)` context — `{"first_date": <date>}`, the region's first rated day, or `None` for a region with none (SNOW-1431). When truthy a "Calendar" button (aria-label "Show danger calendar") renders right-aligned; only its truthiness is read. Bulletin pages only. |
+| `wordmark_href` | str | Optional (SNOW-1772). Where the wordmark links instead of the bare map. |
 
 ## Usage per page
 
@@ -84,8 +80,8 @@ load-bearing.
 {# Most pages (via public/base.html) — wordmark only #}
 {% include "includes/nav.html" %}
 
-{# Bulletin page — back to the map, plus the calendar trigger #}
-{% include "includes/nav.html" with back_url=map_url back_label="Map" season_trigger=season_calendar %}
+{# Bulletin page — the map's header, the logo back to this day on the map #}
+{% include "includes/nav.html" with wordmark_href=map_url %}
 ```
 
 ## Layout rationale (SNOW-445)
@@ -100,11 +96,11 @@ now pins to the left viewport gutter and the auth cluster to the right.
 ## Deliberately absent
 
 - **No hamburger menu and no secondary link list.** Everything in the bar is
-  either wayfinding (wordmark, back) or account state.
+  either wayfinding (the wordmark) or account state.
 - **No Help link.** Help lives in the footer
   (`apps/public/templates/public/_site_footer.html`) only — it was removed
   from the header to declutter the bar (SNOW-445).
-- **No calendar button.** Earlier revisions took `calendar_region_id` /
-  `calendar_partial_url` and rendered an HTMX calendar toggle here. That was
-  replaced by the `season_trigger` button above; the calendar partial is now
-  reached from the season overlay. See [`docs/calendar.md`](calendar.md).
+- **No back link and no calendar button** (SNOW-1772). The bulletin page,
+  the only caller of either, now wears the map's header: "‹ Map" duplicated
+  the wordmark's link, and the danger calendar it opened was removed. See
+  [`docs/calendar.md`](calendar.md).

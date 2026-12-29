@@ -231,7 +231,7 @@ concepts:
   DayRating:
     is: A region's danger range (min, max, with AM/PM and subdivisions) for one day, taken from the selected issue.
     code: RegionDayRating (instance) ← SourceDayRating (service)
-    feeds: [map choropleth, season calendar, CSV export]
+    feeds: [map choropleth, season ribbon, CSV export]
     note: Peak rating is the one level a compressed view shows for a split day.
 
   AvalancheProblem:

@@ -206,7 +206,7 @@ Read these when working in the relevant area:
 | Offline-first PWA compliance index (spec §12 non-negotiables) | [`docs/offline-first.md`](offline-first.md) |
 | Install card at install moments (alerts, download, saved, visit, menu; "Install Snowdesk", `pwa_install_core.js`, `pwaInstallCore`, `pwaInstall.offer`, `momentAllowed`, `downloadsNeedApp`, app-only downloads on phones, `reason: 'app'`, `_pwa_install_card.html`, `_pwa_install_prompt.html`, `#pwa-install-card`, `[data-pwa-install-foot]`, `[data-pwa-install]`, `[data-pwa-install-auto]`, `.pwa-install-phone-only`; first-launch "Turn on alerts?", `_pwa_first_launch.html`, `PWA_FIRST_LAUNCH`, `pwaAlertsOptin.enable`, `pwa.install.first_launch_done`) | [`docs/offline-first.md` → Install prompt orchestration](offline-first.md#install-prompt-orchestration-snow-379-snow-1513-snow-1589) |
 | Why a native build would be a shell around the PWA and never a companion app (DRAFT — background location is the only justification; WKAppBoundDomains risk to the offline estate) | [`docs/decisions/a-native-app-is-a-shell-not-a-companion.md`](decisions/a-native-app-is-a-shell-not-a-companion.md) |
-| Calendar and RegionDayRating | [`docs/calendar.md`](calendar.md) |
+| RegionDayRating, the map's season ribbon, and the removed danger calendar (SNOW-1772) | [`docs/calendar.md`](calendar.md) |
 | Internationalisation | [`docs/i18n.md`](i18n.md) |
 | Lighthouse CI (budgets, perf settings) | [`docs/lighthouse.md`](lighthouse.md) |
 | Error pages (handler400/403/404/500, CSRF_FAILURE_VIEW, apps/public/errors.py ERROR_PAGES, JSON / HTMX / HTML negotiation, the /_errors/<kind>/ staff preview) | [`docs/error-pages.md`](error-pages.md) |
