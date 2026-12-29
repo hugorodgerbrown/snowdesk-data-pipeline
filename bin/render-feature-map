@@ -428,7 +428,7 @@ document.getElementById("jobs").innerHTML=J.map(g=>col(g)).join("");
 document.getElementById("ops").innerHTML=O.map(g=>col(g,1)).join("");
 const all=J.flatMap(g=>g.f),cnt={};all.forEach(x=>cnt[x[0]]=(cnt[x[0]]||0)+1);
 const on=new Set(S.filter(s=>cnt[s])),bar=document.getElementById("bar");
-bar.innerHTML=S.filter(s=>cnt[s]).map(s=>`<button type="button" id="f-${s}" data-s="${s}" aria-pressed="true" style="flex:${cnt[s]};background:${C[s]}" title="Show or hide ${L[s]}">${cnt[s]} ${L[s]}</button>`).join("");
+bar.innerHTML=S.filter(s=>cnt[s]).map(s=>`<button type="button" id="f-${s}" data-s="${s}" aria-pressed="true" style="flex:${cnt[s]};background:${C[s]}" title="Show or hide ${L[s]}" aria-label="${cnt[s]} ${L[s]}">${cnt[s]}</button>`).join("");
 const apply=()=>{document.querySelectorAll("li[data-s]").forEach(li=>li.hidden=!on.has(li.dataset.s));bar.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",on.has(b.dataset.s)))};
 bar.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const s=b.dataset.s;on.has(s)?on.delete(s):on.add(s);if(!on.size)S.forEach(x=>cnt[x]&&on.add(x));apply()});
 addEventListener("claude:export",e=>e.detail.setRows("#jobs",[...J,...O].flatMap(g=>g.f.map(([s,n,d,t])=>({Group:g.h,Feature:n,Status:L[s],What:d,Note:t||""})))));
