@@ -137,6 +137,23 @@ class TestScanPage:
         assert "Mostly small." not in html
         assert "line-clamp" not in html
 
+    def test_long_first_sentence_is_not_cut(self, client: Client) -> None:
+        """A first sentence past the widget's 280 characters still shows whole."""
+        _verbier()
+        bulletin = RegionDayRating.objects.get().source_bulletin
+        assert bulletin is not None
+        sentence = "Wind slabs " + "above the tree line " * 20 + "are touchy."
+        bulletin.render_model["traits"][0]["problems"][0]["comment_html"] = (
+            f"<p>{sentence} Mostly small.</p>"
+        )
+        bulletin.save(update_fields=["render_model"])
+
+        html = " ".join(_page(client).split())
+
+        assert len(sentence) > 280
+        assert sentence in html
+        assert "Mostly small." not in html
+
     def test_open_the_map_is_centred(self, client: Client) -> None:
         """The anchor CTA carries text-center, like the button under it."""
         _verbier()

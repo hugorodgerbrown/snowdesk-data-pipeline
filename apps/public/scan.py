@@ -178,7 +178,7 @@ def _first_sentence(text: str) -> str:
     mid-sentence (Hugo, 29 Dec 2026).
 
     Args:
-        text: ``danger_summary``'s line.
+        text: ``danger_summary``'s line, untrimmed.
 
     Returns:
         Up to and including the first full stop, question or exclamation
@@ -210,7 +210,9 @@ def _danger(region: MicroRegion, day: datetime.date) -> dict[str, Any] | None:
         "day_rating": day_rating,
         "label": str(bulletin["level_label"]),
         "summary": _first_sentence(
-            danger_summary((source.render_model or {}) if source else {})
+            danger_summary(
+                (source.render_model or {}) if source else {}, max_chars=None
+            )
         ),
         "region_name": region.name,
     }
