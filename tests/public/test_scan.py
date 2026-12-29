@@ -24,6 +24,7 @@ from apps.public.scan import (
     SCAN_SNOW_MIN_CM,
     MapPicture,
     ScanBody,
+    _danger_line,
     _first_sentence,
     _map_badges,
     _stated_snow_cm,
@@ -144,7 +145,7 @@ class TestBuildResortScan:
         assert body.eyebrow.startswith("Today · ")
         assert body.danger is not None
         assert body.danger["label"] == "Moderate"
-        assert body.danger["summary"] == "Weak layers above 2,200 m."
+        assert body.danger["summary"] == "Wind slabs."
         assert body.danger["region_name"] == "Martigny-Verbier"
 
     def test_no_bulletin_no_danger(self) -> None:
@@ -295,6 +296,131 @@ class TestMapBadges:
             {"weather": None},
         ]
         assert _map_badges(points, self.PICTURE) == []
+
+
+_ALL = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+
+
+def _problems(*problems: tuple[str, list[str], dict[str, Any] | None]) -> Any:
+    """Return a render model holding the problems, in order."""
+    return {
+        "traits": [
+            {
+                "problems": [
+                    {"problem_type": kind, "aspects": aspects, "elevation": elevation}
+                    for kind, aspects, elevation in problems
+                ]
+            }
+        ]
+    }
+
+
+class TestDangerLine:
+    """``_danger_line``: each problem and where it is, from fields alone."""
+
+    @pytest.mark.parametrize(
+        ("model", "line"),
+        [
+            (
+                _problems(("wind_slab", _ALL, {"lower": 2000, "upper": None})),
+                "Wind slabs, all aspects above 2,000\u00a0m.",
+            ),
+            (
+                _problems(
+                    ("new_snow", ["N", "NE", "E", "SE", "W", "NW"], {"lower": 2200})
+                ),
+                "New snow, all but S and SW aspects above 2,200\u00a0m.",
+            ),
+            (
+                _problems(("wind_slab", ["N", "NE", "E", "W", "NW"], None)),
+                "Wind slabs, all but SE to SW aspects.",
+            ),
+            (
+                _problems(
+                    ("wind_slab", _ALL, {"lower": 2000}),
+                    ("wet_snow", _ALL, {"upper": 2400}),
+                    ("gliding_snow", _ALL, {"upper": 2400}),
+                ),
+                "Wind slabs, all aspects above 2,000\u00a0m. "
+                "Wet and gliding snow below 2,400\u00a0m.",
+            ),
+            (
+                _problems(
+                    (
+                        "persistent_weak_layers",
+                        ["NW", "N", "NE"],
+                        {"treeline": True, "treeline_side": "lower"},
+                    )
+                ),
+                "Weak layers, NW to NE aspects above the tree line.",
+            ),
+            (
+                _problems(
+                    ("cornices", ["N", "E", "W"], {"lower": 2000, "upper": 2600})
+                ),
+                "Cornices, N, E and W aspects 2,000–2,600\u00a0m.",
+            ),
+        ],
+    )
+    def test_line(self, model: Any, line: str) -> None:
+        """The board's wording, built from type, aspects and height."""
+        assert _danger_line(model) == line
+
+    @pytest.mark.parametrize(
+        ("elevation", "height"),
+        [
+            (
+                {
+                    "lower": None,
+                    "upper": 2600,
+                    "treeline": True,
+                    "treeline_side": "lower",
+                },
+                "from the tree line to 2,600\u00a0m",
+            ),
+            (
+                {
+                    "lower": 1800,
+                    "upper": None,
+                    "treeline": True,
+                    "treeline_side": "upper",
+                },
+                "from 1,800\u00a0m to the tree line",
+            ),
+            (
+                {
+                    "lower": None,
+                    "upper": None,
+                    "treeline": True,
+                    "treeline_side": "upper",
+                },
+                "below the tree line",
+            ),
+        ],
+    )
+    def test_a_tree_line_bound_keeps_the_other(
+        self, elevation: dict[str, Any], height: str
+    ) -> None:
+        """A tree-line bound beside a height keeps both ends."""
+        model = _problems(("wet_snow", _ALL, elevation))
+        assert _danger_line(model) == f"Wet snow, all aspects {height}."
+
+    def test_a_repeated_type_is_named_once(self) -> None:
+        """Two wind-slab problems give one sentence."""
+        model = _problems(
+            ("wind_slab", _ALL, {"lower": 2000}), ("wind_slab", ["N"], {"lower": 2600})
+        )
+        assert _danger_line(model) == "Wind slabs, all aspects above 2,000\u00a0m."
+
+    def test_no_problem_falls_back_to_the_prose(self) -> None:
+        """No named problem: the first sentence of the snowpack paragraph."""
+        model = {
+            "traits": [{"problems": [{"problem_type": "favourable_situation"}]}],
+            "prose": {
+                "snowpack_structure": "<p>Mostly well bonded. Some old layers.</p>"
+            },
+        }
+        assert _danger_line(model) == "Mostly well bonded."
 
 
 class TestFirstSentence:

@@ -42,7 +42,7 @@ from typing import Any, Literal
 
 from django.utils import timezone
 from django.utils.formats import date_format
-from django.utils.translation import gettext as _
+from django.utils.translation import gettext as _, gettext_noop
 
 from apps.bulletins.models import RegionDayRating
 from apps.locations.models import Location
@@ -310,6 +310,217 @@ def _first_sentence(text: str) -> str:
     return text[: match.end()] if match else text
 
 
+# The danger line's names for each CAAML problem type, plural where a skier
+# meets many (Hugo chose "Wind slabs, all aspects above 2,000 m.", 29 Dec 2026).
+_PROBLEM_NAMES: dict[str, str] = {
+    "new_snow": gettext_noop("New snow"),
+    "wind_slab": gettext_noop("Wind slabs"),
+    "persistent_weak_layers": gettext_noop("Weak layers"),
+    "wet_snow": gettext_noop("Wet snow"),
+    "gliding_snow": gettext_noop("Gliding snow"),
+    "cornices": gettext_noop("Cornices"),
+}
+
+# The eight aspects, clockwise from north, for naming the ones left out.
+_ASPECTS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+
+
+def _aspect_run(aspects: list[str]) -> str:
+    """Return a clockwise run of aspects in words: "S", "S and SW", "SE to SW".
+
+    Args:
+        aspects: Aspects in ``_ASPECTS`` order (wrapping past north allowed).
+
+    Returns:
+        The run named by its ends.
+
+    """
+    if len(aspects) == 1:
+        return aspects[0]
+    if len(aspects) == 2:
+        return _("%(a)s and %(b)s") % {"a": aspects[0], "b": aspects[1]}
+    return _("%(a)s to %(b)s") % {"a": aspects[0], "b": aspects[-1]}
+
+
+def _clockwise_run(aspects: set[str]) -> list[str] | None:
+    """Return ``aspects`` as one clockwise run, or None when they are not one.
+
+    Args:
+        aspects: Some of the eight aspects, not all and not none.
+
+    Returns:
+        The aspects in clockwise order from the run's first, or None.
+
+    """
+    for start in range(8):
+        run = [_ASPECTS[(start + n) % 8] for n in range(len(aspects))]
+        if set(run) == aspects and _ASPECTS[(start - 1) % 8] not in aspects:
+            return run
+    return None
+
+
+def _aspects_phrase(aspects: list[str]) -> str:
+    """Return where a problem faces: "all aspects", "all but S and SW", "N to E".
+
+    Args:
+        aspects: The problem's aspects.
+
+    Returns:
+        The phrase, naming whichever side is shorter; ``""`` when the
+        bulletin names none.
+
+    """
+    held = {aspect for aspect in aspects if aspect in _ASPECTS}
+    if not held:
+        return ""
+    if len(held) == 8:
+        return _("all aspects")
+    missing = set(_ASPECTS) - held
+    if len(missing) <= 3:
+        run = _clockwise_run(missing)
+        if run is not None:
+            return _("all but %(run)s aspects") % {"run": _aspect_run(run)}
+    run = _clockwise_run(held)
+    if run is not None:
+        return _("%(run)s aspects") % {"run": _aspect_run(run)}
+    ordered = [aspect for aspect in _ASPECTS if aspect in held]
+    return _("%(list)s and %(last)s aspects") % {
+        "list": ", ".join(ordered[:-1]),
+        "last": ordered[-1],
+    }
+
+
+def _metres(value: int) -> str:
+    """Return a height in words that never break: "2,000 m"."""
+    return f"{value:,}\u00a0m"
+
+
+def _bound(elevation: dict[str, Any], side: str) -> str:
+    """Return one end of a height band: a height, the tree line, or ``""``.
+
+    Args:
+        elevation: The render model's parsed elevation.
+        side: ``"lower"`` or ``"upper"``.
+
+    Returns:
+        The end in words, ``""`` when the band is open that side.
+
+    """
+    if elevation.get("treeline") and elevation.get("treeline_side") == side:
+        return _("the tree line")
+    value = elevation.get(side)
+    return _metres(value) if isinstance(value, int) else ""
+
+
+def _height_phrase(elevation: dict[str, Any] | None) -> str:
+    """Return a problem's height band: "above 2,000 m", "below the tree line".
+
+    Either end may be CAAML's tree line instead of a height; both ends are
+    kept whichever form each takes.
+
+    Args:
+        elevation: The render model's parsed elevation, or None.
+
+    Returns:
+        The phrase, or ``""`` for every height.
+
+    """
+    if not elevation:
+        return ""
+    low, high = _bound(elevation, "lower"), _bound(elevation, "upper")
+    if isinstance(elevation.get("lower"), int) and isinstance(
+        elevation.get("upper"), int
+    ):
+        return f"{elevation['lower']:,}–{high}"
+    if low and high:
+        return _("from %(low)s to %(high)s") % {"low": low, "high": high}
+    if low:
+        return _("above %(low)s") % {"low": low}
+    if high:
+        return _("below %(high)s") % {"high": high}
+    return ""
+
+
+def _join_names(names: list[str]) -> str:
+    """Return problem names as one subject: "Wind slabs", "Wet and gliding snow".
+
+    Args:
+        names: The translated names, in the bulletin's order.
+
+    Returns:
+        The names joined, sharing a last word they all end in.
+
+    """
+    if len(names) == 1:
+        return names[0]
+    words = [name.split() for name in names]
+    tail = words[0][-1]
+    if all(len(w) > 1 and w[-1] == tail for w in words):
+        heads = [" ".join(w[:-1]) for w in words]
+        heads = [heads[0]] + [head.lower() for head in heads[1:]]
+        return _("%(heads)s and %(last)s %(tail)s") % {
+            "heads": ", ".join(heads[:-1]),
+            "last": heads[-1],
+            "tail": tail,
+        }
+    rest = [name[0].lower() + name[1:] for name in names[1:]]
+    return _("%(first)s and %(rest)s") % {
+        "first": ", ".join([names[0], *rest[:-1]]),
+        "rest": rest[-1],
+    }
+
+
+def _danger_line(render_model: dict[str, Any]) -> str:
+    """Return the danger card's line: each problem and where it is.
+
+    Built only from the bulletin's fields, so it reads the same way every
+    day (Hugo, 29 Dec 2026, option F without "tomorrow"): "Wind slabs, all
+    aspects above 2,000 m. Wet and gliding snow below 2,400 m." Problems in
+    the same place share one sentence. A bulletin naming no problem falls
+    back to the first sentence of ``danger_summary``.
+
+    Args:
+        render_model: The source bulletin's stored render model.
+
+    Returns:
+        The line, or ``""`` when the bulletin has nothing to say.
+
+    """
+    groups: dict[tuple[str, str], list[str]] = {}
+    seen: set[str] = set()
+    for trait in render_model.get("traits") or []:
+        for problem in trait.get("problems") or []:
+            kind = problem.get("problem_type") or ""
+            if kind not in _PROBLEM_NAMES or kind in seen:
+                continue
+            seen.add(kind)
+            place = (
+                _aspects_phrase(problem.get("aspects") or []),
+                _height_phrase(problem.get("elevation")),
+            )
+            groups.setdefault(place, []).append(_(_PROBLEM_NAMES[kind]))
+    if not groups:
+        return _first_sentence(danger_summary(render_model, max_chars=None))
+    sentences = []
+    for index, ((aspects, height), names) in enumerate(groups.items()):
+        subject = _join_names(names)
+        if index and height and aspects == _("all aspects"):
+            # After the first, "all aspects" goes without saying: "Wet and
+            # gliding snow below 2,400 m." as on the board Hugo chose.
+            sentences.append(
+                _("%(names)s %(height)s.") % {"names": subject, "height": height}
+            )
+            continue
+        where = " ".join(filter(None, (aspects, height)))
+        if not where:
+            sentences.append(_("%(names)s.") % {"names": subject})
+            continue
+        sentences.append(
+            _("%(names)s, %(where)s.") % {"names": subject, "where": where}
+        )
+    return " ".join(sentences)
+
+
 def _danger(region: MicroRegion, day: datetime.date) -> dict[str, Any] | None:
     """Return the region's danger for the day, with its one line.
 
@@ -330,11 +541,7 @@ def _danger(region: MicroRegion, day: datetime.date) -> dict[str, Any] | None:
     return {
         "day_rating": day_rating,
         "label": str(bulletin["level_label"]),
-        "summary": _first_sentence(
-            danger_summary(
-                (source.render_model or {}) if source else {}, max_chars=None
-            )
-        ),
+        "summary": _danger_line((source.render_model or {}) if source else {}),
         "region_name": region.name,
     }
 
