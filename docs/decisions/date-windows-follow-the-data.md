@@ -2,7 +2,7 @@
 name: date-windows-follow-the-data
 description: Date windows follow bulletin runs, not a fixed season (rated(), latest_run, SEASON_GAP_DAYS, scrubber_on_track, MCP 366-day cap)
 status: current
-last-reviewed: 2026-11-05
+last-reviewed: 2026-12-29
 ---
 
 # Date windows follow the data, not a fixed season
@@ -119,3 +119,11 @@ attributes). These describe resorts, providers or code, not a bulletin window.
   today is now always on the track, so the "thumb clamps to the end off
   season" case it describes no longer arises. Its rule that the default is
   only ever today is unchanged.
+
+## Update: the bulletin calendar is gone (SNOW-1772)
+
+On 28 December 2026 the bulletin page's danger calendar was removed with its
+Calendar button: the sheet, `season_header`, `build_season_grid`,
+`season_sheet.js` and the Help topic. Where this record names them, it is
+history. The rule still holds for the map's ribbon (`build_season_ribbon`),
+which starts at the region's first rated day.

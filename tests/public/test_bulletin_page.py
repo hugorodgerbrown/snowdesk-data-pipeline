@@ -2831,6 +2831,14 @@ class TestMapHeader:
         assert "Show danger calendar" not in content
         assert "season_calendar" not in response.context
 
+    def test_the_page_loads_its_day_navigation(
+        self, client: Client, simple_bulletin: Bulletin, region: MicroRegion
+    ) -> None:
+        """Arrow keys and swipe come from bulletin_day_nav.js (Vitest holds it)."""
+        content = client.get(_url("ch-4115", "valais", "2026-03-15")).content
+        assert b"js/bulletin_day_nav.js" in content
+        assert b"data-prev-url=" in content
+
     def test_the_column_fills_a_narrow_phone(
         self, client: Client, simple_bulletin: Bulletin, region: MicroRegion
     ) -> None:

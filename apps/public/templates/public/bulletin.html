@@ -152,43 +152,8 @@ reachable via the SNOW-81 deep-link in the masthead.
         {% url 'public:bulletin' region_id=region.canonical_region_id slug=slug as today_url %}
         {% include "includes/_another_day_strip.html" with day=page_date href=today_url only %}
     {% endif %}
-    <script nonce="{{ request.csp_nonce }}">
-        document.addEventListener('DOMContentLoaded', function () {
-            var el = document.querySelector('[data-prev-url],[data-next-url]');
-            if (!el) return;
-            var prevUrl = el.dataset.prevUrl || null;
-            var nextUrl = el.dataset.nextUrl || null;
-
-            function navigate(url) {
-                if (url) window.location.href = url;
-            }
-
-            function inputFocused() {
-                var tag = (document.activeElement || {}).tagName || '';
-                return ['INPUT', 'TEXTAREA', 'SELECT'].indexOf(tag.toUpperCase()) !== -1;
-            }
-
-            document.addEventListener('keydown', function (e) {
-                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-                if (inputFocused()) return;
-                e.preventDefault();
-                if (e.key === 'ArrowLeft') navigate(prevUrl);
-                if (e.key === 'ArrowRight') navigate(nextUrl);
-            });
-
-            var touchStartX = null;
-            document.addEventListener('touchstart', function (e) {
-                touchStartX = e.touches[0].clientX;
-            }, { passive: true });
-            document.addEventListener('touchend', function (e) {
-                if (touchStartX === null) return;
-                var delta = touchStartX - e.changedTouches[0].clientX;
-                touchStartX = null;
-                if (Math.abs(delta) < 50) return;
-                navigate(delta > 0 ? nextUrl : prevUrl);
-            }, { passive: true });
-        });
-    </script>
+    {# Arrow keys and swipe change day (SNOW-1772: moved out of an inline script). #}
+    <script src="{% static 'js/bulletin_day_nav.js' %}" defer></script>
     {# ── Share-button toast (SNOW-217) ───────────────────────────────── #}
     {# The toast partial renders hidden by default. The share script     #}
     {# removes the ``hidden`` class to reveal it after a successful copy #}
