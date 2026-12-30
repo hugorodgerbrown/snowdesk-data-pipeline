@@ -20,8 +20,8 @@
  *   - SNOW-1118: steps in four chapters, about the map and not only its
  *     buttons (nine since SNOW-1525: Read the map, Move, Saved, Help). A
  *     step can point at nothing (the colours: no ring, the card at the
- *     foot of the screen), at several controls at once (a ring
- *     each), or at whichever of several alternatives is on screen
+ *     foot of the screen), at several controls at once (one ring
+ *     round them together), or at whichever of several alternatives is on screen
  *     ("#a | #b"). Its [data-help-extra] is cloned into the card. The
  *     progress bar draws a segment per step under its chapter's name, from
  *     data-help-chapter and the #map-help-chapters labels.
@@ -219,7 +219,7 @@
   /**
    * The elements a target spec names that are on screen now (SNOW-1118).
    *
-   * ``"#a, #b"`` is every one of them (a ring each); ``"#a | #b"`` is the
+   * ``"#a, #b"`` is every one of them (one ring round them all); ``"#a | #b"`` is the
    * first alternative that is drawn; ``""`` is none — a step about the map
    * itself.
    *
@@ -321,85 +321,76 @@
   // SNOW-1771: whether the tour on screen is the phone's walkthrough, which
   // reports to the pipeline, and the step it was on.
   let phoneTour = false;
-  // Rings beyond the first, for a step that points at several controls.
-  const extraRings = [];
 
   const isOpen = () => !overlay.hasAttribute('hidden');
 
   /**
-   * The ring's corner radius for a target: the target's own corners, grown
-   * by the padding the ring stands off it, so the ring follows the shape it
-   * surrounds. A target round at the ends (a roundel, the search pill) gets
-   * a pill. Until 18 Nov 2026 any target less than three times as wide as it
-   * was tall got a pill, which drew a tall panel (the region sheet) as an
-   * oval that cut across its corners and spilled off its sides.
+   * The box round every target together: one ring for a control made of
+   * several (the date and its two arrows), not a ring for each, which
+   * crossed where they join (Hugo, 30 Dec 2026).
    *
-   * @param {Element} targetEl
+   * @param {Element[]} targets At least one.
+   * @returns {{top: number, right: number, bottom: number, left: number,
+   *   width: number, height: number}}
+   */
+  const boxAround = (targets) => {
+    const rects = targets.map((el) => el.getBoundingClientRect());
+    const top = Math.min(...rects.map((r) => r.top));
+    const left = Math.min(...rects.map((r) => r.left));
+    const right = Math.max(...rects.map((r) => r.right));
+    const bottom = Math.max(...rects.map((r) => r.bottom));
+    return { top, right, bottom, left, width: right - left, height: bottom - top };
+  };
+
+  /**
+   * The ring's corner radius: the targets' own corners (the roundest, so a
+   * pill cut into parts is ringed as the pill), grown by the padding the
+   * ring stands off them, so the ring follows the shape it surrounds. A
+   * target round at the ends (a roundel, the search pill) gets a pill.
+   * Until 18 Nov 2026 any target less than three times as wide as it was
+   * tall got a pill, which drew a tall panel (the region sheet) as an oval
+   * that cut across its corners and spilled off its sides.
+   *
+   * @param {Element[]} targets
+   * @param {{width: number, height: number}} box The targets' box.
    * @param {number} width The ring's width.
    * @param {number} height The ring's height.
    * @returns {string}
    */
-  const ringRadius = (targetEl, width, height) => {
-    const style = window.getComputedStyle(targetEl);
+  const ringRadius = (targets, box, width, height) => {
     // The longhand where the browser resolves it; jsdom leaves it '0' and
     // keeps only the shorthand.
-    const own = Math.max(
-      parseFloat(style.borderTopLeftRadius) || 0,
-      parseFloat(style.borderRadius) || 0,
-    );
-    const rect = targetEl.getBoundingClientRect();
-    if (own > 0 && own * 2 >= Math.min(rect.width, rect.height) - 1) return '999px';
+    const own = Math.max(...targets.map((el) => {
+      const style = window.getComputedStyle(el);
+      return Math.max(parseFloat(style.borderTopLeftRadius) || 0, parseFloat(style.borderRadius) || 0);
+    }));
+    if (own > 0 && own * 2 >= Math.min(box.width, box.height) - 1) return '999px';
     const radius = own > 0 ? own + RING_PADDING : 8;
     return `${Math.min(radius, Math.min(width, height) / 2)}px`;
   };
 
   /**
-   * Position the highlight ring over the target element's bounding rect,
-   * with the target's own corners (ringRadius).
+   * Draw the ring round the targets together. No target hides it.
    *
-   * @param {Element} targetEl
+   * @param {Element[]} targets
    */
-  const positionRing = (targetEl, ringEl = ring) => {
-    const rect = targetEl.getBoundingClientRect();
+  const positionRing = (targets) => {
+    ring.hidden = targets.length === 0;
+    if (!targets.length) return;
+    const box = boxAround(targets);
     // Kept on screen: a target flush with an edge (the phone's region
     // sheet spans the width and sits on the bottom) would otherwise have
     // its ring drawn off-screen on three sides.
     const edge = RING_PADDING / 2;
-    const top = Math.max(edge, rect.top - RING_PADDING);
-    const left = Math.max(edge, rect.left - RING_PADDING);
-    const width = Math.min(window.innerWidth - edge, rect.right + RING_PADDING) - left;
-    const height = Math.min(window.innerHeight - edge, rect.bottom + RING_PADDING) - top;
-    ringEl.style.top = `${top}px`;
-    ringEl.style.left = `${left}px`;
-    ringEl.style.width = `${width}px`;
-    ringEl.style.height = `${height}px`;
-    ringEl.style.borderRadius = ringRadius(targetEl, width, height);
-  };
-
-  /**
-   * Draw a ring round each target: the first is #map-help-ring, the rest
-   * are made as needed and hidden when a step needs fewer. No target hides
-   * them all.
-   *
-   * @param {Element[]} targets
-   */
-  const positionRings = (targets) => {
-    ring.hidden = targets.length === 0;
-    if (targets.length) positionRing(targets[0]);
-    for (let i = 1; i < targets.length; i += 1) {
-      if (!extraRings[i - 1]) {
-        const el = document.createElement('div');
-        el.className = 'map-help-ring';
-        el.setAttribute('aria-hidden', 'true');
-        overlay.insertBefore(el, tooltip);
-        extraRings.push(el);
-      }
-      extraRings[i - 1].hidden = false;
-      positionRing(targets[i], extraRings[i - 1]);
-    }
-    extraRings.slice(Math.max(0, targets.length - 1)).forEach((el) => {
-      el.hidden = true;
-    });
+    const top = Math.max(edge, box.top - RING_PADDING);
+    const left = Math.max(edge, box.left - RING_PADDING);
+    const width = Math.min(window.innerWidth - edge, box.right + RING_PADDING) - left;
+    const height = Math.min(window.innerHeight - edge, box.bottom + RING_PADDING) - top;
+    ring.style.top = `${top}px`;
+    ring.style.left = `${left}px`;
+    ring.style.width = `${width}px`;
+    ring.style.height = `${height}px`;
+    ring.style.borderRadius = ringRadius(targets, box, width, height);
   };
 
   /**
@@ -643,7 +634,7 @@
    * @param {Element[]} targets
    */
   const place = (targets) => {
-    positionRings(targets);
+    positionRing(targets);
     if (targets.length) positionTooltip(targets[0]);
     else positionTooltipFree();
   };

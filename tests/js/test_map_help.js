@@ -360,6 +360,35 @@ describe('the ring follows its target\'s shape (18 Nov 2026)', () => {
   it('a square-cornered target gets a small radius', async () => {
     expect(await ringFor({ width: 200, height: 60 }, '0px')).toBe('8px');
   });
+
+  it('a control made of three parts gets one ring round all of them', async () => {
+    // The date and its arrows (Hugo, 30 Dec 2026): a pill cut in three,
+    // whose first part alone is round at its left.
+    buildFixture({ noAutostart: true });
+    const parts = [
+      { id: 'part-day', left: 60, width: 130, radius: '0px' },
+      { id: 'part-prev', left: 26, width: 34, radius: '999px' },
+      { id: 'part-next', left: 190, width: 34, radius: '0px' },
+    ];
+    parts.forEach(({ id, left, width, radius }) => {
+      const el = document.createElement('button');
+      el.id = id;
+      el.style.borderRadius = radius;
+      el.getBoundingClientRect = () => ({
+        top: 20, left, width, height: 40, right: left + width, bottom: 60, x: left, y: 20,
+        toJSON: () => ({}),
+      });
+      document.body.appendChild(el);
+    });
+    document.querySelector('#map-help-steps > li').dataset.helpTarget = '#part-day, #part-prev, #part-next';
+    await loadModules();
+    document.getElementById('map-help-toggle').click();
+    expect(document.querySelectorAll('.map-help-ring, #map-help-ring')).toHaveLength(1);
+    const { top, left, width, height, borderRadius } = document.getElementById('map-help-ring').style;
+    expect({ top, left, width, height, borderRadius }).toEqual({
+      top: '16px', left: '22px', width: '206px', height: '48px', borderRadius: '999px',
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------

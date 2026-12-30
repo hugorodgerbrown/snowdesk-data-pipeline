@@ -183,7 +183,7 @@ describe('a step about the map itself', () => {
 });
 
 describe('a step with several targets', () => {
-  it('rings each one, and drops the extra rings on the next step', async () => {
+  it('gets one ring round them all, as every step does', async () => {
     buildFixture();
     await loadModules();
     fakeRegionSheet();
@@ -192,7 +192,7 @@ describe('a step with several targets', () => {
     next();
 
     expect(title()).toBe('Find your way');
-    expect(visibleRings()).toHaveLength(3);
+    expect(visibleRings()).toHaveLength(1);
 
     next();
     expect(visibleRings()).toHaveLength(1);
