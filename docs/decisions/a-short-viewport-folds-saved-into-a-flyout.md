@@ -7,7 +7,7 @@ last-reviewed: 2026-12-30
 
 # A short viewport folds Saved into a flyout
 
-> **Superseded by [one-navigation-laid-out-by-css](one-navigation-laid-out-by-css.md), and removed by SNOW-1779.** The Saved rail, its star and `saved_flyout.js` are gone: the Saved tab opens the five lists from named rows on every screen. The `saved_choices` tag and `openAt` stand.
+> **Superseded by [one-navigation-laid-out-by-css](one-navigation-laid-out-by-css.md), and removed by SNOW-1779.** The Saved rail, its star and `saved_flyout.js` are gone: the Saved tab opens the five lists from named rows on every screen. So are the icon tabs and the `saved_choices` tag. `openAt` stands.
 
 **Decision.** Off the installed app, the map gives each kind in Saved its
 own roundel, in the **Saved rail** (`#map-saved-rail`,

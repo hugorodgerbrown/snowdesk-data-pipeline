@@ -44,7 +44,7 @@ arrow in some places and a frame in others.
 | Observations | binoculars | `_icon_observation.html` |
 | Downloads | frame | `_icon_downloads.html` |
 
-The rail and the tabs read the table from one place, the `saved_choices`
+The rail and the tabs, until SNOW-1779 removed them, read the table from one place, the `saved_choices`
 tag (`apps/public/templatetags/components.py`). The star stays on the save
 toggles, which put a thing into Saved. A download control carries the frame
 in its idle state; its busy, refresh and error glyphs are state marks, not

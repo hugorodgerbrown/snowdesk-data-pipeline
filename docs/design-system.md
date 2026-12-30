@@ -387,17 +387,10 @@ replaces only its content (Hugo, 8 Nov 2026; the height since SNOW-1486).
 Object sheets still open over the map above the bar.
 
 A Saved panel's header is the star and **Saved** with the ×, at the icon
-and title size every panel header uses, then five icon tabs
-(`includes/_saved_tabs.html` — Places, Routes, Trips, Observations,
-Downloads; only the selected one shows its name) and a + roundel
-(`includes/_saved_add_roundel.html`) right beside them on the row below
-(SNOW-1479; one layout on every screen since SNOW-1518, which retired the
-phone's **Saved items** and the desktop's untitled row). Every reader sees
-all five tabs; a list a visitor cannot have asks them to sign in. The
-sheet's subtitle and section label are hidden, as is the foot's add button
-the + replaces (Downloads keeps its foot: the budget meter since 19 Nov
-2026, when Sync all left it); the × shows on every screen. Each tab's + does that list's add:
-Places drops a pin, Routes opens the Find / Create / Upload menu, Trips
+and title size every panel header uses. One of its lists has the list's name
+beside it, and under it a way back to Saved's five rows and a + roundel
+(`includes/_saved_add_roundel.html`, SNOW-1752). Each list's + does that
+list's add: Places drops a pin, Routes opens the Find / Create / Upload menu, Trips
 opens a menu of the reader's routes to plan a trip from, Observations
 starts a report, and Downloads frames a custom area, with a "…" (Copy
 report) beside it.
