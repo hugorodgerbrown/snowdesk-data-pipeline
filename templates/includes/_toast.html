@@ -83,6 +83,9 @@
     ``w-max`` sizes it to the message, capped at 28rem or the viewport less
     its gutters; a longer message wraps with the "×" kept on its first
     line (``items-start``, the button on the text's line height).
+
+    Height: it clears the phone's tab bar, whose height is 0 where there is
+    none (Hugo, 30 Dec: "Zoom in to see 3D" covered three of the tabs).
 {% endcomment %}
 <div
     {% if id %}id="{{ id }}"{% endif %}
@@ -98,7 +101,7 @@
     {% if group %}data-toast-group="{{ group }}"{% endif %}
     {% if not static %}data-overlay data-overlay-hide="class"{% endif %}
     {% if timeout %}data-toast-timeout="{{ timeout }}"{% endif %}
-    class="{% if static %}inline-flex{% else %}flex{% if not visible %} hidden{% endif %} fixed bottom-4 left-1/2 -translate-x-1/2 z-[var(--z-toast)] w-max max-w-[min(28rem,calc(100dvw-2rem))]{% endif %} items-start gap-3 rounded-full bg-status-{{ kind }}-bg text-status-{{ kind }}-text px-4 py-2 text-sm shadow-lg"
+    class="{% if static %}inline-flex{% else %}flex{% if not visible %} hidden{% endif %} fixed bottom-[calc(var(--app-tabbar-h,0px)+1rem)] left-1/2 -translate-x-1/2 z-[var(--z-toast)] w-max max-w-[min(28rem,calc(100dvw-2rem))]{% endif %} items-start gap-3 rounded-full bg-status-{{ kind }}-bg text-status-{{ kind }}-text px-4 py-2 text-sm shadow-lg"
 >
     {# data-toast-body: the hook a JS owner writes through to replace the  #}
     {# message without rebuilding the toast (static/js/map_sheet.js). A    #}

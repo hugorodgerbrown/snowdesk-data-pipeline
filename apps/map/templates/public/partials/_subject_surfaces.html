@@ -69,7 +69,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
             class="border-t border-border aria-busy:opacity-60"
             data-subject-body
             data-subject-url="{% url 'public:avalanche_panel_partial' %}"
-            data-subject-error="{% trans 'Your regions could not be loaded. Check your connection and try again.' %}"
+            data-subject-error="{% trans 'Your regions could not be loaded. Check your connection, then reload the page.' %}"
         >
             <p class="px-2 py-3 text-sm text-text-2" data-sheet-loading>{% trans "Loading your regions…" %}</p>
         </div>
@@ -88,7 +88,7 @@ Context expected: ``terrain_filter_eligible``, ``route_drawing_enabled``,
             class="aria-busy:opacity-60"
             data-subject-body
             data-subject-url="{% url 'public:weather_panel_partial' %}"
-            data-subject-error="{% trans 'The forecast could not be loaded. Check your connection and try again.' %}"
+            data-subject-error="{% trans 'The forecast could not be loaded. Check your connection, then reload the page.' %}"
         >
             <p class="px-2 py-3 text-sm text-text-2" data-sheet-loading>{% trans "Loading the forecast…" %}</p>
         </div>

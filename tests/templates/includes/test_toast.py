@@ -343,3 +343,9 @@ class TestActionSlot:
     def test_no_action_slot_by_default(self) -> None:
         """Every other toast is unchanged."""
         assert "data-toast-action" not in render({"kind": "warning", "message": "x"})
+
+
+def test_the_toast_clears_the_phone_tab_bar() -> None:
+    """A fixed toast is lifted by the tab bar's height, 0 where there is none."""
+    html = render({"kind": "warning", "body": "Zoom in to see 3D"})
+    assert "bottom-[calc(var(--app-tabbar-h,0px)+1rem)]" in html

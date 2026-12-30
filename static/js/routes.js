@@ -225,6 +225,7 @@
     'device-delete-confirm':
       "Delete %(name)s? It is saved on this device only, so this can't be undone.",
     'device-delete-failed': "That route couldn't be deleted. Try again.",
+    'device-read-failed': "Your routes couldn't be read. Reload the page and try again.",
     'discard-confirm': 'Discard %(name)s? The line you drew will be lost.',
   });
 
@@ -1737,7 +1738,20 @@
     const list = /** @type {HTMLElement|null} */ (sheet.querySelector('[data-routes-device]'));
     const kept = window.pwaSavedRoutes;
     if (!list || !kept || !kept.onDevice()) return;
-    const built = (await kept.list()).map(buildDeviceRow).filter(Boolean);
+    /** @type {any[]} */
+    let held;
+    try {
+      held = await kept.list();
+    } catch {
+      // Said in the list's place: a blank panel reads as "nothing saved".
+      const line = document.createElement('p');
+      line.className = 'py-3 text-sm text-text-2';
+      line.setAttribute('role', 'status');
+      line.textContent = STRINGS['device-read-failed'];
+      if (!sharePending) sheet.querySelector('[data-routes-rows]')?.replaceChildren(line);
+      return;
+    }
+    const built = held.map(buildDeviceRow).filter(Boolean);
     list.replaceChildren(.../** @type {Array<Element>} */ (built));
     list.hidden = built.length === 0;
     const note = /** @type {HTMLElement|null} */ (sheet.querySelector('[data-routes-device-note]'));

@@ -220,7 +220,17 @@
     if (url.pathname === config.regionList) return pinnedRegions(await list());
     const which = LISTS.find((each) => each.url && each.url === url.pathname);
     if (which) {
-      const rows = await list();
+      /** @type {any[]} */
+      let rows;
+      try {
+        rows = await list();
+      } catch (err) {
+        // This device's places cannot be read. The forecast for the whole
+        // Alps does not need them, so ask for the page every guest gets. The
+        // other lists are only what is saved, and must not look empty.
+        if (which.url !== config.weatherPanel) throw err;
+        return null;
+      }
       // Nothing saved: the page every guest gets.
       if (!rows.length && which.to === which.url) return null;
       const response = await device.orOffline(postRows(which.to + url.search, rows, { signal: signal }));

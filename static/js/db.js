@@ -161,6 +161,9 @@
 
   // Session state — single-page-load lifetime.
   let _dbPromise = null;
+  // The connection _dbPromise gave, so a lost one is dropped once and a
+  // newer one is never dropped in its place.
+  let _db = null;
   let _resetRequired = false;
   let _contextCache = null;
 
@@ -375,7 +378,12 @@
             // Already closed — ignore.
           }
           _dbPromise = null;
+          _db = null;
         };
+        // iOS closes a page's connection when the page has been in the
+        // background, and says so here or not at all (see _begin).
+        req.result.onclose = () => _drop(req.result);
+        _db = req.result;
         // SNOW-384: cold-start storage-pressure check — fire-and-forget,
         // runs once per successful open() (this handler fires exactly
         // once per indexedDB.open() call; _dbPromise memoisation means
@@ -406,6 +414,65 @@
   }
 
   /**
+   * Forget a connection that has gone, so the next open() makes another.
+   *
+   * @param {IDBDatabase} db
+   */
+  function _drop(db) {
+    if (db !== _db) return;
+    _db = null;
+    _dbPromise = null;
+    try {
+      db.close();
+    } catch (_e) {
+      // Already closed — ignore.
+    }
+  }
+
+  /**
+   * Run `work` on a new transaction, on a new connection if this one has
+   * gone.
+   *
+   * The connection is kept for as long as the page is open, and Safari on
+   * iOS can drop it without firing `close`. Every read and write after that
+   * failed until a reload, which is what a guest's Weather and Avalanche
+   * panels saying "could not be loaded" with a full signal looks like
+   * (Hugo's iPhone, 30 Dec 2026). Two signs:
+   *
+   *   InvalidStateError from transaction()  nothing has started, so read or
+   *                                         write, it is safe to do again.
+   *   UnknownError from the work            "Connection to Indexed Database
+   *                                         server lost". A read is done
+   *                                         again; a write may have landed,
+   *                                         so its caller is told.
+   *
+   * @param {string} storeName
+   * @param {'readonly'|'readwrite'} mode
+   * @param {(tx: IDBTransaction) => Promise<any>} work Uses `tx` at once: a
+   *   transaction commits when nothing is asked of it.
+   * @returns {Promise<any>}
+   */
+  async function _begin(storeName, mode, work) {
+    const db = await open();
+    let tx;
+    try {
+      tx = db.transaction(storeName, mode);
+    } catch (err) {
+      if (!err || err.name !== 'InvalidStateError') throw err;
+      _drop(db);
+      return work((await open()).transaction(storeName, mode));
+    }
+    try {
+      return await work(tx);
+    } catch (err) {
+      if (!err || err.name !== 'UnknownError') throw err;
+      _drop(db);
+      if (mode !== 'readonly') throw err;
+      return work((await open()).transaction(storeName, mode));
+    }
+  }
+
+  /**
    * Run one store operation inside a fresh transaction and return the
    * request's result as a Promise.
    *
@@ -414,16 +481,14 @@
    * @param {(store: IDBObjectStore) => IDBRequest} op
    */
   async function _tx(storeName, mode, op) {
-    const db = await open();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(storeName, mode);
+    return _begin(storeName, mode, (tx) => new Promise((resolve, reject) => {
       const store = tx.objectStore(storeName);
       const req = op(store);
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error || new Error('IDBRequest failed'));
       tx.onabort = () =>
         reject(tx.error || new Error('IDBTransaction aborted'));
-    });
+    }));
   }
 
   async function get(store, key) {
@@ -481,9 +546,7 @@
    *   when `mutate` returned `undefined`.
    */
   async function readModifyWrite(storeName, key, mutate) {
-    const db = await open();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(storeName, 'readwrite');
+    return _begin(storeName, 'readwrite', (tx) => new Promise((resolve, reject) => {
       const store = tx.objectStore(storeName);
       const readReq = store.get(key);
       readReq.onerror = () =>
@@ -513,7 +576,7 @@
         writeReq.onsuccess = () => resolve(next);
       };
       tx.onabort = () => reject(tx.error || new Error('IDBTransaction aborted'));
-    });
+    }));
   }
 
   async function del(store, key) {
@@ -534,13 +597,11 @@
    * count as the second argument.
    */
   async function getAll(storeName, limit) {
-    const db = await open();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(storeName, 'readonly');
+    return _begin(storeName, 'readonly', (tx) => new Promise((resolve, reject) => {
       const req = tx.objectStore(storeName).getAll(null, limit || undefined);
       req.onsuccess = () => resolve(req.result || []);
       req.onerror = () => reject(req.error || new Error('getAll failed'));
-    });
+    }));
   }
 
   // -------------------------------------------------------------------
@@ -574,9 +635,7 @@
    * @returns {Promise<void>}
    */
   async function _trimLog(storeName, maxRows) {
-    const db = await open();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(storeName, 'readwrite');
+    return _begin(storeName, 'readwrite', (tx) => new Promise((resolve, reject) => {
       const store = tx.objectStore(storeName);
       const countReq = store.count();
       countReq.onsuccess = () => {
@@ -601,7 +660,7 @@
       };
       countReq.onerror = () => reject(countReq.error || new Error('count failed'));
       tx.onabort = () => reject(tx.error || new Error('IDBTransaction aborted'));
-    });
+    }));
   }
 
   /**
@@ -632,15 +691,13 @@
    */
   async function appendDebugLogBatch(entries) {
     if (!entries || entries.length === 0) return;
-    const db = await open();
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction('log:debug', 'readwrite');
+    await _begin('log:debug', 'readwrite', (tx) => new Promise((resolve, reject) => {
       const store = tx.objectStore('log:debug');
       for (const entry of entries) store.add(entry);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error || new Error('appendDebugLogBatch failed'));
       tx.onabort = () => reject(tx.error || new Error('IDBTransaction aborted'));
-    });
+    }));
     await _trimLog('log:debug', DEBUG_LOG_MAX_ROWS);
   }
 
@@ -662,14 +719,12 @@
    * @returns {Promise<void>}
    */
   async function clearDebugLog() {
-    const db = await open();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('log:debug', 'readwrite');
+    return _begin('log:debug', 'readwrite', (tx) => new Promise((resolve, reject) => {
       tx.objectStore('log:debug').clear();
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error || new Error('clearDebugLog failed'));
       tx.onabort = () => reject(tx.error || new Error('IDBTransaction aborted'));
-    });
+    }));
   }
 
   /**
@@ -692,9 +747,7 @@
    * @returns {Promise<Array<object>>}
    */
   async function _readLogNewestFirst(storeName, max) {
-    const db = await open();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(storeName, 'readonly');
+    return _begin(storeName, 'readonly', (tx) => new Promise((resolve, reject) => {
       const store = tx.objectStore(storeName);
       const results = [];
       const cursorReq = store.openCursor(null, 'prev');
@@ -709,7 +762,7 @@
       };
       cursorReq.onerror = () =>
         reject(cursorReq.error || new Error(`read ${storeName} failed`));
-    });
+    }));
   }
 
   // -------------------------------------------------------------------
