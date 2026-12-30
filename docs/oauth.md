@@ -2,7 +2,7 @@
 name: oauth
 description: mcp-auth OAuth — /oauth/authorize|token|register, ChatGPT callbacks, scopes mcp/trips/data, verified_account, disconnect, service clients
 status: current
-last-reviewed: 2026-12-01
+last-reviewed: 2026-12-30
 ---
 
 # OAuth for the MCP server
@@ -90,7 +90,7 @@ derives `scopes_supported` in both discovery documents from it.
 
 | Scope | Description on the consent page | Held by |
 |-------|----------------------------------|---------|
-| `mcp` | "Read avalanche bulletins, danger ratings and resorts as you" | every MCP connection; `DEFAULT_SCOPES` and the scope `@mcp_endpoint` requires |
+| `mcp` | "Read avalanche bulletins, danger ratings, resorts and your saved routes and trips as you" | every MCP connection; `DEFAULT_SCOPES` and the scope `@mcp_endpoint` requires |
 | `trips` | "Create and change trips" | a connection that asks for it (SNOW-1512) |
 | `offline_access` | "Stay connected" | a connection that wants a refresh token |
 | `data` | "Read the production data feed (service clients only)" | service clients' tokens only (below) |
@@ -105,6 +105,18 @@ stays `["mcp"]`: a client that asks for nothing gets nothing more. The
 consent page lists the trips permission on its own line, and drops "It
 cannot change anything in your account", only when the authorize request
 asks for `trips`.
+
+**Reading your own trips needs only `mcp`** (SNOW-1776). `find_trip_options`
+and `my_trips` read the skier's own routes and trips on a read-only
+connection, by design: `trips` is the permission to change them. So every
+public consent page names "your saved routes and trips" among what the app
+can read, and `tests/mcp_server/test_trip_tools.py` pins which trip tools
+need `trips` so the page and the catalogue cannot drift apart.
+
+**The ops consent page says what it can change** (SNOW-1777). The ops
+catalogue has tools that write (flags and switches, `run_command`, resort and
+place edits, place suggestions, which email the suggester), so the
+`ops_access` body lists them instead of claiming read-only access.
 
 ## Service clients and the client-credentials grant
 

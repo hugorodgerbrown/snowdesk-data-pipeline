@@ -835,3 +835,20 @@ class TestExposurePhrase:
             == "no steep ground found, 400 m with no terrain data"
         )
         assert trip_tools._exposure_phrase(self._exposure()) == "no steep ground"
+
+
+def test_the_trip_reads_need_no_trips_scope_and_the_writes_do() -> None:
+    """SNOW-1776: ``trips`` is the permission to change; reading is on ``mcp``.
+
+    The consent page names routes and trips because of the two reads here,
+    so a read that starts to need ``trips`` (or a write that stops) changes
+    what the page must say.
+    """
+    reads = {
+        n: s for n, s in trip_tools.TRIP_TOOLS.items() if s.reads_actor and not s.writes
+    }
+    writes = {n: s for n, s in trip_tools.TRIP_TOOLS.items() if s.writes}
+    assert set(reads) == {"find_trip_options", "my_trips"}
+    assert all(spec.required_scope is None for spec in reads.values())
+    assert set(writes) == {"create_trip", "update_trip"}
+    assert all(spec.required_scope == "trips" for spec in writes.values())

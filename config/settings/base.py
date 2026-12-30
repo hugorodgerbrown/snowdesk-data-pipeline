@@ -2110,7 +2110,12 @@ logging.captureWarnings(True)
 # DCR and client metadata documents. docs/oauth.md has the flow.
 OAUTH2_PROVIDER = oauth2_settings(
     resource_name="Snowdesk",
-    scope_description="Read avalanche bulletins, danger ratings and resorts as you",
+    # SNOW-1776: the public catalogue's find_trip_options and my_trips read the
+    # user's own routes and trips on this scope, so the description says so.
+    scope_description=(
+        "Read avalanche bulletins, danger ratings, resorts and your saved routes "
+        "and trips as you"
+    ),
 )
 # The data feed's scope (SNOW-1197). Held only by the client-credentials
 # tokens of service clients — apps.data_feed.auth refuses it on any other

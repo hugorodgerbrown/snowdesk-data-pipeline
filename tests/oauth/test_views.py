@@ -20,6 +20,7 @@ from django.urls import reverse
 from mcp_auth.testing import CALLBACK, pkce_pair
 from oauth2_provider.models import AccessToken, Application
 
+from apps.mcp_server.ops_tools import OPS_TOOLS
 from tests.factories import (
     AccountFactory,
     OAuthAccessTokenFactory,
@@ -97,6 +98,19 @@ def test_the_ops_server_consent_says_what_it_opens(client: Client) -> None:
     assert response.context["ops_access"] is True
     assert "operational data" in html
     assert "avalanche bulletins" not in html
+    # SNOW-1777: it says what the ops tools can change, never that it cannot.
+    assert "It can also run commands, switch flags, edit resorts and places" in html
+    assert "cannot change" not in html
+
+
+def test_the_ops_consent_matches_the_ops_catalogue_writing() -> None:
+    """SNOW-1777: the ops catalogue has tools that write, so the page must say so.
+
+    If every ops tool were made read-only this would fail too, which is the
+    prompt to look at the consent wording again rather than leave it stale.
+    """
+    writers = {name for name, spec in OPS_TOOLS.items() if spec.writes}
+    assert {"set_switch", "set_flag"} <= writers
 
 
 def test_the_public_consent_is_not_ops(client: Client) -> None:
@@ -122,6 +136,7 @@ def test_the_trips_permission_shows_on_its_own_line_when_asked_for(
     assert 'data-testid="oauth-trips-permission"' in html
     assert "Create and change trips" in html
     assert "It cannot change anything in your account." not in html
+    assert "your saved routes and trips" in html
 
 
 def test_a_read_only_connection_shows_no_trips_line(client: Client) -> None:
@@ -133,6 +148,8 @@ def test_a_read_only_connection_shows_no_trips_line(client: Client) -> None:
     html = " ".join(response.content.decode().split())
     assert 'data-testid="oauth-trips-permission"' not in html
     assert "It cannot change anything in your account." in html
+    # SNOW-1776: find_trip_options and my_trips read these on ``mcp`` alone.
+    assert "your saved routes and trips" in html
 
 
 def test_the_server_metadata_lists_the_trips_scope(client: Client) -> None:

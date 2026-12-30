@@ -2,7 +2,7 @@
 name: mcp-server
 description: MCP /api/mcp/ and staff /api/ops/mcp/ — mcp-auth, tools, trip planning (trips scope), MCP Apps, read_doc, /claude/ connect page
 status: current
-last-reviewed: 2026-12-23
+last-reviewed: 2026-12-30
 ---
 
 # MCP server
@@ -534,7 +534,9 @@ scope by its description in `OAUTH2_PROVIDER["SCOPES"]`
 **The `trips` scope.** A client asks for it beside `mcp`
 ([`docs/oauth.md`](oauth.md#scopes)); `DEFAULT_SCOPES` stays `["mcp"]`, so a
 connection that does not ask is read-only, and the consent page names the
-permission on its own line only when it is asked for.
+permission on its own line only when it is asked for. `find_trip_options` and `my_trips` need
+no scope beyond `mcp`: reading the skier's own routes and trips is part of a
+read-only connection, and the consent page says so (SNOW-1776).
 
 **Writes preview, then commit**, as the ops [resort tools](#resort-tools)
 do: `commit` is required and has no default. A preview validates the
