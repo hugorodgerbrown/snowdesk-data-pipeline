@@ -12,21 +12,10 @@ own favourites are no longer merged into it (the feed is public data only),
 and the menu row is no longer disabled for a date outside the forecast
 window (the symbols simply do not draw).
 {% endcomment %}
-{% load app_tabbar i18n %}
-{% panels_on as panel_screens %}
+{% load i18n %}
 <div class="text-sm leading-prose text-text-2">
-    {% trans "Switch on Weather points in the Weather tab. The same tab has the snow forecast across the Alps, and the forecast for each place you follow." as on_a_phone %}
-    {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-weather-layer-phone" %}
-    {% if panel_screens != "all" %}
-        <p class="mb-3 last:mb-0">
-            {% include "public/help/_on_a_phone.html" with other=True %}
-            {% blocktrans trimmed %}
-                The Weather row under "Conditions" in the layers menu puts a condition symbol on the map at every place
-                Snowdesk holds &mdash; resort villages, mid-stations and summits, plus a point at the centre of each
-                avalanche region. Under each symbol is the day's high temperature and the height that reading is for.
-            {% endblocktrans %}
-        </p>
-    {% endif %}
+    {% trans "Switch on Weather points in the Weather tab to put a condition symbol on the map at every place Snowdesk holds: resort villages, mid-stations, summits and the centre of each avalanche region. Under each symbol is the day’s high temperature and the height that reading is for. The same tab has the snow forecast across the Alps, and the forecast for each place you follow." as direction %}
+    {% include "public/help/_direction.html" with text=direction testid="help-weather-layer-direction" %}
     <p class="mb-3 last:mb-0" data-testid="help-weather-layer-altitude">
         {% blocktrans trimmed %}
             The height is there because the temperature means little without it. Two degrees at 1500 m and two degrees

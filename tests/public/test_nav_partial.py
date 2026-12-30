@@ -413,9 +413,12 @@ class TestNavAccountMenuEntries:
 
         Their URLs still resolve — as permanent redirects to the map with the
         matching sheet open — but the menu must not offer a link to a
-        redirect, and the map's own roundels are where those lists live.
+        redirect, and the map's Saved tab is where those lists live. The bar
+        by subject, in the header too, has a Routes tab of its own.
         """
         html = _render_nav_for(rf, regular_user)
+        bar = html.index('id="phone-tabbar"')
+        html = html[:bar] + html[html.index('id="nav-controls"', bar) :]
         for url_name, label in (
             ("accounts:favourites", ">Favourites<"),
             ("accounts:routes", ">Routes<"),

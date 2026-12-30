@@ -732,8 +732,11 @@ def test_help_tour_reads_the_map_in_four_chapters() -> None:
     with override_flag("map_3d", active=True):
         content = client.get(reverse("public:map")).content.decode()
 
+    # Its own list: the walkthrough's (#map-help-steps-phone) has the same rows.
+    tour = content[content.index('<ul id="map-help-steps" hidden>') :]
+    tour = tour[: tour.index('id="map-help-steps-phone"')]
     steps = re.findall(
-        r'<li\s+data-help-target="([^"]*)"\s+data-help-chapter="([a-z]+)"', content
+        r'<li\s+data-help-target="([^"]*)"\s+data-help-chapter="([a-z]+)"', tour
     )
     # 18 Nov 2026: the order the screen reads, "Find your way" split.
     assert steps == [
@@ -750,10 +753,11 @@ def test_help_tour_reads_the_map_in_four_chapters() -> None:
         ("#map-view-toggle", "move"),
         # SNOW-1597: full map, the header roundel, after the right-hand stack.
         ("#map-full-toggle", "move"),
-        ("#map-help-toggle | [data-app-tab='help']", "help"),
+        ("#map-help-toggle", "help"),
     ]
     chapters = re.findall(r'<li data-chapter="([a-z]+)">', content)
-    assert chapters == ["read", "find", "move", "help"]
+    # The walkthrough's two come first (SNOW-1771).
+    assert chapters == ["panels", "controls", "read", "find", "move", "help"]
     assert "#map-fill-toggle" not in content
 
 
@@ -790,21 +794,18 @@ def test_help_mode_names_only_controls_the_page_draws() -> None:
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("phone_tabs", [False, True])
-def test_help_mode_links_each_card_to_a_help_topic(phone_tabs: bool) -> None:
+def test_help_mode_links_each_card_to_a_help_topic() -> None:
     """
     SNOW-1119: each card's "More in Help" lands on a topic that exists.
 
     The cards and sheet guides link to ``/help/#<topic>``; the topic ids
-    are the ``anchor_id`` each collapsible panel on /help/ renders. The
-    Terrain card's topic (SNOW-1471) shows, as the switch does, only to a
-    signed-in reader with map_modes on.
+    are the ``anchor_id`` each collapsible panel on /help/ renders. Signed
+    in with map_modes on, for every card.
     """
     client = Client()
     client.force_login(UserFactory.create())
     with (
         override_flag("map_modes", active=True),
-        override_flag("phone_tabs", active=phone_tabs),
     ):
         content = client.get(reverse("public:map")).content.decode()
         help_page = client.get(reverse("public:help")).content.decode()
@@ -5182,13 +5183,12 @@ PANEL_MASTERS = {"danger": "bulletins"}
 def _subject_map(
     *, signed_in: bool = True, terrain: bool = True, drawing: bool = True
 ) -> str:
-    """Return /map/ with the ``phone_tabs`` flag on and each row's gate set."""
+    """Return /map/ with each row's gate set."""
     client = Client()
     if signed_in:
         client.force_login(UserFactory.create())
     url = "https://tiles.example/{z}/{x}/{y}.png" if terrain else ""
     with (
-        override_flag("phone_tabs", active=True),
         override_flag("map_modes", active=True),
         override_flag("route_drawing", active=drawing),
         override_settings(TERRAIN_CLASS_TILE_URL=url, TERRAIN_MSA_TILE_URL=url),
@@ -5205,11 +5205,13 @@ def _panel_rows(content: str, subject: str) -> list[str]:
 
 
 @pytest.mark.django_db
-def test_no_subject_panel_without_the_flag() -> None:
-    """The panels ship behind ``phone_tabs``."""
+def test_a_signed_out_reader_has_every_subject_panel() -> None:
+    """No flag and no account stands before them (SNOW-1778)."""
     content = Client().get(reverse("public:map")).content.decode()
-    assert "subject-avalanche-sheet" not in content
-    assert "data-panel-switch" not in content
+    for subject in (*SUBJECTS, "saved"):
+        assert f'<template id="subject-{subject}-sheet-template"' in content
+        assert f'id="phone-tab-{subject}"' in content
+    assert 'data-panel-switch="danger"' in content
 
 
 @pytest.mark.django_db
@@ -5433,8 +5435,7 @@ def test_sync_with_bulletin_reads_on_at_its_own_paragraph() -> None:
     _front, back = _panel_sides(_subject_map(), "terrain")
     link = re.search(r'href="([^"#]*)#(help-terrain-filter-sync)"', back)
     assert link and link.group(1) == reverse("public:help")
-    with override_flag("phone_tabs", active=True):
-        page = Client().get(link.group(1)).content.decode()
+    page = Client().get(link.group(1)).content.decode()
     assert f'id="{link.group(2)}"' in page
 
 
@@ -5546,15 +5547,15 @@ def test_the_controls_card_covers_what_no_panel_does(map_3d: bool) -> None:
 
 
 @pytest.mark.django_db
-def test_the_guide_is_a_card_and_ships_behind_the_flag() -> None:
+def test_the_guide_is_a_card_for_every_reader() -> None:
     """A MapSheet card with nothing in it until it is opened."""
     content = _subject_map()
     opener = re.search(r'<div\s+id="phone-guide-sheet"[^>]*>', content, re.S)
     assert opener
     assert re.search(r"\bhidden\b", opener.group(0))
     assert "data-sheet-card" in opener.group(0)
-    without = Client().get(reverse("public:map")).content.decode()
-    assert "phone-guide-" not in without
+    signed_out = Client().get(reverse("public:map")).content.decode()
+    assert signed_out.count('id="phone-guide-sheet"') == 1
 
 
 @pytest.mark.django_db
@@ -5562,7 +5563,6 @@ def test_the_help_menu_offers_the_cards_in_the_tours_place() -> None:
     """With the five panels the "?" has the cards; elsewhere, the tour."""
     with override_flag("map_3d", active=True):
         content = _subject_map()
-        without = Client().get(reverse("public:map")).content.decode()
     menu = content[content.index('id="map-help-menu"') :]
     items = re.findall(
         r'<li([^>]*)>\s*<(?:button|a)[^>]*data-help-menu="([\w-]+)"', menu, re.S
@@ -5577,7 +5577,6 @@ def test_the_help_menu_offers_the_cards_in_the_tours_place() -> None:
     assert order.index("controls") < order.index("key") < order.index("pages")
     assert "Walkthrough" in menu
     assert "One map, five panels" not in content
-    assert 'data-help-menu="tour"' not in without
 
 
 # ── The phone's walkthrough of the menus (SNOW-1771) ───────────────────────
@@ -5660,9 +5659,8 @@ def test_each_phone_step_targets_something_the_page_renders() -> None:
 
 @pytest.mark.django_db
 def test_the_walkthrough_points_at_the_sidebar() -> None:
-    """SNOW-1775: the same steps and "?" rows with the desktop flag alone."""
-    with override_flag("desktop_tabs", active=True):
-        content = Client().get(reverse("public:map")).content.decode()
+    """SNOW-1775: the same steps and "?" rows, for a signed-out reader."""
+    content = Client().get(reverse("public:map")).content.decode()
     steps = _phone_steps(content)
     assert len(steps) == 8
     for element_id in re.findall(r"#([\w-]+)", " ".join(s[0] for s in steps)):
@@ -5674,12 +5672,12 @@ def test_the_walkthrough_points_at_the_sidebar() -> None:
 
 
 @pytest.mark.django_db
-def test_the_phone_walkthrough_ships_behind_the_flag() -> None:
-    """Without the bar there is today's map tour alone."""
+def test_the_walkthrough_and_its_targets_are_on_every_map() -> None:
+    """The steps, and the hooks in Avalanche that they ring."""
     content = Client().get(reverse("public:map")).content.decode()
-    assert 'id="map-help-steps"' in content
-    assert "map-help-steps-phone" not in content
-    assert "data-help-hook" not in content
+    assert content.count('id="map-help-steps-phone"') == 1
+    for hook in ("switches", "display", "panel-help"):
+        assert f'data-help-hook="{hook}"' in content, hook
 
 
 @pytest.mark.django_db

@@ -50,7 +50,7 @@ and drawn by one body** (SNOW-1507, Hugo, 15 Nov 2026), on the pattern of
   the link is the card's header (danger tile, name, level and a chevron);
   the "Open on the map" and "Open the trip" buttons are gone.
 - **A tab panel.** In the installed phone app Today is a tab panel beside
-  Saved and Help (`app_tabbar.js`): the tabs change places in place, and
+  Saved and Help (the first bar, gone since SNOW-1778): the tabs change places in place, and
   Map, the × or a drag below its one detent close it. Off the map the Today
   tab links to `/map/?panel=today`. On the web the date row's sun opens the
   same card, docked left from 640px as Saved is. On a phone the card stands
@@ -67,7 +67,7 @@ and drawn by one body** (SNOW-1507, Hugo, 15 Nov 2026), on the pattern of
   `static/js/today_seen.js` (`window.pwaTodaySeen`) is the one read and
   write of `snowdesk:alerts-seen`.
 
-**In the bar by subject** (`phone_tabs`, SNOW-1754) Today has no tab,
+**On the map since SNOW-1778** (SNOW-1754 behind a flag) Today has no tab,
 sun or menu row: Avalanche lists the reader's regions, and an alert opens
 that panel in place of either shell (SNOW-1751,
 [`phones-get-one-bar-by-subject.md`](phones-get-one-bar-by-subject.md)).

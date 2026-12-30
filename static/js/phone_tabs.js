@@ -4,9 +4,7 @@
  * (SNOW-1754).
  *
  * Avalanche, Weather, Terrain, Routes and Saved
- * (templates/includes/_phone_tabbar.html), behind the phone_tabs flag. It
- * takes the place of static/js/app_tabbar.js, which finds no bar of its own
- * on such a page and does nothing.
+ * (templates/includes/_phone_tabbar.html).
  *
  *   - FOUR SHEETS AND SAVED. Each of the first four has a sheet of its own
  *     (public/partials/_subject_surfaces.html), filled from its <template>
@@ -31,12 +29,12 @@
  *   - ON A WIDE SCREEN the bar is the map's sidebar (SNOW-1774): the same
  *     tabs and panels, placed by CSS. Nothing here asks which it is but the
  *     Back button's listener, which is a phone's.
- *   - OUTSIDE THE GATE neither is drawn (phone_tabs_core.js). A phone
- *     turned on its side with no sidebar leaves it, and an open subject
- *     panel closes: there is no tab left to close it with.
+ *   - OUTSIDE THE GATE neither is drawn (phone_tabs_core.js), and an open
+ *     subject panel closes: there is no tab left to close it with. The map
+ *     has the bar or the sidebar at every width, so this is a safeguard.
  *   - LINKS. `?tab=` opens that panel once and is taken off the URL.
- *     `?panel=today|saved|help`, the older bar's links, which alerts still
- *     carry, work as they did, at any width. Other `?panel=` values are
+ *     `?panel=today|saved|help`, the links alerts carry, open Avalanche on
+ *     today, Saved and the "?" menu. Other `?panel=` values are
  *     left for map.js, which runs after this.
  *   - AN ALERT opens Avalanche on today (`openToday`), and the alert dot is
  *     on that tab. Outside the gate the Today card is what opens (SNOW-1751).

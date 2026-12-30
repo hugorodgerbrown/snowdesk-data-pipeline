@@ -1,25 +1,20 @@
 """
-tests/public/test_app_tabbar.py — the installed phone app's tab bar (SNOW-1476;
-Today out in SNOW-1479, back as a link to the Today page on 15 Nov 2026, the
-Today card over the map since SNOW-1507).
+tests/public/test_app_tabbar.py — the bar by subject (SNOW-1754), at a
+phone's foot and as the map's sidebar (SNOW-1774), on every page for every
+reader since SNOW-1778 took its flags and the bar before it away.
 
 Covers:
   - The bar renders on pages that extend public/base.html, signed in and
-    signed out, with its four tabs: Map, Today, Saved, Help.
-  - On the map the four tabs are buttons, Today's opening the Today card;
-    elsewhere Today, Saved and Help are links to /map/?panel=….
-  - The tab lit on load: Today on the Today page, Help on the help and
-    legal pages, none on an account page (the header's avatar menu leads there), Map everywhere
-    else.
+    signed out: five tabs in order, buttons on the map and links to
+    /map/?tab=… elsewhere. Its panels are in tests/map/test_map_page.py.
   - The header keeps its avatar menu, as on the web (Hugo, 8 Nov 2026).
-  - On the map the Help tab's "?" menu carries the Map key and the legal
-    line, only in the installed app (`app-only`); the layers menu's
-    Downloaded areas row opens the downloads sheet; the Saved tabs
-    (five icons) and a + roundel head each of the five Saved sheets,
-    `app-only`, and each + carries its tab's hook — Trips' + a picker of
-    the reader's routes, with its strings and item template; nothing in a
-    Saved sheet is `app-hidden` (SNOW-1486); the Today tab carries the
-    alert dot.
+  - On the map the "?" menu carries the Map key and the legal line where the
+    bar is (`app-only`); the layers menu's Downloaded areas row opens the
+    downloads sheet; the Saved tabs (five icons) and a + roundel head each of
+    the five Saved sheets, and each + carries its tab's hook — Trips' + a
+    picker of the reader's routes, with its strings and item template;
+    nothing in a Saved sheet is `app-hidden` (SNOW-1486); the Avalanche tab
+    carries the alert dot.
   - The Today page loads today_seen.js for a signed-in reader, which
     clears the dot. (The avatar menu's Today, `app-hidden` now, is in
     tests/public/test_nav_partial.py.)
@@ -29,11 +24,6 @@ Covers:
     card, heights and fit rule sit in the phone query every phone shares,
     not in the gate (SNOW-1486). No browser here runs standalone, so the
     stylesheets are read as text.
-  - Behind the ``phone_tabs`` flag (SNOW-1754), the bar by subject in its
-    place: five tabs in order, buttons on the map and links to
-    /map/?tab=… elsewhere, ``<html data-phone-tabs>``, and what the gate
-    then hides and gives back. Its panels are in tests/map/test_map_page.py.
-  - Behind ``desktop_tabs`` (SNOW-1774), the same bar as the map's sidebar.
 """
 
 from __future__ import annotations
@@ -59,7 +49,7 @@ GATE = "@media (max-width: 639.98px)"
 # Who gets the bar, beside the width. The rules under it wear it at no
 # specificity, so `_gated_blocks` can leave it out of what it returns.
 BAR = ":where([data-app-bar])"
-TABS = ("map", "today", "saved", "help")
+TABS = ("avalanche", "weather", "terrain", "routes", "saved")
 SAVED_SHEETS = {
     "places": "favourite-list-template",
     "routes": "route-list-template",
@@ -81,20 +71,10 @@ def _template(content: str, template_id: str) -> str:
 def _bar(content: str) -> str:
     """Return the tab bar's markup from a page."""
     match = re.search(
-        r'<div\s+role="navigation".*?data-testid="app-tabbar".*?</div>', content, re.S
+        r'<div\s+role="navigation".*?data-testid="phone-tabbar".*?</div>', content, re.S
     )
     assert match, "no tab bar on the page"
     return match.group(0)
-
-
-def _lit(bar: str) -> list[str]:
-    """Return the tabs marked aria-current in the bar."""
-    tabs = re.findall(r"<(?:a|button)\b[^>]*>", bar)
-    return [
-        re.search(r'data-app-tab="(\w+)"', tag).group(1)  # type: ignore[union-attr]
-        for tag in tabs
-        if 'aria-current="page"' in tag
-    ]
 
 
 def _gated_source(css: str) -> list[str]:
@@ -141,21 +121,6 @@ def _representative_urls(user: object) -> dict[str, str]:
     }
 
 
-EXPECTED_LIT = {
-    "home": "map",
-    "map": "map",
-    "bulletin": "map",
-    "resort": "map",
-    "trip": "map",
-    "settings": "",
-    "help": "help",
-    "privacy": "help",
-    "resorts": "map",
-    "today": "today",
-    "today_as_of": "today",
-}
-
-
 @pytest.mark.django_db
 @pytest.mark.parametrize("signed_in", [True, False], ids=["signed-in", "signed-out"])
 def test_every_kind_of_page_carries_the_bar(client: Client, signed_in: bool) -> None:
@@ -170,53 +135,25 @@ def test_every_kind_of_page_carries_the_bar(client: Client, signed_in: bool) -> 
             # in, which is a page of its own and carries the bar too.
             assert not signed_in and kind in {"settings", "trip"}, (kind, url)
             continue
-        bar = _bar(response.content.decode())
-        for tab in TABS:
-            assert f'data-app-tab="{tab}"' in bar, kind
-        if signed_in or kind not in {"settings", "trip"}:
-            expected = [EXPECTED_LIT[kind]] if EXPECTED_LIT[kind] else []
-            assert _lit(bar) == expected, kind
+        content = response.content.decode()
+        assert content.count('data-testid="phone-tabbar"') == 1, kind
+        assert re.findall(r'data-app-tab="(\w+)"', _bar(content)) == list(TABS), kind
 
 
 @pytest.mark.django_db
 class TestOnEveryPage:
-    """The bar on pages off the map: links, and which tab is lit."""
+    """The bar on pages off the map."""
 
-    def test_signed_out_every_tab_is_a_link(self, client: Client) -> None:
-        bar = _bar(client.get(reverse("public:resorts")).content.decode())
+    def test_every_tab_is_a_link_to_the_map(self, client: Client) -> None:
+        bar = _bar(client.get(reverse("public:help")).content.decode())
 
-        tabs = re.findall(
-            r'<a\s+href="[^"]+"\s+class="app-tab"\s+data-app-tab="(\w+)"', bar
-        )
-        assert tabs == list(TABS)
+        links = re.findall(r'<a\b[^>]*href="([^"]+)"[^>]*data-app-tab="(\w+)"', bar)
+        assert links == [(f"/map/?tab={tab}", tab) for tab in TABS]
         assert "<button" not in bar
-        assert 'href="/map/?panel=today"' in bar
-        assert f'href="{reverse("public:today")}"' not in bar
-        assert 'href="/map/?panel=saved"' in bar
-        assert 'href="/map/?panel=help"' in bar
-        assert _lit(bar) == ["map"]
-
-    @pytest.mark.parametrize(
-        "name", ["public:help", "public:privacy", "public:colophon"]
-    )
-    def test_help_is_lit_on_help_and_legal_pages(
-        self, client: Client, name: str
-    ) -> None:
-        assert _lit(_bar(client.get(reverse(name)).content.decode())) == ["help"]
-
-    def test_today_is_lit_on_the_today_page_signed_out_too(
-        self, client: Client
-    ) -> None:
-        bar = _bar(client.get(reverse("public:today")).content.decode())
-
-        assert _lit(bar) == ["today"]
-
-    def test_nothing_is_lit_on_an_account_page(self, client: Client) -> None:
-        client.force_login(UserFactory.create())
-
-        bar = _bar(client.get(reverse("accounts:settings")).content.decode())
-
-        assert _lit(bar) == []
+        assert "data-phone-tabbar-on-map" not in bar
+        # No tab is lit there: the page is none of them.
+        assert "aria-expanded" not in bar
+        assert "aria-current" not in bar
 
     @pytest.mark.parametrize("name", ["public:resorts", "public:map"])
     def test_taps_are_counted_wherever_the_bar_is(
@@ -253,38 +190,34 @@ class TestOnTheMap:
     """On the map the tabs are buttons, and the panels they open are there."""
 
     def test_every_tab_is_a_button_on_the_map(self, client: Client) -> None:
-        """SNOW-1507: Today opens the Today card in place, as Saved and Help do."""
         bar = _bar(client.get(reverse("public:map")).content.decode())
 
-        assert "data-app-tabbar-on-map" in bar
         order = re.findall(r'<(a|button)\b[^>]*data-app-tab="(\w+)"', bar)
-        assert order == [
-            ("button", "map"),
-            ("button", "today"),
-            ("button", "saved"),
-            ("button", "help"),
-        ]
-        assert "<a " not in bar
-        assert _lit(bar) == ["map"]
+        assert order == [("button", tab) for tab in TABS]
+        assert "data-phone-tabbar-on-map" in bar
+        assert bar.count('aria-expanded="false"') == 5
+        # The hidden words behind the blue strokes.
+        assert bar.count("data-app-tab-layers-on") == 5
+        assert "aria-current" not in bar
 
     def test_each_tab_button_carries_an_id_for_help_mode(self, client: Client) -> None:
         """SNOW-1525: help mode names a control by its id, so each tab has one."""
         bar = _bar(client.get(reverse("public:map")).content.decode())
 
         ids = re.findall(r'<button\b[^>]*\bid="([\w-]+)"[^>]*data-app-tab="(\w+)"', bar)
-        assert ids == [(f"app-tab-{tab}", tab) for tab in TABS]
+        assert ids == [(f"phone-tab-{tab}", tab) for tab in TABS]
 
     def test_off_the_map_the_links_carry_no_ids(self, client: Client) -> None:
         """There is no help mode off the map, and nothing else reads them."""
         bar = _bar(client.get(reverse("public:resorts")).content.decode())
 
-        assert 'id="app-tab-' not in bar
+        assert 'id="phone-tab-' not in bar
 
     @pytest.mark.parametrize("signed_in", [True, False])
     def test_the_today_card_is_on_the_map_for_every_reader(
         self, client: Client, signed_in: bool
     ) -> None:
-        """The tab's card renders signed out too: it holds the sign-in prompt."""
+        """The card renders signed out too: it holds the sign-in prompt."""
         if signed_in:
             client.force_login(UserFactory.create())
         content = client.get(reverse("public:map")).content.decode()
@@ -293,14 +226,16 @@ class TestOnTheMap:
         assert 'id="today-sheet-template"' in content
         assert reverse("public:today_sheet_partial") in content
 
-    def test_the_today_tab_carries_the_alert_dot(self, client: Client) -> None:
+    def test_the_avalanche_tab_carries_the_alert_dot(self, client: Client) -> None:
+        """Off until phone_tabs.js finds an alert (SNOW-1751)."""
         bar = _bar(client.get(reverse("public:map")).content.decode())
 
-        today = re.search(r'data-app-tab="today".*?</button>', bar, re.S)
-        assert today and "data-app-tab-dot" in today.group(0)
-        assert bar.count("data-app-tab-dot") == 1
+        (dot,) = re.findall(r"<span[^>]*data-app-tab-dot[^>]*>", bar)
+        assert "hidden" in dot
+        start = bar.index('data-app-tab="avalanche"')
+        assert start < bar.index(dot) < bar.index('data-app-tab="weather"')
 
-    def test_the_help_menu_gains_the_map_key_and_legal_line_for_the_app(
+    def test_the_help_menu_gains_the_map_key_and_legal_line_with_the_bar(
         self, client: Client
     ) -> None:
         content = client.get(reverse("public:map")).content.decode()
@@ -570,9 +505,9 @@ class TestOnTheMap:
         bundle = Path(
             settings.BASE_DIR, "static/js/bundles/map_surfaces.txt"
         ).read_text()
-        assert "app_tabbar.js" in bundle
+        assert "\napp_tabbar.js" not in bundle
         assert "trips_panel.js" in bundle
-        assert bundle.index("trips_panel.js") < bundle.index("app_tabbar.js")
+        assert bundle.index("trips_panel.js") < bundle.index("\nphone_tabs.js")
         # SNOW-1481: Saved after the five sheets, before the bar that calls it.
         scripts = [
             line.strip()
@@ -590,29 +525,27 @@ class TestOnTheMap:
             assert scripts.index(sheet_script) < saved
         # SNOW-1520: the rail's flyout sits between, after the Saved it asks.
         assert scripts.index("saved_flyout.js") == saved + 1
-        assert saved == scripts.index("app_tabbar.js") - 2
+        assert saved < scripts.index("phone_tabs.js")
         # SNOW-1754: the core before the bar that reads it.
         assert scripts.index("phone_tabs_core.js") < scripts.index("phone_tabs.js")
 
 
-class TestTheStateTag:
-    """``{% app_tabbar_state %}`` without a resolved request."""
+class TestTheMapPageTag:
+    """``{% map_page %}`` without a resolved request."""
 
-    def test_a_bare_render_is_map_off_the_map(self) -> None:
-        out = Template(
-            "{% load app_tabbar %}{% app_tabbar_state as s %}{{ s.active }} {{ s.on_map }}"
-        ).render(Context({"request": RequestFactory().get("/anything/")}))
-        assert out == "map False"
+    SOURCE = "{% load app_tabbar %}{% map_page as on %}{{ on }}"
 
-    def test_no_request_is_map_off_the_map(self) -> None:
-        out = Template(
-            "{% load app_tabbar %}{% app_tabbar_state as s %}{{ s.active }} {{ s.on_map }}"
-        ).render(Context({}))
-        assert out == "map False"
+    def test_an_unresolved_request_is_not_the_map(self) -> None:
+        request = RequestFactory().get("/anything/")
+        out = Template(self.SOURCE).render(Context({"request": request}))
+        assert out == "False"
+
+    def test_no_request_is_not_the_map(self) -> None:
+        assert Template(self.SOURCE).render(Context({})) == "False"
 
 
 class TestTheGate:
-    """Drawn only in the installed app on a phone."""
+    """Drawn at the foot of a phone, in the app or a browser."""
 
     main = Path(settings.BASE_DIR, "src/css/main.css").read_text()
     map_css = Path(settings.BASE_DIR, "static/css/map.css").read_text()
@@ -924,10 +857,6 @@ class TestTheGate:
             block = re.sub(r"/\*.*?\*/", "", block, flags=re.S)
             for selectors in re.findall(r"([^{}]+)\{", block):
                 for selector in selectors.split(","):
-                    # The map's bar by subject with only its sidebar's flag on
-                    # is nobody's bar at this width (SNOW-1774).
-                    if ":root:not([data-phone-tabs]) [data-phone-tabbar]" in selector:
-                        continue
                     assert ":where([data-app-bar" in selector, selector
 
     def test_what_goes_with_the_app_alone_stays_in_a_browser(self) -> None:
@@ -957,8 +886,6 @@ class TestTheGate:
         assert "#map-today-panel-toggle" in gated
         # SNOW-1520: the Saved rail, which the Saved tab replaces.
         assert "#map-saved-rail" in gated
-        assert "#map-help-toggle" in gated
-        assert "#map-legend-toggle" in gated
         assert "--app-tabbar-h" in gated
 
     def test_the_map_key_keeps_no_right_hand_corner_in_the_app(self) -> None:
@@ -969,91 +896,10 @@ class TestTheGate:
         """SNOW-1486: no `data-tab-swap` rule or its keyframes remain."""
         assert "data-tab-swap" not in self.map_css
         assert "app-tab-panel-swap" not in self.map_css
-        script = Path(settings.BASE_DIR, "static/js/app_tabbar.js").read_text()
-        assert "swap" not in script
-        assert "SWAP_MS" not in script
-
-
-PHONE_TABS = ("avalanche", "weather", "terrain", "routes", "saved")
-
-
-@pytest.mark.django_db
-class TestTheBarBySubject:
-    """The five subject tabs, behind ``phone_tabs`` (SNOW-1754)."""
-
-    def _bar(self, content: str) -> str:
-        """Return the subject bar's markup from a page."""
-        match = re.search(
-            r'<div\s+role="navigation".*?data-testid="phone-tabbar".*?</div>',
-            content,
-            re.S,
-        )
-        assert match, "no subject bar on the page"
-        return match.group(0)
-
-    def test_the_flag_off_keeps_the_first_bar(self, client: Client) -> None:
-        for name in ("map", "help"):
-            content = client.get(reverse(f"public:{name}")).content.decode()
-            assert 'data-testid="app-tabbar"' in content, name
-            assert 'data-testid="phone-tabbar"' not in content, name
-            opener = re.search(r"<html\b[^>]*>", content)
-            assert opener and "data-phone-tabs" not in opener.group(0), name
-
-    @override_flag("phone_tabs", active=True)
-    def test_every_page_carries_it_in_the_first_bars_place(
-        self, client: Client
-    ) -> None:
-        user = UserFactory.create()
-        client.force_login(user)
-        for kind, url in _representative_urls(user).items():
-            content = client.get(url).content.decode()
-            assert content.count('data-testid="phone-tabbar"') == 1, kind
-            assert 'data-testid="app-tabbar"' not in content, kind
-            opener = re.search(r"<html\b[^>]*>", content)
-            assert opener and "data-phone-tabs" in opener.group(0), kind
-
-    @override_flag("phone_tabs", active=True)
-    def test_on_the_map_the_tabs_are_buttons(self, client: Client) -> None:
-        bar = self._bar(client.get(reverse("public:map")).content.decode())
-        order = re.findall(r'<(a|button)\b[^>]*data-app-tab="(\w+)"', bar)
-        assert order == [("button", tab) for tab in PHONE_TABS]
-        assert "data-phone-tabbar-on-map" in bar
-        assert bar.count('aria-expanded="false"') == 5
-        # The hidden words behind the blue strokes.
-        assert bar.count("data-app-tab-layers-on") == 5
-        # The alert dot, off until phone_tabs.js finds one (SNOW-1751).
-        (dot,) = re.findall(r"<span[^>]*data-app-tab-dot[^>]*>", bar)
-        assert "hidden" in dot
-        start = bar.index('data-app-tab="avalanche"')
-        assert start < bar.index(dot) < bar.index('data-app-tab="weather"')
-        assert "aria-current" not in bar
-
-    @override_flag("phone_tabs", active=True)
-    def test_elsewhere_they_are_links_to_the_map(self, client: Client) -> None:
-        bar = self._bar(client.get(reverse("public:help")).content.decode())
-        links = re.findall(r'<a\b[^>]*href="([^"]+)"[^>]*data-app-tab="(\w+)"', bar)
-        assert links == [(f"/map/?tab={tab}", tab) for tab in PHONE_TABS]
-        assert "data-phone-tabbar-on-map" not in bar
-        assert "aria-expanded" not in bar
-        assert "aria-current" not in bar
-
-    @override_flag("phone_tabs", active=True)
-    def test_the_help_menu_keeps_the_key(self, client: Client) -> None:
-        """SNOW-1756: the key has its roundel back, and its row here too."""
-        content = client.get(reverse("public:map")).content.decode()
-        assert 'data-testid="map-help-menu-key"' in content
-        # The map's footer stays hidden, so the legal line stays here.
-        assert 'data-testid="map-help-menu-legal"' in content
-
-    def test_the_tag_without_a_request_says_no(self) -> None:
-        out = Template("{% load app_tabbar %}{% phone_tabs_on as on %}{{ on }}").render(
-            Context({})
-        )
-        assert out == "False"
 
 
 class TestTheGateBySubject:
-    """What the bar by subject hides and gives back."""
+    """What the bar hides, and what it leaves."""
 
     main = _gated_blocks(Path(settings.BASE_DIR, "src/css/main.css").read_text())
     map_source = Path(settings.BASE_DIR, "static/css/map.css").read_text()
@@ -1068,27 +914,23 @@ class TestTheGateBySubject:
             for selector in selectors.split(",")
         }
 
-    def test_the_footer_comes_back_off_the_map_only(self) -> None:
+    def test_the_footer_goes_on_the_map_only(self) -> None:
         footer = 'footer[data-testid="site-footer"]'
         rules = {s for s in self._hidden(self.main) if footer in s}
         assert rules == {
-            # The first bar hides it on every page.
-            f":root:not([data-phone-tabs]) body > {footer}",
             # The map and the phone homepage have no room for one.
             f"body.map-fullscreen > {footer}",
             f"body.home-intro-page > {footer}",
         }
 
-    def test_the_question_mark_and_the_key_come_back(self) -> None:
+    def test_the_question_mark_and_the_key_stay(self) -> None:
         hidden = self._hidden(self.map_css)
         for roundel in (
             "#map-help-toggle",
             "#map-legend-toggle",
         ):
-            assert f":root:not([data-phone-tabs]) {roundel}" in hidden
-            assert roundel not in hidden
-        # Saved has its tab on either bar, and Today's bulletins have the
-        # first bar's Today or the second's Avalanche (SNOW-1751).
+            assert not [s for s in hidden if roundel in s]
+        # The Saved and Avalanche tabs open what they opened (SNOW-1751).
         assert "#map-saved-rail" in hidden
         assert "#map-today-panel-toggle" in hidden
 
@@ -1126,15 +968,11 @@ class TestTheGateBySubject:
 
 @pytest.mark.django_db
 class TestTheSidebar:
-    """SNOW-1774: the same bar on the map from 640px, behind ``desktop_tabs``."""
+    """SNOW-1774: the same bar on the map from 640px."""
 
-    def _get(self, client: Client, name: str, *, phone: bool, desktop: bool) -> str:
-        """Return a page with the two flags set."""
-        with (
-            override_flag("phone_tabs", active=phone),
-            override_flag("desktop_tabs", active=desktop),
-        ):
-            return client.get(reverse(f"public:{name}")).content.decode()
+    def _get(self, client: Client, name: str) -> str:
+        """Return a page."""
+        return client.get(reverse(f"public:{name}")).content.decode()
 
     def test_its_help_menu_has_the_map_key(self) -> None:
         """The walkthrough's last step says so (SNOW-1775)."""
@@ -1145,43 +983,26 @@ class TestTheSidebar:
             css,
         )
 
-    @pytest.mark.parametrize("phone", [False, True])
-    @pytest.mark.parametrize("desktop", [False, True])
-    def test_only_the_map_has_it_and_no_page_has_two(
-        self, client: Client, phone: bool, desktop: bool
-    ) -> None:
+    def test_only_the_map_has_it_and_no_page_has_two(self, client: Client) -> None:
         for name in ("map", "help"):
-            content = self._get(client, name, phone=phone, desktop=desktop)
-            sidebar = desktop and name == "map"
+            content = self._get(client, name)
+            sidebar = name == "map"
             opener = re.search(r"<html\b[^>]*>", content)
             assert opener
             assert ('data-side-nav="names"' in opener.group(0)) is sidebar, name
-            assert ("data-phone-tabs" in opener.group(0)) is phone, name
-            bars = content.count('data-testid="phone-tabbar"')
-            assert bars == int(phone or sidebar), name
-            # The first bar is the installed app's wherever phone_tabs is off.
-            assert content.count('data-testid="app-tabbar"') == int(not phone), name
+            assert content.count('data-testid="phone-tabbar"') == 1, name
             for control in ("side-nav-toggle", "side-nav-help"):
                 assert content.count(f' id="{control}"') == int(sidebar), name
 
-    @pytest.mark.parametrize(
-        ("phone", "desktop"), [(False, True), (True, False), (True, True)]
-    )
-    def test_either_flag_renders_each_panel_once(
-        self, client: Client, phone: bool, desktop: bool
-    ) -> None:
-        content = self._get(client, "map", phone=phone, desktop=desktop)
-        for tab in PHONE_TABS:
+    def test_each_panel_renders_once(self, client: Client) -> None:
+        content = self._get(client, "map")
+        for tab in TABS:
             assert content.count(f'<template id="subject-{tab}-sheet-template"') == 1
-
-    def test_neither_flag_renders_none(self, client: Client) -> None:
-        content = self._get(client, "map", phone=False, desktop=False)
-        assert "subject-avalanche-sheet" not in content
 
     def test_a_panel_covers_an_open_routes_card(self, client: Client) -> None:
         """Every subject panel and Saved list, by the id it has in the page."""
         client.force_login(UserFactory.create())
-        content = self._get(client, "map", phone=True, desktop=True)
+        content = self._get(client, "map")
         css = Path(settings.BASE_DIR, "static/css/map.css").read_text()
         rule = re.search(
             r":root\[data-side-nav\]:has\(:is\((.*?)\):not\(\[hidden\]\)\) "
@@ -1191,7 +1012,7 @@ class TestTheSidebar:
         assert rule
         subjects, *lists = rule.group(1).split(", ")
         assert subjects == "[id^='subject-'][id$='-sheet']"
-        for tab in PHONE_TABS:
+        for tab in TABS:
             assert f' id="subject-{tab}-sheet"' in content
         for sheet in lists:
             assert f' id="{sheet.removeprefix("#")}"' in content, sheet
@@ -1211,7 +1032,7 @@ class TestTheSidebar:
     def test_the_markup_runs_in_the_order_the_sidebar_shows(
         self, client: Client
     ) -> None:
-        content = self._get(client, "map", phone=True, desktop=True)
+        content = self._get(client, "map")
         start = content.index('class="site-nav')
         order = [
             content.index(mark, start)
@@ -1230,41 +1051,13 @@ class TestTheSidebar:
     def test_the_folded_state_is_restored_before_the_first_paint(
         self, client: Client
     ) -> None:
-        content = self._get(client, "map", phone=True, desktop=True)
+        content = self._get(client, "map")
         assert "snowdesk.side_nav" in content[: content.index("<body")]
-
-    def test_the_tag_without_a_request_says_no(self) -> None:
-        source = "{% load app_tabbar %}{% desktop_tabs_on as on %}{{ on }}"
-        assert Template(source).render(Context()) == "False"
 
 
 @pytest.mark.django_db
 class TestTheBarInAPhoneBrowser:
-    """SNOW-1768: ``phone_tabs_browser``, and who the head script gives a bar."""
-
-    @pytest.mark.parametrize(
-        ("phone_tabs", "browser", "expected"),
-        [
-            (False, False, None),
-            # A browser never had the first bar, so this flag needs the other.
-            (False, True, None),
-            (True, False, ""),
-            (True, True, "browser"),
-        ],
-    )
-    def test_the_page_says_who_the_bar_is_for(
-        self, client: Client, phone_tabs: bool, browser: bool, expected: str | None
-    ) -> None:
-        with (
-            override_flag("phone_tabs", active=phone_tabs),
-            override_flag("phone_tabs_browser", active=browser),
-        ):
-            for name in ("map", "help"):
-                content = client.get(reverse(f"public:{name}")).content.decode()
-                opener = re.search(r"<html\b[^>]*>", content)
-                assert opener
-                value = re.search(r'data-phone-tabs(?:="(\w+)")?', opener.group(0))
-                assert (value and (value.group(1) or "")) == expected, name
+    """SNOW-1768: a phone browser has the bar too, and what tells it apart."""
 
     @pytest.mark.parametrize("signed_in", [False, True])
     def test_a_guest_and_an_account_get_the_same_bar(
@@ -1272,15 +1065,12 @@ class TestTheBarInAPhoneBrowser:
     ) -> None:
         if signed_in:
             client.force_login(UserFactory.create())
-        with (
-            override_flag("phone_tabs", active=True),
-            override_flag("phone_tabs_browser", active=True),
-        ):
-            for name in ("map", "help"):
-                content = client.get(reverse(f"public:{name}")).content.decode()
-                assert 'data-phone-tabs="browser"' in content, name
-                assert content.count('data-testid="phone-tabbar"') == 1, name
-                assert 'data-testid="app-tabbar"' not in content, name
+        for name in ("map", "help"):
+            content = client.get(reverse(f"public:{name}")).content.decode()
+            assert content.count('data-testid="phone-tabbar"') == 1, name
+            # Nothing narrows who it is for (SNOW-1778).
+            assert "data-phone-tabs" not in content, name
+            assert 'data-testid="app-tabbar"' not in content, name
 
     def test_the_bar_is_settled_before_the_first_paint(self, client: Client) -> None:
         """Ahead of every stylesheet, and allowed to run."""
@@ -1289,16 +1079,16 @@ class TestTheBarInAPhoneBrowser:
             r'<script nonce="[^"]+">\s*\(function\(root\) \{.*?</script>', content, re.S
         )
         assert script
-        assert 'matchMedia("(display-mode: standalone)")' in script.group(0)
+        assert re.search(
+            r'dataset\.appBar = window\.matchMedia\("\(display-mode: standalone\)"\)'
+            r'\.matches \? "installed" : "browser";',
+            script.group(0),
+        )
         assert content.index('rel="stylesheet"') > script.end()
 
     def test_a_browser_reads_one_name_for_the_wordmark(self, client: Client) -> None:
         """The words stand in a browser's bar, and the app's spare name goes."""
-        with (
-            override_flag("phone_tabs", active=True),
-            override_flag("phone_tabs_browser", active=True),
-        ):
-            content = client.get(reverse("public:map")).content.decode()
+        content = client.get(reverse("public:map")).content.decode()
         assert content.count("nav-wordmark-words installed-hidden") == 1
         assert content.count("sr-only installed-only") == 1
         css = Path(settings.BASE_DIR, "src/css/main.css").read_text()
@@ -1307,10 +1097,6 @@ class TestTheBarInAPhoneBrowser:
         assert [rule.strip() for rule in hidden] == [
             ':where([data-app-bar="installed"]) .installed-hidden {'
         ]
-
-    def test_the_tag_answers_no_without_a_request(self) -> None:
-        source = "{% load app_tabbar %}{% phone_tabs_browser_on as on %}{{ on }}"
-        assert Template(source).render(Context()) == "False"
 
 
 def test_a_panel_turns_only_for_a_reader_who_allows_motion() -> None:

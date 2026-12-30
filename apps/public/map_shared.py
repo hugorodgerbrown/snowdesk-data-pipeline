@@ -7,13 +7,6 @@ The answers the map and an apps/public page must give identically:
   switch (SNOW-1586; the Dated / Terrain toggle until then). The /help/
   page reads it too, so the topic describing the switch shows exactly
   where the switch does.
-- ``phone_tabs_enabled`` — whether a request's pages carry the phone's bar
-  by subject (SNOW-1754). base.html reads it too, through the
-  ``{% phone_tabs_on %}`` tag, since the bar is on every page.
-- ``desktop_tabs_enabled`` and ``subject_tabs_enabled`` — whether the map has
-  the sidebar, and whether it renders the panels at all (SNOW-1774).
-- ``phone_tabs_in_browser`` — whether phone browsers get that bar too, and
-  not the installed app alone (SNOW-1768).
 - ``map_3d_view_enabled`` — whether a request gets the map's 3D view: the
   ``map_3d`` flag alone (SNOW-1451) for any reader, or a route
   share's 3D grant for anyone (SNOW-1469). The home page and ``/offline/``
@@ -76,103 +69,6 @@ def map_modes_enabled(request: HttpRequest) -> bool:
 
     """
     return bool(waffle.flag_is_active(request, "map_modes"))
-
-
-def phone_tabs_enabled(request: HttpRequest) -> bool:
-    """Whether this request's pages carry the phone's bar by subject (SNOW-1754).
-
-    Behind the ``phone_tabs`` waffle flag. The answer is the page's, not the
-    screen's: the bar is then drawn on a phone, in the installed app or, with
-    ``phone_tabs_in_browser``, in a browser, by the stylesheets and
-    ``static/js/phone_tabs_core.js``. Waffle keeps a
-    flag it has read, so the bar, ``<html>`` and the map ask it freely.
-
-    Args:
-        request: The incoming HTTP request.
-
-    Returns:
-        True when the pages render the five subject tabs in place of the
-        installed app's first bar.
-
-    """
-    return bool(waffle.flag_is_active(request, "phone_tabs"))
-
-
-def phone_tabs_in_browser(request: HttpRequest) -> bool:
-    """Whether a phone browser gets the bar by subject as well (SNOW-1768).
-
-    Behind the ``phone_tabs_browser`` waffle flag, and only where
-    ``phone_tabs`` is on: a browser never had the first bar.
-
-    Args:
-        request: The incoming HTTP request.
-
-    Returns:
-        True when the bar is drawn in a phone browser, not only in the
-        installed app.
-
-    """
-    return phone_tabs_enabled(request) and bool(
-        waffle.flag_is_active(request, "phone_tabs_browser")
-    )
-
-
-def desktop_tabs_enabled(request: HttpRequest) -> bool:
-    """Whether the map gets the sidebar on a tablet or a desktop (SNOW-1774).
-
-    Behind the ``desktop_tabs`` waffle flag, on its own: it does not ask
-    ``phone_tabs``. The sidebar is the phone's bar by subject, laid out as a
-    column by ``src/css/main.css`` from 640px.
-
-    Args:
-        request: The incoming HTTP request.
-
-    Returns:
-        True when ``/map/`` carries the sidebar for this reader.
-
-    """
-    return bool(waffle.flag_is_active(request, "desktop_tabs"))
-
-
-def subject_tabs_enabled(request: HttpRequest) -> bool:
-    """Whether the map renders the five subject panels, for any screen.
-
-    One set of panels serves a phone's bar and a desktop's sidebar; which of
-    the two is in use is the screen's to say (``<html data-subject-nav>``).
-
-    Args:
-        request: The incoming HTTP request.
-
-    Returns:
-        True when either flag gives this reader the panels.
-
-    """
-    return phone_tabs_enabled(request) or desktop_tabs_enabled(request)
-
-
-def subject_panels_on(request: HttpRequest) -> str:
-    """Say on which screens this reader's map has the five panels (SNOW-1775).
-
-    For Help, which says where a control is on each kind of screen. The three
-    flags give six answers; ``apps/public/templates/public/help/_on_a_phone.html``
-    has the words for each.
-
-    Args:
-        request: The incoming HTTP request.
-
-    Returns:
-        ``""`` none, ``"app"`` the installed app on a phone, ``"phone"``
-        every phone, ``"wide"`` tablets and desktops, ``"app-wide"`` those and
-        the app, ``"all"`` every screen.
-
-    """
-    if phone_tabs_in_browser(request):
-        phone = "phone"
-    else:
-        phone = "app" if phone_tabs_enabled(request) else ""
-    if not desktop_tabs_enabled(request):
-        return phone
-    return {"": "wide", "app": "app-wide", "phone": "all"}[phone]
 
 
 # Where ``map_3d_view_enabled`` keeps its answer on the request: /map/ asks

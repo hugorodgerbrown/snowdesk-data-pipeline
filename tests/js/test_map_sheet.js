@@ -267,7 +267,7 @@ describe('attach — click-outside', () => {
     expect(sheet.hasAttribute('hidden')).toBe(false);
   });
 
-  it('leaves the tab bar and the Saved tabs to app_tabbar.js', () => {
+  it('leaves the tab bar and the Saved tabs to their own scripts', () => {
     // SNOW-1476, SNOW-1479: a tab opens or swaps panels itself; read as an
     // outside click, it would close the panel it was about to swap from.
     const { sheet, controller } = attachSheet();

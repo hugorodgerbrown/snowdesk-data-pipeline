@@ -415,3 +415,25 @@ it('without the tag, every call goes to the server', async () => {
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(await stored()).toHaveLength(0);
 });
+
+describe('a device whose saves cannot be read', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const breakReads = () => vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(() => {
+    throw new DOMException('Broken', 'DataError');
+  });
+
+  it('still shows the forecast every guest gets', async () => {
+    const saved = await load();
+    breakReads();
+    const response = await saved.request('/p/weather/?d=2026-12-30', { headers: { 'HX-Request': 'true' } });
+    expect(await response.text()).toContain('From the server');
+    expect(fetchMock.mock.calls[0][0]).toBe('/p/weather/?d=2026-12-30');
+  });
+
+  it('does not say that nothing is saved', async () => {
+    const saved = await load();
+    breakReads();
+    await expect(saved.request('/p/avalanche/')).rejects.toThrow('Broken');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

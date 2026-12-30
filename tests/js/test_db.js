@@ -18,7 +18,7 @@
  * or map.js here, so the sync-log tests call the API directly.
  */
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/db.js';
 
@@ -498,5 +498,54 @@ describe('readModifyWrite (SNOW-959)', () => {
     ).rejects.toThrow();
 
     expect((await window.pwaDb.get('meta:app', KEY)).value).toEqual(['before']);
+  });
+});
+
+describe('a connection the browser has dropped', () => {
+  /** Close the page's own connection behind db.js's back, as iOS does. */
+  const lose = async () => (await window.pwaDb.open()).close();
+  const failing = (name) => {
+    const req = {};
+    queueMicrotask(() => {
+      req.error = new DOMException('Connection to Indexed Database server lost', name);
+      req.onerror();
+    });
+    return req;
+  };
+
+  it('is made again for a read, a write and a list', async () => {
+    await window.pwaDb.put('meta:app', { key: 'a', value: 1 });
+    await lose();
+    expect((await window.pwaDb.get('meta:app', 'a')).value).toBe(1);
+    await lose();
+    await window.pwaDb.put('meta:app', { key: 'b', value: 2 });
+    await lose();
+    expect(await window.pwaDb.getAll('meta:app')).toHaveLength(2);
+  });
+
+  it('is made again when the browser says it has closed', async () => {
+    const first = await window.pwaDb.open();
+    first.onclose();
+    expect(await window.pwaDb.open()).not.toBe(first);
+  });
+
+  it('that goes part way: a read is done again, a write is not', async () => {
+    await window.pwaDb.put('meta:app', { key: 'a', value: 1 });
+    const first = await window.pwaDb.open();
+    const get = vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementationOnce(() => failing('UnknownError'));
+    expect((await window.pwaDb.get('meta:app', 'a')).value).toBe(1);
+    expect(await window.pwaDb.open()).not.toBe(first);
+    const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(() => failing('UnknownError'));
+    await expect(window.pwaDb.put('meta:app', { key: 'a', value: 2 })).rejects.toThrow('lost');
+    expect(put).toHaveBeenCalledTimes(1);
+    get.mockRestore();
+    put.mockRestore();
+    expect((await window.pwaDb.get('meta:app', 'a')).value).toBe(1);
+  });
+
+  it('is not the reason for any other failure', async () => {
+    const first = await window.pwaDb.open();
+    await expect(window.pwaDb.get('no-such-store', 'a')).rejects.toMatchObject({ name: 'NotFoundError' });
+    expect(await window.pwaDb.open()).toBe(first);
   });
 });

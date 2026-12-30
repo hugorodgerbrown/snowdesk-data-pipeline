@@ -292,7 +292,7 @@ const RELEASE_SAVED = 'snowdesk:map-help-release-saved';
  * then the Saved step with its three alternatives, then Help with its tab.
  *
  * @param {{rail?: boolean}} [opts] Draw the Saved rail. Off to model the
- *   installed app, whose CSS hides the rail and the "?".
+ *   five tabs, whose CSS hides the rail and the "?".
  */
 function buildSavedFixture({ rail = true } = {}) {
   // On the rail alone, as the app's CSS does: jsdom has no checkVisibility,
@@ -305,8 +305,7 @@ function buildSavedFixture({ rail = true } = {}) {
       <div id="map-saved-row" hidden></div>
     </div>
     <div data-app-tabbar>
-      <button type="button" id="app-tab-saved" data-app-tab="saved">Saved</button>
-      <button type="button" id="app-tab-help" data-app-tab="help">Help</button>
+      <button type="button" id="phone-tab-saved" data-app-tab="saved">Saved</button>
     </div>
     <ol id="map-help-chapters" hidden>
       <li data-chapter="read">Read the map</li>
@@ -323,7 +322,7 @@ function buildSavedFixture({ rail = true } = {}) {
           data-help-chapter="saved" data-help-action="show-saved" data-help-title="Saved">
         <p data-help-body>Five lists of what you have saved.</p>
       </li>
-      <li data-help-target="#map-help-toggle | [data-app-tab=&quot;help&quot;]"
+      <li data-help-target="#map-help-toggle"
           data-help-chapter="help" data-help-title="Help is always here">
         <p data-help-body>Open Help any time.</p>
       </li>
@@ -484,7 +483,7 @@ describe('the Saved step', () => {
     buildSavedFixture({ rail: false });
     await loadModules();
     fakeRegionSheet();
-    setRect($('app-tab-saved'), { left: 195, top: 700, width: 97, height: 56 });
+    setRect($('phone-tab-saved'), { left: 195, top: 700, width: 97, height: 56 });
     startTour();
 
     next();
@@ -501,28 +500,13 @@ describe('the Saved step', () => {
     // The row's own hidden is off, as after a show; only its rail is hidden.
     fakeSavedRow();
     setRect($('map-saved-row'), { left: 0, top: 0, width: 0, height: 0 });
-    setRect($('app-tab-saved'), { left: 195, top: 700, width: 97, height: 56 });
+    setRect($('phone-tab-saved'), { left: 195, top: 700, width: 97, height: 56 });
     startTour();
 
     next();
 
     expect($('map-saved-row').hidden).toBe(false);
     expect($('map-help-ring').style.left).toBe('191px');
-  });
-
-  it('is followed by Help on the Help tab where the "?" is not drawn', async () => {
-    buildSavedFixture({ rail: false });
-    await loadModules();
-    fakeRegionSheet();
-    setRect($('app-tab-help'), { left: 292, top: 700, width: 97, height: 56 });
-    startTour();
-    next();
-
-    next();
-
-    expect(title()).toBe('Help is always here');
-    expect($('map-help-ring').style.left).toBe('288px');
-    expect($('map-help-next').textContent).toBe('Done');
   });
 
   it('sits in its own chapter, "Saved"', async () => {

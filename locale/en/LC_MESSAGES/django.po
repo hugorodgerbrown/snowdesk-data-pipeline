@@ -5124,6 +5124,9 @@ msgstr ""
 msgid "That route couldn't be deleted. Try again."
 msgstr ""
 
+msgid "Your routes couldn't be read. Reload the page and try again."
+msgstr ""
+
 msgid "Danger ribbon"
 msgstr ""
 
@@ -5326,13 +5329,13 @@ msgstr ""
 msgid "Experimental - use with caution"
 msgstr ""
 
-msgid "Your regions could not be loaded. Check your connection and try again."
+msgid "Your regions could not be loaded. Check your connection, then reload the page."
 msgstr ""
 
 msgid "Loading your regions…"
 msgstr ""
 
-msgid "The forecast could not be loaded. Check your connection and try again."
+msgid "The forecast could not be loaded. Check your connection, then reload the page."
 msgstr ""
 
 msgid "Loading the forecast…"

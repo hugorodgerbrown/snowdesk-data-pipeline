@@ -10,14 +10,12 @@
  */
 export function placeSubjectNav(narrow) {
   const root = document.documentElement;
-  root.toggleAttribute('data-subject-nav', narrow
-    ? root.hasAttribute('data-phone-tabs') && root.hasAttribute('data-app-bar')
-    : root.hasAttribute('data-side-nav'));
+  root.toggleAttribute('data-subject-nav', narrow || root.hasAttribute('data-side-nav'));
 }
 
 /** Undo it, with the attributes it reads. */
 export function clearSubjectNav() {
-  for (const name of ['data-subject-nav', 'data-phone-tabs', 'data-app-bar', 'data-side-nav']) {
+  for (const name of ['data-subject-nav', 'data-app-bar', 'data-side-nav']) {
     document.documentElement.removeAttribute(name);
   }
 }

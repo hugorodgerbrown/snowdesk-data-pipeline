@@ -164,11 +164,8 @@ that is always on screen replaced it.
   `data-map-modes-enabled`, so off the flag a pasted `?mode=terrain` does
   nothing and is dropped on the first day change. The toggle itself
   (`map_mode.js`) loads only behind the flag.
-- **The help topic waits for the rollout.** `/help/#help-topic-map-modes`
-  renders only behind the flag, and `docs_corpus.GATED_HELP_TOPICS` keeps
-  it out of the public MCP docs corpus. The rollout ticket ungates both and
-  adds the question "what does the date / terrain toggle do" to the
-  search eval set.
+- **No help topic.** It went with the switch when the five subjects
+  replaced it on every screen (SNOW-1778).
 
 ## Rejected
 
@@ -424,7 +421,8 @@ together, and a reader had to know which map a layer lived on.
   terrain keys show only with Conditions on, and Steep terrain's beside
   them. Its "All keys & sources" link reads "Show all".
 
-- **Not in the installed app's bar by subject** (SNOW-1754, `phone_tabs`).
+- **Not where the five subjects are** (SNOW-1754), which is every screen
+  since SNOW-1778.
   Inside that gate the switch is gone and the map is always dated, whatever
   `?mode=` or the device says: `readMode(search, stored, forced)`. See
   [`phones-get-one-bar-by-subject.md`](phones-get-one-bar-by-subject.md).

@@ -20,8 +20,7 @@ too long to sit in a legend panel and too important to drop, and a reader
 deciding whether to trust a shading needs the whole answer rather than the
 half that fits.
 {% endcomment %}
-{% load app_tabbar i18n %}
-{% panels_on as panel_screens %}
+{% load i18n %}
 <div class="text-sm leading-prose text-text-2">
     <p class="mb-3 last:mb-0">
         {% blocktrans trimmed %}
@@ -31,20 +30,8 @@ half that fits.
             30&deg; is left unshaded.
         {% endblocktrans %}
     </p>
-    {% trans "Switch on Steep terrain in the Terrain tab, then tap Display settings under it and choose “By slope”." as on_a_phone %}
-    {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-slope-phone" %}
-    {% if panel_screens != "all" %}
-        <p class="mb-3 last:mb-0" data-testid="help-slope-how-to">
-            {% include "public/help/_on_a_phone.html" with other=True %}
-            {% blocktrans trimmed %}
-                Turn it on from the layers menu: switch on &ldquo;Steep terrain&rdquo;, tap its name to open its
-                settings and choose &ldquo;By slope&rdquo;. The rest of that panel still applies. The slope range says
-                which bands are painted, from 30&deg; up unless you change it, and the aspects and the elevation band
-                narrow it further &mdash; so you can colour only the north-facing slopes above 2,400 metres, say, by how
-                steep they are.
-            {% endblocktrans %}
-        </p>
-    {% endif %}
+    {% trans "Switch on Steep terrain in the Terrain tab, then tap Display settings under it and choose “By slope”." as direction %}
+    {% include "public/help/_direction.html" with text=direction testid="help-slope-direction" %}
     <p class="mb-3 last:mb-0" data-testid="help-slope-why-30-45">
         {% blocktrans trimmed %}
             The first three bands matter most. The large majority of slab avalanches release on slopes between 30 and 45

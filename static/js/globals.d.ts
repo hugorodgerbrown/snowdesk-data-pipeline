@@ -498,8 +498,6 @@ interface Window {
     withNext(url: string): string;
     bindNext(link: HTMLAnchorElement, url: string): void;
   };
-  /** SNOW-1476: the installed phone app's tab bar (static/js/app_tabbar.js). */
-  pwaAppTabbar: { select(tab: 'map' | 'today' | 'saved' | 'help'): void; light(): void };
   /** SNOW-1754: where the phone's bar by subject is drawn (static/js/phone_tabs_core.js). */
   pwaPhoneTabsCore: any;
   /** SNOW-1754: the bar itself, on the map (static/js/phone_tabs.js). */

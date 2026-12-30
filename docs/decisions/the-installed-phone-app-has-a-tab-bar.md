@@ -1,17 +1,15 @@
 ---
 name: the-installed-phone-app-has-a-tab-bar
 description: Installed phone app tab bar (Map · Today · Saved · Help), standalone under 640px, Today card tab panel, Saved tabs, .app-hidden
-status: current
+status: historical
 last-reviewed: 2026-12-28
 ---
 
 # The installed phone app has a tab bar
 
-> **Behind the `phone_tabs` flag** (SNOW-1754) the bar's four tabs give way
-> to five by subject, and the sun, "?" and (i) return to the map:
-> [`phones-get-one-bar-by-subject.md`](phones-get-one-bar-by-subject.md). The gate
-> is the same, and `phone_tabs_browser` gives that bar to phone browsers too
-> (SNOW-1768).
+> Superseded by [`phones-get-one-bar-by-subject.md`](phones-get-one-bar-by-subject.md)
+> (SNOW-1754), and removed by SNOW-1778: a phone, in the app or a browser, has
+> five tabs by subject. Saved's lists, described below, stand.
 
 **Decision.** In the installed app on a phone — `(display-mode: standalone)
 and (max-width: 639.98px)` — every page carries a bottom tab bar of four

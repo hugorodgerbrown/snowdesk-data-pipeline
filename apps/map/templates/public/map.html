@@ -234,13 +234,11 @@ restores full map from localStorage in the head, before the first paint.
         {% if terrain_filter_eligible %}
             {% include "public/partials/_map_terrain_filter_sheet.html" %}
         {% endif %}
-        {# SNOW-1754: the four subject panels of the phone's bar, behind the   #}
-        {# phone_tabs flag. The bar itself is base.html's.                     #}
-        {% if subject_tabs_enabled %}
-            {% include "public/partials/_subject_surfaces.html" %}
-            {# SNOW-1756: how to use the map with that bar. #}
-            {% include "public/partials/_phone_guide.html" %}
-        {% endif %}
+        {# SNOW-1754: the subject panels of the phone's bar and the sidebar.   #}
+        {# The bar itself is includes/nav.html's.                              #}
+        {% include "public/partials/_subject_surfaces.html" %}
+        {# SNOW-1756: how to use the map with them. #}
+        {% include "public/partials/_phone_guide.html" %}
         {# SNOW-1412: the scripts of every sheet and panel above, listed in    #}
         {# static/js/bundles/map_surfaces.txt. Here, inside the content block, #}
         {# because they must keep running BEFORE base.html's end-of-body       #}

@@ -1,0 +1,10 @@
+{% comment %}
+public/help/_direction.html — where a Help topic's control is: the tab and
+the switch or row in it, which are the same on every screen (SNOW-1778).
+Every topic says it in this one way.
+
+Parameters:
+  text   (string) — the translated direction.
+  testid (string) — ``data-testid``.
+{% endcomment %}
+<p class="mb-3 rounded-sm bg-bg px-3 py-2 last:mb-0" data-help-direction data-testid="{{ testid }}">{{ text }}</p>

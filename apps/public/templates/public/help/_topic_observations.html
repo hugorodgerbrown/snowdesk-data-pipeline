@@ -14,8 +14,7 @@ one too. It is called an observation throughout, never a report. SNOW-1289
 widened the report to the three families the form offers
 (FieldObservation.OBSERVATION_FAMILY), any number of types per report.
 {% endcomment %}
-{% load app_tabbar i18n %}
-{% panels_on as panel_screens %}
+{% load i18n %}
 <div class="text-sm leading-prose text-text-2">
     <p class="mb-3 last:mb-0">
         {% blocktrans trimmed %}
@@ -25,19 +24,8 @@ widened the report to the three families the form offers
             whole observation. You see everyone else's; they see yours.
         {% endblocktrans %}
     </p>
-    {% trans "Observations, in the Avalanche tab, shows what everyone has seen. Add observation, under it, adds yours, and your past ones are in Saved, under Observations. Adding one needs an account with a verified email address." as on_a_phone %}
-    {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-observations-phone" %}
-    {% if panel_screens != "all" %}
-        <p class="mb-3 last:mb-0" data-testid="help-observations-panel">
-            {% include "public/help/_on_a_phone.html" with other=True %}
-            {% blocktrans trimmed %}
-                Sign in with a verified email address, then tap the binoculars among the roundels on the left of the map
-                to add a new observation, wherever the map is. No route or trip is needed. Your past observations are in
-                Saved, under Observations, and its + adds one too. The list's "Show on the map" switch draws the
-                community's observations, as the "Observations" row in the layers menu does.
-            {% endblocktrans %}
-        </p>
-    {% endif %}
+    {% trans "Observations, in the Avalanche tab, shows what everyone has seen. Add observation, under it, adds yours, and your past ones are in Saved, under Observations. Adding one needs an account with a verified email address." as direction %}
+    {% include "public/help/_direction.html" with text=direction testid="help-observations-direction" %}
     <p class="mb-3 last:mb-0" data-testid="help-observations-location">
         {% blocktrans trimmed %}
             You place the observation where you saw it, in two steps. Move the map to the spot and tap Place pin to drop

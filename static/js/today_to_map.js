@@ -6,9 +6,8 @@
  * Every alert opens /today/. With the map already open, sw.js brings it
  * forward and the panel opens there; with nothing open the page itself
  * loads, and this sends it on. public/today.html loads it, after
- * phone_tabs_core.js, only while the phone_tabs flag is on, and it acts only
- * on a phone that draws that bar, so a phone without it, a tablet and a
- * desktop keep the page, the map's sidebar or not (SNOW-1774).
+ * phone_tabs_core.js, and it acts only on a phone, so a tablet and a desktop
+ * keep the page, though the map has a sidebar there (SNOW-1774).
  *
  *   /today/          → /map/?panel=today, which opens the panel on today
  *   /today/<date>/   → /map/?tab=avalanche&d=<date>

@@ -102,7 +102,6 @@ beforeEach(() => {
     destroy() { this.live = false; }
   };
   window.history.replaceState(null, '', '/map/');
-  document.documentElement.setAttribute('data-phone-tabs', '');
   document.documentElement.setAttribute('data-app-bar', 'installed');
   placeSubjectNav(true);
   document.body.innerHTML = MARKUP;

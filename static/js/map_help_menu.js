@@ -234,8 +234,8 @@
   menu.addEventListener('pointerup', endDrag);
   menu.addEventListener('pointercancel', endDrag);
 
-  // The installed phone app's Help tab opens this same menu
-  // (static/js/app_tabbar.js), where the "?" roundel is hidden.
+  // The sidebar's Help opens this same menu (static/js/side_nav.js), and so
+  // does ?panel=help (static/js/phone_tabs.js).
   window.pwaMapHelpMenu = Object.freeze({ open: open, close: close, isOpen: isOpen });
 
   document.addEventListener('keydown', (event) => {

@@ -4623,33 +4623,6 @@ def _tabbar_request(
     )
 
 
-APP_TABBAR_VARIANTS: tuple[dict[str, Any], ...] = (
-    {
-        "caption": "On the map, signed in — tabs are buttons",
-        "context": {
-            "preview": True,
-            "request": _tabbar_request(signed_in=True, url_name="map", path="/map/"),
-        },
-    },
-    {
-        "caption": "Off the map, signed out — tabs are links",
-        "context": {
-            "preview": True,
-            "request": _tabbar_request(signed_in=False, url_name="resorts"),
-        },
-    },
-    {
-        "caption": "On a legal page — Help lit",
-        "context": {
-            "preview": True,
-            "request": _tabbar_request(
-                signed_in=True, url_name="privacy", path="/privacy/"
-            ),
-        },
-    },
-)
-
-
 # ── Phone tab bar (SNOW-1754) ───────────────────────────────────────────────
 PHONE_TABBAR_VARIANTS: tuple[dict[str, Any], ...] = (
     {

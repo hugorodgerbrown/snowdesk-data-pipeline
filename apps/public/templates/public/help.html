@@ -13,8 +13,7 @@ apps/public/templates/public/help/.
 The Sync-log panel is gated on the per-user ``sync_log_visible`` waffle
 boolean computed by apps.public.views.help_page — a user never sees
 documentation for a feature they cannot use. The what3words panel is gated
-the same way, on ``what3words_visible``, and the Dated / Terrain panel on
-``map_modes_visible`` (SNOW-1394); SNOW-724 opened the slope-angle
+the same way, on ``what3words_visible``; SNOW-724 opened the slope-angle
 topic to everyone.
 
 SNOW-743: every topic's ``<details>`` carries ``id == data-testid`` through
@@ -34,7 +33,7 @@ of the same job: a control added to the map needs a step there and a
 section here, or it ships undocumented in both places, which is how
 Routes and Offline downloads came to have neither.
 {% endcomment %}
-{% load app_tabbar i18n components feedback_tags static %}
+{% load i18n components feedback_tags static %}
 
 {% block page_meta %}
     {% trans "Help" as page_name %}
@@ -149,17 +148,6 @@ Routes and Offline downloads came to have neither.
         {# that need a demo form of their own.                                #}
         {% translate "The timeline" as t_timeline %}
         {% include "includes/_collapsible_panel.html" with title=t_timeline data_testid="help-topic-timeline" anchor_id="help-topic-timeline" body_template="public/help/_topic_timeline.html" %}
-
-        {# SNOW-1394: the Conditions switch at the start of the date row   #}
-        {# (SNOW-1586). Gated on the flag the switch is behind, and listed #}
-        {# in docs_corpus.GATED_HELP_TOPICS so the public MCP docs tools   #}
-        {# wait for the rollout too. Not for a reader with the five panels #}
-        {# on every screen, whose map has no such switch (SNOW-1775).      #}
-        {% panels_on as panel_screens %}
-        {% if map_modes_visible and panel_screens != "all" %}
-            {% translate "The Conditions switch" as t_map_modes %}
-            {% include "includes/_collapsible_panel.html" with title=t_map_modes data_testid="help-topic-map-modes" anchor_id="help-topic-map-modes" body_template="public/help/_topic_map_modes.html" %}
-        {% endif %}
 
         {% translate "Layers" as t_layers %}
         {% include "includes/_collapsible_panel.html" with title=t_layers data_testid="help-topic-layers" anchor_id="help-topic-layers" body_template="public/help/_topic_layers.html" %}

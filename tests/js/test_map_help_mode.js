@@ -10,7 +10,7 @@
  * the map still goes through, and that a guide follows its sheet.
  * SNOW-1471 added data-also (a tap on a day arrow opens the Day shown
  * card) and keeps a name from being placed off the screen. SNOW-1525
- * added the installed app's tabs (named there, explained on a tap, never
+ * added the tabs (named there, explained on a tap, never
  * pressed) and moved the region key's second row onto the "…" menu.
  *
  * Positions are re-read every animation frame; fake timers drive the
@@ -22,7 +22,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * @param {{sheetOpen?: boolean, app?: boolean}} [opts] Open the region
- *   sheet; draw the tab bar, as only the installed app on a phone does.
+ *   sheet; draw the tab bar, as a phone does.
  */
 function buildFixture({ sheetOpen = false, app = false } = {}) {
   document.body.innerHTML = `
@@ -35,10 +35,10 @@ function buildFixture({ sheetOpen = false, app = false } = {}) {
     </div>
     <button id="map-help-toggle" type="button">?</button>
     <div data-app-tabbar style="${app ? '' : 'display: none'}">
-      <button id="app-tab-saved" class="app-tab" data-app-tab="saved" type="button"
+      <button id="phone-tab-saved" class="app-tab" data-app-tab="saved" type="button"
               style="${app ? '' : 'display: none'}">Saved</button>
-      <button id="app-tab-help" class="app-tab" data-app-tab="help" type="button"
-              style="${app ? '' : 'display: none'}">Help</button>
+      <button id="phone-tab-weather" class="app-tab" data-app-tab="weather" type="button"
+              style="${app ? '' : 'display: none'}">Weather</button>
     </div>
     <div id="region-sheet" data-detents="peek,half,full" data-detent="peek" ${sheetOpen ? '' : 'hidden'}>
       <div data-sheet-handle></div>
@@ -83,11 +83,11 @@ function buildFixture({ sheetOpen = false, app = false } = {}) {
           data-topic="help-topic-timeline" data-open="Open the calendar">
         One day at a time.
       </li>
-      <li data-control="#app-tab-saved" data-label="Saved" data-topic="help-topic-favourites" data-open="Open Saved">
+      <li data-control="#phone-tab-saved" data-label="Saved" data-topic="help-topic-favourites" data-open="Open Saved">
         Your places, routes, trips, observations and downloads.
       </li>
-      <li data-control="#app-tab-help" data-label="Help" data-topic="help-topic-map" data-open="Open Help">
-        Name every control on the map.
+      <li data-control="#phone-tab-weather" data-label="Weather" data-topic="help-topic-weather-layer" data-open="Open Weather">
+        The day's weather on the map.
       </li>
     </ul>
     <div id="map-help-guides" hidden>
@@ -609,31 +609,31 @@ describe('the region key\'s "…" row (SNOW-1525)', () => {
 });
 
 describe('the tab bar (SNOW-1525)', () => {
-  it('gets no names off the installed app, where it is not drawn', async () => {
+  it('gets no names where it is not drawn', async () => {
     await setUp();
     $('map-help-toggle').click();
     frame();
 
     expect(labels().map((n) => n.textContent)).not.toContain('Saved');
-    expect(labels().map((n) => n.textContent)).not.toContain('Help');
+    expect(labels().map((n) => n.textContent)).not.toContain('Weather');
   });
 
-  it('names each tab in the installed app', async () => {
+  it('names each tab where the bar is drawn', async () => {
     await setUp({ app: true });
     $('map-help-toggle').click();
     frame();
 
-    expect(labels().map((n) => n.textContent)).toEqual(['Layers', 'Day shown', 'Saved', 'Help']);
+    expect(labels().map((n) => n.textContent)).toEqual(['Layers', 'Day shown', 'Saved', 'Weather']);
   });
 
   it('a tap on a tab explains it instead of opening it', async () => {
     await setUp({ app: true });
     const opened = vi.fn();
-    $('app-tab-saved').addEventListener('click', opened);
+    $('phone-tab-saved').addEventListener('click', opened);
     $('map-help-toggle').click();
     frame();
 
-    $('app-tab-saved').click();
+    $('phone-tab-saved').click();
 
     expect(opened).not.toHaveBeenCalled();
     expect(helpModeOn()).toBe(true);
@@ -648,10 +648,10 @@ describe('the tab bar (SNOW-1525)', () => {
   it('"Open Saved" leaves help mode and presses the tab after all', async () => {
     await setUp({ app: true });
     const opened = vi.fn();
-    $('app-tab-saved').addEventListener('click', opened);
+    $('phone-tab-saved').addEventListener('click', opened);
     $('map-help-toggle').click();
     frame();
-    $('app-tab-saved').click();
+    $('phone-tab-saved').click();
 
     $('map-help-mode-card-open').click();
 

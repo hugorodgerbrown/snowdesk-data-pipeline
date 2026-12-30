@@ -2,8 +2,8 @@
 /**
  * static/js/today_seen.js — opening Today marks this device's alerts seen.
  *
- * The alert dot (the sun roundel's on the map, and the installed app's
- * Today tab, mirrored from it by static/js/app_tabbar.js) shows while the
+ * The alert dot (the sun roundel's on the map, and the Avalanche
+ * tab's, mirrored from it by static/js/phone_tabs.js) shows while the
  * newest alert was sent after this device last opened Today. Today is where
  * every alert lands, so opening it counts as seeing them: the time now is
  * written under `snowdesk:alerts-seen` (the bell's key, from SNOW-1333),

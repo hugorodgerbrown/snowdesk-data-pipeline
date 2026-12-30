@@ -362,6 +362,9 @@ Context expected:
     <span data-string="device-delete-confirm">{% blocktrans trimmed with name="%(name)s" %}Delete {{ name }}? It is
             saved on this device only, so this can't be undone.{% endblocktrans %}</span>
     <span data-string="device-delete-failed">{% trans "That route couldn't be deleted. Try again." %}</span>
+    <span
+        data-string="device-read-failed"
+    >{% trans "Your routes couldn't be read. Reload the page and try again." %}</span>
     {# SNOW-830's Delete confirm is NOT here. It is `hx-confirm` on the    #}
     {# form itself (routes/partials/_route_row_menu_items.html) — the       #}
     {# string is rendered into the attribute by Django, so it needs no      #}

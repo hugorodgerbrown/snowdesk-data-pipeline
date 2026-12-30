@@ -171,6 +171,15 @@ def _stub_elevation_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+# The walkthrough opens by itself on a device's first visit to the map, and
+# every context here is a new device: its card would lie over the journey.
+# The key is static/js/phone_guide_core.js's KEY. The intro's test opens the
+# walkthrough from Help instead.
+_WALKTHROUGH_SHOWN = (
+    "try { localStorage.setItem('snowdesk.phone-tabs.introduced', 'shown'); }"
+    " catch (_e) { /* an opaque origin has no storage */ }"
+)
+
 _BASEMAP_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "basemap"
 
 
@@ -201,6 +210,7 @@ def _offline_basemap(request: pytest.FixtureRequest, settings: Any) -> None:
     page: Page = request.getfixturevalue("page")
     live_server: LiveServer = request.getfixturevalue("live_server")
     context = page.context
+    context.add_init_script(_WALKTHROUGH_SHOWN)
     style = (_BASEMAP_FIXTURE / "style.json").read_text(encoding="utf-8")
     server = re.escape(live_server.url)
     # Routes match last-registered first: the refusal goes in first.
@@ -764,6 +774,7 @@ def map_3d_page(
         re.compile(r"^https://glyphs\.invalid/"),
         lambda route: route.fulfill(body=b"", content_type="application/x-protobuf"),
     )
+    context.add_init_script(_WALKTHROUGH_SHOWN)
     page = context.new_page()
     try:
         yield Map3dPage(page=page, live_server_url=live_server.url, account=account)

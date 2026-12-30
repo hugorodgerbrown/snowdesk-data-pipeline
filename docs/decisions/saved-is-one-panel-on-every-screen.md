@@ -7,7 +7,7 @@ last-reviewed: 2026-12-30
 
 # Saved is one panel on every screen
 
-> Amended by [one-navigation-laid-out-by-css](one-navigation-laid-out-by-css.md) (SNOW-1774, `desktop_tabs`): beside the sidebar Saved opens on its five named rows, as on a phone, and the rail and the icon tabs are not drawn.
+> Amended by [one-navigation-laid-out-by-css](one-navigation-laid-out-by-css.md) (SNOW-1774): beside the sidebar Saved opens on its five named rows, as on a phone, and the rail and the icon tabs are not drawn.
 
 > Amended by [an-open-panel-inverts-its-roundel](an-open-panel-inverts-its-roundel.md) (SNOW-1516): the star no longer fills while Saved is open. The roundel for the Saved tab on show inverts instead: the star for Places and Trips, Routes for Routes, the binoculars for Observations, and since SNOW-1518 the frame for Downloads.
 >
@@ -17,7 +17,7 @@ last-reviewed: 2026-12-30
 
 > Amended by SNOW-1578: the binoculars (`#report-btn`) no longer open Saved › Observations. Their tap starts a new observation, as SNOW-1481 had it: the placing step, then the form, wherever the map is, filed for no trip. They are the one Saved roundel that opens no tab. The list is reached from the Saved tabs, the app's Saved tab and `?panel=reports`. The bullet and the Why below say so.
 
-> Amended by [phones-get-one-bar-by-subject](phones-get-one-bar-by-subject.md) (SNOW-1752, `phone_tabs`): in the installed phone app's bar by subject, Saved opens on five named rows (`#subject-saved-sheet`). A row opens one of the sheets below, whose icon tabs are hidden there and replaced by a way back.
+> Amended by [phones-get-one-bar-by-subject](phones-get-one-bar-by-subject.md) (SNOW-1752; every screen since SNOW-1778): Saved opens on five named rows (`#subject-saved-sheet`). A row opens one of the sheets below, whose icon tabs are hidden there and replaced by a way back.
 
 > Amended by [a-guests-saves-live-on-the-device](a-guests-saves-live-on-the-device.md) (SNOW-1760): signed out, Places lists what the visitor has saved on this device, with its +, and no longer asks them to sign in.
 
@@ -32,7 +32,7 @@ does: Places · Routes · Trips · Observations · Downloads, with a +
   or out since SNOW-1518), the `saved-tab` radios and `data-saved-go`. It
   owns the star's click, and sets `aria-expanded` on the roundel for the tab
   on show (SNOW-1516); `static/css/map.css` then inverts that roundel.
-  `app_tabbar.js` calls it for its Saved tab. `switchTo(choice)` with Saved
+  `phone_tabs.js` and `map_panel_trail.js` call it. `switchTo(choice)` with Saved
   shut opens it on that tab, which is how every way into Downloads from
   outside Saved arrives.
 - **One header** (SNOW-1518). The star and **Saved** with the × on one row,

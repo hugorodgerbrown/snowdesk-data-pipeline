@@ -12,7 +12,7 @@
  * docs/decisions/a-first-launch-shows-what-snowdesk-does.md.
  *
  * THE ARRIVAL IS READ AT PARSE TIME. Other scripts take their parameters
- * off the address bar as they boot (app_tabbar.js's ?panel=, map.js's
+ * off the address bar as they boot (phone_tabs.js's ?panel=, map.js's
  * ?favourite= and ?route_share=, the region hash map.js writes), so this
  * module keeps the URL the page arrived on, before any of them run. It
  * loads first among the map's scripts (static/js/bundles/map_surfaces.txt)

@@ -69,11 +69,9 @@ Included by public/map.html only for an eligible page
 <template id="map-terrain-filter-template">
     {# The way back to the phone's Terrain panel; the script drops it when #}
     {# the layers menu opened the sheet.                                   #}
-    {% if subject_tabs_enabled %}
-        {% trans "Terrain" as terrain_panel_name %}
-        {% trans "Back to Terrain" as terrain_panel_back %}
-        {% include "public/partials/_panel_back_pill.html" with key="terrain-panel:now" name=terrain_panel_name aria_label=terrain_panel_back only %}
-    {% endif %}
+    {% trans "Terrain" as terrain_panel_name %}
+    {% trans "Back to Terrain" as terrain_panel_back %}
+    {% include "public/partials/_panel_back_pill.html" with key="terrain-panel:now" name=terrain_panel_name aria_label=terrain_panel_back only %}
     {# The standard map panel header (includes/_ugc_panel.html's shape):    #}
     {# the opening roundel's glyph, the title, the ×, then one context line #}
     {# at the same -mt-1.5 / px-2 / text-summary the UGC panels use.       #}

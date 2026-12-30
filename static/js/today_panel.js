@@ -8,11 +8,10 @@
  * docs/decisions/today-is-one-body-in-two-shells.md), so moving between
  * Map, Today and Saved never loads a page.
  *
- *   - WHO OPENS IT. The installed app's Today tab (static/js/app_tabbar.js),
- *     a tab panel beside Saved and Help; the date row's sun on the web
- *     (#map-today-panel-toggle, signed in only), which toggles it; a back
+ *   - WHO OPENS IT. The date row's sun (#map-today-panel-toggle, signed
+ *     in only), which toggles it, where the five panels are not in use; a back
  *     pill from a region opened from it (static/js/map_panel_trail.js);
- *     `?panel=today` (app_tabbar.js); and a tapped alert while the map is
+ *     `?panel=today` (phone_tabs.js); and a tapped alert while the map is
  *     open (static/js/sw.js posts `{type: 'open-today'}`).
  *   - THE DAY IS THE DATE ROW'S. The card shows the day the map's date row
  *     shows. On open it asks public:today_sheet_partial with no `?d`: the
@@ -62,8 +61,8 @@
  *     `data-alerts-url` (/account/alerts/recent/), and its red dot shows
  *     while the newest alert was sent after this device last opened Today
  *     (window.pwaTodaySeen, static/js/today_seen.js, shared with the Today
- *     page). Opening the card marks them seen. The app's Today tab mirrors
- *     the dot (app_tabbar.js). Offline or refused, the dot stays hidden.
+ *     page). Opening the card marks them seen. The Avalanche tab mirrors
+ *     the dot (phone_tabs.js). Offline or refused, the dot stays hidden.
  *   - ON A PHONE the card stands from just under the date row, which sits
  *     at the top of the screen there, down to the tab bar: the shared
  *     card's FULL, whose top map_sheet.js measures (static/css/map.css,

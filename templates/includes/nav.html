@@ -117,9 +117,8 @@ Usage
             {# is a sidebar and the subjects stand here in it. Between the     #}
             {# wordmark and the controls, so the keyboard meets them in the    #}
             {# order the sidebar shows them.                                   #}
-            {% phone_tabs_on as phone_tabs %}
-            {% desktop_tabs_on as desktop_tabs %}
-            {% if phone_tabs or desktop_tabs %}{% include "includes/_phone_tabbar.html" %}{% endif %}
+            {% include "includes/_phone_tabbar.html" %}
+            {% map_page as on_map %}
         {% endif %}
 
         {# ── Right-side auth + admin area ── #}
@@ -133,7 +132,7 @@ Usage
             {% if not explorer %}id="nav-controls"{% endif %}
             class="flex items-center gap-1.5 ml-auto"
         >
-            {% if desktop_tabs %}
+            {% if on_map %}
                 {# Folds the sidebar to its icons and back. At the foot, a row  #}
                 {# like the others: over the subjects it pushed them down      #}
                 {# whenever the sidebar folded (Hugo, 2026-12-30). Its name    #}
@@ -280,7 +279,7 @@ Usage
                             data-role="network-name-offline"
                             class="sr-only hidden"
                         >{% trans "Network menu: offline" %}</span>
-                        {% if desktop_tabs %}<span
+                        {% if on_map %}<span
                                 class="side-nav-label side-nav-label--roundel"
                                 aria-hidden="true"
                             >{% trans "Network" %}</span>{% endif %}
@@ -306,7 +305,7 @@ Usage
                         aria-label='{% trans "Account menu" %}'
                     >
                         {{ request.user.email|first|upper }}
-                        {% if desktop_tabs %}<span
+                        {% if on_map %}<span
                                 class="side-nav-label side-nav-label--roundel"
                                 aria-hidden="true"
                             >{% trans "Account" %}</span>{% endif %}
@@ -443,7 +442,7 @@ Usage
                             <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
                             <circle cx="12" cy="12" r="3" />
                         </svg>
-                        {% if desktop_tabs %}<span
+                        {% if on_map %}<span
                                 class="side-nav-label side-nav-label--roundel"
                                 aria-hidden="true"
                             >{% trans "Admin" %}</span>{% endif %}

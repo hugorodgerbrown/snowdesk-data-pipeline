@@ -21,8 +21,7 @@ their defaults (SNOW-1728). The swatches are the paint's own
 tokens at the paint's own strength; /help/ does not load map.css, so they
 cannot be the legend's.
 {% endcomment %}
-{% load app_tabbar i18n static %}
-{% panels_on as panel_screens %}
+{% load i18n static %}
 <div class="text-sm leading-prose text-text-2">
     <p class="mb-3" data-testid="help-bulletin-terrain-what">
         {% blocktrans trimmed %}
@@ -145,22 +144,12 @@ cannot be the legend's.
         </li>
     </ul>
     <h3 class="text-summary font-semibold text-text-1 mt-4 mb-2">{% trans "Turn it on or off" %}</h3>
-    {% trans "The switch is Highlight problem terrain, in the Avalanche tab. It is on to start with, and goes off and on with Avalanche bulletin above it. Its choices are under Display settings in the same tab: tap Highlight problem terrain there." as on_a_phone %}
-    {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-bulletin-terrain-phone" %}
-    {% if panel_screens != "all" %}
-        <p class="mb-3 last:mb-0" data-testid="help-bulletin-terrain-switch">
-            {% include "public/help/_on_a_phone.html" with other=True %}
-            {% blocktrans trimmed %}
-                It is on to start with. The switch is &ldquo;Highlight problem terrain&rdquo;, under Avalanche bulletin
-                in the layers menu, and it goes off and on with the bulletin. The one in each Swiss region&rsquo;s panel
-                is the same switch, and either one changes the whole map.
-            {% endblocktrans %}
-        </p>
-    {% endif %}
+    {% trans "The switch is Highlight problem terrain, in the Avalanche tab. It is on to start with, and goes off and on with Avalanche bulletin above it. Its choices are under Display settings in the same tab: tap Highlight problem terrain there." as direction %}
+    {% include "public/help/_direction.html" with text=direction testid="help-bulletin-terrain-direction" %}
     <p class="mb-3 last:mb-0" data-testid="help-bulletin-terrain-choices">
         {% blocktrans trimmed %}
-            Tap its name in the layers menu for two choices. You can go by the slope at the point instead of within 40
-            metres, or leave ground under 30 degrees clear.
+            Highlight problem terrain, under Display settings, has two choices. You can go by the slope at the point
+            instead of within 40 metres, or leave ground under 30 degrees clear.
         {% endblocktrans %}
     </p>
 </div>

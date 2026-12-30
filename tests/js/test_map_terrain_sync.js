@@ -130,7 +130,6 @@ async function boot(stored = {}, { waitForLoad = true } = {}) {
   const from = { [PROBLEM_SWITCH]: 'false', [FILTER_SWITCH]: 'true', ...stored };
   for (const [key, value] of Object.entries(from)) localStorage.setItem(key, value);
   window.history.replaceState({}, '', `/?d=${DAY}`);
-  document.documentElement.setAttribute('data-phone-tabs', '');
   document.documentElement.setAttribute('data-app-bar', 'installed');
   placeSubjectNav(inBar);
   document.body.innerHTML = `

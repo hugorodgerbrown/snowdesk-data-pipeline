@@ -146,6 +146,15 @@ describe('the signed-out branch', () => {
     expect(sheet.querySelector('[data-routes-device-note]').hidden).toBe(true);
   });
 
+  it('says so when the device cannot be read, rather than nothing at all', async () => {
+    const list = vi.spyOn(window.pwaSavedRoutes, 'list').mockRejectedValue(new Error('lost'));
+    btn.click();
+    await vi.waitFor(() => (
+      expect(sheet.querySelector('[data-routes-rows]').textContent).toContain("couldn't be read")
+    ));
+    list.mockRestore();
+  });
+
   it('deletes one once confirmed, and lists what is left', async () => {
     btn.click();
     await vi.waitFor(() => expect(deviceRow('r-1')).not.toBeNull());

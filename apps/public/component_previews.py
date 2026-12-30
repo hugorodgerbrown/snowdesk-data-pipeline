@@ -272,26 +272,24 @@ def _your_season_illustrations() -> dict[str, Any]:
     locale's separators.
 
     Returns:
-        ``your_season_row``, the context of the Observations and Your
-        recordings rows (``observations`` and ``season``), and
+        ``your_season_row``, the context of the Your routes and Your
+        recordings switches (``routes`` and ``season``), and
         ``your_season_key``, the line key's, with a ``help-illustration-``
         id so nothing answers to the live ``map-line-key``.
 
     """
     return {
         "your_season_row": {
-            "observations": {
-                "key": "community_reports",
-                "label": _("Observations"),
-                "icon": "observation",
-                "checked": True,
+            "routes": {
+                "switch": "routes",
+                "label": _("Your routes"),
+                "icon": "route",
             },
             "season": {
-                "key": "your_season",
+                "switch": "your_season",
                 "label": _("Your recordings"),
-                "hint": _("GPX recordings for the selected day"),
-                "icon": "route",
-                "checked": True,
+                "detail": _("GPX recordings for the selected day"),
+                "icon": "calendar",
             },
         },
         "your_season_key": {

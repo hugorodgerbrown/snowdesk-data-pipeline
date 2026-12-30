@@ -58,8 +58,8 @@ run it again:
                                 row, so the phone card stays under half
                                 the screen.
 
-In that app the Help tab opens this menu (static/js/app_tabbar.js), and
-the footer it hides is replaced by the legal line under the list, also
+On the map the sidebar's Help opens this menu too (static/js/side_nav.js),
+and the footer the bar hides is replaced by the legal line under the list, also
 `app-only`.
 
 While help mode is on the "?" still ends it, as before. Built from the
@@ -111,36 +111,32 @@ first item to show, and the "?" keeps going straight to help mode.
             {# SNOW-1756: with the five panels. Each panel explains itself, so       #}
             {# here the "?" says how to use the menus (SNOW-1771: the walkthrough), #}
             {# and the controls no panel covers.                                   #}
-            {% if subject_tabs_enabled %}
-                <li data-phone-gate="in">
-                    <button type="button" class="map-tour-offer-option" data-help-menu="tour">
+            <li data-phone-gate="in">
+                <button type="button" class="map-tour-offer-option" data-help-menu="tour">
+                    <span
+                        class="map-tour-offer-option-icon"
+                        aria-hidden="true"
+                    >{% include "includes/_icon_map.html" with size=20 %}</span>
+                    <span class="map-tour-offer-option-text">
+                        <span class="map-tour-offer-option-title">{% trans "Walkthrough" %}</span>
                         <span
-                            class="map-tour-offer-option-icon"
-                            aria-hidden="true"
-                        >{% include "includes/_icon_map.html" with size=20 %}</span>
-                        <span class="map-tour-offer-option-text">
-                            <span class="map-tour-offer-option-title">{% trans "Walkthrough" %}</span>
-                            <span
-                                class="map-tour-offer-option-sub"
-                            >{% trans "How to use the tabs, panels and controls." %}</span>
-                        </span>
-                    </button>
-                </li>
-                <li data-phone-gate="in">
-                    <button type="button" class="map-tour-offer-option" data-help-menu="controls">
-                        <span
-                            class="map-tour-offer-option-icon"
-                            aria-hidden="true"
-                        >{% include "includes/_icon_locate.html" with size=20 %}</span>
-                        <span class="map-tour-offer-option-text">
-                            <span class="map-tour-offer-option-title">{% trans "Controls on the map" %}</span>
-                            <span
-                                class="map-tour-offer-option-sub"
-                            >{% trans "The date, search, layers and zoom." %}</span>
-                        </span>
-                    </button>
-                </li>
-            {% endif %}
+                            class="map-tour-offer-option-sub"
+                        >{% trans "How to use the tabs, panels and controls." %}</span>
+                    </span>
+                </button>
+            </li>
+            <li data-phone-gate="in">
+                <button type="button" class="map-tour-offer-option" data-help-menu="controls">
+                    <span
+                        class="map-tour-offer-option-icon"
+                        aria-hidden="true"
+                    >{% include "includes/_icon_locate.html" with size=20 %}</span>
+                    <span class="map-tour-offer-option-text">
+                        <span class="map-tour-offer-option-title">{% trans "Controls on the map" %}</span>
+                        <span class="map-tour-offer-option-sub">{% trans "The date, search, layers and zoom." %}</span>
+                    </span>
+                </button>
+            </li>
             <li data-phone-gate="out">
                 <button type="button" class="map-tour-offer-option" data-help-menu="help-mode">
                     <span

@@ -255,13 +255,13 @@ change the frozenset + document the property shape here.
   `resort` / `region`), `map.resort_guide.exited` with the `step` it was
   left on, `map.resort_guide.finished`, and `map.resort_guide.pinned` (the
   finish card's pin pressed). All but the per-step event are fivebar goals.
-- **The app's tab bar** (SNOW-1758): `map.tab.tapped`, from
-  `static/js/app_tab_taps.js`, for each tap on a tab of the installed
-  app's bar, on every page that carries it. `properties.tab` is `map` /
-  `today` / `saved` / `help`, or `avalanche` / `weather` / `terrain` /
-  `routes` / `saved` on the bar by subject (SNOW-1754); `opens` is false
-  when the tap only closes a panel, or is Map; `on_map` says whether the
-  bar was the map's; `bar` is `app`, or `subject` for that second bar. No day, place or object. A fivebar goal, and sent only while the
+- **The five tabs** (SNOW-1758): `map.tab.tapped`, from
+  `static/js/app_tab_taps.js`, for each tap on a tab of a phone's bar or
+  the map's sidebar. `properties.tab` is `avalanche` / `weather` /
+  `terrain` / `routes` / `saved`; `opens` is false when the tap only closes
+  a panel; `on_map` says whether the bar was the map's; `bar` is always
+  `subject`. Until SNOW-1778 the installed app's first bar sent `app`, with
+  `map` / `today` / `saved` / `help`. No day, place or object. A fivebar goal, and sent only while the
   reader shares usage data, so it compares tabs with each other and does
   not count users.
 - **How to use the map with that bar** (SNOW-1756, SNOW-1771):

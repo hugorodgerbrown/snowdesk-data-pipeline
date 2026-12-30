@@ -29,7 +29,6 @@ from unittest.mock import patch
 import pytest
 from django.test import Client
 from django.utils import timezone
-from waffle.testutils import override_flag
 
 from apps.bulletins.models import RegionDayRating
 from tests.factories import (
@@ -560,13 +559,14 @@ class TestInThePhonesBar:
         }
         _publish(region, _tomorrow(), "high")
         client.force_login(_follow(region).user)
-        with override_flag("phone_tabs", active=True):
-            content = client.get(url.format(**days)).content.decode()
+        content = client.get(url.format(**days)).content.decode()
         wanted = f'data-today-map-url="/map/?{map_query.format(**days)}"'
         assert wanted in content
         core = content.index("js/phone_tabs_core")
         assert core < content.index("js/today_to_map")
 
-    def test_the_script_ships_with_the_flag(self, client: Client, db: Any) -> None:
-        """Without it nothing sends the page on."""
-        assert "today_to_map" not in client.get("/today/").content.decode()
+    def test_a_signed_out_reader_has_the_script_too(
+        self, client: Client, db: Any
+    ) -> None:
+        """No flag stands before it (SNOW-1778)."""
+        assert "today_to_map" in client.get("/today/").content.decode()

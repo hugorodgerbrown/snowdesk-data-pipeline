@@ -56,8 +56,8 @@ paragraph is true, and it is gone rather than kept in an else branch.
             of the map opens "Downloads": everything you have stored, the space it takes, and the way to add more.
         {% endblocktrans %}
     </p>
-    {% trans "Open the Saved tab and tap Downloads, then + to frame an area. A region’s own sheet has a download button too." as on_a_phone %}
-    {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-downloads-phone" %}
+    {% trans "Open the Saved tab and tap Downloads, then + to frame an area. A region’s own sheet has a download button too." as direction %}
+    {% include "public/help/_direction.html" with text=direction testid="help-downloads-direction" %}
     <p class="mb-3 last:mb-0" data-testid="help-downloads-kinds">
         {% blocktrans trimmed %}
             There are three ways to store an area. To take a whole region, select it on the map and use the download
@@ -109,10 +109,10 @@ paragraph is true, and it is gone rather than kept in an else branch.
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-downloads-overlay">
         {% blocktrans trimmed %}
-            "Downloads", under Yours in the layers menu &mdash; or the "Show on the map" switch at the foot of the
-            downloads panel, which is the same setting &mdash; shades the areas you hold, so you can see the edges of
-            your own coverage before you set off. Left alone it switches itself on whenever you are offline, which is
-            when the answer matters; set it either way and your choice stands.
+            "Downloads" in the layers menu &mdash; or the "Show on the map" switch at the foot of the downloads panel,
+            which is the same setting &mdash; shades the areas you hold, so you can see the edges of your own coverage
+            before you set off. Left alone it switches itself on whenever you are offline, which is when the answer
+            matters; set it either way and your choice stands.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-downloads-basemap-scope">

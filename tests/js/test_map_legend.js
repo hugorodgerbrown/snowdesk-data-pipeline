@@ -340,20 +340,6 @@ describe('closing (SNOW-1517, SNOW-1523)', () => {
     expect(document.activeElement).toBe(document.getElementById('map-help-toggle'));
   });
 
-  it("falls back to the tab bar's Help tab where both roundels are hidden", () => {
-    document.body.insertAdjacentHTML(
-      'beforeend',
-      '<button id="map-help-toggle" type="button" style="display: none">?</button>'
-        + '<button type="button" data-app-tab="help">Help</button>',
-    );
-    document.getElementById('map-legend-toggle').style.display = 'none';
-    window.pwaMapLegend.open();
-
-    closeButton().click();
-
-    expect(document.activeElement).toBe(document.querySelector('[data-app-tab="help"]'));
-  });
-
   it('still closes on a second tap on the (i)', () => {
     open();
     expect(legend().dataset.state).toBe('expanded');

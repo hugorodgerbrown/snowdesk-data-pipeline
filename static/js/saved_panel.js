@@ -8,11 +8,9 @@
  * downloads sheets (window.pwaFavouritesSheet / pwaRoutesSheet /
  * pwaTripsSheet / pwaReportSheet / pwaDownloadsSheet), one at a time —
  * switched by the tabs each renders in its header
- * (includes/_saved_tabs.html). SNOW-1479 built it for the
- * installed phone app's Saved tab, inside static/js/app_tabbar.js; this
- * module is that logic moved out, so the Saved rail
- * (public/partials/_map_saved_rail.html) opens the same panel on a desktop
- * and in a phone browser. The tab bar calls it for its Saved tab.
+ * (includes/_saved_tabs.html). The Saved rail
+ * (public/partials/_map_saved_rail.html) opens it, and the bar by
+ * subject calls it for its Saved tab (static/js/phone_tabs.js).
  *
  *   - EACH RAIL ROUNDEL OPENS ITS TAB (SNOW-1520). The five roundels carry
  *     `data-saved-choice`; a tap opens Saved at that tab (`openAt`), in
@@ -75,7 +73,7 @@
  *     hide the checked tab's name when the row was short of room
  *     (SNOW-1518), which dropped it on two tabs only.
  *
- * Loads after the five sheet controllers and before app_tabbar.js
+ * Loads after the five sheet controllers and before phone_tabs.js
  * (static/js/bundles/map_surfaces.txt). Every controller is read when it
  * is used, so a sheet the page does not render is simply not offered.
  */

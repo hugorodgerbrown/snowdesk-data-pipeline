@@ -43,6 +43,7 @@ banners landed, every page extending ``public/base.html`` looks them up
 
 from __future__ import annotations
 
+import html
 import html as html_module
 import re
 from html.parser import HTMLParser
@@ -54,8 +55,6 @@ from django.test import Client, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from waffle.testutils import override_flag
-
-from tests.factories import UserFactory
 
 # `client` is pytest-django's built-in fixture (an anonymous ``Client()``);
 # no local override needed.
@@ -563,58 +562,16 @@ class TestHelpPageFlagGating:
         assert b'data-testid="help-topic-what3words"' in response.content
         assert b"help-what3words-fallback" in response.content
 
-    def test_map_modes_panel_absent_by_default(self, client: Client) -> None:
-        """SNOW-1394: no documentation for a switch the map does not show."""
-        response = client.get(reverse("public:help"))
-        assert b'data-testid="help-topic-map-modes"' not in response.content
-
-    def test_map_modes_panel_present_signed_out_with_the_flag(
-        self, client: Client
+    @pytest.mark.parametrize("map_modes", [True, False])
+    def test_no_reader_is_told_of_the_conditions_switch(
+        self, client: Client, map_modes: bool
     ) -> None:
-        """The toggle reaches signed-out readers since the launch, so its
-        topic does too.
-        """
-        with override_flag("map_modes", active=True):
-            response = client.get(reverse("public:help"))
-        assert b'data-testid="help-topic-map-modes"' in response.content
-
-    def test_map_modes_panel_present_behind_the_flag(self, client: Client) -> None:
-        """Signed in with the flag, the topic explains the Conditions switch
-        for a first-time reader (SNOW-1586): the map is always the terrain,
-        the switch lays the day over it, where it is, what off does, and the
-        way back to today.
-        """
-        client.force_login(UserFactory.create())
-        with override_flag("map_modes", active=True):
+        """SNOW-1778: the five panels stand in for it on every screen."""
+        with override_flag("map_modes", active=map_modes):
             content = client.get(reverse("public:help")).content.decode()
-        assert _details_id_of(content, "help-topic-map-modes") == "help-topic-map-modes"
-        for testid in (
-            "help-map-modes-two",
-            "help-map-modes-switch",
-            "help-map-modes-kept",
-            "help-map-modes-today",
-        ):
-            assert f'data-testid="{testid}"' in content
-        assert "The Conditions switch" in content
-        assert "Conditions and Terrain" not in content
-        topic = content[content.index('data-testid="help-map-modes-two"') :]
-        topic = topic[: topic.index("</div>")]
-        assert "The map always shows the mountains themselves" in topic
-        assert "The Conditions switch lays a day over them" in topic
-        assert "heads the Conditions group at the top of the layers" in topic
-        # The two-map model and its controls are gone.
-        assert "Snowdesk has two maps." not in topic
-        assert "tabs" not in topic
-        assert "Dated" not in topic
-        # 30 Nov 2026: the switch changes the map, not the sheets, so
-        # SNOW-1422's Terrain rules are gone from the copy.
-        assert "The switch changes only the map" in topic
-        assert "A tap on a region does" not in topic
-        assert "one Today row" not in topic
-        # 5 Nov 2026: the calendar's Today. The Today panel's Show today
-        # went on 8 Nov 2026.
-        assert "open the calendar and press Today" in topic
-        assert "Show today" not in topic
+        assert 'data-testid="help-topic-map-modes"' not in content
+        assert "Conditions switch" not in content
+        assert "Layers › Conditions" not in html.unescape(content)
 
     def test_the_accounts_topic_says_alerts_exist(self, client: Client) -> None:
         """SNOW-1361: alerts are public, so the help page says so.
@@ -769,8 +726,7 @@ class TestHelpPageFlagGating:
         "Slope classes over 30°" raster the map no longer shows.
         """
         content = client.get(reverse("public:help")).content.decode()
-        assert 'data-testid="help-slope-how-to"' in content
-        assert "By slope" in content
+        assert "“By slope”" in _paragraph(content, "help-slope-direction")
         assert "Colour by slope" not in content
         assert 'data-testid="help-slope-source"' in content
         assert "swissALTI3D" in content
@@ -1042,7 +998,8 @@ class TestTheMapTour:
         SNOW-1597: eleven, full map's header roundel closing "move".
         """
         page = _tour(client)
-        assert page.chapters == ["read", "find", "move", "help"]
+        # The walkthrough's two chapters come first (SNOW-1771).
+        assert page.chapters == ["panels", "controls", "read", "find", "move", "help"]
         assert [(s["chapter"], s["title"]) for s in page.steps] == [
             ("read", "Colour is the day’s danger"),
             ("read", "Tap a region"),
@@ -1080,9 +1037,7 @@ class TestTheMapTour:
         assert saved["icons"] == 5
         assert "roundel" not in saved["body"] + saved["extra"]
 
-    def test_saved_and_help_each_fall_through_to_their_tab(
-        self, client: Client
-    ) -> None:
+    def test_saved_falls_through_to_its_tab(self, client: Client) -> None:
         page = _tour(client)
         saved, help_step = page.steps[4], page.steps[10]
         assert saved["target"].split(" | ") == [
@@ -1090,12 +1045,9 @@ class TestTheMapTour:
             "#map-saved-star",
             "[data-app-tab='saved']",
         ]
-        assert help_step["target"].split(" | ") == [
-            "#map-help-toggle",
-            "[data-app-tab='help']",
-        ]
+        assert help_step["target"] == "#map-help-toggle"
         tabs = {a.get("data-app-tab") for a in page.attrs if "data-app-tab" in a}
-        assert {"saved", "help"} <= tabs
+        assert "saved" in tabs
 
     def test_the_help_step_names_no_control_the_app_hides(self, client: Client) -> None:
         body = _tour(client).steps[10]["body"]
@@ -1327,150 +1279,58 @@ class TestTerrainFilterHelpTopic:
         ):
             assert testid in content, testid
 
-    @pytest.mark.parametrize("phone_tabs", [True, False])
-    def test_topic_explains_sync_with_bulletin(
-        self, client: Client, phone_tabs: bool
-    ) -> None:
-        """SNOW-1749: what sync sets, and what hatched and clear then mean,
-        for readers who have the panel it is in.
-        """
-        with override_flag("phone_tabs", active=phone_tabs):
-            content = client.get(reverse("public:help")).content.decode()
-        marker = 'data-testid="help-terrain-filter-sync"'
-        assert (marker in content) is phone_tabs
-        if phone_tabs:
-            start = content.index(marker)
-            paragraph = content[start : content.index("</p>", start)]
-            assert "hatched" in paragraph
-            assert re.search(r"does\s+not\s+make\s+it\s+safe", paragraph)
+    def test_topic_explains_sync_with_bulletin(self, client: Client) -> None:
+        """SNOW-1749: what sync sets, and what hatched and clear then mean."""
+        content = client.get(reverse("public:help")).content.decode()
+        start = content.index('data-testid="help-terrain-filter-sync"')
+        paragraph = content[start : content.index("</p>", start)]
+        assert "hatched" in paragraph
+        assert re.search(r"does\s+not\s+make\s+it\s+safe", paragraph)
 
-    @pytest.mark.parametrize("phone_tabs", [True, False])
-    def test_topics_explain_the_apps_tabs(
-        self, client: Client, phone_tabs: bool
-    ) -> None:
-        """SNOW-1753, SNOW-1752: for readers whose bar has the tabs."""
-        with override_flag("phone_tabs", active=phone_tabs):
-            content = client.get(reverse("public:help")).content.decode()
-        assert ('data-testid="help-routes-tab"' in content) is phone_tabs
-        assert ('data-testid="help-saved-tab"' in content) is phone_tabs
-
-    @pytest.mark.parametrize("phone_tabs", [True, False])
-    def test_a_control_the_bar_moved_has_a_direction_for_the_phone(
-        self, client: Client, phone_tabs: bool
-    ) -> None:
-        """SNOW-1756: every topic says it one way, and none without the flag."""
-        with (
-            override_flag("map_modes", active=True),
-            override_flag("phone_tabs", active=phone_tabs),
-        ):
-            content = client.get(reverse("public:help")).content.decode()
+    def test_a_control_in_a_tab_has_one_direction(self, client: Client) -> None:
+        """SNOW-1756: every topic says it one way, the same on every screen."""
+        content = client.get(reverse("public:help")).content.decode()
         found = re.findall(
-            r'data-help-on-a-phone\s+data-testid="([\w-]+)"[^>]*>(.*?)</p>',
+            r'data-help-direction\s+data-testid="([\w-]+)"[^>]*>(.*?)</p>',
             content,
             re.DOTALL,
         )
-        if not phone_tabs:
-            assert "data-help-on-a-phone" not in content
-            assert "On a computer, a tablet or in a browser." not in content
-            return
         assert {testid for testid, _text in found} == {
-            "help-map-phone",
-            "help-layers-phone",
-            "help-map-modes-phone",
-            "help-weather-layer-phone",
-            "help-terrain-filter-phone",
-            "help-bulletin-terrain-phone",
-            "help-slope-phone",
+            "help-map-direction",
+            "help-layers-direction",
+            "help-weather-layer-direction",
+            "help-terrain-filter-direction",
+            "help-bulletin-terrain-direction",
+            "help-slope-direction",
             "help-saved-tab",
-            "help-favourites-today-phone",
+            "help-favourites-today-direction",
             "help-routes-tab",
-            "help-observations-phone",
-            "help-downloads-phone",
-            "help-map-key-phone",
+            "help-observations-direction",
+            "help-downloads-direction",
+            "help-map-key-direction",
         }
         for testid, text in found:
-            words = re.sub(r"<[^>]+>", "", text).split("In the app on a phone.")
-            assert len(words) == 2, testid
-            assert len(words[1].split()) > 5, testid
+            assert "<strong" not in text, testid
+            assert len(text.split()) > 5, testid
 
-    def test_the_directions_are_for_every_phone_once_browsers_have_the_bar(
-        self, client: Client
-    ) -> None:
-        """SNOW-1768: "the app" is wrong for a reader whose browser has it."""
-        with (
-            override_flag("phone_tabs", active=True),
-            override_flag("phone_tabs_browser", active=True),
-        ):
-            content = client.get(reverse("public:help")).content.decode()
-        assert re.search(r"<strong\s*>On a phone\.</strong>", content)
-        assert re.search(r"<strong\s*>On a computer or a tablet\.</strong>", content)
-        assert "In the app on a phone." not in content
-        assert "a tablet or in a browser." not in content
-
-    @pytest.mark.parametrize(
-        ("app", "browser", "wide", "here", "elsewhere"),
-        [
-            (False, False, True, "On a computer or a tablet.", "On a phone."),
-            (False, True, True, "On a computer or a tablet.", "On a phone."),
-            (
-                True,
-                False,
-                True,
-                "On a computer, a tablet or in the app on a phone.",
-                "In a browser on a phone.",
-            ),
-            (True, True, False, "On a phone.", "On a computer or a tablet."),
-        ],
-    )
-    def test_a_direction_names_the_screens_with_the_panels(
-        self,
-        client: Client,
-        app: bool,
-        browser: bool,
-        wide: bool,
-        here: str,
-        elsewhere: str,
-    ) -> None:
-        """SNOW-1775: the panels first, then the paragraph for the rest."""
-        with (
-            override_flag("phone_tabs", active=app),
-            override_flag("phone_tabs_browser", active=browser),
-            override_flag("desktop_tabs", active=wide),
-        ):
-            content = client.get(reverse("public:help")).content.decode()
-        directions = re.findall(
-            r"data-help-on-a-phone[^>]*>\s*<strong\s*>([^<]+)</strong>", content
-        )
-        assert len(directions) == content.count("data-help-on-a-phone") > 10
-        assert set(directions) == {here}
-        controls = content[content.index('data-testid="help-map-controls"') :]
-        lead = re.search(r"<strong\s*>([^<]+)</strong>", controls)
-        assert lead is not None
-        assert lead.group(1) == elsewhere
-
-    def test_the_other_way_goes_once_every_screen_has_the_panels(
-        self, client: Client
-    ) -> None:
-        """SNOW-1775: no lead-in, no second paragraph, no Conditions topic."""
-        with (
-            override_flag("map_modes", active=True),
-            override_flag("phone_tabs", active=True),
-            override_flag("phone_tabs_browser", active=True),
-            override_flag("desktop_tabs", active=True),
-        ):
-            content = client.get(reverse("public:help")).content.decode()
-        assert content.count("data-help-on-a-phone") > 10
-        assert not re.search(r"data-help-on-a-phone[^>]*>\s*<strong", content)
+    def test_no_direction_is_for_one_kind_of_screen(self, client: Client) -> None:
+        """SNOW-1778: no lead-in, and no second paragraph for the old controls."""
+        content = client.get(reverse("public:help")).content.decode()
         for testid in (
             "help-map-controls",
             "help-favourites-today",
             "help-observations-panel",
             "help-slope-how-to",
             "help-bulletin-terrain-switch",
-            "help-topic-map-modes",
         ):
             assert f'data-testid="{testid}"' not in content, testid
-        for words in ("On a phone.", "On a computer", "In a browser on a phone."):
+        for words in (
+            "On a phone.",
+            "On a computer",
+            "In the app on a phone.",
+            "In a browser on a phone.",
+            "roundels on the left",
+        ):
             assert words not in content, words
 
     def test_the_map_and_layers_topics_say_what_the_map_does(
@@ -1585,10 +1445,9 @@ class TestBulletinTerrainHelpTopic:
         bulletin — no longer the Steep terrain panel.
         """
         content = client.get(reverse("public:help")).content.decode()
-        switch = content[content.index('data-testid="help-bulletin-terrain-switch"') :]
-        switch = _text(switch[: switch.index("</p>")])
-        assert "&ldquo;Highlight problem terrain&rdquo;" in switch
-        assert "with the bulletin" in switch
+        switch = _paragraph(content, "help-bulletin-terrain-direction")
+        assert "Highlight problem terrain, in the Avalanche tab" in switch
+        assert "goes off and on with Avalanche bulletin" in switch
         assert "on to start with" in switch
         assert "Steep terrain panel" not in switch
         assert "Sync with map terrain" not in content
@@ -1613,27 +1472,21 @@ class TestBulletinTerrainHelpTopic:
 
 @pytest.mark.django_db
 class TestObservationsHelpTopic:
-    """SNOW-1578: the binoculars start a new observation; the list is in Saved."""
+    """SNOW-1578: adding one is a tap in Avalanche; the list is in Saved."""
 
-    def test_topic_says_the_binoculars_add_a_new_observation(
-        self, client: Client
-    ) -> None:
-        """The panel paragraph says one tap adds one, with no route or trip."""
+    def test_topic_says_where_to_add_one(self, client: Client) -> None:
+        """In the Avalanche tab, and the reader's own are in Saved."""
         content = client.get(reverse("public:help")).content.decode()
-        para = content[content.index('data-testid="help-observations-panel"') :]
-        para = _text(para[: para.index("</p>")])
-        assert (
-            "tap the binoculars among the roundels on the left of the map to add a "
-            "new observation, wherever the map is" in para
-        )
-        assert "No route or trip is needed." in para
-        assert "Your past observations are in Saved, under Observations" in para
-        assert "to open your observations" not in para
+        para = _paragraph(content, "help-observations-direction")
+        assert "Observations, in the Avalanche tab, shows" in para
+        assert "Add observation, under it, adds yours" in para
+        assert "your past ones are in Saved, under Observations" in para
+        assert "binoculars" not in content
 
     def test_topic_calls_it_an_observation_never_a_report(self, client: Client) -> None:
         """SNOW-1578: no paragraph of the topic calls an observation a report."""
         content = client.get(reverse("public:help")).content.decode()
-        start = content.index('data-testid="help-observations-panel"')
+        start = content.index('data-testid="help-observations-direction"')
         topic = content[content.rindex("<div", 0, start) :]
         topic = _text(topic[: topic.index("</div>")])
         assert re.search(r"\breports?\b", topic, re.I) is None, topic
@@ -1707,25 +1560,10 @@ class TestRecordingsAndYourSeason:
         )
         where = _paragraph(routes, "help-routes-your-season")
         assert "only on its own day" in where
-        assert "Your recordings row in the layers menu, under Observations" in where
+        assert "Your recordings, in the Routes tab," in where
         assert "Conditions" not in where
         key = _paragraph(routes, "help-routes-your-season-key")
         assert "closing it keeps the day you moved to" in key
-
-    def test_behind_map_modes_it_names_conditions(self, client: Client) -> None:
-        """The row is a tick in Layers › Conditions, with the calendar on."""
-        with override_flag("map_modes", active=True):
-            body = client.get(reverse("public:help")).content.decode()
-
-        where = _paragraph(body, "help-routes-your-season")
-        assert "with the calendar on" in where
-        assert "Layers › Conditions" in where
-        assert "in Conditions under Observations" in _paragraph(
-            body, "help-layers-your-season"
-        )
-        assert "With Conditions on" in _paragraph(body, "help-map-key-your-season")
-        _, row = _illustration(body, "help-routes-your-season-row-illustration")
-        assert "basemap-menu-layer-row--tick" in row
 
     def test_both_pictures_are_the_real_partials_inert(self, client: Client) -> None:
         """The row ticked with its hint, and the key with one day's figures."""
@@ -1734,10 +1572,13 @@ class TestRecordingsAndYourSeason:
         wrapper, row = _illustration(body, "help-routes-your-season-row-illustration")
         assert "inert" in wrapper
         assert 'aria-hidden="true"' in wrapper
-        season = row[row.index('data-overlay-key="your_season"') :]
-        assert 'aria-checked="true"' in season[: season.index(">")]
-        assert "GPX recordings for the selected day" in season
-        assert "basemap-menu-layer-row--tick" not in row
+        switches = re.findall(r"<button\b[^>]*>", row)
+        assert ['data-panel-switch="your_season"' in s for s in switches] == [
+            False,
+            True,
+        ]
+        assert all('aria-checked="true"' in s for s in switches)
+        assert "GPX recordings for the selected day" in row
 
         wrapper, key = _illustration(body, "help-routes-your-season-key-illustration")
         assert "inert" in wrapper
@@ -1771,9 +1612,9 @@ class TestRecordingsAndYourSeason:
         assert "draws your planned trips and your routes as lines" in panel
         assert "draws them all" not in panel
         ugc = _paragraph(body, "help-layers-ugc")
-        assert "Routes draws your routes and your planned trips" in ugc
+        assert "Your routes draws your routes and your planned trips" in ugc
         assert "every track you have uploaded" not in ugc
-        assert "Your recordings are not part of Routes" in ugc
+        assert "Your recordings are not part of Your routes" in ugc
         lines = _paragraph(body, "help-map-key-lines")
         assert "Every trip and route you have is on the map" not in lines
         assert "drawn only on its own day, through Your recordings" in lines
