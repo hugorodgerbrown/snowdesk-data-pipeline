@@ -41,7 +41,11 @@ it's the same on all viewports, with CSS managing the layout."
 - **72px of icons, or 224px with names** from 1024px. The fold is the
   reader's, kept on the device (`snowdesk.side_nav`, `static/js/side_nav.js`).
   A folded row's tooltip is its label, restyled, "layers on" included. Its
-  tooltip goes while its panel is open, which it would cover.
+  tooltip goes while its panel is open, which it would cover. Folding changes
+  the width alone: every icon stands at the same point folded or not, so the
+  fold button is a row at the foot, not a chevron beside the wordmark, and the
+  network, account and admin buttons are stacked with names beside them (Hugo,
+  30 Dec 2026).
 - **The date is at the top, then search** (Hugo, 30 Dec 2026), as on a phone:
   the day a panel shows is set right above it. It is the phone's own move of
   the control (`map_calendar.js`). The season's timeline stays at the foot.

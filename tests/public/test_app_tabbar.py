@@ -1217,9 +1217,9 @@ class TestTheSidebar:
             content.index(mark, start)
             for mark in (
                 'data-testid="nav-wordmark-words"',
-                'id="side-nav-toggle"',
                 'data-app-tab="avalanche"',
                 'data-app-tab="saved"',
+                'id="side-nav-toggle"',
                 'id="side-nav-help"',
                 'id="nav-sign-in"',
                 "</nav>",

@@ -56,6 +56,8 @@ const REGIONS_GEOJSON = {
  * value written by `moveend` is distinguishable from anything a default
  * could have produced.
  */
+const DEFAULT_FRAME = { center: [8.2, 46.9], zoom: 7.8, bearing: 0 };
+
 function stubMapLibre() {
   const handlers = {};
   const constructorOptions = [];
@@ -95,7 +97,9 @@ function stubMapLibre() {
     fitBounds: () => {},
     easeTo: () => {},
     flyTo: () => {},
-    getZoom: () => ECRINS.zoom,
+    jumpTo: vi.fn(),
+    cameraForBounds: () => DEFAULT_FRAME,
+    getZoom: () => constructorOptions[0].zoom ?? ECRINS.zoom,
     getCenter: () => ({ lng: ECRINS.lng, lat: ECRINS.lat }),
     getBearing: () => ECRINS.bearing,
     getPitch: () => ECRINS.pitch,
@@ -235,6 +239,26 @@ describe('the stored camera reaches the constructor', () => {
 
     expect(options.bounds).toEqual(DEFAULT_BOUNDS);
     expect(options.center).toBeUndefined();
+  });
+});
+
+describe('a stored camera zoomed right out (Hugo, 2026-12-30)', () => {
+  it('opens on the default frame', async () => {
+    const mapStub = await bootWith('/', JSON.stringify({ ...ECRINS, zoom: 5.96 }));
+    expect(mapStub.jumpTo).toHaveBeenCalledExactlyOnceWith(DEFAULT_FRAME);
+  });
+
+  it('is left alone when it is only a little wider, or closer', async () => {
+    for (const zoom of [7, ECRINS.zoom]) {
+      const mapStub = await bootWith('/', JSON.stringify({ ...ECRINS, zoom }));
+      expect(mapStub.jumpTo).not.toHaveBeenCalled();
+    }
+  });
+
+  it('is left alone when a link asked for it', async () => {
+    const mapStub = await bootWith('/?at=8.2,46.9,5.5,0,0', null);
+    expect(mapStub.constructorOptions[0].zoom).toBe(5.5);
+    expect(mapStub.jumpTo).not.toHaveBeenCalled();
   });
 });
 

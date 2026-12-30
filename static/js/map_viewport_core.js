@@ -34,6 +34,7 @@
  *
  *   serialise(camera)      — {lng, lat, zoom, bearing, pitch} → string
  *   restore(raw, limits)   — string → a MapLibre camera, or null
+ *   tooWide(zoom, frame)   — whether a restored zoom is too far out to open on
  */
 
 // @ts-check
@@ -122,8 +123,28 @@
     return { center: [lng, lat], zoom: zoom, bearing: bearing, pitch: pitch };
   }
 
+  // How many zoom levels wider than the default frame a visitor's own view
+  // may be and still be opened on. One is twice the ground each way: a view
+  // of the whole Alps is kept, the map zoomed right out is not.
+  const WIDER_THAN_FRAME = 1;
+
+  /**
+   * Whether a restored camera is too far out to open the map on (Hugo,
+   * 2026-12-30). Zoomed right out, the map is mostly not mountains, and a
+   * visitor who left it there got half of Europe at every visit after.
+   *
+   * @param {number} zoom - the restored zoom.
+   * @param {number|undefined} frameZoom - the default frame's zoom on this
+   *     screen; unknown, the restored camera stands.
+   * @returns {boolean} True when the default frame should be used instead.
+   */
+  function tooWide(zoom, frameZoom) {
+    return isFiniteNumber(frameZoom) && zoom < Number(frameZoom) - WIDER_THAN_FRAME;
+  }
+
   self.pwaViewportCore = Object.freeze({
     serialise: serialise,
     restore: restore,
+    tooWide: tooWide,
   });
 })();

@@ -979,9 +979,10 @@
   // is never remembered on the device; the bearing is kept. SNOW-1450: a
   // linked camera's pitch too, outside the 3D view.
   const bootViewport = MAP_VIEW_CORE ? MAP_VIEW_CORE.bootCamera(bootSource, bootView) : storedViewport;
+  const defaultFit = { padding: 20 };
   const initialCamera = bootViewport || {
     bounds: DEFAULT_BOUNDS,
-    fitBoundsOptions: { padding: 20 },
+    fitBoundsOptions: defaultFit,
   };
 
   // SNOW-893: the constructor is the one call in this file that can take the
@@ -1045,6 +1046,14 @@
   // Expose for sibling IIFEs (timelapse, season scrubber). FEATURE_BY_ID
   // and FEATURE_BY_REGION_ID are at module scope and get populated below.
   MAP = map;
+
+  // A remembered camera zoomed right out opens on the default frame instead
+  // (map_viewport_core.tooWide). Asked of the map, which knows its own size.
+  // A link's own camera is left as the link wrote it, and 3-D's to 3-D.
+  if (bootSource && bootSource === storedViewport && bootView !== '3d') {
+    const frame = map.cameraForBounds(DEFAULT_BOUNDS, defaultFit);
+    if (frame && self.pwaViewportCore.tooWide(map.getZoom(), frame.zoom)) map.jumpTo(frame);
+  }
 
   // SNOW-483: degrade gracefully when the basemap style JSON can't be
   // fetched — offline, the SW treats the third-party style URL as

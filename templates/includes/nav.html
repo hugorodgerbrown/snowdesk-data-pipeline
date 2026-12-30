@@ -119,19 +119,6 @@ Usage
             {# order the sidebar shows them.                                   #}
             {% phone_tabs_on as phone_tabs %}
             {% desktop_tabs_on as desktop_tabs %}
-            {% if desktop_tabs %}
-                <button
-                    type="button"
-                    id="side-nav-toggle"
-                    class="side-nav-fold hover-affordance"
-                    aria-expanded="true"
-                    aria-controls="phone-tabbar"
-                    aria-label='{% trans "Show names" %}'
-                    data-testid="side-nav-toggle"
-                >
-                    {% include "includes/_icon_chevron.html" with size=20 only %}
-                </button>
-            {% endif %}
             {% if phone_tabs or desktop_tabs %}{% include "includes/_phone_tabbar.html" %}{% endif %}
         {% endif %}
 
@@ -147,6 +134,23 @@ Usage
             class="flex items-center gap-1.5 ml-auto"
         >
             {% if desktop_tabs %}
+                {# Folds the sidebar to its icons and back. At the foot, a row  #}
+                {# like the others: over the subjects it pushed them down      #}
+                {# whenever the sidebar folded (Hugo, 2026-12-30). Its name    #}
+                {# says what a press does, so it carries no aria-expanded.      #}
+                <button
+                    type="button"
+                    id="side-nav-toggle"
+                    class="side-nav-row side-nav-fold hover-affordance"
+                    aria-controls="phone-tabbar"
+                    data-testid="side-nav-toggle"
+                >
+                    {% include "includes/_icon_chevron.html" with size=24 only %}
+                    <span class="side-nav-label">
+                        <span class="side-nav-fold-hide">{% trans "Hide names" %}</span>
+                        <span class="side-nav-fold-show">{% trans "Show names" %}</span>
+                    </span>
+                </button>
                 {# SNOW-1774: the sidebar's Help. It presses the map's own "?", #}
                 {# which the sidebar hides (static/js/side_nav.js).             #}
                 <button
@@ -276,6 +280,10 @@ Usage
                             data-role="network-name-offline"
                             class="sr-only hidden"
                         >{% trans "Network menu: offline" %}</span>
+                        {% if desktop_tabs %}<span
+                                class="side-nav-label side-nav-label--roundel"
+                                aria-hidden="true"
+                            >{% trans "Network" %}</span>{% endif %}
                     </summary>
                     {% include "includes/_connection_panel.html" %}
                 </details>
@@ -298,6 +306,10 @@ Usage
                         aria-label='{% trans "Account menu" %}'
                     >
                         {{ request.user.email|first|upper }}
+                        {% if desktop_tabs %}<span
+                                class="side-nav-label side-nav-label--roundel"
+                                aria-hidden="true"
+                            >{% trans "Account" %}</span>{% endif %}
                     </summary>
                     <div
                         id="subscriber-menu"
@@ -431,6 +443,10 @@ Usage
                             <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
                             <circle cx="12" cy="12" r="3" />
                         </svg>
+                        {% if desktop_tabs %}<span
+                                class="side-nav-label side-nav-label--roundel"
+                                aria-hidden="true"
+                            >{% trans "Admin" %}</span>{% endif %}
                     </summary>
                     <ul
                         id="admin-menu"
