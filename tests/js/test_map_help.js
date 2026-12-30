@@ -19,66 +19,36 @@
  * test (`vi.resetModules()` + `await import(...)`) so each test gets a
  * fresh IIFE run against its own fixture/localStorage state.
  *
- * SNOW-535 replaced the "does auto-start read #home-intro's visibility"
- * mechanism with a data-driven opt-out (`data-map-help-no-autostart` on
- * `#map-help-overlay`, set by _map_embed.html) and added a
- * `snowdesk:map-help-requested` CustomEvent — dispatched by
- * `#map-tour-offer`'s "Start the tour" (SNOW-1117; the card was retired by
- * SNOW-1729) — as
- * a second way to open the tour alongside the "?" roundel. `buildFixture`'s
- * `homeIntroShowing` option and the home-intro fixture markup were dropped
- * accordingly; `noAutostart` replaces them wherever a case needs auto-start
- * suppressed to isolate a different open path.
+ * The generic cases walk a list of plain steps in the walkthrough's place,
+ * to hold the sequencing and keyboard behaviour on their own.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const STORAGE_KEY = 'snowdesk.map.help';
-const DISMISSED_VALUE = 'seen';
-
-// The tour's step list as it stood before SNOW-1118: one plain <li> per
-// control, its text the body, no chapters. The template carries nine
-// chaptered steps now (tests/js/test_map_help_chapters.js walks that shape),
-// but map_help.js still reads this simpler one — a step without a
-// [data-help-body] uses its own text, and steps without chapters show the
-// "Step n of m" line instead of the progress bar — so this file keeps it to
-// cover the sequencing, persistence and keyboard behaviour on their own.
+// Plain steps: a step without a [data-help-body] uses its own text, and steps
+// without chapters show the "Step n of m" line instead of the progress bar.
 //
-// Every one of those targets is server-rendered unconditionally — none of
-// them is gated on a waffle flag or an auth check any more (#favourite-add-btn
-// since SNOW-414, #report-btn since SNOW-333), so there is no longer a
-// production case where a step's target is genuinely missing. The absent-
-// target filter in map_help.js is still defensive code worth covering, so
-// the DOM fixture below deliberately omits two targets to exercise it —
-// 11 of the 13 steps stay active.
+// The DOM fixture below deliberately omits two targets, for the filter that
+// drops a step whose target is not on screen — 9 of the 11 stay active.
 const STEP_DEFS = [
   { target: '#region-readout', title: 'Status ribbon', body: 'Names the region selected and its danger for the day.' },
   { target: '#search-toggle', title: 'Find a region or resort', body: 'Search regions and resorts by name.' },
   { target: '#basemap-toggle', title: 'Basemap and layers', body: 'Switch base maps and toggle country outlines, region overlays and resorts.' },
   { target: '#locate-toggle', title: 'Locate me', body: 'Centre the map on your current position.' },
-  // The download step follows its control into the bottom-right stack; the
-  // tour walks the map in spatial order.
   { target: '#map-download-control', title: 'Download region', body: "Download the selected region's basemap for offline access." },
-  { target: '#favourite-add-btn', title: 'Add a favourite', body: 'Pin a spot to your favourites for quick access later.' },
-  { target: '#report-btn', title: 'Report conditions', body: 'Share a quick field observation with other visitors.' },
+  { target: '#absent-a', title: 'Absent A', body: 'Pin a spot to your favourites for quick access later.' },
+  { target: '#absent-b', title: 'Absent B', body: 'Share a quick field observation with other visitors.' },
   { target: '#map-help-toggle', title: 'Map help', body: 'Reopen this tour whenever you need it.' },
-  // SNOW-1520: the Saved rail, which the tour rings as one step.
-  { target: '#map-saved-rail', title: 'Saved', body: 'Five lists of what you have saved.' },
   { target: '#season-scrubber', title: 'Timeline scrubber', body: 'Step through the days.' },
   { target: '#map-legend-toggle', title: 'Map information', body: 'View attribution and EAWS danger level key.' },
   { target: '#map-date-ribbon', title: 'Map display date', body: 'The date currently shown on the map.' },
 ];
 // Held out of the DOM fixture purely to exercise the absent-target filter.
-const ABSENT_TARGETS = new Set(['#favourite-add-btn', '#report-btn']);
+const ABSENT_TARGETS = new Set(['#absent-a', '#absent-b']);
 const ACTIVE_STEP_COUNT = STEP_DEFS.filter((s) => !ABSENT_TARGETS.has(s.target)).length;
 
-// #map-help-toggle is a step target AND the tour's own trigger, which
-// buildFixture already renders as a <button> below. Generating a placeholder
-// <div> for it too would put a duplicate id in the document — getElementById
-// returns the first match, so every
-// `document.getElementById('map-help-toggle').click()` in these tests would
-// hit the inert div and the tour would never open. The step stays active;
-// only its placeholder is skipped.
+// buildFixture renders #map-help-toggle itself: a placeholder for it too
+// would put a duplicate id in the document.
 const SELF_RENDERED_TARGETS = new Set(['#map-help-toggle']);
 
 function stepsMarkup() {
@@ -97,16 +67,14 @@ function targetsMarkup() {
 
 /**
  * Build the #map-help-overlay fixture (mirroring
- * apps/map/templates/public/partials/_map_embed.html) plus its step targets,
- * optionally carrying the data-map-help-no-autostart opt-out _map_embed.html
- * sets (SNOW-535) to gate map_help.js's auto-start.
+ * apps/map/templates/public/partials/_map_embed.html) plus its step targets.
  */
-function buildFixture({ noAutostart = false } = {}) {
+function buildFixture() {
   document.body.innerHTML = `
     ${targetsMarkup()}
-    <ul id="map-help-steps" hidden>${stepsMarkup()}</ul>
+    <ul id="map-help-steps-phone" hidden>${stepsMarkup()}</ul>
     <button id="map-help-toggle" type="button">?</button>
-    <div id="map-help-overlay" hidden role="dialog" data-overlay data-overlay-persist="snowdesk.map.help=seen" ${noAutostart ? 'data-map-help-no-autostart' : ''}>
+    <div id="map-help-overlay" hidden role="dialog" data-overlay>
       <div id="map-help-ring" aria-hidden="true"></div>
       <div id="map-help-tooltip" class="map-help-tooltip" tabindex="-1">
         <button type="button" id="map-help-close" data-action="dismiss" aria-label="Close">×</button>
@@ -147,6 +115,8 @@ function tooltipTitle() {
   return document.getElementById('map-help-tooltip-title').textContent;
 }
 
+const openTour = () => window.pwaMapHelp.open('menu');
+
 beforeEach(() => {
   try {
     localStorage.clear();
@@ -155,23 +125,34 @@ beforeEach(() => {
   }
 });
 
-describe('opening the tour', () => {
-  it('opens on step 1 with the correct title via the "?" roundel', async () => {
-    // noAutostart suppresses the first-load auto-start so this only asserts
-    // the toggle-driven open path, matching the homepage's own opt-out.
-    buildFixture({ noAutostart: true });
+describe('opening the walkthrough', () => {
+  it('stays shut until it is asked for', async () => {
+    buildFixture();
     await loadModules();
-
     expect(overlayHidden()).toBe(true);
-
     document.getElementById('map-help-toggle').click();
+    expect(overlayHidden()).toBe(true);
+  });
 
+  it('opens on step 1, and there again after it was closed further on', async () => {
+    buildFixture();
+    await loadModules();
+    openTour();
     expect(overlayHidden()).toBe(false);
-    const [step] = currentStepAndTotal();
-    expect(step).toBe(1);
-    // First active step in this fixture is #region-readout — "Status
-    // ribbon" — which is also first in the template's own order.
+    expect(currentStepAndTotal()[0]).toBe(1);
     expect(tooltipTitle()).toBe('Status ribbon');
+    document.getElementById('map-help-next').click();
+    document.getElementById('map-help-close').click();
+    openTour();
+    expect(currentStepAndTotal()[0]).toBe(1);
+  });
+
+  it('opens on the snowdesk:map-help-requested event too', async () => {
+    buildFixture();
+    await loadModules();
+    document.dispatchEvent(new CustomEvent('snowdesk:map-help-requested'));
+    expect(overlayHidden()).toBe(false);
+    expect(currentStepAndTotal()[0]).toBe(1);
   });
 });
 
@@ -179,7 +160,7 @@ describe('Next / Back', () => {
   it('Next advances to a different step; Back returns to the first', async () => {
     buildFixture();
     await loadModules();
-    document.getElementById('map-help-toggle').click();
+    openTour();
     const firstTitle = tooltipTitle();
 
     document.getElementById('map-help-next').click();
@@ -193,55 +174,20 @@ describe('Next / Back', () => {
 });
 
 describe('close', () => {
-  it('hides the overlay and persists the dismissed flag', async () => {
+  it('hides the overlay on the ×', async () => {
     buildFixture();
     await loadModules();
-    document.getElementById('map-help-toggle').click();
-
-    document.getElementById('map-help-close').click();
-
-    expect(overlayHidden()).toBe(true);
-    expect(localStorage.getItem(STORAGE_KEY)).toBe(DISMISSED_VALUE);
-  });
-});
-
-describe('reload after dismissal', () => {
-  it('does not auto-start when the dismissed flag is already set', async () => {
-    localStorage.setItem(STORAGE_KEY, DISMISSED_VALUE);
-    buildFixture();
-    await loadModules();
-
-    expect(overlayHidden()).toBe(true);
-  });
-});
-
-describe('re-opening after dismissal', () => {
-  it('the "?" roundel restarts the tour at step 1 regardless of stored state', async () => {
-    buildFixture();
-    await loadModules();
-    document.getElementById('map-help-toggle').click();
-    document.getElementById('map-help-next').click();
+    openTour();
     document.getElementById('map-help-close').click();
     expect(overlayHidden()).toBe(true);
-
-    document.getElementById('map-help-toggle').click();
-
-    expect(overlayHidden()).toBe(false);
-    const [step] = currentStepAndTotal();
-    expect(step).toBe(1);
   });
-});
 
-describe('Escape', () => {
-  it('closes the overlay and persists the dismissed flag', async () => {
+  it('hides the overlay on Escape', async () => {
     buildFixture();
     await loadModules();
-    document.getElementById('map-help-toggle').click();
-
+    openTour();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-
     expect(overlayHidden()).toBe(true);
-    expect(localStorage.getItem(STORAGE_KEY)).toBe(DISMISSED_VALUE);
   });
 });
 
@@ -249,10 +195,7 @@ describe('steps whose target is missing from the DOM', () => {
   it('skips targets absent from the DOM, walking exactly the present ones', async () => {
     buildFixture();
     await loadModules();
-    expect(document.getElementById('favourite-add-btn')).toBeNull();
-    expect(document.getElementById('report-btn')).toBeNull();
-
-    document.getElementById('map-help-toggle').click();
+    openTour();
     const [, total] = currentStepAndTotal();
     expect(total).toBe(ACTIVE_STEP_COUNT);
 
@@ -262,63 +205,10 @@ describe('steps whose target is missing from the DOM', () => {
       document.getElementById('map-help-next').click();
     }
 
-    expect(titles).not.toContain('Add a favourite');
-    expect(titles).not.toContain('Report conditions');
+    expect(titles).not.toContain('Absent A');
+    expect(titles).not.toContain('Absent B');
     expect(overlayHidden()).toBe(true);
   });
-});
-
-describe('auto-start', () => {
-  it('auto-starts on load when no opt-out attribute is set', async () => {
-    buildFixture();
-    await loadModules();
-
-    expect(overlayHidden()).toBe(false);
-  });
-
-  it('does not auto-start when the embedding page opts out via data-map-help-no-autostart', async () => {
-    // map.html sets this — the tour there only opens via the "?" roundel
-    // or, until SNOW-1729, #map-tour-offer's "Start the tour" (SNOW-1117).
-    buildFixture({ noAutostart: true });
-    await loadModules();
-
-    expect(overlayHidden()).toBe(true);
-  });
-});
-
-describe('the "?" roundel', () => {
-  it('opens the tour from step 1', async () => {
-    // SNOW-1117: between SNOW-535 and this ticket the roundel opened the
-    // #home-intro welcome panel where the page had one. The panel is gone,
-    // so the roundel leads straight into the tour on every page.
-    buildFixture({ noAutostart: true });
-    await loadModules();
-
-    document.getElementById('map-help-toggle').click();
-
-    expect(overlayHidden()).toBe(false);
-    const [step] = currentStepAndTotal();
-    expect(step).toBe(1);
-  });
-});
-
-describe('snowdesk:map-help-requested', () => {
-  it('opens the tour from step 1, same as the "?" roundel', async () => {
-    // SNOW-1117: this is the event the retired map_tour_offer.js dispatched
-    // from "Start the tour" — noAutostart isolates this from the auto-start path
-    // so the assertion is only about the event-driven open.
-    buildFixture({ noAutostart: true });
-    await loadModules();
-
-    expect(overlayHidden()).toBe(true);
-
-    document.dispatchEvent(new CustomEvent('snowdesk:map-help-requested'));
-
-    expect(overlayHidden()).toBe(false);
-    const [step] = currentStepAndTotal();
-    expect(step).toBe(1);
-  });
-
 });
 
 describe('the ring follows its target\'s shape (18 Nov 2026)', () => {
@@ -330,7 +220,7 @@ describe('the ring follows its target\'s shape (18 Nov 2026)', () => {
    * @returns {Promise<string>} The ring's border-radius.
    */
   async function ringFor(box, radius) {
-    buildFixture({ noAutostart: true });
+    buildFixture();
     const target = document.getElementById('region-readout');
     target.style.borderRadius = radius;
     target.getBoundingClientRect = () => ({
@@ -339,7 +229,7 @@ describe('the ring follows its target\'s shape (18 Nov 2026)', () => {
       toJSON: () => ({}),
     });
     await loadModules();
-    document.getElementById('map-help-toggle').click();
+    openTour();
     return document.getElementById('map-help-ring').style.borderRadius;
   }
 
@@ -364,7 +254,7 @@ describe('the ring follows its target\'s shape (18 Nov 2026)', () => {
   it('a control made of three parts gets one ring round all of them', async () => {
     // The date and its arrows (Hugo, 30 Dec 2026): a pill cut in three,
     // whose first part alone is round at its left.
-    buildFixture({ noAutostart: true });
+    buildFixture();
     const parts = [
       { id: 'part-day', left: 60, width: 130, radius: '0px' },
       { id: 'part-prev', left: 26, width: 34, radius: '999px' },
@@ -380,9 +270,9 @@ describe('the ring follows its target\'s shape (18 Nov 2026)', () => {
       });
       document.body.appendChild(el);
     });
-    document.querySelector('#map-help-steps > li').dataset.helpTarget = '#part-day, #part-prev, #part-next';
+    document.querySelector('#map-help-steps-phone > li').dataset.helpTarget = '#part-day, #part-prev, #part-next';
     await loadModules();
-    document.getElementById('map-help-toggle').click();
+    openTour();
     expect(document.querySelectorAll('.map-help-ring, #map-help-ring')).toHaveLength(1);
     const { top, left, width, height, borderRadius } = document.getElementById('map-help-ring').style;
     expect({ top, left, width, height, borderRadius }).toEqual({
@@ -392,7 +282,7 @@ describe('the ring follows its target\'s shape (18 Nov 2026)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// SNOW-1771: the phone's walkthrough of the menus.
+// SNOW-1771: the walkthrough of the menus.
 // ---------------------------------------------------------------------------
 
 // The eight steps of #map-help-steps-phone (_map_embed.html), in its order.
@@ -408,13 +298,14 @@ const PHONE_STEPS = [
 ];
 
 /**
- * The map page with the phone's bar: both step lists, the bar, the date row,
+ * The map page with the phone's bar: the step list, the bar, the date row,
  * search, Layers and the Avalanche panel's empty sheet.
  *
  * @param {{ phoneSteps?: Array<{target: string, title: string, action?: string}> }} [options]
  */
 function buildPhoneFixture({ phoneSteps = PHONE_STEPS } = {}) {
-  buildFixture({ noAutostart: true });
+  buildFixture();
+  document.getElementById('map-help-steps-phone').remove();
   const phone = phoneSteps.map(
     (step) => `<li data-help-target="${step.target}" data-help-title="${step.title}"${
       step.action ? ` data-help-action="${step.action}"` : ''
@@ -464,14 +355,10 @@ function fakePhoneTabs() {
 }
 
 /**
- * Load the registry, overlays.js and map_help.js on the phone fixture, in
- * or out of the gate.
- *
- * @param {boolean} inGate
+ * Load the registry, overlays.js and map_help.js on the phone fixture.
  */
-async function loadPhone(inGate) {
+async function loadPhone() {
   vi.resetModules();
-  window.pwaPhoneTabsCore = { inGate: () => inGate, onPhone: () => inGate };
   await import('../../static/js/map_overlay_exclusivity.js');
   await import('../../static/js/overlays.js');
   await import('../../static/js/map_help.js');
@@ -493,15 +380,14 @@ describe('the phone\'s walkthrough of the menus (SNOW-1771)', () => {
   });
 
   afterEach(() => {
-    delete window.pwaPhoneTabsCore;
     delete window.pwaPhoneTabs;
     delete window.pwaTelemetry;
     delete window.snowdeskMap;
   });
 
-  it('walks the phone list in the gate', async () => {
+  it('walks the list', async () => {
     buildPhoneFixture();
-    await loadPhone(true);
+    await loadPhone();
     expect(window.pwaMapHelp.open('menu')).toBe(true);
     expect(tooltipTitle()).toBe('Five panels');
     const titles = [tooltipTitle()];
@@ -512,16 +398,9 @@ describe('the phone\'s walkthrough of the menus (SNOW-1771)', () => {
     expect(titles).toEqual(PHONE_STEPS.map((step) => step.title));
   });
 
-  it('walks today\'s list outside the gate', async () => {
+  it('the help request opens it', async () => {
     buildPhoneFixture();
-    await loadPhone(false);
-    expect(window.pwaMapHelp.open('menu')).toBe(true);
-    expect(tooltipTitle()).toBe(STEP_DEFS[0].title);
-  });
-
-  it('the help request opens the phone list in the gate', async () => {
-    buildPhoneFixture();
-    await loadPhone(true);
+    await loadPhone();
     document.dispatchEvent(new CustomEvent('snowdesk:map-help-requested'));
     expect(overlayHidden()).toBe(false);
     expect(tooltipTitle()).toBe('Five panels');
@@ -529,7 +408,7 @@ describe('the phone\'s walkthrough of the menus (SNOW-1771)', () => {
 
   it('opens Avalanche once across steps 2 to 4 and closes it on step 5', async () => {
     buildPhoneFixture();
-    const tabs = await loadPhone(true);
+    const tabs = await loadPhone();
     window.pwaMapHelp.open('menu');
     expect(tabs.select).not.toHaveBeenCalled();
     next();
@@ -548,7 +427,7 @@ describe('the phone\'s walkthrough of the menus (SNOW-1771)', () => {
 
   it('the panel opening does not end the tour', async () => {
     buildPhoneFixture();
-    await loadPhone(true);
+    await loadPhone();
     window.pwaMapHelp.open('menu');
     next();
     expect(overlayHidden()).toBe(false);
@@ -557,7 +436,7 @@ describe('the phone\'s walkthrough of the menus (SNOW-1771)', () => {
 
   it('closes the panel on Back from step 2', async () => {
     buildPhoneFixture();
-    const tabs = await loadPhone(true);
+    const tabs = await loadPhone();
     window.pwaMapHelp.open('menu');
     next();
     back();
@@ -568,7 +447,7 @@ describe('the phone\'s walkthrough of the menus (SNOW-1771)', () => {
 
   it('closes the panel on the ×', async () => {
     buildPhoneFixture();
-    const tabs = await loadPhone(true);
+    const tabs = await loadPhone();
     window.pwaMapHelp.open('menu');
     next();
     next();
@@ -582,7 +461,7 @@ describe('the phone\'s walkthrough of the menus (SNOW-1771)', () => {
 
   it('never moves the map', async () => {
     buildPhoneFixture();
-    await loadPhone(true);
+    await loadPhone();
     window.pwaMapHelp.open('auto');
     for (let i = 0; i < PHONE_STEPS.length; i += 1) next();
     expect(overlayHidden()).toBe(true);
@@ -591,7 +470,7 @@ describe('the phone\'s walkthrough of the menus (SNOW-1771)', () => {
 
   it('reports what opened it and that it was finished', async () => {
     buildPhoneFixture();
-    await loadPhone(true);
+    await loadPhone();
     window.pwaMapHelp.open('replay');
     expect(window.pwaTelemetry.emit).toHaveBeenCalledWith(
       'map.phone_guide.shown', { card: 'tour', trigger: 'replay' },
@@ -604,7 +483,7 @@ describe('the phone\'s walkthrough of the menus (SNOW-1771)', () => {
 
   it('Escape reports a close on the step it was on', async () => {
     buildPhoneFixture();
-    await loadPhone(true);
+    await loadPhone();
     window.pwaMapHelp.open('auto');
     next();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
@@ -614,17 +493,9 @@ describe('the phone\'s walkthrough of the menus (SNOW-1771)', () => {
     );
   });
 
-  it('the map tour reports nothing', async () => {
-    buildPhoneFixture();
-    await loadPhone(false);
-    window.pwaMapHelp.open('menu');
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    expect(window.pwaTelemetry.emit).not.toHaveBeenCalled();
-  });
-
   it('puts the card beside the sidebar where there is room, not over it (SNOW-1775)', async () => {
     buildPhoneFixture();
-    await loadPhone(true);
+    await loadPhone();
     const rect = (left, top, width, height) => () => (
       { left, top, width, height, right: left + width, bottom: top + height });
     document.querySelector(PHONE_STEPS[0].target).getBoundingClientRect = rect(0, 60, 220, 250);
@@ -640,7 +511,7 @@ describe('the phone\'s walkthrough of the menus (SNOW-1771)', () => {
 
   it('open() says false when no step could show', async () => {
     buildPhoneFixture({ phoneSteps: [{ target: '#nowhere', title: 'Gone' }] });
-    await loadPhone(true);
+    await loadPhone();
     expect(window.pwaMapHelp.open('auto')).toBe(false);
     expect(overlayHidden()).toBe(true);
   });
@@ -672,7 +543,7 @@ const PANEL_SIDES = `
  * Load the walkthrough with the real sheet controller on the Avalanche
  * panel, and a bar whose select() opens and closes it as phone_tabs.js does.
  *
- * @returns {Promise<{tabs: object, controller: object, changeGate: (inGate: boolean) => void}>}
+ * @returns {Promise<{tabs: object, controller: object}>}
  */
 async function loadPhoneWithSheet() {
   buildPhoneFixture();
@@ -683,8 +554,6 @@ async function loadPhoneWithSheet() {
   sheet.setAttribute('data-detents', 'peek,half,full');
   sheet.setAttribute('data-detent-initial', 'half');
   vi.resetModules();
-  const gateListeners = [];
-  window.pwaPhoneTabsCore = { inGate: () => true, onGateChange: (fn) => gateListeners.push(fn) };
   for (const name of [
     'overlays', 'sheet_detents_core', 'map_overlay_exclusivity', 'map_sheet', 'panel_help',
     'phone_guide_core', 'map_help',
@@ -705,7 +574,7 @@ async function loadPhoneWithSheet() {
     rest: vi.fn(),
   };
   window.pwaPhoneTabs = tabs;
-  return { tabs, controller, changeGate: (inGate) => gateListeners.forEach((fn) => fn(inGate)) };
+  return { tabs, controller };
 }
 
 const panelOpen = () => !document.getElementById('subject-avalanche-sheet').hidden;
@@ -718,7 +587,7 @@ describe('the phone\'s walkthrough with the real panel (SNOW-1771)', () => {
 
   afterEach(() => {
     for (const key of [
-      'pwaPhoneTabsCore', 'pwaPhoneTabs', 'pwaTelemetry', 'pwaPanelHelp', 'pwaPhoneGuideCore',
+      'pwaPhoneTabs', 'pwaTelemetry', 'pwaPanelHelp', 'pwaPhoneGuideCore',
       'MapSheet', 'pwaMapOverlays', 'pwaMapHelp',
     ]) delete window[key];
   });
@@ -767,7 +636,7 @@ describe('the phone\'s walkthrough with the real panel (SNOW-1771)', () => {
     expect(document.activeElement.id).toBe('map-help-next');
   });
 
-  it('closes, unpersisted, when the panel is closed under it', async () => {
+  it('closes when the panel is closed under it', async () => {
     const { controller } = await loadPhoneWithSheet();
     window.pwaMapHelp.open('menu');
     next();
@@ -776,7 +645,6 @@ describe('the phone\'s walkthrough with the real panel (SNOW-1771)', () => {
     controller.close();
     await flush();
     expect(overlayHidden()).toBe(true);
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
 
   it('stays up when its own release closes the panel', async () => {
@@ -790,19 +658,12 @@ describe('the phone\'s walkthrough with the real panel (SNOW-1771)', () => {
     expect(tooltipTitle()).toBe('Five panels');
   });
 
-  it('closes when the panels go out of use, and not before', async () => {
-    const { changeGate } = await loadPhoneWithSheet();
+  it('stays up when the window crosses from the bar to the sidebar', async () => {
+    await loadPhoneWithSheet();
     window.pwaMapHelp.open('menu');
     next();
-    // From the bar to the sidebar, or back, the window only resizes.
     window.dispatchEvent(new Event('resize'));
     expect(overlayHidden()).toBe(false);
-    changeGate(true);
-    expect(overlayHidden()).toBe(false);
-    changeGate(false);
-    expect(overlayHidden()).toBe(true);
-    expect(panelOpen()).toBe(false);
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
 
   it.each(['auto', 'replay', 'menu'])('records the walkthrough as shown when %s opens it', async (trigger) => {

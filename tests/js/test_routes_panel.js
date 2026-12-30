@@ -68,7 +68,7 @@
  * per-module-instance-state reason the favourites panel's suites are split.
  */
 
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/i18n_strings.js';
 import '../../static/js/inline_rename.js';
@@ -84,15 +84,7 @@ const LIST_URL = '/routes/partials/list/?variant=map';
 const CREATE_URL = '/routes/partials/create/';
 
 document.body.innerHTML = `
-  <button id="route-add-btn" data-saved-choice="routes"
-          data-routes-eligible="true"
-          data-routes-upload-eligible="true"
-          data-signin-url="/sign-in/"
-          data-route-create-url="${CREATE_URL}"
-          data-route-list-url="${LIST_URL}"
-          data-route-rename-url-template="/routes/partials/__UUID__/rename/"
-          data-trip-rename-url-template="/trips/partials/00000000-0000-0000-0000-000000000000/rename/"></button>
-  <div id="route-sheet" hidden></div>
+  <div id="route-sheet" data-routes-eligible="true" data-routes-upload-eligible="true" data-signin-url="/sign-in/" data-route-create-url="${CREATE_URL}" data-route-list-url="${LIST_URL}" data-route-rename-url-template="/routes/partials/__UUID__/rename/" data-trip-rename-url-template="/trips/partials/00000000-0000-0000-0000-000000000000/rename/" hidden></div>
   <template id="route-tour-confirmation-template">
     <div>
       <p>Trip saved!</p>
@@ -134,10 +126,7 @@ document.body.innerHTML = `
 globalThis.htmx = { ajax: vi.fn(() => Promise.resolve()), process: vi.fn() };
 
 await import('../../static/js/routes.js');
-// SNOW-1520: the roundel's tap is Saved's (window.pwaSavedPanel.openAt).
-await import('../../static/js/saved_panel.js');
-
-const btn = document.getElementById('route-add-btn');
+const openPanel = () => window.pwaRoutesSheet.open();
 const sheet = document.getElementById('route-sheet');
 const uploadInput = document.getElementById('route-upload-input');
 
@@ -233,7 +222,7 @@ async function uploadTripThenAnswer(answer) {
       text: () => Promise.resolve('<ul data-upload-tour="t-1"><li></li></ul>' + TOUR_ACTIONS),
     }),
   );
-  btn.click();
+  openPanel();
   choose(gpxFile());
   await settleUpload();
   globalThis.fetch = vi.fn(() =>
@@ -315,25 +304,18 @@ afterEach(() => {
 
 describe('opening and closing the panel', () => {
   it('opens the sheet on the list panel', () => {
-    btn.click();
+    openPanel();
 
     expect(sheet.hidden).toBe(false);
     expect(sheet.querySelector('[data-routes-rows]')).not.toBeNull();
     expect(addCta()).not.toBeNull();
   });
 
-  it('closes on a second tap of the roundel', () => {
-    btn.click();
-    btn.click();
-
-    expect(sheet.hidden).toBe(true);
-  });
-
   it('re-clones the body on every open, so no stale row survives', () => {
-    btn.click();
+    openPanel();
     sheet.querySelector('[data-routes-rows]').innerHTML = '<p>stale</p>';
-    btn.click();
-    btn.click();
+    window.pwaRoutesSheet.close();
+    openPanel();
 
     expect(sheet.querySelector('[data-routes-rows]').textContent).not.toContain(
       'stale',
@@ -351,7 +333,7 @@ describe('opening and closing the panel', () => {
 
 describe('loading the rows', () => {
   it('fetches routes:list over HTMX into the rows container', () => {
-    btn.click();
+    openPanel();
 
     expect(globalThis.htmx.ajax).toHaveBeenCalledTimes(1);
     const [method, url, opts] = globalThis.htmx.ajax.mock.calls[0];
@@ -363,7 +345,7 @@ describe('loading the rows', () => {
   });
 
   it('says so when the list does not load, rather than looking empty', async () => {
-    btn.click();
+    openPanel();
     const rows = sheet.querySelector('[data-routes-rows]');
 
     document.dispatchEvent(
@@ -379,7 +361,7 @@ describe('loading the rows', () => {
   it('ignores a failure aimed at somebody else’s target', async () => {
     // Every HTMX request on the map page runs through this document-level
     // listener — the other three panels share the page.
-    btn.click();
+    openPanel();
     const rows = sheet.querySelector('[data-routes-rows]');
 
     document.dispatchEvent(
@@ -414,7 +396,7 @@ describe('a failed list load with rows cached on the device (SNOW-950)', () => {
    * @returns {Promise<Element>} The rows container, after the handler ran.
    */
   async function failListLoad() {
-    btn.click();
+    openPanel();
     const container = sheet.querySelector('[data-routes-rows]');
     document.dispatchEvent(
       new CustomEvent('htmx:sendError', { detail: { target: container } }),
@@ -511,7 +493,7 @@ describe('a failed list load with rows cached on the device (SNOW-950)', () => {
 describe('the add CTA opens the file picker', () => {
   it('clicks the hidden file input', () => {
     const picker = vi.spyOn(uploadInput, 'click');
-    btn.click();
+    openPanel();
 
     addCta().click();
 
@@ -520,9 +502,9 @@ describe('the add CTA opens the file picker', () => {
 
   it('is delegated on the sheet, so it survives a re-clone', () => {
     const picker = vi.spyOn(uploadInput, 'click');
-    btn.click();
-    btn.click();
-    btn.click();
+    window.pwaRoutesSheet.close();
+    openPanel();
+    openPanel();
 
     addCta().click();
 
@@ -535,7 +517,7 @@ describe('the add CTA opens the file picker', () => {
     // see routes.js's header on why the mutation queue is not used.
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     const picker = vi.spyOn(uploadInput, 'click');
-    btn.click();
+    openPanel();
 
     addCta().click();
 
@@ -546,7 +528,7 @@ describe('the add CTA opens the file picker', () => {
 
 describe('uploading a chosen file', () => {
   it('posts it as multipart to routes:create', async () => {
-    btn.click();
+    openPanel();
 
     choose(gpxFile());
     await Promise.resolve();
@@ -563,7 +545,7 @@ describe('uploading a chosen file', () => {
   });
 
   it('never sets Content-Type — the boundary is the browser’s to generate', async () => {
-    btn.click();
+    openPanel();
 
     choose(gpxFile());
     await Promise.resolve();
@@ -578,7 +560,7 @@ describe('uploading a chosen file', () => {
     // the precedent.
     const enqueue = vi.fn();
     window.pwaMutationQueue = { enqueue: enqueue };
-    btn.click();
+    openPanel();
 
     choose(gpxFile());
     await Promise.resolve();
@@ -606,7 +588,7 @@ describe('uploading a chosen file', () => {
     });
 
     try {
-      btn.click();
+      openPanel();
       choose(gpxFile());
       await settleUpload();
 
@@ -628,7 +610,7 @@ describe('uploading a chosen file', () => {
     // `snowdesk:routes-changed` is raised, so the listener finds nothing
     // to load into and `showListPanel` fetches the list afresh. That is
     // the shape the favourites create has always had.
-    btn.click();
+    openPanel();
     globalThis.htmx.ajax.mockClear();
 
     choose(gpxFile());
@@ -639,8 +621,8 @@ describe('uploading a chosen file', () => {
 
     // …and the next open reads it, so the new row is there when the user
     // comes back to the list.
-    btn.click();
-    btn.click();
+    window.pwaRoutesSheet.close();
+    openPanel();
 
     expect(globalThis.htmx.ajax).toHaveBeenCalledTimes(1);
     expect(globalThis.htmx.ajax.mock.calls[0][1]).toBe(LIST_URL);
@@ -651,7 +633,7 @@ describe('uploading a chosen file', () => {
     // switched on, so nothing else would ever put the uploaded line on it.
     const changed = vi.fn();
     document.addEventListener('snowdesk:routes-changed', changed);
-    btn.click();
+    openPanel();
 
     choose(gpxFile());
     await settleUpload();
@@ -665,7 +647,7 @@ describe('uploading a chosen file', () => {
     // behind the panel body and the line reached the map only for a user
     // who already had the layer on, so a success and a silent failure
     // looked identical.
-    btn.click();
+    openPanel();
 
     choose(gpxFile());
     await settleUpload();
@@ -691,7 +673,7 @@ describe('uploading a chosen file', () => {
     const tripsChanged = vi.fn();
     document.addEventListener('snowdesk:routes-changed', changed);
     document.addEventListener('snowdesk:trips-changed', tripsChanged);
-    btn.click();
+    openPanel();
 
     choose(gpxFile());
     await settleUpload();
@@ -727,7 +709,7 @@ describe('uploading a chosen file', () => {
           ),
       }),
     );
-    btn.click();
+    openPanel();
 
     choose(gpxFile());
     await settleUpload();
@@ -738,7 +720,7 @@ describe('uploading a chosen file', () => {
   });
 
   it('keeps the track line hidden for a one-track file', async () => {
-    btn.click();
+    openPanel();
 
     choose(gpxFile());
     await settleUpload();
@@ -753,7 +735,7 @@ describe('uploading a chosen file', () => {
     // re-read of the list, which would mean waiting for it and then
     // guessing which row is the new one.
     window.pwaMapFocus = { point: vi.fn(), bounds: vi.fn() };
-    btn.click();
+    openPanel();
 
     choose(gpxFile());
     await settleUpload();
@@ -768,7 +750,7 @@ describe('uploading a chosen file', () => {
     // opt-in default — which is exactly the user this matters for: their
     // upload landed on a map drawing no routes at all.
     window.pwaMapFocus = { point: vi.fn(), bounds: vi.fn() };
-    btn.click();
+    openPanel();
 
     choose(gpxFile());
     await settleUpload();
@@ -789,7 +771,7 @@ describe('uploading a chosen file', () => {
       }),
     );
     window.pwaMapFocus = { point: vi.fn(), bounds: vi.fn() };
-    btn.click();
+    openPanel();
 
     choose(gpxFile());
     await settleUpload();
@@ -801,7 +783,7 @@ describe('uploading a chosen file', () => {
   });
 
   it('emits telemetry for the upload', async () => {
-    btn.click();
+    openPanel();
 
     choose(gpxFile());
     await settleUpload();
@@ -810,7 +792,7 @@ describe('uploading a chosen file', () => {
   });
 
   it('clears the input, so re-picking the same file fires again', async () => {
-    btn.click();
+    openPanel();
 
     choose(gpxFile());
     await Promise.resolve();
@@ -821,7 +803,7 @@ describe('uploading a chosen file', () => {
   });
 
   it('does nothing when the picker is dismissed without a file', () => {
-    btn.click();
+    openPanel();
 
     choose(null);
 
@@ -904,7 +886,7 @@ describe("an upload from the phone's Routes panel (SNOW-1753)", () => {
   it('leaves the day and the words alone without the bar', async () => {
     window.pwaPhoneTabsCore = { inGate: () => false, onPhone: () => false };
     answer(TRIP);
-    btn.click();
+    openPanel();
     choose(gpxFile());
     await settleUpload();
     expect(line().hidden).toBe(true);
@@ -924,7 +906,7 @@ describe('an upload the server refuses', () => {
     globalThis.fetch = vi.fn(() =>
       Promise.resolve({ ok: false, status: status, text: () => Promise.resolve(body) }),
     );
-    btn.click();
+    openPanel();
     choose(gpxFile());
     await settleUpload();
   }
@@ -958,7 +940,7 @@ describe('an upload the server refuses', () => {
 
   it('toasts when the request itself fails', async () => {
     globalThis.fetch = vi.fn(() => Promise.reject(new Error('network')));
-    btn.click();
+    openPanel();
 
     choose(gpxFile());
     await Promise.resolve();
@@ -978,7 +960,7 @@ describe('an upload the server refuses', () => {
 
 describe('a row removed from the panel', () => {
   it('emits telemetry when the row’s own Remove form succeeds', () => {
-    btn.click();
+    openPanel();
     const rows = sheet.querySelector('[data-routes-rows]');
     rows.innerHTML = '<ul><li><form id="rm" data-row-remove></form></li></ul>';
     const xhr = {};
@@ -1003,7 +985,7 @@ describe('a row removed from the panel', () => {
     // routes:list's empty state is a server-side clause and only a fresh
     // response can carry it. Hugo, deleting the last row: it "doesn't show
     // until you refresh the page".
-    btn.click();
+    openPanel();
     const rows = sheet.querySelector('[data-routes-rows]');
     rows.innerHTML = '<ul><li><form id="rm" data-row-remove></form></li></ul>';
     globalThis.htmx.ajax.mockClear();
@@ -1027,7 +1009,7 @@ describe('a row removed from the panel', () => {
   it('tells the map, so the deleted route’s line goes with the row', () => {
     const changed = vi.fn();
     document.addEventListener('snowdesk:routes-changed', changed);
-    btn.click();
+    openPanel();
     const rows = sheet.querySelector('[data-routes-rows]');
     rows.innerHTML = '<ul><li><form id="rm" data-row-remove></form></li></ul>';
     const xhr = {};
@@ -1050,7 +1032,7 @@ describe('a row removed from the panel', () => {
   it('ignores an HTMX request from outside the panel’s rows', () => {
     // The mark rides the request's own xhr, so a request from one of the
     // other three panels on this page cannot be mistaken for this one's.
-    btn.click();
+    openPanel();
     const xhr = {};
 
     document.dispatchEvent(
@@ -1077,7 +1059,7 @@ describe('framing a route from its row', () => {
 
   /** Put one row carrying `target` into the open panel. */
   function renderRow(target) {
-    btn.click();
+    openPanel();
     sheet.querySelector('[data-routes-rows]').innerHTML = `
       <ul><li data-row-renameable>
         <button data-row-label data-row-focus="${target}">Haute Route</button>
@@ -1127,7 +1109,7 @@ describe('opening a line from its row (SNOW-1731)', () => {
 
   /** Put one row with `attrs` on its name into the open panel. */
   function renderRow(attrs) {
-    btn.click();
+    openPanel();
     sheet.querySelector('[data-routes-rows]').innerHTML = `
       <ul><li data-row-renameable>
         <button data-row-label data-row-focus="7.1,46.0,7.3,46.2" ${attrs}>Haute Route</button>
@@ -1264,7 +1246,7 @@ describe('opening a line from its row (SNOW-1731)', () => {
   it.each(['snowdesk:trips-changed', 'trip-line-changed'])(
     'reads the rows again on %s, while open',
     (name) => {
-      btn.click();
+      openPanel();
       globalThis.htmx.ajax.mockClear();
 
       document.dispatchEvent(new CustomEvent(name));
@@ -1294,7 +1276,7 @@ describe('forced-offline gating (SNOW-748)', () => {
     window.pwaConnectivity = { isOnline: () => false };
     expect(navigator.onLine).toBe(true);
     const picker = vi.spyOn(uploadInput, 'click');
-    btn.click();
+    openPanel();
 
     addCta().click();
 
@@ -1306,7 +1288,7 @@ describe('forced-offline gating (SNOW-748)', () => {
     // The second gate, in `upload()` — the picker may already have been open
     // when the toggle was pressed, so the choice has to be refused too rather
     // than posted over a connection the user asked the app not to spend.
-    btn.click();
+    openPanel();
     window.pwaConnectivity = { isOnline: () => false };
 
     choose(gpxFile());
@@ -1318,7 +1300,7 @@ describe('forced-offline gating (SNOW-748)', () => {
   it('still opens the picker and posts under the auto mode', async () => {
     window.pwaConnectivity = { isOnline: () => true };
     const picker = vi.spyOn(uploadInput, 'click');
-    btn.click();
+    openPanel();
 
     addCta().click();
     expect(picker).toHaveBeenCalledTimes(1);
@@ -1349,7 +1331,7 @@ describe('a claim the server refused', () => {
    * @returns {HTMLElement} The row element.
    */
   function renderPendingRow(token) {
-    btn.click();
+    openPanel();
     const rows = sheet.querySelector('[data-routes-rows]');
     rows.innerHTML = `<ul><li id="route-share-${token}">
       <form data-row-claimed hx-post="/routes/partials/share/${token}/claim/"
@@ -1428,7 +1410,7 @@ describe('a claim the server refused', () => {
   it('swaps the same bodies for a pending upload\'s row (SNOW-1542)', () => {
     // A route carried over from the GPX Explorer: one fixed row id, its
     // Save posting to routes:upload_claim, which answers the same 409.
-    btn.click();
+    openPanel();
     const rows = sheet.querySelector('[data-routes-rows]');
     rows.innerHTML = `<ul><li id="route-upload-pending">
       <form data-row-claimed hx-post="/routes/partials/upload/claim/"
@@ -1458,7 +1440,7 @@ describe('a carried-over track saved as a tour (SNOW-1562)', () => {
    * @param {string} body The claim's answer.
    */
   function claimAnswering(body) {
-    btn.click();
+    openPanel();
     const rows = sheet.querySelector('[data-routes-rows]');
     rows.innerHTML = `<ul><li id="route-upload-pending">
       <form data-row-claimed hx-post="/routes/partials/upload/claim/"
@@ -1513,7 +1495,7 @@ describe('a route claimed from the map popup', () => {
   // Save that would 404, until it was closed and reopened.
 
   it('re-reads the rows when the map announces the change', () => {
-    btn.click();
+    openPanel();
     globalThis.htmx.ajax.mockClear();
 
     document.dispatchEvent(new CustomEvent('snowdesk:routes-changed'));
@@ -1589,7 +1571,7 @@ describe('sharing a row (SNOW-764; Share line since SNOW-1733)', () => {
     mintSucceeds();
     const share = vi.fn(() => Promise.resolve());
     stubNavigator({ share: share });
-    btn.click();
+    openPanel();
 
     renderShareRow('abc-123').click();
     await vi.waitFor(() => expect(share).toHaveBeenCalled());
@@ -1603,7 +1585,7 @@ describe('sharing a row (SNOW-764; Share line since SNOW-1733)', () => {
     mintSucceeds();
     const share = vi.fn(() => Promise.resolve());
     stubNavigator({ share: share });
-    btn.click();
+    openPanel();
     const rows = sheet.querySelector('[data-routes-rows]');
     rows.innerHTML = `<ul><li id="route-trip-t1"><button type="button"
       data-line-share-url="/l/trip/t1/share/" data-share-title="Pigne"
@@ -1623,7 +1605,7 @@ describe('sharing a row (SNOW-764; Share line since SNOW-1733)', () => {
     const trips = vi.fn();
     document.addEventListener('snowdesk:routes-changed', routes);
     document.addEventListener('snowdesk:trips-changed', trips);
-    btn.click();
+    openPanel();
 
     renderShareRow('abc-123').click();
     await vi.waitFor(() => expect(routes).toHaveBeenCalled());
@@ -1638,7 +1620,7 @@ describe('sharing a row (SNOW-764; Share line since SNOW-1733)', () => {
     stubNavigator({ share: vi.fn(() => Promise.resolve()) });
     const trips = vi.fn();
     document.addEventListener('snowdesk:trips-changed', trips);
-    btn.click();
+    openPanel();
     const rows = sheet.querySelector('[data-routes-rows]');
     rows.innerHTML = `<ul><li id="route-trip-t1"><button type="button"
       data-line-share-url="/l/trip/t1/share/" data-line-kind="trip"
@@ -1654,7 +1636,7 @@ describe('sharing a row (SNOW-764; Share line since SNOW-1733)', () => {
     stubNavigator({ share: vi.fn(() => Promise.resolve()) });
     const routes = vi.fn();
     document.addEventListener('snowdesk:routes-changed', routes);
-    btn.click();
+    openPanel();
 
     renderShareRow('abc-123').click();
     await vi.waitFor(() => expect(toastText()).not.toBe(''));
@@ -1667,7 +1649,7 @@ describe('sharing a row (SNOW-764; Share line since SNOW-1733)', () => {
     mintSucceeds();
     const share = vi.fn(() => Promise.resolve());
     stubNavigator({ share: share });
-    btn.click();
+    openPanel();
 
     renderShareRow('abc-123').click();
     await vi.waitFor(() => expect(share).toHaveBeenCalled());
@@ -1684,7 +1666,7 @@ describe('sharing a row (SNOW-764; Share line since SNOW-1733)', () => {
     const writeText = vi.fn(() => Promise.resolve());
     const share = vi.fn(() => Promise.reject(abort));
     stubNavigator({ share: share, clipboard: { writeText: writeText } });
-    btn.click();
+    openPanel();
 
     renderShareRow('abc-123').click();
     await vi.waitFor(() => expect(share).toHaveBeenCalled());
@@ -1696,7 +1678,7 @@ describe('sharing a row (SNOW-764; Share line since SNOW-1733)', () => {
   it('confirms a clipboard copy, which has no other visible sign', async () => {
     mintSucceeds();
     stubNavigator({ clipboard: { writeText: vi.fn(() => Promise.resolve()) } });
-    btn.click();
+    openPanel();
 
     renderShareRow('abc-123').click();
 
@@ -1706,7 +1688,7 @@ describe('sharing a row (SNOW-764; Share line since SNOW-1733)', () => {
   it('reports a failed mint', async () => {
     globalThis.fetch = vi.fn(() => Promise.resolve({ ok: false, status: 404 }));
     stubNavigator({ share: vi.fn(() => Promise.resolve()) });
-    btn.click();
+    openPanel();
 
     renderShareRow('abc-123').click();
 
@@ -1717,7 +1699,7 @@ describe('sharing a row (SNOW-764; Share line since SNOW-1733)', () => {
     // A tap that failed to mint has shared nothing.
     globalThis.fetch = vi.fn(() => Promise.resolve({ ok: false, status: 500 }));
     stubNavigator({ share: vi.fn(() => Promise.resolve()) });
-    btn.click();
+    openPanel();
 
     renderShareRow('abc-123').click();
     await vi.waitFor(() => expect(toastText()).toContain("couldn't be created"));
@@ -1732,7 +1714,7 @@ describe('sharing a row (SNOW-764; Share line since SNOW-1733)', () => {
     mintSucceeds();
     const share = vi.fn(() => Promise.resolve());
     stubNavigator({ share: share });
-    btn.click();
+    openPanel();
 
     renderShareRow('abc-123').click();
     await vi.waitFor(() => expect(share).toHaveBeenCalled());
@@ -1817,7 +1799,7 @@ describe("removing a row from inside the row's menu (SNOW-830)", () => {
         json: () => Promise.resolve({ url: 'https://snowdesk.info/routes/s/tok/' }),
       }),
     );
-    btn.click();
+    openPanel();
     const row = renderMenuRow('abc-123');
 
     row.querySelector('[data-route-share]').click();
@@ -1826,7 +1808,7 @@ describe("removing a row from inside the row's menu (SNOW-830)", () => {
   });
 
   it('still opens the inline editor from a Rename inside the menu', () => {
-    btn.click();
+    openPanel();
     const row = renderMenuRow('abc-123');
 
     row.querySelector('[data-row-rename]').click();
@@ -1834,41 +1816,6 @@ describe("removing a row from inside the row's menu (SNOW-830)", () => {
     expect(row.querySelector('[data-row-rename-input]').hidden).toBe(false);
   });
 });
-
-// SNOW-1516: the roundel is `aria-expanded` while its sheet is open, and
-// map.css inverts it then. The sheet is Saved › Routes, so
-// static/js/saved_panel.js paints it, and this block loads it beside
-// routes.js to pin the pair as the map runs them.
-describe("the roundel's open state (SNOW-1516)", () => {
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-  beforeAll(async () => {
-    await import('../../static/js/saved_panel.js');
-  });
-
-  afterAll(() => {
-    delete window.pwaSavedPanel;
-  });
-
-  it('is expanded while the panel is open, and not once it closes', async () => {
-    expect(btn.getAttribute('aria-expanded')).toBe('false');
-    btn.click();
-    await settle();
-    expect(btn.getAttribute('aria-expanded')).toBe('true');
-    btn.click();
-    await settle();
-    expect(btn.getAttribute('aria-expanded')).toBe('false');
-  });
-
-  it('follows the panel closed from elsewhere', async () => {
-    btn.click();
-    await settle();
-    window.pwaRoutesSheet.close();
-    await settle();
-    expect(btn.getAttribute('aria-expanded')).toBe('false');
-  });
-});
-
 
 describe("a recorded trip's card actions (SNOW-1568)", () => {
   it('shows the joined trip\'s card after Add to', async () => {
@@ -1971,7 +1918,7 @@ describe('the upload card stays open and names what was made (SNOW-1734)', () =>
 
   /** Open Saved › Routes, tap +, which really clicks the input, and pick. */
   async function uploadThroughThePicker() {
-    btn.click();
+    openPanel();
     addCta().click();
     choose(gpxFile());
     await settleUpload();
@@ -2034,7 +1981,7 @@ describe('the upload card stays open and names what was made (SNOW-1734)', () =>
   });
 
   it('leaves Saved open on the routes list when the picker is cancelled', () => {
-    btn.click();
+    openPanel();
     addCta().click();
     uploadInput.dispatchEvent(new Event('cancel', { bubbles: true }));
 

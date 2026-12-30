@@ -46,8 +46,6 @@ from __future__ import annotations
 import html
 import html as html_module
 import re
-from html.parser import HTMLParser
-from typing import Any
 
 import pytest
 from django.db import connection
@@ -408,12 +406,6 @@ class TestHelpPage:
             0
         ]
         assert "not worked out yet" not in routes
-
-    def test_the_map_sends_trips_to_the_routes_topic(self, client: Client) -> None:
-        """The map's help mode points its Trips row at the one topic."""
-        body = client.get(reverse("public:map")).content.decode()
-        trips = body.split('data-control="#trips-btn"', 1)[1].split("</li>", 1)[0]
-        assert 'data-topic="help-topic-routes"' in trips
 
     @pytest.mark.parametrize("testid", LAYERS_GROUP_TESTIDS)
     def test_layers_panel_covers_every_menu_group(
@@ -826,23 +818,20 @@ class TestHelpPageDiscoverability:
 
 @pytest.mark.django_db
 class TestHelpCoversTheMapControls:
-    """Every roundel in the map's control column is documented twice over.
+    """What the map offers is explained on this page.
 
-    A map control is discoverable through the coachmark tour on the map
-    (``#map-help-steps``) and explained on this page; the routes roundel
-    shipped in SNOW-686/687 with neither, and stayed that way through two
-    more tickets that touched the stack. These two tests fail the moment a
-    sixth control is added to the column without both.
+    The routes roundel shipped in SNOW-686/687 with no topic, and stayed
+    that way through two more tickets.
     """
 
-    #: Control-column button ids, paired with the /help/ topic that
+    #: The layers menu's button and each Saved list's sheet, paired with the /help/ topic that
     #: explains what opening it does.
     CONTROL_TO_TOPIC = {
         "basemap-toggle": "help-topic-layers",
-        "map-custom-download-control": "help-topic-downloads",
-        "favourite-add-btn": "help-topic-favourites",
-        "report-btn": "help-topic-observations",
-        "route-add-btn": "help-topic-routes",
+        "map-downloads-sheet": "help-topic-downloads",
+        "favourite-sheet": "help-topic-favourites",
+        "report-sheet": "help-topic-observations",
+        "route-sheet": "help-topic-routes",
     }
 
     @pytest.mark.parametrize("control,topic", CONTROL_TO_TOPIC.items())
@@ -854,240 +843,6 @@ class TestHelpCoversTheMapControls:
 
         help_page = client.get(reverse("public:help")).content
         assert f'data-testid="{topic}"'.encode() in help_page, topic
-
-    @pytest.mark.parametrize("control", CONTROL_TO_TOPIC)
-    def test_each_control_has_a_coachmark_step(
-        self, client: Client, control: str
-    ) -> None:
-        """The tour rings the control, or names it in a step that does.
-
-        SNOW-1118 folded the four "yours" roundels into one step that rings
-        their capsule and lists them a row each; a row says which roundel it
-        describes with ``data-help-names``.
-        """
-        home = client.get(reverse("public:map")).content
-        targets = re.findall(rb'data-help-target="([^"]*)"', home)
-        targeted = any(
-            f"#{control}".encode()
-            in [t.strip() for t in target.replace(b"|", b",").split(b",")]
-            for target in targets
-        )
-        named = f'data-help-names="#{control}"'.encode() in home
-        assert targeted or named, control
-
-
-class _TourPage(HTMLParser):
-    """Collect the tour's steps and every id the map page renders.
-
-    Each step is the ``<li>`` under ``#map-help-steps`` with its target,
-    chapter, action, title, body text and the ``data-help-names`` of its
-    rows. Each id is kept with the ids of its ancestors, so a test can tell
-    an element CSS never draws (one inside ``#season-ribbon``) from one it
-    does.
-    """
-
-    def __init__(self) -> None:
-        """Start with an empty stack and nothing found."""
-        super().__init__()
-        self.stack: list[tuple[str, str]] = []
-        self.ancestors: dict[str, set[str]] = {}
-        self.attrs: list[dict[str, str]] = []
-        self.chapters: list[str] = []
-        self.steps: list[dict[str, Any]] = []
-        self._in_body = False
-
-    def _inside(self, element_id: str) -> bool:
-        """Whether the current tag is inside the element with this id."""
-        return element_id in {i for _, i in self.stack}
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        """Record ids, chapters, steps and the rows of a step."""
-        attr = {k: v or "" for k, v in attrs}
-        self.attrs.append(attr)
-        if attr.get("id"):
-            self.ancestors[attr["id"]] = {i for _, i in self.stack if i}
-        parent = self.stack[-1][1] if self.stack else ""
-        if tag == "li" and parent == "map-help-chapters":
-            self.chapters.append(attr.get("data-chapter", ""))
-        if tag == "li" and parent == "map-help-steps":
-            self.steps.append(
-                {
-                    "target": attr.get("data-help-target", ""),
-                    "chapter": attr.get("data-help-chapter", ""),
-                    "action": attr.get("data-help-action", ""),
-                    "title": attr.get("data-help-title", ""),
-                    "body": "",
-                    "names": [],
-                    "icons": 0,
-                    "extra": "",
-                }
-            )
-        if self.steps and self._inside("map-help-steps"):
-            self._record_row(tag, attr)
-        if "data-help-body" in attr:
-            self._in_body = True
-        if tag not in _VOID:
-            self.stack.append((tag, attr.get("id", "")))
-
-    def _record_row(self, tag: str, attr: dict[str, str]) -> None:
-        """Keep the roundel a step's row names, and count the rows' icons."""
-        if "data-help-names" in attr:
-            self.steps[-1]["names"].append(attr["data-help-names"])
-        if tag == "svg" and any(t == "li" for t, _ in self.stack[-2:]):
-            self.steps[-1]["icons"] += 1
-
-    def handle_endtag(self, tag: str) -> None:
-        """Pop back to the tag being closed."""
-        if tag in _VOID:
-            return
-        while self.stack:
-            popped = self.stack.pop()[0]
-            if popped == "p":
-                self._in_body = False
-            if popped == tag:
-                break
-
-    def handle_data(self, data: str) -> None:
-        """Keep a step's body text, and the text of its rows."""
-        if not self.steps or not self._inside("map-help-steps"):
-            return
-        if self._in_body:
-            self.steps[-1]["body"] += data
-        else:
-            self.steps[-1]["extra"] += data
-
-
-_VOID = frozenset({"br", "img", "input", "link", "meta", "hr", "source", "wbr"})
-
-
-def _tour(client: Client) -> _TourPage:
-    """Render /map/ with the 3D switch drawn and parse its tour.
-
-    ``map_3d`` is a kill switch on for everyone; the test database holds no
-    flag, so it is switched on here as production has it.
-
-    Args:
-        client: The client to render with.
-
-    Returns:
-        The parsed page.
-
-    """
-    with override_flag("map_3d", active=True):
-        content = client.get(reverse("public:map")).content.decode()
-    page = _TourPage()
-    page.feed(content)
-    for step in page.steps:
-        step["body"] = " ".join(step["body"].split())
-        step["extra"] = " ".join(step["extra"].split())
-    return page
-
-
-def _alternatives(target: str) -> list[str]:
-    """Every selector a step's target names, its ``,`` and ``|`` parts alike."""
-    return [s.strip() for s in re.split(r"[,|]", target) if s.strip()]
-
-
-@pytest.mark.django_db
-class TestTheMapTour:
-    """SNOW-1525: steps in four chapters, each pointing at something drawn."""
-
-    def test_eleven_steps_in_the_order_the_screen_reads(self, client: Client) -> None:
-        """18 Nov 2026: one pass over the screen, "Find your way" split.
-
-        SNOW-1597: eleven, full map's header roundel closing "move".
-        """
-        page = _tour(client)
-        # The walkthrough's two chapters come first (SNOW-1771).
-        assert page.chapters == ["panels", "controls", "read", "find", "move", "help"]
-        assert [(s["chapter"], s["title"]) for s in page.steps] == [
-            ("read", "Colour is the day’s danger"),
-            ("read", "Tap a region"),
-            ("read", "Choose the day"),
-            ("find", "Search"),
-            ("find", "Saved"),
-            ("move", "Zoom and north"),
-            ("move", "Locate me"),
-            ("move", "Layers"),
-            ("move", "3D"),
-            ("move", "Full map"),
-            ("help", "Help is always here"),
-        ]
-
-    def test_saved_sits_in_the_find_chapter(self, client: Client) -> None:
-        content = client.get(reverse("public:map")).content.decode()
-        assert '<li data-chapter="find">Find</li>' in content
-        assert 'data-chapter="saved"' not in content
-        assert 'data-chapter="yours"' not in content
-
-    def test_the_saved_step_names_all_five_kinds_with_an_icon_each(
-        self, client: Client
-    ) -> None:
-        saved = _tour(client).steps[4]
-        assert saved["action"] == "show-saved"
-        assert saved["names"] == [
-            "#favourite-add-btn",
-            "#route-add-btn",
-            "#trips-btn",
-            "#report-btn",
-            "#map-custom-download-control",
-        ]
-        for kind in ("Places", "Routes", "Trips", "Observations", "Downloads"):
-            assert kind in saved["extra"], kind
-        assert saved["icons"] == 5
-        assert "roundel" not in saved["body"] + saved["extra"]
-
-    def test_saved_falls_through_to_its_tab(self, client: Client) -> None:
-        page = _tour(client)
-        saved, help_step = page.steps[4], page.steps[10]
-        assert saved["target"].split(" | ") == [
-            "#map-saved-row",
-            "#map-saved-star",
-            "[data-app-tab='saved']",
-        ]
-        assert help_step["target"] == "#map-help-toggle"
-        tabs = {a.get("data-app-tab") for a in page.attrs if "data-app-tab" in a}
-        assert "saved" in tabs
-
-    def test_the_help_step_names_no_control_the_app_hides(self, client: Client) -> None:
-        body = _tour(client).steps[10]["body"]
-        assert body
-        assert "?" not in body
-        assert "Tap ?" not in body
-
-    def test_the_region_step_says_where_save_download_and_share_are(
-        self, client: Client
-    ) -> None:
-        body = _tour(client).steps[1]["body"]
-        assert "Open it further" not in body
-        for verb in ("Save", "Download", "Share", "“…”"):
-            assert verb in body, verb
-
-    def test_the_3d_step_says_why_it_may_be_greyed_out(self, client: Client) -> None:
-        body = _tour(client).steps[8]["body"]
-        assert "relief" in body
-        assert "greyed out" in body
-
-    def test_no_step_targets_an_element_that_is_never_drawn(
-        self, client: Client
-    ) -> None:
-        """Every id a step names renders, and none sits in the season ribbon.
-
-        The ribbon is ``display: none`` at every width (map.css), so a
-        control inside it is never on screen.
-        """
-        page = _tour(client)
-        for step in page.steps:
-            for selector in _alternatives(step["target"]):
-                if selector.startswith("#"):
-                    element_id = selector[1:]
-                    assert element_id in page.ancestors, selector
-                    assert "season-ribbon" not in page.ancestors[element_id], selector
-                else:
-                    match = re.fullmatch(r"\[([\w-]+)='([\w-]+)'\]", selector)
-                    assert match, selector
-                    name, value = match.groups()
-                    assert any(a.get(name) == value for a in page.attrs), selector
 
 
 @pytest.mark.django_db

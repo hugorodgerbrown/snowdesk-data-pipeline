@@ -1,0 +1,10 @@
+{% comment %}
+public/partials/_report_sheet_config.html — the attributes #report-sheet
+carries for static/js/report.js (SNOW-1779): attributes alone, rendered inside
+the sheet's tag by includes/_overlay_sheet.html's ``config_template``.
+{% endcomment %}
+data-report-form-url="{{ report_form_url }}"
+data-report-list-url="{{ report_list_url }}"
+data-report-eligible="{{ report_eligible|yesno:'true,false' }}"
+data-report-unverified="{{ report_unverified|yesno:'true,false' }}"
+data-signin-url="{{ report_signin_url }}"

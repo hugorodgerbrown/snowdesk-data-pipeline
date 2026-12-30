@@ -6,72 +6,42 @@
  *
  * Saved is five existing sheets — the favourites, routes, trips, report and
  * downloads sheets (window.pwaFavouritesSheet / pwaRoutesSheet /
- * pwaTripsSheet / pwaReportSheet / pwaDownloadsSheet), one at a time —
- * switched by the tabs each renders in its header
- * (includes/_saved_tabs.html). The Saved rail
- * (public/partials/_map_saved_rail.html) opens it, and the bar by
- * subject calls it for its Saved tab (static/js/phone_tabs.js).
+ * pwaTripsSheet / pwaReportSheet / pwaDownloadsSheet), one at a time. The
+ * Saved tab opens it on five named rows (static/js/phone_tabs.js), and each
+ * row opens its list here. No roundel does since SNOW-1779.
  *
- *   - EACH RAIL ROUNDEL OPENS ITS TAB (SNOW-1520). The five roundels carry
- *     `data-saved-choice`; a tap opens Saved at that tab (`openAt`), in
- *     place if Saved is open on another, and a tap on the roundel already
- *     inverted closes it. The binoculars are the one exception
- *     (SNOW-1578): a tap starts a new observation, below. This module owns
- *     those clicks: favourites.js,
- *     routes.js, report.js and map_custom_download.js bind none of their
- *     own, so no two handlers compete for one tap.
- *   - THE TAB ON SHOW OWNS A ROUNDEL (SNOW-1516). `aria-expanded` is true
- *     on the rail roundel for the Saved tab showing, and map.css inverts
- *     it. A tab switch moves it. A direct report form lights the
- *     binoculars too: it is the binoculars' sheet, though not Saved. Only
- *     this module paints the five, so they can never disagree.
- *   - A TAB SWITCHES IN PLACE. Choosing another Saved tab (`saved-tab`
- *     radios) closes one sheet as it opens its sibling in the same task, so
- *     only the content changes; `data-saved-go` does the same from a
- *     control (the Trips picker's no-routes item goes to Routes). On a
- *     phone the sibling keeps the height, half or full (SNOW-1486), through
+ *   - A LIST SWITCHES IN PLACE. `data-saved-go` (the Trips picker's
+ *     no-routes item goes to Routes) closes one sheet as it opens its
+ *     sibling in the same task, so only the content changes. On a phone the
+ *     sibling keeps the height, half or full (SNOW-1486), through
  *     window.MapSheet.handOff.
  *   - A FIRST OPEN RISES. The sheet is marked `data-tab-open` for the
  *     length of map.css's rise animation; a tab switch is not marked.
- *   - SIGNED OUT, all five tabs show (SNOW-1518): each list a visitor
- *     cannot have invites them to sign in (Trips' since SNOW-1518), and
- *     Downloads lists what the device holds. Saved
- *     reopens on the tab a visitor left it on, as it does for a reader.
+ *   - SIGNED OUT, all five lists open (SNOW-1518): each list a visitor
+ *     cannot have invites them to sign in, and Downloads lists what the
+ *     device holds.
  *   - DOWNLOADS NEEDS NO NETWORK. Its sheet reads this device
  *     (map_downloads_manager.js), and a switch to it makes no request, so
- *     the tab works offline from the cached map page.
+ *     the list works offline from the cached map page.
  *   - OPENED FROM OUTSIDE ON A TAB. `switchTo(choice)` with Saved shut
- *     opens it on that tab, rising as a roundel's open does: the layers
+ *     opens it on that list, rising: the layers
  *     menu's and the account menu's Downloads, the restore notice and
  *     ?panel=downloads all open Saved › Downloads so.
- *   - THE BINOCULARS START A NEW OBSERVATION (SNOW-1578). Not lit, a tap
- *     closes Saved if it is open and asks report.js for the form
- *     (`pwaReportSheet.openForm()`, no options): the placing step, Place
- *     pin, then the form, wherever the map is, filed for no trip. Lit, a
- *     tap closes what lit them. Saved › Observations, the reader's past
- *     observations, is reached from the Saved tabs, the tab bar's Saved and
- *     ?panel=reports. (SNOW-1515 had the binoculars open that list; this
- *     reverses it.)
- *   - A DIRECT REPORT FORM IS NOT SAVED. The binoculars, the hold bar's
- *     Report and a region's "Add observation" open the report form
- *     straight in the report sheet (report.js), marking it
- *     `data-report-direct`; that sheet is not Saved › Observations until
- *     Saved opens it (the binoculars light over it all the same, and a tap
- *     on them closes it).
+ *   - A DIRECT REPORT FORM IS NOT SAVED. The hold bar's Report and a
+ *     region's "Add observation" open the report form straight in the
+ *     report sheet (report.js), marking it `data-report-direct`; that sheet
+ *     is not Saved › Observations until Saved opens it.
  *   - The five sheets' `hidden` attribute is watched, so however a sheet
- *     opens or closes (its ×, Escape, a row handing off to the map) the
- *     roundels follow, and `snowdesk:saved-panel-change` tells the tab bar
+ *     opens or closes (its ×, Escape, a row handing off to the map)
+ *     `snowdesk:saved-panel-change` tells the tab bar
  *     (on every change, a sheet opened and shut in one task included).
  *   - A TAB SWITCH NEVER SHRINKS THE SHEET (Hugo, 18 Nov 2026). The
  *     tallest height Saved has stood at since it opened is the next tab's
  *     `min-height`, so a shorter list leaves empty card below it. Closing
  *     Saved, a drag, a step of the handle or a change of width lets it go;
  *     a change of height alone caps it again to the sheet's max-height.
- *   - THE TITLE NAMES THE TAB (Hugo, 18 Nov 2026). The five tabs are icons
- *     alone and the sheet's title reads "Saved – Places", server-rendered
- *     in each sheet's header, so nothing here measures the row. It used to
- *     hide the checked tab's name when the row was short of room
- *     (SNOW-1518), which dropped it on two tabs only.
+ *   - THE TITLE NAMES THE LIST (Hugo, 18 Nov 2026): "Saved – Places",
+ *     server-rendered in each sheet's header.
  *
  * Loads after the five sheet controllers and before phone_tabs.js
  * (static/js/bundles/map_surfaces.txt). Every controller is read when it
@@ -102,19 +72,6 @@
     return document.getElementById(SAVED_SHEET_IDS[choice]);
   }).filter(Boolean);
   if (!sheets.length) return;
-
-  /**
-   * The rail's roundels (SNOW-1520), one per Saved tab, each naming its
-   * choice in `data-saved-choice`. Read when painted, so a rail rendered
-   * after this module (a test fixture) is still found.
-   *
-   * @returns {Array<HTMLElement>}
-   */
-  function roundels() {
-    return /** @type {Array<HTMLElement>} */ (
-      Array.prototype.slice.call(document.querySelectorAll('[data-saved-choice]'))
-    );
-  }
 
   /**
    * The controller behind one Saved choice, or null where the map does not
@@ -223,12 +180,6 @@
     });
   }
 
-  /** Open Saved on the remembered tab, or close it: the tab bar's Saved. */
-  function toggle() {
-    if (isOpen()) close();
-    else open();
-  }
-
   /**
    * Open Saved at `choice` (SNOW-1520): from shut, rising, at once; open on
    * another tab, in place (`switchTo`). On show already: nothing.
@@ -246,46 +197,6 @@
   }
 
   /**
-   * What a tap on a rail roundel does: open Saved at its tab, or, on the
-   * roundel already inverted, close what it lit — the Saved tab, or the
-   * direct report form the binoculars light. The binoculars, not lit,
-   * start a new observation instead (SNOW-1578): `newObservation`.
-   *
-   * @param {SavedChoice} choice
-   */
-  function tapRoundel(choice) {
-    if (litChoice() !== choice) {
-      if (choice === 'observations') newObservation();
-      else openAt(choice);
-      return;
-    }
-    if (isOpen()) {
-      close();
-      return;
-    }
-    var controller = controllerFor(choice);
-    if (controller) controller.close();
-  }
-
-  /**
-   * The binoculars' tap (SNOW-1578): the new-observation form, through
-   * report.js's placing step (`pwaReportSheet.openForm()`, no trip), from
-   * wherever the map is. Saved, open on another tab, closes first. The
-   * form is asked for after this click's own dispatch, as `switchTo`
-   * opens a tab: the placing bar is a map overlay of its own, and opened
-   * mid-click it would read the roundel's tap as one outside it and shut.
-   * A reader who cannot report gets the gate, which `openForm` paints.
-   */
-  function newObservation() {
-    var report = window.pwaReportSheet;
-    if (!report || typeof report.openForm !== 'function') return;
-    close();
-    window.setTimeout(function () {
-      report.openForm();
-    }, 0);
-  }
-
-  /**
    * Show another Saved tab in the box the current one is in, or, with
    * Saved shut, open it on that tab.
    *
@@ -298,7 +209,7 @@
     remember(choice);
     // After this event's own dispatch: the sheet the tab sits in is about
     // to be emptied, and nothing else should read it mid-change. An opener
-    // outside Saved (the frame roundel, a menu row) has finished its click
+    // outside Saved (a menu row) has finished its click
     // by then too, so no sheet reads that click as one outside it.
     window.setTimeout(function () {
       if (!from) {
@@ -414,12 +325,6 @@
     return typeof value === 'string' && CHOICES.indexOf(/** @type {SavedChoice} */ (value)) !== -1;
   }
 
-  document.addEventListener('change', function (event) {
-    var input = event.target;
-    if (!(input instanceof HTMLInputElement) || input.name !== 'saved-tab') return;
-    if (isChoice(input.value)) switchTo(input.value);
-  });
-
   document.addEventListener('click', function (event) {
     var target = event.target instanceof Element ? event.target : null;
     var go = target ? target.closest('[data-saved-go]') : null;
@@ -428,46 +333,13 @@
     if (isChoice(choice)) switchTo(choice);
   });
 
-  // On each roundel rather than the document, as the star's was: it runs
-  // before MapSheet's click-outside listeners, which read a rail roundel as
-  // one of every Saved sheet's triggers (map_sheet.js, SAVED_ROUNDELS).
-  roundels().forEach(function (roundel) {
-    roundel.addEventListener('click', function () {
-      var choice = roundel.getAttribute('data-saved-choice');
-      if (isChoice(choice)) tapRoundel(choice);
-    });
-  });
-
   // ---------------------------------------------------------------------
-  // The roundels, and the tab bar, follow the sheets however they change.
+  // The tab bar follows the sheets however they change.
   // ---------------------------------------------------------------------
 
-  /**
-   * The choice whose roundel is lit, or null: the Saved tab on show, or
-   * the binoculars over a direct report form.
-   *
-   * @returns {SavedChoice|null}
-   */
-  function litChoice() {
-    var choice = current();
-    if (choice) return choice;
-    var report = controllerFor('observations');
-    if (report && report.isOpen()) return 'observations';
-    return null;
-  }
-
-  /**
-   * Paint `aria-expanded` on the rail's five roundels, true on the one
-   * whose panel is open, and tell the tab bar the sheets changed.
-   */
+  /** Tell the tab bar the sheets changed. */
   function paint() {
-    var openNow = isOpen();
-    var lit = litChoice();
-    roundels().forEach(function (roundel) {
-      var choice = roundel.getAttribute('data-saved-choice');
-      roundel.setAttribute('aria-expanded', choice === lit ? 'true' : 'false');
-    });
-    document.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: { open: openNow } }));
+    document.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: { open: isOpen() } }));
   }
 
   if (typeof MutationObserver === 'function') {
@@ -488,7 +360,6 @@
     open: open,
     close: close,
     isOpen: isOpen,
-    toggle: toggle,
     switchTo: switchTo,
     openAt: openAt,
   });

@@ -154,9 +154,8 @@
     return open.some((name) => name !== OVERLAY_NAME);
   };
 
-  /** Whether a tour, help mode or a walkthrough is running. */
+  /** Whether a tour or a walkthrough is running. */
   const tourRunning = () => {
-    if (document.documentElement.hasAttribute('data-map-help-mode')) return true;
     return TOUR_IDS.some((id) => {
       const el = document.getElementById(id);
       return Boolean(el && !el.hidden);

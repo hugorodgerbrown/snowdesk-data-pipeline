@@ -420,17 +420,6 @@ map_region_panel.js
 # the snowdesk:scrub-to listener it dispatches into.
 map_calendar.js
 
-# SNOW-658: the four overlay roundels' shared "my overlay is on the
-# map" state (data-overlay-shown, and the aria-label composed from it;
-# no visual marker). Reads window.pwaDownloadedOverlay /
-# pwaFavouritesOverlay / pwaCommunityReportsOverlay / pwaRoutesOverlay,
-# which map.js
-# publishes at parse time — hence AFTER the bundle. Deliberately
-# outside the bundle's contiguous run (it is not a bundle member: no
-# bundle module reads it), which is what
-# tests/map/test_map_script_order.py asks of a tag placed here.
-map_roundel_overlay_state.js
-
 # SNOW-1195: the date row's day steps and the scrubber's keys.
 # Dispatches into map_scrubber.js's
 # scrub-to and reads getSeasonRatings / COUNTRY_STATE, so after the
@@ -549,12 +538,7 @@ map_scrubber_reveal.js
 # SNOW-457: map help / coachmark tour
 map_help.js
 
-# SNOW-1119: help mode on the "?" roundel. Its "Tour" button asks
-# map_help.js for the tour, so it loads after it.
-map_help_mode.js
-
-# SNOW-1230: the "?" roundel's menu. Help mode hands it the roundel's
-# press while help mode is off, so it loads after it.
+# SNOW-1230: the "?" roundel's menu.
 map_help_menu.js
 
 # SNOW-920: "Showing 18 Oct · Reload" when a cache-served page's own

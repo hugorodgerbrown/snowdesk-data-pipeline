@@ -26,7 +26,7 @@ document order:
 
 Context expected:
   (No context keys are required here; report.js reads data-* attributes
-  from #report-btn which is rendered by _map_saved_rail.html.)
+  from #report-sheet itself, _report_sheet_config.html.)
 {% endcomment %}
 {# Sheet container — hidden until report.js opens it. SNOW-486:         #}
 {# delegated to the shared sheet primitive (includes/_overlay_sheet.html). #}
@@ -39,7 +39,7 @@ Context expected:
 {# SNOW-1481: a Saved sheet, docked left like the other three; the form #}
 {# (report.js) opens in the same place. SNOW-1486: the phone card at    #}
 {# half or full; the form (data-sheet-fit) fits.                        #}
-{% include "includes/_overlay_sheet.html" with id="report-sheet" aria_label=report_sheet_aria_label scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
+{% include "includes/_overlay_sheet.html" with id="report-sheet" aria_label=report_sheet_aria_label scroll_body=True side="left" detents="peek,half,full" initial="half" card=True config_template="public/partials/_report_sheet_config.html" %}
 {# SNOW-658: the panel the roundel now opens — the user's own reports, a CTA #}
 {# to add another, and a "Show on the map" switch bound to the layers menu's   #}
 {# "Field observations" row. Cloned by report.js on every open; the           #}

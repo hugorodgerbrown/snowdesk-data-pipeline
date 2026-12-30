@@ -39,13 +39,7 @@ const LIST_URL = '/routes/partials/list/?variant=map';
 const UUID = '11111111-2222-3333-4444-555555555555';
 
 document.body.innerHTML = `
-  <button id="route-add-btn" data-saved-choice="routes"
-          data-routes-eligible="true"
-          data-signin-url="/sign-in/"
-          data-route-create-url="/routes/partials/create/"
-          data-route-list-url="${LIST_URL}"
-          data-route-rename-url-template="/routes/partials/__UUID__/rename/"></button>
-  <div id="route-sheet" hidden></div>
+  <div id="route-sheet" data-routes-eligible="true" data-signin-url="/sign-in/" data-route-create-url="/routes/partials/create/" data-route-list-url="${LIST_URL}" data-route-rename-url-template="/routes/partials/__UUID__/rename/" hidden></div>
   <template id="route-list-template">
     <div>
       <div data-routes-rows><p>Loading your routes…</p></div>
@@ -65,10 +59,7 @@ document.body.innerHTML = `
 globalThis.htmx = { ajax: vi.fn(() => Promise.resolve()), process: vi.fn() };
 
 await import('../../static/js/routes.js');
-// SNOW-1520: the roundel's tap is Saved's (window.pwaSavedPanel.openAt).
-await import('../../static/js/saved_panel.js');
-
-const btn = document.getElementById('route-add-btn');
+const openPanel = () => window.pwaRoutesSheet.open();
 const sheet = document.getElementById('route-sheet');
 
 /** Open the panel and put one renameable row inside it.
@@ -81,7 +72,7 @@ const sheet = document.getElementById('route-sheet');
  * @returns {HTMLElement} The row.
  */
 function openPanelWithRow() {
-  btn.click();
+  openPanel();
   const rows = sheet.querySelector('[data-routes-rows]');
   rows.innerHTML = `
     <ul><li id="route-${UUID}" data-row-renameable>

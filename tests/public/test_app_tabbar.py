@@ -200,15 +200,15 @@ class TestOnTheMap:
         assert bar.count("data-app-tab-layers-on") == 5
         assert "aria-current" not in bar
 
-    def test_each_tab_button_carries_an_id_for_help_mode(self, client: Client) -> None:
-        """SNOW-1525: help mode names a control by its id, so each tab has one."""
+    def test_each_tab_button_carries_an_id(self, client: Client) -> None:
+        """SNOW-1525: a tab is named by its id."""
         bar = _bar(client.get(reverse("public:map")).content.decode())
 
         ids = re.findall(r'<button\b[^>]*\bid="([\w-]+)"[^>]*data-app-tab="(\w+)"', bar)
         assert ids == [(f"phone-tab-{tab}", tab) for tab in TABS]
 
     def test_off_the_map_the_links_carry_no_ids(self, client: Client) -> None:
-        """There is no help mode off the map, and nothing else reads them."""
+        """Nothing off the map reads them."""
         bar = _bar(client.get(reverse("public:resorts")).content.decode())
 
         assert 'id="phone-tab-' not in bar
@@ -278,85 +278,21 @@ class TestOnTheMap:
         footer = content[content.index('data-testid="site-footer"') :]
         assert f'href="{reverse("public:help")}"' in footer
 
-    def test_each_saved_sheet_carries_the_five_tabs_on_its_own(
+    def test_each_saved_sheets_title_names_its_list(self, client: Client) -> None:
+        """Hugo, 18 Nov 2026: "Saved – Places"; no icon tabs since SNOW-1779."""
+        client.force_login(UserFactory.create())
+
+        content = client.get(reverse("public:map")).content.decode()
+
+        for current, template_id in SAVED_SHEETS.items():
+            body = _template(content, template_id)
+            assert re.search(rf">\s*Saved – {current.title()}\s*<", body), current
+            assert "data-saved-tab-row" in body, current
+        assert 'name="saved-tab"' not in content
+
+    def test_the_header_is_saved_over_the_way_back_and_plus(
         self, client: Client
     ) -> None:
-        client.force_login(UserFactory.create())
-
-        content = client.get(reverse("public:map")).content.decode()
-
-        for current, template_id in SAVED_SHEETS.items():
-            body = _template(content, template_id)
-            [row] = re.findall(
-                r"<fieldset[^>]*data-saved-tabs.*?</fieldset>", body, re.S
-            )
-            # SNOW-1481: on every screen, not only in the app.
-            assert "app-only" not in row, current
-            values = re.findall(r'name="saved-tab"\s+value="(\w+)"', row)
-            assert values == FIVE_TABS
-            checked = re.findall(r'value="(\w+)"\s+class="peer sr-only"\s+checked', row)
-            assert checked == [current]
-
-    def test_the_tabs_are_icons_and_the_title_names_the_tab(
-        self, client: Client
-    ) -> None:
-        """Every tab's name is `sr-only`; the title says which is on show.
-
-        Hugo, 18 Nov 2026: the checked tab used to show its name and hide
-        it again on a row short of room (SNOW-1518), so Observations and
-        Downloads lost theirs. Now every tab is its icon, each name is the
-        radio's accessible name, and the sheet's title reads "Saved – Places".
-        """
-        client.force_login(UserFactory.create())
-
-        content = client.get(reverse("public:map")).content.decode()
-
-        titles = {
-            "places": "Places",
-            "routes": "Routes",
-            "trips": "Trips",
-            "observations": "Observations",
-            "downloads": "Downloads",
-        }
-        for current, template_id in SAVED_SHEETS.items():
-            body = _template(content, template_id)
-            [row] = re.findall(
-                r"<fieldset[^>]*data-saved-tabs.*?</fieldset>", body, re.S
-            )
-            names = re.findall(
-                r'<span class="([^"]*)" data-segmented-label>[^<]+</span>', row
-            )
-            assert names == ["sr-only"] * 5, current
-            assert "not-sr-only" not in row, current
-            assert re.search(
-                rf">\s*Saved – {titles[current]}\s*<", body.split(row)[0]
-            ), current
-
-    def test_every_tab_keeps_its_name_for_a_screen_reader(self, client: Client) -> None:
-        """Each of the five options carries its name, hidden but read out."""
-        client.force_login(UserFactory.create())
-
-        content = client.get(reverse("public:map")).content.decode()
-
-        for current, template_id in SAVED_SHEETS.items():
-            body = _template(content, template_id)
-            [row] = re.findall(
-                r"<fieldset[^>]*data-saved-tabs.*?</fieldset>", body, re.S
-            )
-            assert row.count("data-saved-tabs-track") == 1, current
-            assert row.count("data-segmented-label") == 5, current
-
-    def test_a_signed_out_reader_gets_all_five_tabs(self, client: Client) -> None:
-        """SNOW-1518: a visitor sees Places to Downloads, Trips included."""
-        content = client.get(reverse("public:map")).content.decode()
-
-        rows = re.findall(r"<fieldset[^>]*data-saved-tabs.*?</fieldset>", content, re.S)
-        assert len(rows) == len(SAVED_SHEETS)
-        for row in rows:
-            values = re.findall(r'name="saved-tab"\s+value="(\w+)"', row)
-            assert values == FIVE_TABS
-
-    def test_the_header_is_saved_over_the_tabs_and_plus(self, client: Client) -> None:
         """Context line and section label hidden; the star, "Saved" and × shown.
 
         SNOW-1518: one header on every screen and in the app, the star and
@@ -523,8 +459,6 @@ class TestOnTheMap:
             "map_downloads_manager.js",
         ):
             assert scripts.index(sheet_script) < saved
-        # SNOW-1520: the rail's flyout sits between, after the Saved it asks.
-        assert scripts.index("saved_flyout.js") == saved + 1
         assert saved < scripts.index("phone_tabs.js")
         # SNOW-1754: the core before the bar that reads it.
         assert scripts.index("phone_tabs_core.js") < scripts.index("phone_tabs.js")
@@ -683,14 +617,6 @@ class TestTheGate:
         assert "75dvh" not in gated
         assert "50dvh" not in gated
 
-    def test_the_icon_tabs_go_only_where_saved_has_rows(self) -> None:
-        """SNOW-1752: they stay wherever the five panels are not in use."""
-        rule = re.compile(
-            r"([^{}]*:has\(> \[data-saved-tabs\]\)[^{}]*)\{\s*display: none;"
-        )
-        (selector,) = rule.findall(self.map_css)
-        assert ":root[data-subject-nav] [data-saved-tab-row]" in selector
-
     def _phone_blocks(self) -> list[str]:
         """Return the body of every phone-width block in map.css."""
         query = "@media (max-width: 639.98px) {"
@@ -791,20 +717,12 @@ class TestTheGate:
         assert "top: auto;" not in gated
 
     def test_a_first_open_rises_on_every_screen(self) -> None:
-        """The star's open rises as the app's Saved tab does (SNOW-1481)."""
+        """Opened from anywhere, Saved rises as its tab's does (SNOW-1481)."""
         outside = self.map_css.replace(_gated_blocks(self.map_css), "")
         assert re.search(
             r"^\[data-tab-open\] \{\s*animation: app-tab-panel-rise", outside, re.M
         )
         assert "[data-tab-open] {" not in _gated_blocks(self.map_css)
-
-    def test_the_star_inverts_rather_than_fills_while_saved_is_open(self) -> None:
-        """SNOW-1516 dropped SNOW-1481's filled star: the open roundel inverts."""
-        assert "map-saved-star--filled" not in self.map_css
-        assert re.search(
-            r":is\([^)]*#favourite-add-btn[^)]*\)\[aria-expanded=\"true\"\] \{",
-            self.map_css,
-        )
 
     def test_a_tab_panels_list_runs_down_to_its_foot(self) -> None:
         """No gap and blank card under a long list (SNOW-1479).
@@ -884,8 +802,6 @@ class TestTheGate:
     def test_the_map_hides_its_roundels_only_under_the_gate(self) -> None:
         gated = _gated_blocks(self.map_css)
         assert "#map-today-panel-toggle" in gated
-        # SNOW-1520: the Saved rail, which the Saved tab replaces.
-        assert "#map-saved-rail" in gated
         assert "--app-tabbar-h" in gated
 
     def test_the_map_key_keeps_no_right_hand_corner_in_the_app(self) -> None:
@@ -930,8 +846,7 @@ class TestTheGateBySubject:
             "#map-legend-toggle",
         ):
             assert not [s for s in hidden if roundel in s]
-        # The Saved and Avalanche tabs open what they opened (SNOW-1751).
-        assert "#map-saved-rail" in hidden
+        # The Avalanche tab opens what it opened (SNOW-1751).
         assert "#map-today-panel-toggle" in hidden
 
     def test_what_the_panels_replace_goes_on_any_screen(self) -> None:
@@ -940,7 +855,6 @@ class TestTheGateBySubject:
         block = self.map_source[start : self.map_source.index("@media", start)]
         hidden = self._hidden(block)
         for control in (
-            "#map-saved-rail",
             "#map-today-panel-toggle",
             "#map-conditions-switch",
             "[data-map-conditions-group]",

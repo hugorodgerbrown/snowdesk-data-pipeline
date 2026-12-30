@@ -24,13 +24,7 @@ const SUBMIT_URL = '/partials/report/submit/';
 const TRIP = '11111111-2222-3333-4444-555555555555';
 
 document.body.innerHTML = `
-  <button id="report-btn" data-saved-choice="observations"
-          data-report-eligible="true"
-          data-report-unverified="false"
-          data-signin-url="/sign-in/"
-          data-report-list-url="/partials/report/list/"
-          data-report-form-url="${FORM_URL}"></button>
-  <div id="report-sheet" hidden></div>
+  <div id="report-sheet" data-report-eligible="true" data-report-unverified="false" data-signin-url="/sign-in/" data-report-list-url="/partials/report/list/" data-report-form-url="${FORM_URL}" hidden></div>
   <template id="report-confirmation-template"><p>Thank you for your report!</p></template>
   <div id="map-sheet-toast" class="hidden"><span data-toast-body></span></div>
 `;

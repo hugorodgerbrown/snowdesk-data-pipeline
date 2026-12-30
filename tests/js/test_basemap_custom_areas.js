@@ -190,9 +190,8 @@ function buildFixture() {
          data-season-end="2026-05-31"></div>
     <!-- SNOW-645: mapCustomDownloadControlInit's own guard clause requires
          every one of these to bind at all (map_custom_download.js:150) —
-         without them the roundel below (the "the custom roundel stays
-         monochrome" describe block) has nothing to render onto. -->
-    <button id="map-custom-download-control" data-saved-choice="downloads" type="button"></button>
+         without them the framing bridge is never published. -->
+    <div id="map-downloads-sheet"></div>
     <div id="map-frame-overlay" hidden>
       <div id="map-frame-instruction"></div>
       <div id="map-frame-area">
@@ -644,65 +643,10 @@ describe('renaming a custom area', () => {
   });
 });
 
-describe('the custom roundel describes nothing about what is downloaded', () => {
-  // This roundel has twice been given a state derived from storage, and
-  // both are gone. SNOW-645 removed the PAINT: three attempts at a fill (an
-  // active-basemap colour, a flat neutral, a theme-inverting neutral) each
-  // fixed the previous complaint and re-created it in a new shape, because
-  // a panel opener describing its own contents was the problem, not which
-  // colour it used. SNOW-658 removed the remaining ATTRIBUTE,
-  // `data-download-state="idle|done"` ("this device holds at least one
-  // downloaded area") — the roundel now carries `data-overlay-shown`, which
-  // means what it means on the other two overlay roundels, and one roundel
-  // cannot carry two states and still be readable.
-  //
-  // So this block asserts the ABSENCE, in the presence of real records and
-  // across a basemap switch: no probe, no key, no download state.
-
-  function customControl() {
-    return document.getElementById('map-custom-download-control');
-  }
-
-  it('carries no download state and no basemap key, with an area on disk', async () => {
-    installDbStub({
-      'basemap.customAreas': [
-        {
-          id: 'custom-a1',
-          ordinal: 1,
-          bbox: [1, 2, 3, 4],
-          bytes: 5 * MB,
-          basemapKey: 'swisstopo_winter',
-          savedAt: '2026-08-01T00:00:00.000Z',
-        },
-      ],
-    });
-    // Whatever a boot probe would have settled by now, it has had the time.
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(customControl().dataset.basemapKey).toBeUndefined();
-    expect(customControl().dataset.downloadState).toBeUndefined();
-  });
-
-  it('does not react to a basemap switch — the regression test for the reported bug', async () => {
-    // SNOW-634 dropped this control's snowdesk:basemap-changed listener; a
-    // later SNOW-645 pass reinstated it to track the colour; it is gone for
-    // good, and so is everything it kept in sync. A switch fires the same
-    // event; the roundel's dataset must simply not react to it.
-    installDbStub({});
-    switchBasemap('swisstopo_winter');
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(customControl().dataset.basemapKey).toBeUndefined();
-    expect(customControl().dataset.downloadState).toBeUndefined();
-  });
-
-  it('exposes framing only — no refresh for a state it no longer has', () => {
-    // SNOW-658 removed `refresh`, which existed to settle a roundel state
-    // this control no longer carries. SNOW-749 added `openFramingAt`, the
-    // Manage downloads sheet's "Download here" entry point for an area on
-    // the account that this device does not hold; SNOW-1136 replaced it
-    // with `restoreArea`, which restores the stored area instead of
-    // framing a new one. `refresh` staying absent is the assertion.
+describe('the framing bridge', () => {
+  it('exposes framing and restoring, and nothing else', () => {
+    // SNOW-1136's `restoreArea` restores a stored area this device does not
+    // hold, instead of framing a new one.
     expect(Object.keys(window.pwaCustomAreaDownload)).toEqual([
       'openFraming',
       'restoreArea',

@@ -485,11 +485,6 @@ const MAP_STRINGS = self.pwaStrings.read('map-strings-template', {
   // SNOW-1608: a listed place's row — its kind word and its group.
   'search-type-place': 'Village',
   'search-group-places': 'Places',
-  // SNOW-658 removed 'custom-control-idle'/'custom-control-done' — the
-  // custom-area roundel's two labels for a state it no longer has (see
-  // map_custom_download.js's header). Its label is server-rendered now,
-  // and the one thing that varies is composed onto it by
-  // map_roundel_overlay_state.js from its own strings template.
   // SNOW-635: an unrenamed custom area's default display name, filled in
   // by basemapDownloadedAreas() itself — see that function's own comment.
   'default-custom-name': 'Custom area %(n)s',

@@ -4,11 +4,9 @@ tests/map/test_routes_surface.py — the map's routes surface (SNOW-686).
 The routes panel sat behind the ``routes`` waffle flag until SNOW-724
 retired it. Two things stayed worth asserting after the gate went:
 
-  1. The roundel in ``public/partials/_map_embed.html`` and the surface
-     include in ``public/home.html`` arrive together — a half-removed gate
-     would leave either a roundel that opens nothing or a sheet nothing
-     opens. A guest's list is on their device (SNOW-1761), so the page
-     ships its row template and the store's addresses instead of a list.
+  1. The sheet, its script and its row template arrive together. A guest's
+     list is on their device (SNOW-1761), so the page ships its row
+     template and the store's addresses instead of a list.
 
   2. ``routes.js`` stays OUTSIDE the map bundle's contiguous run.
      ``tests/map/test_map_script_order.py`` exercises the homepage as an
@@ -71,10 +69,10 @@ def _home(client: Client) -> str:
 
 @pytest.mark.django_db
 class TestRoutesSurfaceRenders:
-    """The roundel and the sheet ship together, for every visitor."""
+    """The sheet and its script ship together, for every visitor."""
 
     def test_everything_renders_for_an_anonymous_visitor(self, client: Client) -> None:
-        """SNOW-724: the roundel, the sheet and the script are all present.
+        """SNOW-724: the sheet and the script are both present.
 
         The inverse of the assertion this test replaced, which pinned the
         flag-off state. An anonymous visitor now gets the whole surface;
@@ -82,12 +80,11 @@ class TestRoutesSurfaceRenders:
         """
         body = _home(client)
 
-        assert 'id="route-add-btn"' in body
         assert 'id="route-sheet"' in body
         assert "js/routes.js" in body
 
-    def test_the_roundel_carries_its_attributes(self, client: Client) -> None:
-        """The roundel carries every attribute routes.js reads off it.
+    def test_the_sheet_carries_its_attributes(self, client: Client) -> None:
+        """The sheet carries every attribute routes.js reads off it.
 
         These five are the module's whole input — it reads nothing else from
         the page — so a renamed or dropped attribute silently disables the
@@ -97,7 +94,7 @@ class TestRoutesSurfaceRenders:
 
         body = _home(client)
 
-        assert 'id="route-add-btn"' in body
+        assert 'id="route-sheet"' in body
         assert 'data-routes-eligible="true"' in body
         assert 'data-route-create-url="/routes/partials/create/"' in body
         assert 'data-route-list-url="/routes/partials/list/"' in body
@@ -120,13 +117,12 @@ class TestRoutesSurfaceRenders:
     def test_an_anonymous_visitor_is_not_eligible(self, client: Client) -> None:
         """Rendered does not imply eligible.
 
-        The roundel still renders — the affordance is discoverable rather
-        than appearing on sign-in — but routes.js reads ``false`` here and
+        The sheet still renders, but routes.js reads ``false`` here and
         shows its sign-in CTA instead of a list.
         """
         body = _home(client)
 
-        assert 'id="route-add-btn"' in body
+        assert 'id="route-sheet"' in body
         assert 'data-routes-eligible="false"' in body
 
     def test_the_routes_layer_is_switched_from_the_layers_menu(
@@ -196,7 +192,7 @@ class TestUploadCards:
         assert 'data-action="dismiss"' in card
 
     def test_the_trip_rename_url_is_on_the_page(self, client: Client) -> None:
-        """routes.js reads trips:rename off the roundel, by the zero uuid."""
+        """routes.js reads trips:rename off the sheet, by the zero uuid."""
         client.force_login(UserFactory.create())
 
         body = _home(client)

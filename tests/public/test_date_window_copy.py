@@ -42,7 +42,6 @@ REPO_ROOT = Path(settings.BASE_DIR)
 # Every template whose copy SNOW-1431 rewrote.
 TOUCHED_TEMPLATES: tuple[str, ...] = (
     "apps/map/templates/public/partials/_map_embed.html",
-    "apps/map/templates/public/partials/_map_help_mode.html",
     "apps/map/templates/public/partials/_map_calendar.html",
     "apps/map/templates/public/partials/_season_scrubber_controls.html",
     "apps/map/templates/public/partials/_season_ribbon.html",
@@ -111,8 +110,6 @@ def test_the_new_strings_render() -> None:
         "Stop timelapse",
         "Skip to start",
         "Skip to end",
-        "Tap the date for a calendar, coloured by the selected region’s danger.",
-        "Step through the days, or press play to watch the danger change.",
         'aria-label="Danger ribbon"',
     ):
         assert text in map_page, text

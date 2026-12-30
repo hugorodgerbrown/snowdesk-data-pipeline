@@ -167,13 +167,11 @@ _CLASS_RE = re.compile(r"""class=(?:"([^"]*)"|'([^']*)')""")
 # ×'s own -12px trim. None makes the chrome a different chrome.
 _PLACEMENT_TOKENS = frozenset({"app-hidden", "hidden", "-mt-3", "-mr-3"})
 
-# SNOW-1479: the Saved tabs and the + roundel a Saved panel's header carries
-# (on every screen since SNOW-1481). Taken out of a panel's body before it
+# SNOW-1479: the + roundel a Saved panel's header carries. Taken out of a panel's body before it
 # is read, so these guards check the skeleton the panels share: its own
 # glyph, one add control, the five parts in order.
 _APP_ONLY_HEADER_RE = re.compile(
-    r"<fieldset[^>]*data-saved-tabs.*?</fieldset>"
-    r"|<button(?:(?!</button>).)*?data-testid=\"saved-add-roundel\".*?</button>",
+    r"<button(?:(?!</button>).)*?data-testid=\"saved-add-roundel\".*?</button>",
     re.S,
 )
 
@@ -672,16 +670,16 @@ class TestSavedOnEveryScreen:
     """SNOW-1481: Saved is one panel on every screen, not the app's alone."""
 
     @pytest.mark.parametrize("template_id", SAVED_LIST_TEMPLATES)
-    def test_the_tabs_and_plus_are_not_app_only(
+    def test_the_back_row_and_plus_are_not_app_only(
         self, signed_in_home_html: str, template_id: str
     ) -> None:
-        """The tabs and the header's + draw on a desktop and a phone browser."""
+        """The way back and the header's + draw on a desktop and a phone browser."""
         opener = f'<template id="{template_id}">'
         start = signed_in_home_html.index(opener)
         body = signed_in_home_html[
             start : signed_in_home_html.index("</template>", start)
         ]
-        assert "data-saved-tabs" in body
+        assert "data-saved-tab-row" in body
         assert "app-only" not in body
 
     @pytest.mark.parametrize("template_id", SAVED_LIST_TEMPLATES)
@@ -722,10 +720,10 @@ class TestSavedOnEveryScreen:
         assert "sm:hidden" in handle.group(0)
 
     @pytest.mark.parametrize("template_id", SAVED_LIST_TEMPLATES)
-    def test_the_header_is_star_saved_and_close_over_the_tabs_and_plus(
+    def test_the_header_is_star_saved_and_close_over_the_way_back_and_plus(
         self, signed_in_home_html: str, template_id: str
     ) -> None:
-        """SNOW-1518: the star, "Saved" and × on one row, the tabs and + below.
+        """SNOW-1518: the star, "Saved" and × on one row, the way back and + below.
 
         One layout on every screen: nothing in the header is `sm:hidden`,
         and no grid swaps the rows from `sm` as SNOW-1486's did. The header
@@ -736,7 +734,7 @@ class TestSavedOnEveryScreen:
         assert header, template_id
         assert "flex-col" in header.group(1)
         head = body[header.start() :]
-        assert "sm:hidden" not in head[: head.index("</fieldset>")]
+        assert "sm:hidden" not in head[: head.index("data-panel-back-slot")]
         assert "grid-template-areas" not in body
         star = head.index("12 2 15.09 8.26")
         title = re.search(
@@ -745,12 +743,12 @@ class TestSavedOnEveryScreen:
         assert title, template_id
         close = head.index('data-action="dismiss"')
         row = head.index("data-saved-tab-row")
-        assert star < title.start() < close < row < head.index("data-saved-tabs")
-        # The + sits right of the tabs, on their row.
+        assert star < title.start() < close < row < head.index("data-panel-back-slot")
+        # The + sits at the right of that row.
         plus = re.search(
             r"saved-add-roundel|trip-route-picker-trigger|route-add-menu-trigger", head
         )
-        assert plus and head.index("data-saved-tabs") < plus.start()
+        assert plus and head.index("data-panel-back-slot") < plus.start()
 
     def test_the_saved_header_draws_the_star_at_the_panels_size(
         self, signed_in_home_html: str
@@ -771,17 +769,17 @@ class TestSavedOnEveryScreen:
         """Answer 1 (Hugo): on Downloads the + frames an area, the "…" beside it."""
         body = _saved_body(signed_in_home_html, "map-downloads-body-template")
         row = body[body.index("data-saved-tab-row") :]
-        tabs = row.index("data-saved-tabs")
+        back = row.index("data-panel-back-slot")
         plus = re.search(r"<button[^>]*data-panel-add[^>]*>", row, re.S)
         assert plus and 'data-testid="saved-add-roundel"' in plus.group(0)
         assert 'aria-label="Download an area"' in plus.group(0)
         menu = row.index('id="downloads-header-menu-trigger"')
-        assert tabs < plus.start() < menu
+        assert back < plus.start() < menu
         assert row.index("data-downloads-copy-report") > menu
 
 
 def _saved_body(html: str, template_id: str) -> str:
-    """Return the raw body of a Saved ``<template>``, tabs and all.
+    """Return the raw body of a Saved ``<template>``, header and all.
 
     Args:
         html: The rendered map page.

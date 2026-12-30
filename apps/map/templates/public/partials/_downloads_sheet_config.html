@@ -1,0 +1,12 @@
+{% comment %}
+public/partials/_downloads_sheet_config.html — the attributes #map-downloads-sheet
+carries for every download module (SNOW-749, SNOW-1779): attributes alone,
+rendered inside the sheet's tag by includes/_overlay_sheet.html's
+``config_template``.
+{% endcomment %}
+data-downloads-eligible="{{ downloads_eligible|yesno:'true,false' }}"
+data-signin-url="{{ downloads_signin_url }}"
+data-download-sync-url="{{ download_sync_url }}"
+data-download-areas-url="{{ download_areas_url }}"
+data-download-rename-url-template="{{ download_rename_url_template }}"
+data-download-forget-url-template="{{ download_forget_url_template }}"

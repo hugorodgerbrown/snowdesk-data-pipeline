@@ -92,7 +92,6 @@ from apps.design_system._component_fixtures import (
     MAP_LINE_KEY_VARIANTS,
     MAP_OVERLAY_TOGGLE_VARIANTS,
     MAP_RELIEF_TUNING_PANEL_VARIANTS,
-    MAP_SAVED_RAIL_VARIANTS,
     MAP_VIEW_TOGGLE_VARIANTS,
     MAP_ZOOM_CONTROL_VARIANTS,
     META_CELL_VARIANTS,
@@ -147,7 +146,6 @@ from apps.design_system._component_fixtures import (
     ROW_DISCLOSURE_VARIANTS,
     RUN_STRIP_VARIANTS,
     SAVED_ADD_ROUNDEL_VARIANTS,
-    SAVED_TABS_VARIANTS,
     SCAN_BODY_VARIANTS,
     SEASON_SCRUBBER_VARIANTS,
     SEGMENTED_OPTION_VARIANTS,
@@ -1874,28 +1872,6 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         panel_layout="stack",
     ),
     FoundationCategory(
-        slug="map-saved-rail",
-        label="Map Saved rail",
-        description=(
-            "One roundel per Saved tab down the map's left side, under "
-            "search on a desktop and under the date on a phone (SNOW-1520): "
-            "Places, Routes, Trips, Observations, Downloads, top to bottom in "
-            "the order the Saved tabs run, from the same list "
-            "(the saved_choices tag). One glass capsule, the right-hand "
-            "column's own size and tokens. Each opens Saved at its tab; the "
-            "one for the tab on show is inverted, and a tap on it closes "
-            "Saved. On a viewport 600px high or less the five fold behind "
-            "one star, which opens them as a horizontal row beside it (beside "
-            "search from 640px wide); a choice, the star or a tap outside "
-            "folds the row. Driven on /map/ by static/js/saved_panel.js and "
-            "static/js/saved_flyout.js. Static here."
-        ),
-        kind="components",
-        partial="public/partials/_map_saved_rail_demo.html",
-        variants=MAP_SAVED_RAIL_VARIANTS,
-        panel_layout="stack",
-    ),
-    FoundationCategory(
         slug="map-compass",
         label="Map compass",
         description=(
@@ -3086,11 +3062,10 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "sheet's existing delegated close listener. SNOW-658 adds an "
             "optional icon_template: the three UGC panels put the glyph of "
             "the roundel that opens them before the title, as the panel's "
-            "one identity mark. With lead_template (the Saved tabs) it is a "
-            "Saved sheet's header, the same on every screen since "
-            "SNOW-1518: the star, Saved and × on one row, at the other "
-            "panels' icon and title size, then the tabs with the + beside "
-            "them. handle=True draws the phone grab handle the Help menu's "
+            "one identity mark. With list_row it is a "
+            "Saved list's header, the same on every screen: the star, the "
+            "title and × on one row, then the way back with the + across "
+            "from it. handle=True draws the phone grab handle the Help menu's "
             "header carries (SNOW-1486)."
         ),
         kind="components",
@@ -3107,10 +3082,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "(SNOW-1073). The caller writes the fieldset, its legend and the "
             "track, and includes this once per option. Used by the theme "
             "preference. (The terrain filter's mode control used it until "
-            "SNOW-1109 replaced it with two option tiles.) SNOW-1479 adds an "
-            "optional icon_template: the glyph first, and the label shown "
-            "only beside the checked option — in every radio's accessible "
-            "name all the same. The Saved tabs draw their five that way. "
+            "SNOW-1109 replaced it with two option tiles.) "
             "SNOW-1497 adds an optional href: the option is a link in the "
             "same pill, aria-current when selected, for a switch whose "
             "options are pages — the Today page's Today · Tomorrow."
@@ -3121,29 +3093,10 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         panel_layout="stack",
     ),
     FoundationCategory(
-        slug="saved-tabs",
-        label="Saved tabs",
-        description=(
-            "The Saved tabs — Places, Routes, Trips, Observations, "
-            "Downloads — five icons, the selected one named, in each of the "
-            "five Saved sheets' headers (SNOW-1479; on every screen since "
-            "SNOW-1481; Downloads since SNOW-1518), in the order the map's "
-            "Saved rail runs, from the same list (SNOW-1520). A segmented "
-            "control of icon options, with the + roundel beside it, under "
-            "the star, the title Saved and its × "
-            "on every screen. Every reader sees all five."
-        ),
-        kind="components",
-        partial="includes/_saved_tabs.html",
-        variants=SAVED_TABS_VARIANTS,
-        panel_layout="stack",
-    ),
-    FoundationCategory(
         slug="saved-add-roundel",
         label="Saved add roundel",
         description=(
-            "The + beside the Saved tabs (SNOW-1479; on every screen since "
-            "SNOW-1481): a glass roundel carrying the panel's own add hook "
+            "The + in a Saved list's header (SNOW-1479): a glass roundel carrying the panel's own add hook "
             "(data-panel-add: drop a pin, report, upload, frame a custom "
             "area). Trips has the trip route picker instead; Downloads has "
             "its … menu (Copy report) beside it."

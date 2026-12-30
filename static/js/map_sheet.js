@@ -1501,26 +1501,13 @@
   }
 
   /**
-   * The Saved rail's buttons (public/partials/_map_saved_rail.html,
-   * SNOW-1520): its five roundels, each `data-saved-choice`, and the star
-   * that opens them as a row on a short viewport. Each roundel opens or
-   * switches Saved itself (static/js/saved_panel.js), and the star only
-   * unfolds the row, so a Saved sheet reads none of them as a tap outside
-   * it: Trips switching Places to Trips, or the star showing the row over
-   * an open Saved, would otherwise see the sheet closed by that tap.
-   */
-  var SAVED_ROUNDELS = '[data-saved-choice], #map-saved-star';
-
-  /**
    * Wire one sheet element and return its controller.
    *
    * @param {HTMLElement} el - The sheet container ([data-overlay], hidden).
-   * @param {{ triggerSelector?: string, savedTab?: boolean, onBeforeOpen?: function(): void, onTeardown?: function(): void }} [options]
+   * @param {{ triggerSelector?: string, onBeforeOpen?: function(): void, onTeardown?: function(): void }} [options]
    *   ``triggerSelector`` — the control that opens the sheet. Its own click
    *   handler does the opening, so a click on it must not also be read as
    *   an outside click and close what just opened.
-   *   ``savedTab`` — the sheet is one of Saved's five tabs: every Saved
-   *   roundel (SAVED_ROUNDELS) is one of its triggers too.
    *   ``onBeforeOpen`` — runs before the sheet is revealed.
    *   ``onTeardown`` — runs after every close, by whichever route (Escape,
    *   click-outside, the ×, a drag below peek, another overlay opening).
@@ -1824,7 +1811,6 @@
       // swap in place never reads as a tap outside.
       if (!target.isConnected) return;
       if (opts.triggerSelector && target.closest(opts.triggerSelector)) return;
-      if (opts.savedTab && target.closest(SAVED_ROUNDELS)) return;
       if (target.closest('#map')) return;
       if (target.closest('[data-place-picker]')) return;
       // A row that opens another map panel, or the back pill, hands over
@@ -1833,11 +1819,10 @@
       // the newly open sheet read the tap as one outside it and closed
       // straight away (Hugo, 25 Oct 2026).
       if (target.closest('[data-panel-open], [data-panel-back]')) return;
-      // The bar by subject and the Saved tabs open and close the panels
-      // themselves (static/js/phone_tabs.js,
-      // static/js/saved_panel.js); a tap there is not a tap outside to
+      // The bar by subject opens and closes the panels itself
+      // (static/js/phone_tabs.js); a tap there is not a tap outside to
       // close on.
-      if (target.closest('[data-app-tab], [data-saved-tabs]')) return;
+      if (target.closest('[data-app-tab]')) return;
       // SNOW-1771: the phone's walkthrough opens the Avalanche panel from its
       // own Next and Back (map_help.js "show-panel"), DURING this click; the
       // panel read the same click as a tap outside it and closed at once.

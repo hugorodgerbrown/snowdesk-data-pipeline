@@ -16,14 +16,7 @@ import '../../static/js/i18n_strings.js';
 import '../../static/js/map_sheet.js';
 
 document.body.innerHTML = `
-  <button id="route-add-btn" data-saved-choice="routes"
-          data-routes-eligible="false"
-          data-routes-upload-eligible="false"
-          data-signin-url="/sign-in/"
-          data-route-create-url="/routes/partials/create/"
-          data-route-list-url="/routes/partials/list/?variant=map"
-          data-route-rename-url-template="/routes/partials/__UUID__/rename/"></button>
-  <div id="route-sheet" hidden></div>
+  <div id="route-sheet" data-routes-eligible="false" data-routes-upload-eligible="false" data-signin-url="/sign-in/" data-route-create-url="/routes/partials/create/" data-route-list-url="/routes/partials/list/?variant=map" data-route-rename-url-template="/routes/partials/__UUID__/rename/" hidden></div>
   <div id="map-sheet-toast" class="hidden"><span data-toast-body></span></div>
   <template id="route-list-template">
     <div>
@@ -82,10 +75,7 @@ window.pwaSavedRoutes = {
   savePending: vi.fn(),
 };
 await import('../../static/js/routes.js');
-// SNOW-1520: the roundel's tap is Saved's (window.pwaSavedPanel.openAt).
-await import('../../static/js/saved_panel.js');
-
-const btn = document.getElementById('route-add-btn');
+const openPanel = () => window.pwaRoutesSheet.open();
 const sheet = document.getElementById('route-sheet');
 const uploadInput = document.getElementById('route-upload-input');
 
@@ -106,13 +96,13 @@ beforeEach(() => {
 
 describe('the signed-out branch', () => {
   it('still opens the panel — the roundel is not a dead control', () => {
-    btn.click();
+    openPanel();
 
     expect(sheet.hidden).toBe(false);
   });
 
   it('lists the routes on the device, with their figures and the note', async () => {
-    btn.click();
+    openPanel();
     await vi.waitFor(() => expect(deviceRow('r-1')).not.toBeNull());
 
     const label = deviceRow('r-1').querySelector('[data-row-label]');
@@ -129,7 +119,7 @@ describe('the signed-out branch', () => {
   });
 
   it('gives each row its own menu, whose trips go to sign-in', async () => {
-    btn.click();
+    openPanel();
     await vi.waitFor(() => expect(deviceRow('r-2')).not.toBeNull());
 
     const triggers = [...sheet.querySelectorAll('[data-overflow-trigger]')];
@@ -140,7 +130,7 @@ describe('the signed-out branch', () => {
 
   it('says there is nothing yet when the device holds none', async () => {
     kept = [];
-    btn.click();
+    openPanel();
     await vi.waitFor(() => expect(sheet.querySelector('[data-routes-rows]').textContent).toBe('No routes yet'));
 
     expect(sheet.querySelector('[data-routes-device-note]').hidden).toBe(true);
@@ -148,7 +138,7 @@ describe('the signed-out branch', () => {
 
   it('says so when the device cannot be read, rather than nothing at all', async () => {
     const list = vi.spyOn(window.pwaSavedRoutes, 'list').mockRejectedValue(new Error('lost'));
-    btn.click();
+    openPanel();
     await vi.waitFor(() => (
       expect(sheet.querySelector('[data-routes-rows]').textContent).toContain("couldn't be read")
     ));
@@ -156,7 +146,7 @@ describe('the signed-out branch', () => {
   });
 
   it('deletes one once confirmed, and lists what is left', async () => {
-    btn.click();
+    openPanel();
     await vi.waitFor(() => expect(deviceRow('r-1')).not.toBeNull());
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
 
@@ -172,7 +162,7 @@ describe('the signed-out branch', () => {
   });
 
   it('renames one on the device', async () => {
-    btn.click();
+    openPanel();
     await vi.waitFor(() => expect(deviceRow('r-1')).not.toBeNull());
 
     deviceRow('r-1').querySelector('[data-route-rename]').click();
@@ -186,7 +176,7 @@ describe('the signed-out branch', () => {
   });
 
   it('offers the upload, and opens the picker', () => {
-    btn.click();
+    openPanel();
     const picker = vi.spyOn(uploadInput, 'click').mockImplementation(() => {});
 
     sheet.querySelector('[data-panel-add]').click();
@@ -198,7 +188,7 @@ describe('the signed-out branch', () => {
   it('never requests the list', () => {
     // routes:list answers 403 for a guest who has followed no link, and the
     // failure would paint the panel's error line over their own rows.
-    btn.click();
+    openPanel();
 
     expect(globalThis.htmx.ajax).not.toHaveBeenCalled();
   });
@@ -225,7 +215,7 @@ describe('a guest\'s file (SNOW-1762)', () => {
     window.pwaSavedRoutes.saveFile.mockResolvedValue({ status: 'saved', row: kept1, http: 200, notice: 'It becomes your trip.' });
     const changed = vi.fn();
     document.addEventListener('snowdesk:routes-changed', changed);
-    btn.click();
+    openPanel();
     await choose();
     document.removeEventListener('snowdesk:routes-changed', changed);
 
@@ -249,7 +239,7 @@ describe('a guest\'s file (SNOW-1762)', () => {
     ['got no answer', async () => { throw new TypeError('no signal'); }, /Try again/],
   ])('that %s is a toast, and the list stays', async (_when, answer, words) => {
     window.pwaSavedRoutes.saveFile.mockImplementation(answer);
-    btn.click();
+    openPanel();
     await choose();
 
     expect(sheet.textContent).not.toContain('Route saved!');

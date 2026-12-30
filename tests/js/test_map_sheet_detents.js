@@ -557,7 +557,7 @@ describe('dragging by the body (Hugo, 25 Oct 2026)', () => {
 describe('Saved › Downloads, a card that scrolls its own list (SNOW-1518)', () => {
   /**
    * The Downloads shape: the Saved header's two drag rows (the star,
-   * "Saved" and ×, then the tabs, + and "…"), over an inner
+   * the title and ×, then the way back, + and "…"), over an inner
    * `[data-panel-scroll]` list, the sheet itself not scrolling
    * (`scroll_body`).
    */
@@ -568,7 +568,6 @@ describe('Saved › Downloads, a card that scrolls its own list (SNOW-1518)', ()
       `<div data-sheet-drag>
          <div><span data-title>Saved</span><button type="button" data-action="dismiss">×</button></div>
          <div data-sheet-drag data-saved-tab-row>
-           <fieldset data-saved-tabs><label><input type="radio" name="saved-tab" value="downloads" checked></label></fieldset>
            <button type="button" data-panel-add>+</button>
          </div>
        </div>
@@ -586,7 +585,7 @@ describe('Saved › Downloads, a card that scrolls its own list (SNOW-1518)', ()
     };
   }
 
-  it('opens at half, the card the other Saved tabs open at', () => {
+  it('opens at half, the card the other Saved lists open at', () => {
     const { sheet } = withDownloads();
     expect(sheet.getAttribute('data-detent')).toBe('half');
   });

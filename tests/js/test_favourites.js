@@ -31,12 +31,7 @@ import '../../static/js/i18n_strings.js';
 import '../../static/js/map_sheet.js';
 
 document.body.innerHTML = `
-  <button id="favourite-add-btn" data-saved-choice="places"
-          data-signin-url="/sign-in/"
-          data-favourite-create-url="/favourites/create/"
-          data-favourite-rename-url-template="/favourites/__UUID__/rename/"
-          data-favourite-delete-url-template="/favourites/__UUID__/delete/"></button>
-  <div id="favourite-sheet" hidden></div>
+  <div id="favourite-sheet" data-signin-url="/sign-in/" data-favourite-create-url="/favourites/create/" data-favourite-rename-url-template="/favourites/__UUID__/rename/" data-favourite-delete-url-template="/favourites/__UUID__/delete/" hidden></div>
   <template id="favourite-create-template"></template>
 `;
 

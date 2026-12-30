@@ -130,10 +130,7 @@ afterEach(() => {
 
 describe('Saved › Places', () => {
   const surface = `
-    <button id="favourite-add-btn" data-saved-choice="places"
-            data-signin-url="/sign-in/"
-            data-favourite-places-url="/favourites/partials/places/"></button>
-    <div id="favourite-sheet" ${CARD}>${HANDLE}</div>
+    <div id="favourite-sheet" data-signin-url="/sign-in/" data-favourite-places-url="/favourites/partials/places/" ${CARD}>${HANDLE}</div>
     <template id="favourite-list-template">
       <div>
         <div data-favourites-rows><p>Loading your favourites…</p></div>
@@ -193,13 +190,7 @@ describe('Saved › Places', () => {
 
 describe('Saved › Routes', () => {
   const surface = (eligible) => `
-    <button id="route-add-btn" data-saved-choice="routes" data-routes-eligible="${eligible}"
-            data-routes-upload-eligible="false"
-            data-signin-url="/sign-in/"
-            data-route-create-url="/routes/partials/create/"
-            data-route-list-url="/routes/partials/list/?variant=map"
-            data-route-rename-url-template="/routes/partials/__UUID__/rename/"></button>
-    <div id="route-sheet" ${CARD}>${HANDLE}</div>
+    <div id="route-sheet" data-routes-eligible="${eligible}" data-routes-upload-eligible="false" data-signin-url="/sign-in/" data-route-create-url="/routes/partials/create/" data-route-list-url="/routes/partials/list/?variant=map" data-route-rename-url-template="/routes/partials/__UUID__/rename/" ${CARD}>${HANDLE}</div>
     <template id="route-list-template">
       <div>
         <div data-routes-rows><p>Loading your routes…</p></div>
@@ -301,11 +292,7 @@ describe('Saved › Downloads (SNOW-1518)', () => {
 
 describe('Saved › Observations', () => {
   const surface = (eligible) => `
-    <button id="report-btn" data-saved-choice="observations" data-report-eligible="${eligible}" data-report-unverified="false"
-            data-signin-url="/sign-in/"
-            data-report-list-url="/observations/partials/list/"
-            data-report-form-url="/partials/report/form/"></button>
-    <div id="report-sheet" ${CARD}>${HANDLE}</div>
+    <div id="report-sheet" data-report-eligible="${eligible}" data-report-unverified="false" data-signin-url="/sign-in/" data-report-list-url="/observations/partials/list/" data-report-form-url="/partials/report/form/" ${CARD}>${HANDLE}</div>
     <template id="report-list-template">
       <div>
         <div data-report-gate></div>

@@ -35,14 +35,8 @@ const CREATE_URL = '/favourites/create/';
 const RESORT_CREATE_URL = '/favourites/create/resort/';
 
 document.body.innerHTML = `
-  <button id="favourite-add-btn" data-saved-choice="places"
-          data-signin-url="/sign-in/"
-          data-favourite-create-url="${CREATE_URL}"
-          data-favourite-places-url="/favourites/partials/places/"
-          data-favourite-rename-url-template="/favourites/__UUID__/rename/"
-          data-favourite-delete-url-template="/favourites/__UUID__/delete/"></button>
   <div id="map" data-resort-create-url="${RESORT_CREATE_URL}"></div>
-  <div id="favourite-sheet" hidden></div>
+  <div id="favourite-sheet" data-signin-url="/sign-in/" data-favourite-create-url="${CREATE_URL}" data-favourite-places-url="/favourites/partials/places/" data-favourite-rename-url-template="/favourites/__UUID__/rename/" data-favourite-delete-url-template="/favourites/__UUID__/delete/" hidden></div>
   <template id="favourite-create-template"></template>
   <template id="favourite-confirmation-template">
     <div>

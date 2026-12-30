@@ -9,14 +9,11 @@ kind — see the running section-by-section notes below for what moved and
 why).
 
 The surface that answers "what have I stored offline, and what is it
-costing me". Saved's fifth tab, Saved › Downloads, since SNOW-1518
+costing me". Saved's fifth list, Saved › Downloads, since SNOW-1518
 (docs/decisions/saved-is-one-panel-on-every-screen.md): docked left under
 search on a desktop and the phone card at half or full, as the other four
-Saved sheets are, its header the Saved tabs with a + that frames a custom
-area and the "…" holding Copy report. Opened from the Saved tabs, from
-``#map-custom-download-control`` (the Saved rail's Downloads roundel —
-public/partials/_map_custom_download_control.html — through
-``window.pwaSavedPanel.openAt``, SNOW-1520), from the layers menu's and the
+Saved sheets are, its header holding a + that frames a custom
+area and the "…" holding Copy report. Opened from Saved, from the layers menu's and the
 account menu's Downloads, from the restore notice and from
 ``?panel=downloads``, the rest through ``window.pwaSavedPanel.switchTo
 ('downloads')``, and driven by static/js/map_downloads_manager.js. It reads
@@ -116,7 +113,7 @@ the row's own label, so map.html loads that module once for both.
 {# phone card at half or full, as they are. 19 Nov 2026 (Hugo): it opens  #}
 {# at full, which fits its content up to the room under the date row,     #}
 {# and does so from a Saved tab switch too (`initial_wins`).              #}
-{% include "includes/_overlay_sheet.html" with id="map-downloads-sheet" aria_label=downloads_sheet_aria_label scroll_body=True side="left" detents="peek,half,full" initial="full" initial_wins=True card=True %}
+{% include "includes/_overlay_sheet.html" with id="map-downloads-sheet" aria_label=downloads_sheet_aria_label scroll_body=True side="left" detents="peek,half,full" initial="full" initial_wins=True card=True config_template="public/partials/_downloads_sheet_config.html" %}
 {# Sheet body — cloned into #map-downloads-sheet by map_downloads_manager.js #}
 {# each time the sheet is opened, then populated from the basemap.areas     #}
 {# record. Re-cloned rather than updated in place so a stale row can never  #}

@@ -145,7 +145,7 @@ restores full map from localStorage in the head, before the first paint.
         {# map_help_autostart=False stops the tour starting by itself: on this #}
         {# page it opens from the "?" menu, never over a map the visitor has   #}
         {# not seen yet.                                                       #}
-        {% include "public/partials/_map_embed.html" with map_help_autostart=False %}
+        {% include "public/partials/_map_embed.html" %}
         {# SNOW-344: edit-resorts panel (moved from map.html).               #}
         {% if edit_target == "resorts" %}{% include "public/partials/edit_resorts_panel.html" %}{% endif %}
         {# SNOW-755: edit-locations panel — the same surface for the curated Location estate. #}
@@ -220,13 +220,8 @@ restores full map from localStorage in the head, before the first paint.
         {% include "public/partials/_trips_surface.html" %}
         {# The back pill between the three place panels (Hugo, 25 Oct 2026). #}
         {% include "public/partials/_panel_trail_surface.html" %}
-        {# SNOW-1119: help mode — the "?" roundel names every control and guides #}
-        {# the sheets. After the sheets, which its guides describe.               #}
-        {% include "public/partials/_map_help_mode.html" %}
         {# SNOW-588: "Manage downloads" sheet + JS — what this device has     #}
-        {# stored offline, what it costs, and a delete. SNOW-634: opened from #}
-        {# the map roundel (#map-custom-download-control) now, not the       #}
-        {# layers menu's old "Manage downloads…" row — that row is gone.     #}
+        {# stored offline, what it costs, and a delete. Opened from Saved. #}
         {% include "public/partials/_map_downloads_sheet.html" %}
         {# SNOW-978: the terrain filter's sheet — opened by the adjust button    #}
         {# beside the layers menu's terrain filter row (SNOW-1109). Only for an  #}

@@ -2282,14 +2282,14 @@ SHEET_HEADER_VARIANTS: tuple[dict[str, Any], ...] = (
     },
     {
         # SNOW-1518: a Saved sheet's header, the same on every screen: the
-        # star, "Saved" and × on one row, the five tabs and the + below.
-        "caption": "Saved sheet (star, Saved and ×; tabs and + below)",
+        # star, "Saved" and × on one row, the way back and the + below.
+        "caption": "Saved list (star, title and ×; + below)",
         "context": {
-            "title": "Saved",
+            "title": "Saved – Places",
             "icon_template": "includes/_icon_favourite.html",
             "close_action": "dismiss",
             "title_class": "text-lg font-semibold",
-            "lead_template": "includes/_saved_tabs.html",
+            "list_row": True,
             "actions_template": "includes/_saved_add_roundel.html",
             "saved_tab": "places",
             "cta_label": "Add a place",
@@ -2379,28 +2379,6 @@ SEGMENTED_OPTION_VARIANTS: tuple[dict[str, Any], ...] = (
             "checked": True,
         },
     },
-    # SNOW-1479: an icon option, as the Saved tabs draw them — the label is
-    # visually hidden until the option is checked, and in the accessible
-    # name either way.
-    {
-        "caption": "Icon, unselected (label for screen readers only)",
-        "context": {
-            "name": "component-library-segmented-icon-off",
-            "value": "routes",
-            "label": "Routes",
-            "icon_template": "includes/_icon_route.html",
-        },
-    },
-    {
-        "caption": "Icon, selected (label shown)",
-        "context": {
-            "name": "component-library-segmented-icon-on",
-            "value": "places",
-            "label": "Places",
-            "icon_template": "includes/_icon_pin.html",
-            "checked": True,
-        },
-    },
     # SNOW-1497: a link option, as the Today page's Today · Tomorrow switch
     # draws them — a page per option, the selected one aria-current.
     {
@@ -2414,19 +2392,8 @@ SEGMENTED_OPTION_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
-# Saved tabs ------------------------------------------------------------------
-# SNOW-1479 (the Saved chips of SNOW-1476 before it): the Saved tab's Places /
-# Routes / Trips / Observations / Downloads icons, the selected one named.
-# Every reader sees all five since SNOW-1518.
-SAVED_TABS_VARIANTS: tuple[dict[str, Any], ...] = (
-    {"caption": "Places", "context": {"saved_tab": "places"}},
-    {"caption": "Trips", "context": {"saved_tab": "trips"}},
-    {"caption": "Downloads", "context": {"saved_tab": "downloads"}},
-)
-
-
 # Saved add roundel -----------------------------------------------------------
-# SNOW-1479: the + beside the Saved tabs, on every screen since SNOW-1481.
+# SNOW-1479: the + in a Saved list's header.
 SAVED_ADD_ROUNDEL_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "Places, Routes, Observations, Downloads — the panel's own add",
@@ -5551,25 +5518,6 @@ MAP_ZOOM_CONTROL_VARIANTS: tuple[dict[str, Any], ...] = (
     _zoom_variant("At the maximum zoom (z18) — + disabled", 18),
     _zoom_variant("At the minimum zoom (z4) — − disabled", 4),
     _zoom_variant("DEBUG — with the camera zoom line", 12.47, debug=True),
-)
-
-# ── Map Saved rail (SNOW-1520) ──────────────────────────────────────────────
-# One roundel per Saved tab down the map's left side, or, on a viewport 600px
-# high or less, one star that opens them as a row. On /map/
-# static/js/saved_flyout.js sets the mode; here each variant does.
-MAP_SAVED_RAIL_VARIANTS: tuple[dict[str, Any], ...] = (
-    {
-        "caption": "Rail — the five where they fit, Places to Downloads",
-        "context": {"saved_rail_mode": "rail"},
-    },
-    {
-        "caption": "Flyout, folded — the star alone on a short viewport",
-        "context": {"saved_rail_mode": "flyout"},
-    },
-    {
-        "caption": "Flyout, open — the star inverted and the five as a row",
-        "context": {"saved_rail_mode": "flyout", "saved_rail_open": True},
-    },
 )
 
 # ── Map compass (SNOW-1449) ─────────────────────────────────────────────────

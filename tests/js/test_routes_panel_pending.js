@@ -28,13 +28,7 @@ import '../../static/js/map_sheet.js';
 const LIST_URL = '/routes/partials/list/?variant=map';
 
 document.body.innerHTML = `
-  <button id="route-add-btn" data-saved-choice="routes"
-          data-routes-eligible="true"
-          data-routes-upload-eligible="true"
-          data-signin-url="/sign-in/"
-          data-route-create-url="/routes/partials/create/"
-          data-route-list-url="${LIST_URL}"></button>
-  <div id="route-sheet" hidden></div>
+  <div id="route-sheet" data-routes-eligible="true" data-routes-upload-eligible="true" data-signin-url="/sign-in/" data-route-create-url="/routes/partials/create/" data-route-list-url="${LIST_URL}" hidden></div>
   <template id="route-list-template">
     <div>
       <ul data-routes-pending hidden></ul>
@@ -75,10 +69,6 @@ window.pwaRoutesOffline = {
 };
 
 await import('../../static/js/routes.js');
-// SNOW-1520: the roundel's tap is Saved's (window.pwaSavedPanel.openAt).
-await import('../../static/js/saved_panel.js');
-
-const btn = document.getElementById('route-add-btn');
 const sheet = document.getElementById('route-sheet');
 
 /** One queued route-create row, as list() returns it. */
@@ -99,8 +89,8 @@ function pendingRows() {
 }
 
 async function openPanel() {
-  if (!sheet.hidden) btn.click();
-  btn.click();
+  if (!sheet.hidden) window.pwaRoutesSheet.close();
+  window.pwaRoutesSheet.open();
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 

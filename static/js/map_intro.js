@@ -19,24 +19,16 @@
  *
  * Show me hands off to a guide that already exists, as "What's the plan?"
  * did:
- *   region   turns help mode on, then opens the first popular resort's
- *            region ('snowdesk:region-open'), so help mode's guide numbers
- *            its bulletin. Out of season it first moves the map to the
- *            resort walkthrough's day (#map-resort-guide's data-guide-date)
- *            and back when help mode ends;
+ *   region   opens the first popular resort's region
+ *            ('snowdesk:region-open');
  *   resort   starts the "Find a resort" walkthrough
  *            ('snowdesk:resort-guide-requested', map_resort_guide.js);
- *   example  a link to routes:example, the example route and its
- *            walkthrough; rendered only while an example is set;
- *   routes   the Routes panel, in the example's place on a phone with the
- *            bar by subject. There `region` opens the region alone, since
- *            each panel explains itself and help mode is not offered
- *            (SNOW-1756).
+ *   routes   the Routes panel.
  *
  * The hand-offs wait for the page: the intro opens at parse time, before
  * the guides below it (and map.js, whose region listener is bound only
- * once its first style has loaded) are listening. Help mode and the
- * walkthrough wait for DOMContentLoaded; the region waits for map.js's
+ * once its first style has loaded) are listening. The
+ * walkthrough waits for DOMContentLoaded; the region waits for map.js's
  * <html data-map-ready> ('snowdesk:map-ready').
  *
  * The dots follow the card the carousel is on as it moves, and are buttons:
@@ -56,7 +48,7 @@
  * per showing, for the card the list comes to rest on ('scrollend', or a
  * short pause in scrolling where the browser has no scrollend), never one
  * passed in a fling; 'map.intro.chosen' {choice: start | region | resort |
- * example | routes | close, index}. telemetry.js loads after this module, so what
+ * routes | close, index}. telemetry.js loads after this module, so what
  * is sent at parse time waits for DOMContentLoaded.
  *
  * A map overlay: it registers with window.pwaMapOverlays
@@ -280,7 +272,7 @@
    * too, with what opened it (`trigger`, SNOW-1771): phone_guide.js follows
    * it with the phone's walkthrough.
    *
-   * @param {string} choice start | region | resort | example | routes | close
+   * @param {string} choice start | region | resort | routes | close
    */
   const answer = (choice) => {
     emit('map.intro.chosen', { choice: choice, index: carousel.current() + 1 });
@@ -311,60 +303,6 @@
     }
   };
 
-  // The day the map shows, kept as the calendar commits it, so a demo that
-  // moved the map can put it back.
-  const scrubber = document.getElementById('season-scrubber');
-  let shownDay = (scrubber && scrubber.dataset.date)
-    || (scrubber && scrubber.dataset.today) || '';
-  document.addEventListener('snowdesk:date-changed', (event) => {
-    const detail = /** @type {CustomEvent} */ (event).detail;
-    if (detail && detail.date) shownDay = detail.date;
-  });
-
-  /**
-   * Commit a day, as the calendar would.
-   *
-   * @param {string} date
-   */
-  const scrubTo = (date) => {
-    document.dispatchEvent(new CustomEvent('snowdesk:scrub-to', {
-      detail: { date: date, source: 'panels-demo' },
-    }));
-  };
-
-  /**
-   * Turn help mode on, then open a panel under it so its guide numbers it.
-   *
-   * OUT OF SEASON the panel would say "No bulletin available" under a guide
-   * that numbers the problems, so the map first moves to the resort
-   * walkthrough's day (#map-resort-guide's data-guide-date: the example's
-   * day, with a full bulletin; empty in season) and goes back to the day it
-   * was on when help mode ends.
-   *
-   * Tapped before the page is ready, it waits: help mode for
-   * DOMContentLoaded, the panel for map.js's 'snowdesk:map-ready'.
-   *
-   * @param {string} name The event that opens the panel.
-   * @param {object} detail Its detail.
-   */
-  const demo = (name, detail) => whenPageReady(() => {
-    const guide = document.getElementById('map-resort-guide');
-    const guideDay = (guide && guide.dataset.guideDate) || '';
-    if (guideDay && guideDay !== shownDay) {
-      const back = shownDay;
-      scrubTo(guideDay);
-      if (back) {
-        document.addEventListener(
-          'snowdesk:map-help-mode-ended',
-          () => scrubTo(back),
-          { once: true },
-        );
-      }
-    }
-    document.dispatchEvent(new CustomEvent('snowdesk:map-help-mode-requested'));
-    whenMapReady(() => document.dispatchEvent(new CustomEvent(name, { detail: detail })));
-  });
-
   intro.addEventListener('click', (event) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
@@ -380,20 +318,15 @@
       const row = sample();
       if (!row) return;
       const detail = { region_id: row.region_id };
-      if (self.pwaPhoneTabsCore?.inGate()) {
-        whenPageReady(() => whenMapReady(() => {
-          document.dispatchEvent(new CustomEvent('snowdesk:region-open', { detail: detail }));
-        }));
-      } else demo('snowdesk:region-open', detail);
+      whenPageReady(() => whenMapReady(() => {
+        document.dispatchEvent(new CustomEvent('snowdesk:region-open', { detail: detail }));
+      }));
     } else if (choice === 'routes') {
       answer('routes');
       whenPageReady(() => window.pwaPhoneTabs?.select('routes'));
     } else if (choice === 'resort') {
       answer('resort');
       whenPageReady(() => document.dispatchEvent(new CustomEvent('snowdesk:resort-guide-requested')));
-    } else if (choice === 'example') {
-      // A link: the choice is recorded and the navigation goes ahead.
-      answer('example');
     }
   });
 

@@ -48,7 +48,8 @@
  * SNOW-1516 runs the same ordered matrix over the roundels: after each
  * open, exactly the roundel whose panel is up is `aria-expanded` (what
  * static/css/map.css inverts), the zoom flyout lights the zoom roundel,
- * and the tour lights none.
+ * and the tour and Saved's lists, which no roundel opens (SNOW-1779),
+ * light none.
  *
  * One of the eight hides itself differently, which is the point of asking
  * each surface how to read its own state rather than assuming: the five
@@ -75,7 +76,7 @@ function shownByAttribute(id) {
 
 /**
  * The eight surfaces, by their registered name: how to open each one the way
- * a user does — through its own roundel or pill — and how to read whether
+ * a user does — through its own roundel or pill, or Saved — and how to read whether
  * it is on screen. The tour is opened by its request event, the one the
  * "?" roundel's click and the tour offer's "Start the tour" both lead to.
  *
@@ -84,14 +85,10 @@ function shownByAttribute(id) {
  * coachmark and the zoom flyout, `data-state` on the legend card's parent
  * cluster.
  *
- * The Saved rail's roundels (SNOW-1520) are bound by saved_panel.js, so
- * the four Saved sheets here are opened by a click on their roundel, the
- * downloads sheet's frame included. A roundel over another Saved tab
- * switches Saved in place: the tab it leaves closes as the other opens,
- * which the matrix holds like any other pair. The binoculars are the
- * exception (SNOW-1578): their tap opens the new-observation form
- * straight away (openForm; this page has no placing step, so the form
- * opens at the map's centre), in the report sheet, closing Saved first.
+ * The four Saved sheets here are opened by saved_panel.js `openAt`, as the
+ * Saved tab's rows open them. One over another switches Saved in place: the
+ * list it leaves closes as the other opens, which the matrix holds like any
+ * other pair.
  * The other roundels are bound by the modules loaded here, so they are
  * clicked.
  */
@@ -101,19 +98,19 @@ const SURFACES = {
     isOpen: () => shownByAttribute('basemap-menu'),
   },
   'favourite-sheet': {
-    open: () => document.getElementById('favourite-add-btn').click(),
+    open: () => window.pwaSavedPanel.openAt('places'),
     isOpen: () => shownByAttribute('favourite-sheet'),
   },
   'report-sheet': {
-    open: () => document.getElementById('report-btn').click(),
+    open: () => window.pwaSavedPanel.openAt('observations'),
     isOpen: () => shownByAttribute('report-sheet'),
   },
   'map-downloads-sheet': {
-    open: () => document.getElementById('map-custom-download-control').click(),
+    open: () => window.pwaSavedPanel.openAt('downloads'),
     isOpen: () => shownByAttribute('map-downloads-sheet'),
   },
   'route-sheet': {
-    open: () => document.getElementById('route-add-btn').click(),
+    open: () => window.pwaSavedPanel.openAt('routes'),
     isOpen: () => shownByAttribute('route-sheet'),
   },
   'map-legend-card': {
@@ -143,10 +140,11 @@ const SURFACE_NAMES = Object.keys(SURFACES);
  *
  * The help "?" roundel is the exception, and deliberately so: it re-opens,
  * whatever the state of what it opens — the "show me again" affordance it
- * has carried since SNOW-457. The tour is therefore out.
+ * has carried since SNOW-457. The tour is therefore out, and so are
+ * Saved's lists, which no roundel opens.
  */
 const TOGGLING_SURFACE_NAMES = SURFACE_NAMES.filter(
-  (name) => name !== 'map-help-overlay',
+  (name) => !['map-help-overlay', 'favourite-sheet', 'report-sheet', 'map-downloads-sheet', 'route-sheet'].includes(name),
 );
 
 /** _map_embed.html's markup for the seven surfaces, cut to what the modules bind. */
@@ -159,12 +157,7 @@ function buildFixture() {
         <li><button class="basemap-menu-item" data-basemap-key="swisstopo_winter"></button></li>
       </ul>
     </div>
-    <button id="favourite-add-btn" data-saved-choice="places"
-            data-favourite-create-url="/favourites/partials/create/"
-            data-favourite-places-url="/favourites/partials/places/"
-            data-favourite-rename-url-template="/favourites/partials/__UUID__/rename/"
-            data-favourite-delete-url-template="/favourites/partials/__UUID__/delete/"></button>
-    <div id="favourite-sheet" hidden tabindex="-1" data-overlay></div>
+    <div id="favourite-sheet" data-favourite-create-url="/favourites/partials/create/" data-favourite-places-url="/favourites/partials/places/" data-favourite-rename-url-template="/favourites/partials/__UUID__/rename/" data-favourite-delete-url-template="/favourites/partials/__UUID__/delete/" hidden tabindex="-1" data-overlay></div>
     <template id="favourite-list-template">
       <div><div data-favourites-rows></div>
         <button type="button" data-panel-add></button>
@@ -175,21 +168,12 @@ function buildFixture() {
         <input type="hidden" name="lat"><input type="hidden" name="lon">
       </form>
     </template>
-    <button id="report-btn" data-saved-choice="observations"
-            data-report-eligible="true"
-            data-report-form-url="/partials/report/form/"
-            data-report-list-url="/partials/report/list/"></button>
-    <div id="report-sheet" hidden tabindex="-1" data-overlay></div>
+    <div id="report-sheet" data-report-eligible="true" data-report-form-url="/partials/report/form/" data-report-list-url="/partials/report/list/" hidden tabindex="-1" data-overlay></div>
     <template id="report-list-template">
       <div><div data-report-rows></div>
         <button type="button" data-panel-add></button>
     </template>
-    <button id="route-add-btn" data-saved-choice="routes"
-            data-routes-eligible="true"
-            data-route-create-url="/routes/partials/create/"
-            data-route-list-url="/routes/partials/list/?variant=map"
-            data-route-rename-url-template="/routes/partials/__UUID__/rename/"></button>
-    <div id="route-sheet" hidden tabindex="-1" data-overlay></div>
+    <div id="route-sheet" data-routes-eligible="true" data-route-create-url="/routes/partials/create/" data-route-list-url="/routes/partials/list/?variant=map" data-route-rename-url-template="/routes/partials/__UUID__/rename/" hidden tabindex="-1" data-overlay></div>
     <template id="route-list-template">
       <div><div data-routes-rows></div>
         <button type="button" data-panel-add></button></div>
@@ -198,9 +182,7 @@ function buildFixture() {
       <input type="hidden" name="csrfmiddlewaretoken" value="tok">
       <input type="file" id="route-upload-input" name="file">
     </form>
-    <button id="map-custom-download-control" data-saved-choice="downloads" type="button"
-            data-downloads-eligible="true" aria-expanded="false"></button>
-    <div id="map-downloads-sheet" hidden tabindex="-1" data-overlay></div>
+    <div id="map-downloads-sheet" data-downloads-eligible="true" hidden tabindex="-1" data-overlay></div>
     <template id="map-downloads-body-template">
       <div><div data-downloads-groups></div>
         <p data-downloads-empty hidden></p>
@@ -227,7 +209,7 @@ function buildFixture() {
       </div>
       <button id="map-legend-toggle" type="button" aria-expanded="false"></button>
     </div>
-    <ul id="map-help-steps" hidden>
+    <ul id="map-help-steps-phone" hidden>
       <li data-help-target="#basemap-toggle" data-help-title="Map detail">Switch base maps.</li>
       <li data-help-target="#map-legend-toggle" data-help-title="Map information">Attribution and the danger key.</li>
     </ul>
@@ -240,7 +222,7 @@ function buildFixture() {
       <div data-slopes-notice-key></div>
       <button id="map-slopes-notice-ok" type="button"></button>
     </div>
-    <div id="map-help-overlay" hidden role="dialog" data-overlay data-map-help-no-autostart>
+    <div id="map-help-overlay" hidden role="dialog" data-overlay>
       <div id="map-help-ring"></div>
       <div id="map-help-tooltip" tabindex="-1">
         <button type="button" id="map-help-close" data-action="dismiss"></button>
@@ -276,8 +258,6 @@ async function loadSurfaces() {
   await import('../../static/js/favourites.js');
   await import('../../static/js/report.js');
   await import('../../static/js/routes.js');
-  // SNOW-1520: the rail's roundels are Saved's (window.pwaSavedPanel.openAt),
-  // after the sheets.
   await import('../../static/js/saved_panel.js');
   await import('../../static/js/map_downloads_manager.js');
   await import('../../static/js/map_legend.js');
@@ -393,7 +373,7 @@ describe('opening one overlay closes every other', () => {
   }
 });
 
-describe('a Saved roundel over another Saved tab (SNOW-1520)', () => {
+describe('one Saved list over another (SNOW-1520)', () => {
   it.each([
     ['favourite-sheet', 'route-sheet'],
     ['route-sheet', 'map-downloads-sheet'],
@@ -408,76 +388,23 @@ describe('a Saved roundel over another Saved tab (SNOW-1520)', () => {
 
     expect(isOpen(from)).toBe(false);
     expect(isOpen(to)).toBe(true);
-    expect(expandedRoundels()).toEqual([OWNING_ROUNDEL[to]]);
-  });
-});
-
-describe('a Saved roundel is no tap outside a Saved sheet (SNOW-1518)', () => {
-  it('the frame switches Places to Downloads, handing the detent off', async () => {
-    openSurface('favourite-sheet');
-    await settle();
-    expect(isOpen('favourite-sheet')).toBe(true);
-    // MapSheet.handOff reads the height of the sheet still open: Places.
-    const real = window.MapSheet.handOff;
-    const handOff = vi.fn(() => {
-      expect(isOpen('favourite-sheet')).toBe(true);
-      return real();
-    });
-    window.MapSheet.handOff = handOff;
-
-    document.getElementById('map-custom-download-control').click();
-    // Places' own tap-outside did not close it under the switch.
-    expect(isOpen('favourite-sheet')).toBe(true);
-    await settle();
-
-    expect(handOff).toHaveBeenCalledTimes(1);
-    expect(isOpen('favourite-sheet')).toBe(false);
-    expect(isOpen('map-downloads-sheet')).toBe(true);
-    expect(sessionStorage.getItem('snowdesk:app-tab-saved')).toBe('downloads');
-  });
-
-  it.each([
-    ['route-add-btn', 'route-sheet'],
-    ['map-custom-download-control', 'map-downloads-sheet'],
-  ])('%s opens its tab from Places and it stays open', async (roundel, id) => {
-    openSurface('favourite-sheet');
-    await settle();
-
-    document.getElementById(roundel).click();
-    await settle();
-
-    expect(isOpen(id)).toBe(true);
-    expect(isOpen('favourite-sheet')).toBe(false);
-  });
-
-  it('the binoculars open the new-observation form from Places, closing it (SNOW-1578)', async () => {
-    openSurface('favourite-sheet');
-    await settle();
-
-    document.getElementById('report-btn').click();
-    await settle();
-    await settle();
-
-    expect(isOpen('report-sheet')).toBe(true);
-    expect(document.getElementById('report-sheet').hasAttribute('data-report-direct')).toBe(true);
-    expect(isOpen('favourite-sheet')).toBe(false);
-    expect(expandedRoundels()).toEqual(['report-btn']);
+    expect(expandedRoundels()).toEqual([]);
   });
 });
 
 /**
  * SNOW-1516: the roundel each surface inverts while it is open, by its
  * `aria-expanded`; null for a surface that inverts none (the tour is an
- * overlay, not the "?"'s panel). The zoom roundel inverts while its
+ * overlay, not the "?"'s panel; no roundel opens a Saved list). The zoom roundel inverts while its
  * flyout is out, as every roundel that opens something does (Hugo,
  * 17 Nov 2026).
  */
 const OWNING_ROUNDEL = {
   'basemap-menu': 'basemap-toggle',
-  'favourite-sheet': 'favourite-add-btn',
-  'report-sheet': 'report-btn',
-  'map-downloads-sheet': 'map-custom-download-control',
-  'route-sheet': 'route-add-btn',
+  'favourite-sheet': null,
+  'report-sheet': null,
+  'map-downloads-sheet': null,
+  'route-sheet': null,
   'map-legend-card': 'map-legend-toggle',
   'map-help-overlay': null,
   'map-zoom-flyout': 'map-zoom-toggle',
@@ -485,9 +412,7 @@ const OWNING_ROUNDEL = {
 
 /** The panel roundels the open-state block in map.css names. */
 const PANEL_ROUNDELS = [
-  'favourite-add-btn', 'route-add-btn', 'report-btn',
-  'map-custom-download-control', 'basemap-toggle', 'map-help-toggle',
-  'map-legend-toggle', 'map-zoom-toggle',
+  'basemap-toggle', 'map-help-toggle', 'map-legend-toggle', 'map-zoom-toggle',
 ];
 
 /** @returns {string[]} The panel roundels marked expanded now. */

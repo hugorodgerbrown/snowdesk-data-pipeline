@@ -47,7 +47,7 @@
   const PENDING = 'data-map-tour-pending';
 
   const GUIDES = [
-    'map-help-overlay', 'map-help-mode', 'map-example-guide', 'map-example-pill',
+    'map-help-overlay', 'map-example-guide', 'map-example-pill',
     'map-example-finish', 'map-resort-guide-bar', 'map-resort-guide-pill',
     'map-resort-guide-finish',
   ];

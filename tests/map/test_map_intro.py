@@ -199,34 +199,13 @@ class TestShowMe:
         card = _card(_intro(_map_html()), "bulletins")
         assert 'data-intro-show-me="region"' in card
 
-    def test_routes_links_to_no_example_until_one_is_set(self) -> None:
-        """No example route set, no link: the panel's Show me alone."""
-        card = _card(_intro(_map_html()), "routes")
-        assert re.findall(r'data-intro-show-me="(\w+)"', card) == ["routes"]
-
-    def test_routes_links_to_the_example_once_set(self) -> None:
-        """While an example route is set, Routes' Show me links to it."""
-        RouteShareFactory.create(example=True)
-        card = _card(_intro(_map_html()), "routes")
-        assert re.search(
-            rf'<a[^>]*href="{reverse("routes:example")}"[^>]*data-intro-show-me="example"',
-            card,
-            re.DOTALL,
-        )
-
     @pytest.mark.parametrize("has_example", [True, False])
-    def test_routes_opens_the_routes_panel_with_the_bar_by_subject(
-        self, has_example: bool
-    ) -> None:
-        """SNOW-1756: each side of the bar's gate has its own Show me."""
+    def test_routes_opens_the_routes_panel(self, has_example: bool) -> None:
+        """SNOW-1756: the panel, whether or not an example route is set."""
         if has_example:
             RouteShareFactory.create(example=True)
         card = _card(_intro(_map_html()), "routes")
-        shown = re.findall(
-            r'data-intro-show-me="(\w+)"\s+data-phone-gate="(\w+)"', card
-        )
-        assert ("routes", "in") in shown
-        assert (("example", "out") in shown) is has_example
+        assert re.findall(r'data-intro-show-me="(\w+)"', card) == ["routes"]
 
     @pytest.mark.parametrize(
         "key", ["weather-map", "terrain", "alerts", "offline", "ai"]

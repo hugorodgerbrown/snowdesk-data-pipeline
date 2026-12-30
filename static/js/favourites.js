@@ -5,13 +5,13 @@
  * device (SNOW-1760). Every read and write here goes through
  * window.pwaSavedPlaces (static/js/device_saves.js), which answers a
  * guest's from the device, so there is one path and no sign-in branch.
- * #favourite-add-btn carries the addresses:
+ * #favourite-sheet carries the addresses:
  *
  *   data-favourite-create-url="<url>"            — HTMX create endpoint.
  *   data-favourite-rename-url-template="<url>"   — __UUID__-templated rename endpoint.
  *   data-favourite-delete-url-template="<url>"   — __UUID__-templated delete endpoint.
  *
- * SNOW-658: the roundel opens a PANEL, not the create form. The panel
+ * SNOW-658: the sheet opens on a PANEL, not the create form. The panel
  * (#favourite-list-template, in _favourites_surface.html) lists the user's
  * places — loaded over HTMX from favourites:places (SNOW-1481; it was
  * favourites:list, the pins alone), whose pin row
@@ -87,10 +87,9 @@
 (function () {
   'use strict';
 
-  const btn = document.getElementById('favourite-add-btn');
   const sheet = document.getElementById('favourite-sheet');
   const createTemplate = document.getElementById('favourite-create-template');
-  if (!btn || !sheet || !createTemplate) return;
+  if (!sheet || !createTemplate) return;
   // SNOW-658: the panel body. Optional on purpose — a surface that renders
   // the create template but not this one still gets the create flow.
   const listTemplate = document.getElementById('favourite-list-template');
@@ -123,14 +122,14 @@
     // SNOW-802: the region pin control's failure line.
   });
 
-  const CREATE_URL = btn.dataset.favouriteCreateUrl;
+  const CREATE_URL = sheet.dataset.favouriteCreateUrl;
   // SNOW-1479: the Places list, the sheet's only list since SNOW-1481.
-  const PLACES_URL = btn.dataset.favouritePlacesUrl;
-  const RENAME_URL_TEMPLATE = btn.dataset.favouriteRenameUrlTemplate;
-  const DELETE_URL_TEMPLATE = btn.dataset.favouriteDeleteUrlTemplate;
+  const PLACES_URL = sheet.dataset.favouritePlacesUrl;
+  const RENAME_URL_TEMPLATE = sheet.dataset.favouriteRenameUrlTemplate;
+  const DELETE_URL_TEMPLATE = sheet.dataset.favouriteDeleteUrlTemplate;
 
   // SNOW-499: resort star create URL — read from #map's own dataset
-  // (not #favourite-add-btn's) since it is emitted alongside the other
+  // (not this sheet's) since it is emitted alongside the other
   // #map data-*-url attributes, independent of whether #map exists at all.
   const mapEl = document.getElementById('map');
   const RESORT_CREATE_URL = mapEl ? mapEl.dataset.resortCreateUrl : undefined;
@@ -188,11 +187,7 @@
   // downloads sheet or the report sheet. MapSheet.attach now registers every
   // sheet with window.pwaMapOverlays (static/js/map_overlay_exclusivity.js),
   // which closes whatever else is open whichever surface opens.
-  const controller = window.MapSheet.attach(sheet, {
-    triggerSelector: '#favourite-add-btn',
-    // SNOW-1518: a Saved tab; every Saved roundel opens or switches it.
-    savedTab: true,
-  });
+  const controller = window.MapSheet.attach(sheet);
   const closeSheet = controller.close;
   const showToast = window.MapSheet.toast;
 

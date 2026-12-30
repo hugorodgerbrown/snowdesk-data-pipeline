@@ -43,8 +43,6 @@ dots (and aria-current) on the card snapped to. Their labels ("Card 2 of
 Context:
   intro_cards         — list of {key, image, show_me} dicts; in page mode
                         each with a Show me also carries its ``href``.
-  example_route_url   — app mode: the example route's URL, for the Routes
-                        card's Show me.
   mode                — optional: "page" for the phone homepage.
   static              — optional: render it shown and in the page's flow,
                         for the component library.
@@ -167,29 +165,20 @@ Context:
                                 href="{{ card.href }}"
                                 data-intro-show-me="{{ card.show_me }}"
                             >{% trans "Show me" %}</a>
-                        {% elif card.show_me == "example" %}
-                            <a
+                        {% elif card.key == "routes" %}
+                            {# SNOW-1756: the Routes panel. #}
+                            <button
+                                type="button"
                                 class="map-intro-show-me text-sm font-medium text-text-1"
-                                href="{{ example_route_url }}"
-                                data-intro-show-me="example"
-                                data-phone-gate="out"
-                            >{% trans "Show me" %}</a>
+                                data-intro-show-me="routes"
+                            >
+                                {% trans "Show me" %}
+                            </button>
                         {% elif card.show_me %}
                             <button
                                 type="button"
                                 class="map-intro-show-me text-sm font-medium text-text-1"
                                 data-intro-show-me="{{ card.show_me }}"
-                            >
-                                {% trans "Show me" %}
-                            </button>
-                        {% endif %}
-                        {# SNOW-1756: beside the five panels, the Routes panel. #}
-                        {% if mode != "page" and card.key == "routes" %}
-                            <button
-                                type="button"
-                                class="map-intro-show-me text-sm font-medium text-text-1"
-                                data-intro-show-me="routes"
-                                data-phone-gate="in"
                             >
                                 {% trans "Show me" %}
                             </button>

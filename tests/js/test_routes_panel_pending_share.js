@@ -27,14 +27,7 @@ import '../../static/js/map_sheet.js';
 import '../../static/js/share.js';
 
 document.body.innerHTML = `
-  <button id="route-add-btn" data-saved-choice="routes"
-          data-routes-eligible="true"
-          data-routes-upload-eligible="false"
-          data-signin-url="/sign-in/"
-          data-route-create-url="/routes/partials/create/"
-          data-route-list-url="/routes/partials/list/?variant=map"
-          data-route-rename-url-template="/routes/partials/__UUID__/rename/"></button>
-  <div id="route-sheet" hidden></div>
+  <div id="route-sheet" data-routes-eligible="true" data-routes-upload-eligible="false" data-signin-url="/sign-in/" data-route-create-url="/routes/partials/create/" data-route-list-url="/routes/partials/list/?variant=map" data-route-rename-url-template="/routes/partials/__UUID__/rename/" hidden></div>
   <div id="map-sheet-toast" class="hidden"><span data-toast-body></span></div>
   <template id="route-list-template">
     <div>
@@ -60,10 +53,7 @@ await import('../../static/js/device_routes_core.js');
 let kept = [];
 window.pwaSavedRoutes = { onDevice: () => true, list: async () => kept, remove: async () => true, savePending: vi.fn() };
 await import('../../static/js/routes.js');
-// SNOW-1520: the roundel's tap is Saved's (window.pwaSavedPanel.openAt).
-await import('../../static/js/saved_panel.js');
-
-const btn = document.getElementById('route-add-btn');
+const openPanel = () => window.pwaRoutesSheet.open();
 const sheet = document.getElementById('route-sheet');
 
 beforeEach(() => {
@@ -75,7 +65,7 @@ beforeEach(() => {
 
 describe('a signed-out visitor holding a pending share', () => {
   it('loads the rows — the shared route is what they came for', () => {
-    btn.click();
+    openPanel();
 
     expect(globalThis.htmx.ajax).toHaveBeenCalledTimes(1);
     // The URL is used VERBATIM — the server puts ?variant=map on it, and
@@ -87,7 +77,7 @@ describe('a signed-out visitor holding a pending share', () => {
 
   it('leaves the rows container alone, with nothing kept on the device', async () => {
     kept = [];
-    btn.click();
+    openPanel();
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(sheet.querySelector('[data-routes-rows]').textContent).toBe('Loading your routes…');
@@ -96,7 +86,7 @@ describe('a signed-out visitor holding a pending share', () => {
 
   it('lists the device\'s routes beside them, and the note that says so', async () => {
     kept = [{ id: 'mine', name: 'Mine', feature: { properties: {} } }];
-    btn.click();
+    openPanel();
     await vi.waitFor(() => expect(sheet.querySelector('[data-route-device-key="mine"]')).not.toBeNull());
 
     expect(sheet.querySelector('[data-routes-rows]').textContent).toBe('Loading your routes…');
@@ -108,7 +98,7 @@ describe('a route carried over from the GPX Explorer (SNOW-1762)', () => {
   /** Open the panel on the row routes:list answers, and press its Save. */
   async function press(answer) {
     window.pwaSavedRoutes.savePending.mockImplementation(answer);
-    btn.click();
+    openPanel();
     sheet.querySelector('[data-routes-rows]').innerHTML =
       '<div data-route-keep-pending><button type="button">Save route</button></div>';
     const button = sheet.querySelector('[data-route-keep-pending] button');
@@ -136,7 +126,7 @@ describe('a route carried over from the GPX Explorer (SNOW-1762)', () => {
   // Last: from here on the session holds nothing.
   it('leaves the device\'s own list once the session holds none', async () => {
     kept = [{ id: 'mine', name: 'Mine', feature: { properties: {} } }];
-    btn.click();
+    openPanel();
     const rows = sheet.querySelector('[data-routes-rows]');
     document.dispatchEvent(new CustomEvent('htmx:responseError', { detail: { target: rows, xhr: { status: 403 } } }));
     await vi.waitFor(() => expect(sheet.querySelector('[data-route-device-key="mine"]')).not.toBeNull());

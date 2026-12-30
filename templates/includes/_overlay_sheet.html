@@ -147,6 +147,11 @@ Optional context:
                 their body is static, and its controls must be in the page
                 on load.
   data_testid — Renders ``data-testid``; default none.
+  config_template — A template of attributes alone, rendered inside this
+                element's tag with the caller's context; default none. The
+                addresses and eligibility the sheet's own module reads off
+                it (SNOW-1779: Saved's sheets, since no roundel is on the
+                map to carry them).
 The handle is a ``<button>`` with an accessible name, not a bare grip: a
 press cycles to the next detent, so a keyboard or switch user can reach all
 three without a drag. It is rendered here rather than built in JS so the
@@ -227,6 +232,9 @@ bug in a subtler form.
     {% if side == 'left' and not static %}data-sheet-side="left"{% endif %}
     {% if reader %}data-reader="{{ reader }}"{% endif %}
     aria-label="{{ aria_label }}"
+    {% if config_template %}
+        {% include config_template %}
+    {% endif %}
     {% if detents %}
         data-detents="{{ detents }}"
         data-detent-initial="{{ initial|default:'' }}"

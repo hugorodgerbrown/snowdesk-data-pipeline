@@ -2491,16 +2491,11 @@
   let selectedResortSlug = null;
 
   /**
-   * Broadcast that one of the three roundel-owned overlays has changed
-   * whether it is drawn on the map.
-   *
-   * SNOW-658: the downloads, favourites and field-observation roundels each
-   * carry a visible "my overlay is on the map" state, and one signal drives
-   * all three (static/js/map_roundel_overlay_state.js) rather than three
-   * hand-rolled ones — three separate signals is how the roundels diverged
-   * in the first place. No detail: the listener re-reads all three bridges'
-   * ``isVisible()``, so this only has to say "something moved", and a
-   * fourth overlay needs no new event.
+   * Broadcast that one of the reader's overlays (downloads, favourites,
+   * field observations, routes) has changed whether it is drawn on the
+   * map. No detail: a listener re-reads the bridge it cares about, so this
+   * only has to say "something moved", and a new overlay needs no new
+   * event.
    *
    * Fired from every writer of any of the three, and — since SNOW-658's
    * review made ``isVisible()`` answer from paint rather than from the
@@ -4772,11 +4767,10 @@
   const FRAME_PANEL_CLEARANCE = 24;
 
   /**
-   * Reserve the map's own controls in a fit's padding, in place: the date
-   * row where it is a band along the foot (a desktop's, with the scrubber)
-   * and the roundel column down the left. Measured, and only while shown:
-   * on a phone an open route sheet hides both, and its own top is
-   * reserved by paddingClearingRail.
+   * Reserve the date row in a fit's padding, in place, where it is a band
+   * along the foot (a desktop's, with the scrubber). Measured, and only
+   * while shown: on a phone an open route sheet hides it, and its own top
+   * is reserved by paddingClearingRail.
    *
    * @param {{top: number, right: number, bottom: number, left: number}} padding
    * @param {DOMRect} canvas The map container's box.
@@ -4792,10 +4786,6 @@
     const dateRow = shown(document.getElementById('map-date-row'));
     if (dateRow && dateRow.top > canvas.top + canvas.height / 2) {
       reserveFitEdge(padding, 'bottom', 'top', canvas.bottom - dateRow.top, canvas.height);
-    }
-    const column = shown(document.getElementById('map-saved-rail'));
-    if (column && column.left < canvas.left + canvas.width / 2) {
-      reserveFitEdge(padding, 'left', 'right', column.right - canvas.left, canvas.width);
     }
   };
 
@@ -10186,15 +10176,10 @@
   //
   // The two can legitimately disagree, and the case they disagree in is the
   // one that matters: enable favourites offline with nothing cached and the
-  // switch reads ON (the preference took) while the roundel's overlay state
-  // stays off (nothing was drawn). That is not a glitch to paper over — it is
-  // the only way the user can see that their request has not reached the
-  // map. A roundel announcing "shown" over a blank map would be the same
-  // defect class as a sync dot claiming a layer is cached when it isn't.
-  //
-  // So: status indicators (the roundel's data-overlay-shown and composed
-  // label) read isVisible(); controls that state what the user asked for
-  // (the layers-menu rows and the panel switches) read isEnabled().
+  // switch reads ON (the preference took) while nothing is drawn. So: what
+  // states the map (the key) reads isVisible(); controls that state what
+  // the user asked for (the layers-menu rows and the panel switches) read
+  // isEnabled().
 
   // SNOW-1318: the reader's pinned resorts, read-only, for the place
   // sheet's Save star. The sheet's body names nobody — one copy serves
@@ -10263,10 +10248,7 @@
   // ``showPanelOverlay``/``hidePanelOverlay`` needed no edit to take a new
   // key, since their only key-specific branch is the favourites
   // resort-exclusion recompute. Read by static/js/routes.js (the panel
-  // switch, via isEnabled) and by static/js/map_roundel_overlay_state.js
-  // (the roundel's overlay state, via isVisible) — see the block above for
-  // why those
-  // two are different questions.
+  // switch, via isEnabled) — see the block above for what isVisible answers.
   window.pwaRoutesOverlay = Object.freeze({
     show() {
       showPanelOverlay('routes');
@@ -12072,38 +12054,6 @@
         },
       }));
     };
-
-    // SNOW-1118: the tour's "Tap a region" step shows a real region rather
-    // than describing one. map_help.js asks for it, and this answers: the
-    // region already selected (its sheet opened again), or else the one
-    // under the middle of the map, or failing that any region in view. The
-    // selection opens the region sheet on every width, as any selection
-    // does (map_region_sheet.js, SNOW-1173), and that sheet is what the
-    // step points at.
-    //
-    // Leaving the step releases it: a selection the tour made is dropped,
-    // so the visitor ends the tour on the map they started it on. One they
-    // made themselves is theirs, and stays.
-    let tourSelectedId = null;
-    document.addEventListener('snowdesk:map-help-show-region', () => {
-      if (selectedId !== null) {
-        window.pwaRegionSheet?.reopen?.();
-        return;
-      }
-      if (!map.getLayer('regions-fill')) return;
-      const canvas = map.getCanvas();
-      const middle = [canvas.clientWidth / 2, canvas.clientHeight / 2];
-      const hit =
-        map.queryRenderedFeatures(middle, { layers: ['regions-fill'] })[0] ||
-        map.queryRenderedFeatures({ layers: ['regions-fill'] })[0];
-      if (!hit || hit.id === undefined || !REGION_LOOKUP[hit.id]) return;
-      tourSelectedId = hit.id;
-      selectFeature(hit.id, { via: 'tour' });
-    });
-    document.addEventListener('snowdesk:map-help-release-region', () => {
-      if (tourSelectedId !== null && selectedId === tourSelectedId) deselectRegion();
-      tourSelectedId = null;
-    });
 
     // SNOW-445: favourite / community-observation / report-cluster markers sit
     // ON TOP of the region choropleth. MapLibre has no stopPropagation between

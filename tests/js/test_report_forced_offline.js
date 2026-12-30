@@ -33,13 +33,7 @@ import '../../static/js/map_sheet.js';
 const SUBMIT_URL = '/partials/report/submit/';
 
 document.body.innerHTML = `
-  <button id="report-btn" data-saved-choice="observations"
-          data-report-eligible="true"
-          data-report-unverified="false"
-          data-signin-url="/sign-in/"
-          data-report-list-url="/partials/report/list/"
-          data-report-form-url="/partials/report/form/"></button>
-  <div id="report-sheet" hidden></div>
+  <div id="report-sheet" data-report-eligible="true" data-report-unverified="false" data-signin-url="/sign-in/" data-report-list-url="/partials/report/list/" data-report-form-url="/partials/report/form/" hidden></div>
   <template id="report-list-template">
     <div>
       <div data-report-gate></div>

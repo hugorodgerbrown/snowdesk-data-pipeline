@@ -160,7 +160,6 @@
 
   const controller = window.MapSheet.attach(sheet, {
     // SNOW-1518: a Saved tab; every Saved roundel opens or switches it.
-    savedTab: true,
     onTeardown: function () {
       sheet.replaceChildren();
     },

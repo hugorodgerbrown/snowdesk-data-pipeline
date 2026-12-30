@@ -16,10 +16,7 @@ import '../../static/js/map_sheet.js';
 const PLACES_URL = '/favourites/partials/places/';
 
 document.body.innerHTML = `
-  <button id="favourite-add-btn" data-saved-choice="places"
-          data-favourite-create-url="/favourites/partials/create/"
-          data-favourite-places-url="${PLACES_URL}"></button>
-  <div id="favourite-sheet" hidden></div>
+  <div id="favourite-sheet" data-favourite-create-url="/favourites/partials/create/" data-favourite-places-url="${PLACES_URL}" hidden></div>
   <template id="favourite-list-template">
     <div>
       <div data-favourites-rows><p>Loading your favourites…</p></div>
@@ -54,7 +51,7 @@ beforeEach(() => {
 
 describe("a guest's Places", () => {
   it('lists what is on the device, with the add button', () => {
-    document.getElementById('favourite-add-btn').click();
+    window.pwaFavouritesSheet.open();
     const rows = sheet.querySelector('[data-favourites-rows]');
     expect(sheet.hidden).toBe(false);
     expect(window.pwaSavedPlaces.load).toHaveBeenCalledWith(rows, PLACES_URL);

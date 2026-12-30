@@ -6,15 +6,15 @@
  *
  * The fourth UGC surface, built to the shape SNOW-634 set for downloads and
  * SNOW-658 generalised across favourites and field observations: its own
- * roundel, its own panel, rows rendered server-side and swapped in over
+ * panel, rows rendered server-side and swapped in over
  * HTMX. static/js/favourites.js is the reference implementation and this
  * module deliberately tracks it — where the two differ, the difference is
  * noted below.
  *
  * Loaded from public/partials/_routes_surface.html (not map.html, and not
  * the map bundle — see that partial's own note) for every visitor,
- * regardless of whether the user is authenticated. The floating
- * #route-add-btn carries the data attributes that drive branching:
+ * regardless of whether the user is authenticated. The sheet,
+ * #route-sheet, carries the data attributes that drive branching:
  *
  *   data-routes-eligible="true|false"         — Is there a list to load at
  *                                               all: authenticated, OR an
@@ -60,7 +60,7 @@
  * from an inline editor rather than a form submit.
  *
  * Flow when eligible (authenticated):
- *   1. Tap #route-add-btn — opens the sheet on the list panel, whose rows
+ *   1. Saved › Routes opens the sheet on the list panel, whose rows
  *      load over HTMX from routes:list.
  *   2. Tap [data-panel-add] inside it — opens the native file picker by
  *      clicking the hidden #route-upload-input the surface partial renders.
@@ -118,14 +118,6 @@
  *   - show()/hide() are the only writers of that overlay's visibility, so
  *     the switch and the map cannot drift.
  *
- * The roundel's `data-overlay-shown` state (attribute and aria-label; no
- * visual ring since the two-capsule column) follows from the same bridge,
- * painted by static/js/map_roundel_overlay_state.js — nothing here writes
- * it. Nor its `aria-expanded` (SNOW-1516: true while Saved › Routes is on
- * show, which map.css draws as the inverted roundel): this sheet is a
- * Saved tab, so static/js/saved_panel.js paints it with the star's and the
- * binoculars', and one painter keeps the three from disagreeing.
- *
  * UPLOAD IS ONLINE-ONLY, and posts straight to routes:create rather than
  * through window.pwaMutationQueue. The queue persists JSON bodies in
  * IndexedDB (docs/mutation-queue.md); a multipart file is a different
@@ -175,10 +167,9 @@
 (function routesPanelInit() {
   'use strict';
 
-  const btn = document.getElementById('route-add-btn');
   const sheet = document.getElementById('route-sheet');
   const listTemplate = document.getElementById('route-list-template');
-  if (!btn || !sheet || !listTemplate) return;
+  if (!sheet || !listTemplate) return;
 
   // The file picker and the CSRF token, both rendered OUTSIDE the sheet so
   // they survive the sheet's body being re-cloned on every open — an
@@ -239,20 +230,20 @@
   // with a value in it uses (see static/js/i18n_strings.js).
   const interpolate = self.pwaStrings.interpolate;
 
-  const CREATE_URL = btn.dataset.routeCreateUrl;
-  const LIST_URL = btn.dataset.routeListUrl;
-  const RENAME_URL_TEMPLATE = btn.dataset.routeRenameUrlTemplate;
+  const CREATE_URL = sheet.dataset.routeCreateUrl;
+  const LIST_URL = sheet.dataset.routeListUrl;
+  const RENAME_URL_TEMPLATE = sheet.dataset.routeRenameUrlTemplate;
   // SNOW-1734: trips:rename, for the name on a timed upload's card. The
   // template reverses it with the zero uuid; the commit fills `__UUID__`.
-  const TRIP_RENAME_URL_TEMPLATE = (btn.dataset.tripRenameUrlTemplate || '').replace(
+  const TRIP_RENAME_URL_TEMPLATE = (sheet.dataset.tripRenameUrlTemplate || '').replace(
     '00000000-0000-0000-0000-000000000000',
     '__UUID__',
   );
   // Two questions since SNOW-764. IS_ELIGIBLE: there is a list to load.
   // HAS_ACCOUNT: the routes are an account's; without one they are kept on
   // the device (SNOW-1761), an uploaded file's among them (SNOW-1762).
-  const IS_ELIGIBLE = btn.dataset.routesEligible === 'true';
-  const HAS_ACCOUNT = btn.dataset.routesUploadEligible === 'true';
+  const IS_ELIGIBLE = sheet.dataset.routesEligible === 'true';
+  const HAS_ACCOUNT = sheet.dataset.routesUploadEligible === 'true';
   // The only way an anonymous request is eligible at all is a followed
   // share link, so the pair says "there is something pending" without a
   // third attribute repeating a fact these two already carry. It ends when
@@ -274,11 +265,7 @@
   // teardown, and the overlay registration described in the header above.
   // ---------------------------------------------------------------------------
 
-  const controller = window.MapSheet.attach(sheet, {
-    triggerSelector: '#route-add-btn',
-    // SNOW-1518: a Saved tab; every Saved roundel opens or switches it.
-    savedTab: true,
-  });
+  const controller = window.MapSheet.attach(sheet);
   const closeSheet = controller.close;
   const showToast = window.MapSheet.toast;
 

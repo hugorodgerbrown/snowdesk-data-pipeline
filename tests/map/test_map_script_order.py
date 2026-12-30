@@ -35,7 +35,6 @@ import re
 from pathlib import Path
 
 import pytest
-from django.conf import settings
 from django.test import Client
 from django.urls import reverse
 from waffle.testutils import override_flag
@@ -289,37 +288,6 @@ def test_map_view_scripts_load_with_map_3d_alone() -> None:
 # ---------------------------------------------------------------------------
 # SNOW-894 — the error reporter must register before any page's boot scripts
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.django_db
-def test_the_saved_flyout_follows_saved_and_the_collapse_script_is_gone() -> None:
-    """SNOW-1520: saved_flyout.js runs after saved_panel.js, in its bundle.
-
-    The flyout folds the row on a choice's click, which saved_panel.js's
-    listener on the roundel must have answered first, and asks Saved whether
-    it is open; it registers with the overlay registry. The collapse script
-    went with the "yours" capsule it folded, from the bundle and the page.
-    """
-    surfaces = [
-        line.strip()
-        for line in Path(settings.BASE_DIR, "static/js/bundles/map_surfaces.txt")
-        .read_text(encoding="utf-8")
-        .splitlines()
-        if line.strip() and not line.startswith("#")
-    ]
-    assert surfaces.index("saved_panel.js") < surfaces.index("saved_flyout.js")
-    assert surfaces.index("map_overlay_exclusivity.js") < surfaces.index(
-        "saved_flyout.js"
-    )
-    main = Path(settings.BASE_DIR, "static/js/bundles/map.txt").read_text(
-        encoding="utf-8"
-    )
-    assert "map_controls_collapse.js" not in main
-    assert not Path(settings.BASE_DIR, "static/js/map_controls_collapse.js").exists()
-
-    rendered = _rendered_script_filenames()
-    assert rendered.index("saved_panel.js") < rendered.index("saved_flyout.js")
-    assert "map_controls_collapse.js" not in rendered
 
 
 @pytest.mark.django_db

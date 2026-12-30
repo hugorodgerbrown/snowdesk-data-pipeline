@@ -58,13 +58,7 @@ document.body.innerHTML = `
       </div>
     </div>
   </template>
-  <button id="report-btn" data-saved-choice="observations"
-          data-report-eligible="true"
-          data-report-unverified="false"
-          data-signin-url="/sign-in/"
-          data-report-list-url="/partials/report/list/"
-          data-report-form-url="${FORM_URL}"></button>
-  <div id="report-sheet" hidden></div>
+  <div id="report-sheet" data-report-eligible="true" data-report-unverified="false" data-signin-url="/sign-in/" data-report-list-url="/partials/report/list/" data-report-form-url="${FORM_URL}" hidden></div>
   <template id="report-list-template">
     <div><div data-report-rows></div><button type="button" data-panel-add>Add observation</button></div>
   </template>
@@ -288,11 +282,9 @@ describe('starting a report', () => {
   });
 });
 
-describe('the binoculars roundel (SNOW-1578)', () => {
-  const roundel = () => document.getElementById('report-btn');
-
-  it('opens the placing step, which survives the tap that opened it', async () => {
-    roundel().click();
+describe('a new observation for no trip (SNOW-1578)', () => {
+  it('opens the placing step, which shows no pin yet', async () => {
+    window.pwaReportSheet.openForm();
     await settle();
 
     expect(bar.hidden).toBe(false);
@@ -305,7 +297,7 @@ describe('the binoculars roundel (SNOW-1578)', () => {
 
   it('Place pin drops the pin at the centre; Add observation opens the form there', async () => {
     map.camera.center = { lng: 7.3, lat: 46.2 };
-    roundel().click();
+    window.pwaReportSheet.openForm();
     await settle();
 
     dropPin();
@@ -321,7 +313,6 @@ describe('the binoculars roundel (SNOW-1578)', () => {
     expect(query.get('lat')).toBe('46.2');
     expect(query.get('lon')).toBe('7.3');
     expect(query.has('trip')).toBe(false);
-    expect(roundel().getAttribute('aria-expanded')).toBe('true');
   });
 });
 

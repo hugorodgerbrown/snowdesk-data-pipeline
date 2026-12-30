@@ -7,10 +7,8 @@ utility stack, then SNOW-522 relocated it again).
 Lives in the ribbon header (public/partials/_season_ribbon.html), between
 #region-readout — its original SNOW-314 home.
 SNOW-521 moved it into the bottom-right control stack beside the layers
-pill; SNOW-522 moved it back and handed that bottom-right slot to the new
-custom-area download control (public/partials/_map_custom_download_control.html)
-instead, so the two distinct download affordances (whole focused region vs.
-a user-framed area) don't compete for the same spot.
+pill; SNOW-522 moved it back. The other download, of an area the user frames, is
+Saved › Downloads' + (public/partials/_map_downloads_sheet.html).
 
 Takes no context. An earlier iteration rendered one of these per breadcrumb
 tier and took a ``tier`` argument; only the micro (leaf) tier survived —

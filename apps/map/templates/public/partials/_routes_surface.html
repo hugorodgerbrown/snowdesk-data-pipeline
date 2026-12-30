@@ -5,8 +5,7 @@ extended by SNOW-687).
 
 The fourth UGC surface, built to the shape SNOW-634 set for downloads and
 SNOW-658 generalised across favourites and field observations: its own
-roundel (#route-add-btn, public/partials/_map_saved_rail.html), its own sheet,
-and rows rendered server-side and swapped in over HTMX. Mirrors
+sheet, and rows rendered server-side and swapped in over HTMX. Mirrors
 _favourites_surface.html throughout — that file is the reference
 implementation, and the differences below are all deliberate.
 
@@ -86,7 +85,7 @@ Context expected:
 {% trans "Routes" as route_sheet_aria_label %}
 {# SNOW-1481: a Saved sheet, docked left like the other three; SNOW-1486: #}
 {# the phone card at half or full, as they are.                           #}
-{% include "includes/_overlay_sheet.html" with id="route-sheet" aria_label=route_sheet_aria_label scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
+{% include "includes/_overlay_sheet.html" with id="route-sheet" aria_label=route_sheet_aria_label scroll_body=True side="left" detents="peek,half,full" initial="half" card=True config_template="public/partials/_routes_sheet_config.html" %}
 {# The panel the roundel opens — the user's saved routes and a CTA to add   #}
 {# another. Cloned by routes.js on every open (so a stale row can never     #}
 {# survive a re-open), which then loads the rows themselves over HTMX from  #}

@@ -110,7 +110,7 @@
    *   carries no downloads surface at all.
    */
   function config() {
-    var el = document.getElementById('map-custom-download-control');
+    var el = document.getElementById('map-downloads-sheet');
     return el ? el.dataset : {};
   }
 

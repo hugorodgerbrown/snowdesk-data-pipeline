@@ -194,7 +194,7 @@ interface Window {
   pwaPinnedRegions: { ids(): string[]; ready(): Promise<void> };
   /**
    * static/js/map_overlay_exclusivity.js — the map's one-overlay-at-a-time
-   * registry. Read by map_help_mode.js (SNOW-1119), which closes them all.
+   * registry.
    */
   pwaMapOverlays?: {
     register(name: string, handlers: { close(): void; isOpen?(): boolean; objectSheet?: boolean; roundelPanel?: boolean }): void;
@@ -471,10 +471,9 @@ interface Window {
   pwaCommunityReportsOverlay: any;
   /** static/js/map_downloads_manager.js — the downloads sheet's operations,
    *  for map_basemap_downloads.js, map_region_download.js and the frame
-   *  roundel (SNOW-1518: open and toggle go through Saved › Downloads). */
+   *  roundel (SNOW-1518: open goes through Saved › Downloads). */
   pwaDownloadsManager: {
     open(): void;
-    toggle(): void;
     refresh(): void;
     sync(areaId: string): Promise<void>;
     // SNOW-1583: the background sync's stage and counts, for a red row's bar.
@@ -488,7 +487,6 @@ interface Window {
     open(options?: { rise?: boolean }): void;
     close(): void;
     isOpen(): boolean;
-    toggle(): void;
     switchTo(choice: 'places' | 'routes' | 'trips' | 'observations' | 'downloads'): void;
     openAt(choice: 'places' | 'routes' | 'trips' | 'observations' | 'downloads'): void;
   };

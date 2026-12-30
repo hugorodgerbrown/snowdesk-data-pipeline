@@ -554,7 +554,7 @@ beforeAll(async () => {
   vi.resetModules();
   // SNOW-1142: the signed-in account, and the bridge whose
   // `stampPrincipal` every record writer stamps through. With no
-  // `#map-custom-download-control` on the page the bridge's own sync is
+  // `#map-downloads-sheet` on the page the bridge's own sync is
   // off, so nothing here is pushed — only stamped.
   setAccount('u-1');
   await import('../../static/js/downloads_sync.js');

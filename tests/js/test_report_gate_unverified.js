@@ -22,12 +22,7 @@ import '../../static/js/map_sheet.js';
 const SIGNIN_URL = '/accounts/sign-in/';
 
 document.body.innerHTML = `
-  <button id="report-btn" data-saved-choice="observations"
-          data-report-eligible="false"
-          data-report-unverified="true"
-          data-signin-url="${SIGNIN_URL}"
-          data-report-form-url="/partials/report/form/"></button>
-  <div id="report-sheet" hidden></div>
+  <div id="report-sheet" data-report-eligible="false" data-report-unverified="true" data-signin-url="${SIGNIN_URL}" data-report-form-url="/partials/report/form/" hidden></div>
   <template id="report-list-template">
     <div>
       <div class="flex items-center justify-between px-2 pt-1 pb-3">
@@ -44,11 +39,7 @@ document.body.innerHTML = `
 globalThis.htmx = { ajax: vi.fn(() => Promise.resolve()) };
 
 await import('../../static/js/report.js');
-// SNOW-1520: the roundel's tap is Saved's (static/js/saved_panel.js),
-// which since SNOW-1578 asks for window.pwaReportSheet.openForm().
-await import('../../static/js/saved_panel.js');
-
-const btn = document.getElementById('report-btn');
+const openPanel = () => window.pwaReportSheet.open();
 const sheet = document.getElementById('report-sheet');
 
 let locateRequests;
@@ -61,7 +52,7 @@ beforeEach(async () => {
   // sheet — otherwise every second tap in this beforeEach would close the
   // panel the test is about to read.
   sheet.hidden = true;
-  btn.click();
+  openPanel();
   // The roundel asks for the form after its click's own dispatch.
   await new Promise((resolve) => setTimeout(resolve, 0));
 });

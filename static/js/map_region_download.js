@@ -108,17 +108,14 @@
   const btn = document.getElementById('map-download-control');
   if (!btn) return;
 
-  // SNOW-749: the sign-in gate's configuration, read off
-  // #map-custom-download-control — the downloads roundel in the
-  // bottom-right stack, NOT this control's own button. The two controls
-  // start the same kind of work under the same gate, so one element
-  // carries the wiring for both rather than the same six attributes being
-  // rendered twice; both partials live inside
-  // public/partials/_map_embed.html, so it is on the page whenever this
-  // button is. A page missing it leaves every constant below falsy, which
-  // is the ungated pre-SNOW-749 behaviour — the safe direction for a
+  // SNOW-749: the sign-in gate's configuration, read off the downloads
+  // sheet, NOT this control's own button: the two ways to download start
+  // the same kind of work under the same gate, so one element carries the
+  // wiring for both (public/partials/_downloads_sheet_config.html). A page
+  // missing it leaves every constant below falsy, which is the ungated
+  // pre-SNOW-749 behaviour — the safe direction for a
   // rollout gate that has not been wired up.
-  const DOWNLOADS_CONFIG_EL = document.getElementById('map-custom-download-control');
+  const DOWNLOADS_CONFIG_EL = document.getElementById('map-downloads-sheet');
   const DOWNLOADS_CONFIG = DOWNLOADS_CONFIG_EL ? DOWNLOADS_CONFIG_EL.dataset : {};
   // Authentication is the whole gate. SNOW-749 briefly paired this with a
   // `downloadsSync` rollout-flag attribute, so the client could tell "the
@@ -131,7 +128,7 @@
   // eligible and applies no gate. That is the safe direction: the gate is
   // a product decision belonging to the map, and a page that does not
   // render the map has no download for it to stop.
-  const NEEDS_SIGNIN = !!DOWNLOADS_CONFIG_EL && !DOWNLOADS_ELIGIBLE;
+  const NEEDS_SIGNIN = DOWNLOADS_CONFIG.downloadsEligible === 'false';
 
   /**
    * SNOW-749: the state to paint where the control would otherwise be

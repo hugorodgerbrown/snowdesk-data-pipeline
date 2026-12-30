@@ -63,7 +63,7 @@
        alternative that keeps 40px is a painted shell inset inside a larger
        transparent hit box, which needs a wrapper element on the download
        control (its ::before is taken by the busy/done fill and the
-       other-basemap ring — ::after was the shared [data-overlay-shown] ring
+       other-basemap ring — ::after was a shared "overlay shown" ring
        until that marker was dropped — and its overflow: hidden would clip
        any hit-area expander). Rejected as machinery out of proportion to 8px.
        .ribbon-header's own min-height stays at lg so the row still centres
