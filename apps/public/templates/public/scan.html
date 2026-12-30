@@ -1,5 +1,5 @@
 {% extends "public/base.html" %}
-{% load static i18n %}
+{% load app_tabbar static i18n %}
 {% comment %}
 public/scan.html — the sticker's scan page (SNOW-1773).
 
@@ -49,6 +49,9 @@ Context:
     <header class="relative mx-auto w-full max-w-md px-5 pt-5">
         {% include "includes/_nav_wordmark.html" %}
     </header>
+    {# The phone's bar by subject, which includes/nav.html carries elsewhere. #}
+    {% phone_tabs_on as phone_tabs %}
+    {% if phone_tabs %}{% include "includes/_phone_tabbar.html" %}{% endif %}
 {% endblock nav %}
 
 {% block content %}

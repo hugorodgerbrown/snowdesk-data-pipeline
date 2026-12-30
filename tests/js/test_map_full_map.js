@@ -177,3 +177,17 @@ describe('map_full_map', () => {
     expect(window.pwaMapFullMap).toBeUndefined();
   });
 });
+
+describe('beside the sidebar (SNOW-1774)', () => {
+  it.each(['names', 'icons'])('hides it and brings it back showing %s', async (nav) => {
+    root.setAttribute('data-side-nav', nav);
+    const { toggle } = await boot(fakeMap());
+    toggle.click();
+    // CSS hides the sidebar on these two together (src/css/main.css).
+    expect(root.matches('[data-side-nav][data-full-map]')).toBe(true);
+    toggle.click();
+    expect(root.hasAttribute('data-full-map')).toBe(false);
+    expect(root.getAttribute('data-side-nav')).toBe(nav);
+    root.removeAttribute('data-side-nav');
+  });
+});

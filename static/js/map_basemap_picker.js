@@ -325,6 +325,14 @@
     && window.matchMedia(PHONE_QUERY).matches;
 
   /**
+   * The page a subject panel opened the menu at, and the way back to that
+   * panel; null when the menu was opened by its own button.
+   *
+   * @type {{slug: string, button: ?Element, label: ?string, back: function(): void}|null}
+   */
+  let led = null;
+
+  /**
    * Place the menu's lower edge and cap its height to the room that leaves.
    *
    * Both halves are measured rather than declared: the column's height varies
@@ -336,6 +344,8 @@
    * @returns {void}
    */
   const positionMenu = () => {
+    menu.toggleAttribute('data-from-panel', !!led);
+    menu.style.removeProperty('top');
     // SNOW-1517: on a phone the menu is the sheets' bottom card, placed by
     // static/css/map.css alone, so nothing is written there — the rule
     // map_overlay_bounds.js keeps for the sheets. A value left from a wider
@@ -348,6 +358,18 @@
     }
     const bounds = window.pwaOverlayBounds?.compute();
     if (!bounds) return;
+
+    // SNOW-1774: a panel beside the sidebar opened it, so it takes that
+    // panel's place, on the shelf map_overlay_bounds.js gives a left-hand
+    // sheet. Its left edge is the stylesheet's ([data-from-panel]).
+    const row = document.getElementById('map-utility-cluster')?.getBoundingClientRect();
+    if (led && row && row.height > 0) {
+      const top = Math.round(row.bottom + TOP_ROW_GAP);
+      menu.style.top = `${top}px`;
+      menu.style.bottom = 'auto';
+      menu.style.maxHeight = `${Math.max(0, Math.round(bounds.floorY - top))}px`;
+      return;
+    }
 
     // `bottom` is measured from the STACK — the menu's containing block since
     // SNOW-664 — and is negative downward, so this is the offset that puts the
@@ -372,28 +394,18 @@
     // stays on the left, the menu opens on the right, and the cap stays as
     // it was.
     let maxHeight = bounds.maxHeight;
-    const cluster = document.getElementById('map-utility-cluster');
-    const clusterBox = cluster ? cluster.getBoundingClientRect() : null;
     const menuBox = menu.getBoundingClientRect();
     if (
-      clusterBox && clusterBox.height > 0
-      && clusterBox.left < menuBox.right && clusterBox.right > menuBox.left
+      row && row.height > 0
+      && row.left < menuBox.right && row.right > menuBox.left
     ) {
       maxHeight = Math.min(
         maxHeight,
-        Math.max(0, Math.round(bounds.floorY - clusterBox.bottom - TOP_ROW_GAP)),
+        Math.max(0, Math.round(bounds.floorY - row.bottom - TOP_ROW_GAP)),
       );
     }
     menu.style.maxHeight = `${maxHeight}px`;
   };
-
-  /**
-   * The page a phone panel opened the menu at, and the way back to that
-   * panel; null when the menu was opened by its own button.
-   *
-   * @type {{slug: string, button: ?Element, label: ?string, back: function(): void}|null}
-   */
-  let led = null;
 
   const menuTitle = document.getElementById('layers-menu-title');
   const ownTitle = menuTitle ? menuTitle.textContent : '';
@@ -603,6 +615,7 @@
         button.setAttribute('aria-label', page.dataset.layersPanelBack);
       }
       nameMenu(page.dataset.layersPanelTitle || '');
+      positionMenu();
     },
   });
 

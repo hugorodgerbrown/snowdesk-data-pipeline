@@ -10,14 +10,18 @@
 
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { clearSubjectNav, placeSubjectNav } from './_subject_nav.js';
+
 // jsdom can follow a fragment and no other address, so the map is one here.
 const TO = '#the-map';
 
 /** Load the page's two scripts on a screen of this kind. */
-async function load({ flag = true, bar = 'installed', width = 390, marker = true } = {}) {
+async function load({ flag = true, bar = 'installed', width = 390, marker = true, sideNav = false } = {}) {
   document.documentElement.toggleAttribute('data-phone-tabs', flag);
   document.documentElement.toggleAttribute('data-app-bar', bar !== null);
   if (bar) document.documentElement.setAttribute('data-app-bar', bar);
+  document.documentElement.toggleAttribute('data-side-nav', sideNav);
+  placeSubjectNav(width < 640);
   document.body.innerHTML = marker ? `<div data-today-map-url="${TO}"></div>` : '';
   window.history.replaceState(null, '', '/today/');
   vi.stubGlobal('matchMedia', (query) => ({
@@ -33,8 +37,7 @@ async function load({ flag = true, bar = 'installed', width = 390, marker = true
 afterEach(() => {
   vi.unstubAllGlobals();
   delete window.pwaPhoneTabsCore;
-  document.documentElement.removeAttribute('data-phone-tabs');
-  document.documentElement.removeAttribute('data-app-bar');
+  clearSubjectNav();
 });
 
 it('goes on to the map in the installed app on a phone', async () => {
@@ -56,4 +59,9 @@ it.each([
   ['a page that names no map', { marker: false }],
 ])('stays on %s', async (_name, screen) => {
   expect(await load(screen)).toBe('');
+});
+
+it('stays on the page on a desktop, the sidebar in use or not (SNOW-1774)', async () => {
+  expect(await load({ width: 1440, sideNav: true })).toBe('');
+  expect(await load({ width: 1440 })).toBe('');
 });

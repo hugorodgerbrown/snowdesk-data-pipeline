@@ -403,7 +403,7 @@ describe("a phone with the bar by subject, on ?mode=terrain (SNOW-1754)", () => 
   // The bar has no Conditions switch, so the first frame has the day's
   // layers: the core is read before map.js installs one.
   beforeAll(async () => {
-    window.pwaPhoneTabsCore = { inGate: () => true };
+    window.pwaPhoneTabsCore = { inGate: () => true, onPhone: () => true };
     await boot('/map/?d=2026-02-10&mode=terrain', {
       [BULLETINS_KEY]: '0.75',
       [REPORTS_KEY]: 'true',

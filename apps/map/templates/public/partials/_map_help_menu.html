@@ -109,8 +109,8 @@ first item to show, and the "?" keeps going straight to help mode.
             {# SNOW-1756: the phone's bar by subject. Each panel explains itself, so #}
             {# here the "?" says how to use the menus (SNOW-1771: the walkthrough), #}
             {# and the controls no panel covers.                                   #}
-            {% if phone_tabs_enabled %}
-                <li data-phone-gate="in">
+            {% if subject_tabs_enabled %}
+                <li data-phone-gate="phone">
                     <button type="button" class="map-tour-offer-option" data-help-menu="tour">
                         <span
                             class="map-tour-offer-option-icon"
@@ -124,7 +124,7 @@ first item to show, and the "?" keeps going straight to help mode.
                         </span>
                     </button>
                 </li>
-                <li data-phone-gate="in">
+                <li data-phone-gate="phone">
                     <button type="button" class="map-tour-offer-option" data-help-menu="controls">
                         <span
                             class="map-tour-offer-option-icon"
@@ -139,7 +139,7 @@ first item to show, and the "?" keeps going straight to help mode.
                     </button>
                 </li>
             {% endif %}
-            <li data-phone-gate="out">
+            <li data-phone-gate="not-phone">
                 <button type="button" class="map-tour-offer-option" data-help-menu="help-mode">
                     <span
                         class="map-tour-offer-option-icon"
@@ -169,7 +169,7 @@ first item to show, and the "?" keeps going straight to help mode.
                 </button>
             </li>
             {% if map_3d_view %}
-                <li data-phone-gate="out">
+                <li data-phone-gate="not-phone">
                     <button type="button" class="map-tour-offer-option" data-help-menu="test-3d">
                         {# SNOW-1521: a "3D" text mark, the 3D switch's own face #}
                         {# (#map-view-toggle), rather than a borrowed glyph.     #}

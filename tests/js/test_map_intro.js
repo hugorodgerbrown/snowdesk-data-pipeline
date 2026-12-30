@@ -336,7 +336,7 @@ describe('Show me', () => {
 
   // SNOW-1756.
   it('with the bar by subject, bulletins opens the region and no help mode', async () => {
-    window.pwaPhoneTabsCore = { inGate: () => true };
+    window.pwaPhoneTabsCore = { inGate: () => true, onPhone: () => true };
     await loadModules();
     document.querySelector('[data-intro-show-me="region"]').click();
     expect(sent).toEqual([{ type: 'snowdesk:region-open', detail: { region_id: 'CH-4115' } }]);
@@ -395,7 +395,7 @@ describe('the phone\'s walkthrough after the intro (SNOW-1771)', () => {
    */
   async function loadWithGuide() {
     document.body.insertAdjacentHTML('beforeend', '<div id="phone-guide-sheet" hidden></div>');
-    window.pwaPhoneTabsCore = { inGate: () => true, installed: () => true, onGateChange: () => {} };
+    window.pwaPhoneTabsCore = { inGate: () => true, onPhone: () => true, installed: () => true, onGateChange: () => {}, onLeavePhone: () => {} };
     window.MapSheet = { attach: () => ({ isOpen: () => false, open: () => {}, close: () => {} }) };
     window.pwaMapHelp = { open: vi.fn(() => true), isOpen: () => false };
     await loadModules();

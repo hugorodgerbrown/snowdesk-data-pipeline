@@ -505,6 +505,11 @@ map_full_map_core.js
 
 map_full_map.js
 
+# SNOW-1774: the sidebar's fold and its Help, behind the desktop_tabs flag.
+# Presses the "?" (map_help_menu.js), so after it, and outside the bundle's
+# contiguous run (no bundle module reads it).
+side_nav.js
+
 # SNOW-1478: offline inside a downloaded area saved on Swisstopo, the
 # map shows Swisstopo (window.pwaOfflineBasemap), its pure half first.
 # Reads window.snowdeskMap (map.js) at parse time, so after the bundle and

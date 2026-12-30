@@ -27,6 +27,9 @@ behind the ``phone_tabs`` flag (SNOW-1754), which light nothing on load.
 ``{% phone_tabs_browser_on %}`` says whether a phone browser draws it too
 (SNOW-1768).
 
+``{% desktop_tabs_on %}`` says whether this page has the sidebar (SNOW-1774):
+the map, behind the ``desktop_tabs`` flag.
+
 A tag and not a context processor, because the bar is the only reader and
 a processor would run for every template render, emails included.
 """
@@ -38,7 +41,11 @@ from typing import Any
 
 from django import template
 
-from apps.public.map_shared import phone_tabs_enabled, phone_tabs_in_browser
+from apps.public.map_shared import (
+    desktop_tabs_enabled,
+    phone_tabs_enabled,
+    phone_tabs_in_browser,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -117,3 +124,24 @@ def phone_tabs_browser_on(context: Any) -> bool:
     """
     request = context.get("request")
     return request is not None and phone_tabs_in_browser(request)
+
+
+@register.simple_tag(takes_context=True)
+def desktop_tabs_on(context: Any) -> bool:
+    """Say whether this page has the sidebar on a wide screen (SNOW-1774).
+
+    Only the map has one; every other page keeps its header.
+
+    Args:
+        context: The template context; its ``request`` is read.
+
+    Returns:
+        ``desktop_tabs_enabled``'s answer on the map, and False elsewhere.
+
+    """
+    request = context.get("request")
+    return (
+        request is not None
+        and app_tabbar_state(context)["on_map"]
+        and desktop_tabs_enabled(request)
+    )

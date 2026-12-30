@@ -2336,7 +2336,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "phone_tabs flag: Avalanche, Weather, Terrain, Routes, Saved. It "
             "takes the App tab bar's place and is drawn where that is. On the "
             "map the tabs are buttons that open panels over it; elsewhere "
-            "they link to /map/?tab=…."
+            "they link to /map/?tab=…. From 640px on the map it is the "
+            "sidebar's list (SNOW-1774, desktop_tabs): the same element, laid "
+            "out by <html data-side-nav>, so the map is where to see it."
         ),
         kind="components",
         partial="includes/_phone_tabbar.html",

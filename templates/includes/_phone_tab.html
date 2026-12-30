@@ -28,12 +28,16 @@ Parameters (passed via {% include … with … only %}):
                     class="sr-only"
                 >{% trans "new alert" %}</span></span>
         {% endif %}
-        <span>{{ label }}</span>
-        {% if tab != "saved" %}<span
-                class="sr-only"
+        {# The sidebar folded to icons draws this as the tab's tooltip,      #}
+        {# "Layers on" included (SNOW-1774).                                 #}
+        <span class="side-nav-label">
+            {{ label }}
+            <span
+                class="app-tab-layers-on sr-only"
                 data-app-tab-layers-on
                 hidden
-            >{% trans "layers on" %}</span>{% endif %}
+            >{% trans "layers on" %}</span>
+        </span>
     </button>
 {% else %}
     <a href="{% url 'public:map' %}?tab={{ tab }}" class="app-tab" data-app-tab="{{ tab }}">

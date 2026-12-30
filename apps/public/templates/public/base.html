@@ -58,9 +58,13 @@ extra_js        : scripts loaded at end of <body>. Used by
 {# by subject in a phone browser too (SNOW-1768).                         #}
 {% phone_tabs_on as phone_tabs %}
 {% phone_tabs_browser_on as phone_tabs_browser %}
+{# SNOW-1774: the map's sidebar on a wide screen, folded or not by        #}
+{# map.html's head script.                                                #}
+{% desktop_tabs_on as desktop_tabs %}
 <html
     lang="{{ LANGUAGE_CODE }}"
     {% if phone_tabs_browser %}data-phone-tabs="browser"{% elif phone_tabs %}data-phone-tabs{% endif %}
+    {% if desktop_tabs %}data-side-nav="names"{% endif %}
 >
     <head>
         <meta charset="UTF-8">
@@ -68,10 +72,23 @@ extra_js        : scripts loaded at end of <body>. Used by
         {# first paint. display-mode is a media feature and a flag is not, so  #}
         {# no one query can ask for either; the stylesheets and                #}
         {# phone_tabs_core.js read this attribute with the width.              #}
+        {#                                                                     #}
+        {# SNOW-1774: data-subject-nav says the five subject panels are in use #}
+        {# NOW: a phone with its bar, or a wide screen with the sidebar. Set   #}
+        {# here alone, on load and as the width crosses 640px. What the panels #}
+        {# replace is keyed on it, with no width of its own.                   #}
         <script nonce="{{ request.csp_nonce }}">
             (function(root) {
                 if (window.matchMedia("(display-mode: standalone)").matches) root.dataset.appBar = "installed";
                 else if (root.dataset.phoneTabs === "browser") root.dataset.appBar = "browser";
+                var narrow = window.matchMedia("(max-width: 639.98px)");
+                function place() {
+                    root.toggleAttribute("data-subject-nav", narrow.matches
+                        ? "phoneTabs" in root.dataset && "appBar" in root.dataset
+                        : "sideNav" in root.dataset);
+                }
+                place();
+                narrow.addEventListener("change", place);
             })(document.documentElement);
         </script>
         {# viewport-fit=cover: black-translucent (below) already draws the     #}
@@ -280,10 +297,9 @@ extra_js        : scripts loaded at end of <body>. Used by
         {% endif %}
         {# SNOW-1476: the installed phone app's tab bar. Outside the       #}
         {# site_footer block so a page that moves its footer keeps the bar; #}
-        {# drawn only in that app (the standalone block in main.css).       #}
-        {% if phone_tabs %}
-            {% include "includes/_phone_tabbar.html" %}
-        {% else %}
+        {# drawn only in that app (the standalone block in main.css). The   #}
+        {# bar by subject takes its place, and is in includes/nav.html.     #}
+        {% if not phone_tabs %}
             {% include "includes/_app_tabbar.html" %}
         {% endif %}
         {# SNOW-79 follow-up: SW-update banner. Hidden by default; revealed by   #}

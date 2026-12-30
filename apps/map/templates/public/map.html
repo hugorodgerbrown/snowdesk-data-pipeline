@@ -54,6 +54,16 @@ restores full map from localStorage in the head, before the first paint.
         } catch (_e) {
           // No stored choice reachable: the controls stay on show.
         }
+        // SNOW-1774: the sidebar, folded to icons if the reader left it so
+        // (static/js/side_nav.js owns the key).
+        try {
+          var root = document.documentElement;
+          if (root.hasAttribute('data-side-nav') && localStorage.getItem('snowdesk.side_nav') === 'icons') {
+            root.setAttribute('data-side-nav', 'icons');
+          }
+        } catch (_e) {
+          // No stored choice reachable: the names stay on show.
+        }
     </script>
     {# SNOW-1624: the map boot watchdog. Parser-blocking on purpose, no    #}
     {# defer: its first 10 s deadline counts from here, as the page begins #}
@@ -226,7 +236,7 @@ restores full map from localStorage in the head, before the first paint.
         {% endif %}
         {# SNOW-1754: the four subject panels of the phone's bar, behind the   #}
         {# phone_tabs flag. The bar itself is base.html's.                     #}
-        {% if phone_tabs_enabled %}
+        {% if subject_tabs_enabled %}
             {% include "public/partials/_subject_surfaces.html" %}
             {# SNOW-1756: how to use the map with that bar. #}
             {% include "public/partials/_phone_guide.html" %}

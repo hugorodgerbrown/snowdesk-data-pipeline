@@ -69,7 +69,7 @@ Included by public/map.html only for an eligible page
 <template id="map-terrain-filter-template">
     {# The way back to the phone's Terrain panel; the script drops it when #}
     {# the layers menu opened the sheet.                                   #}
-    {% if phone_tabs_enabled %}
+    {% if subject_tabs_enabled %}
         {% trans "Terrain" as terrain_panel_name %}
         {% trans "Back to Terrain" as terrain_panel_back %}
         {% include "public/partials/_panel_back_pill.html" with key="terrain-panel:now" name=terrain_panel_name aria_label=terrain_panel_back only %}

@@ -96,7 +96,7 @@ Usage
     {% include "includes/nav.html" with map_controls=True %}
 {% endcomment %}
 {% load i18n %}
-{% load accounts_tags site_urls %}
+{% load accounts_tags app_tabbar site_urls %}
 {# .site-nav (src/css/main.css): clears the status bar in the installed app #}
 {# and, there, stays pinned with page content fading under its controls.   #}
 <nav class="site-nav border-b border-border">
@@ -112,6 +112,27 @@ Usage
             {% include "includes/_nav_wordmark.html" with brand_prefix=explorer_prefix brand_href=explorer_href %}
         {% else %}
             {% include "includes/_nav_wordmark.html" with wordmark_href=wordmark_href %}
+            {# SNOW-1774: the five subjects, one element at every width. A     #}
+            {# phone fixes it to its foot; on the map from 640px this header   #}
+            {# is a sidebar and the subjects stand here in it. Between the     #}
+            {# wordmark and the controls, so the keyboard meets them in the    #}
+            {# order the sidebar shows them.                                   #}
+            {% phone_tabs_on as phone_tabs %}
+            {% desktop_tabs_on as desktop_tabs %}
+            {% if desktop_tabs %}
+                <button
+                    type="button"
+                    id="side-nav-toggle"
+                    class="side-nav-fold hover-affordance"
+                    aria-expanded="true"
+                    aria-controls="phone-tabbar"
+                    aria-label='{% trans "Show names" %}'
+                    data-testid="side-nav-toggle"
+                >
+                    {% include "includes/_icon_chevron.html" with size=20 only %}
+                </button>
+            {% endif %}
+            {% if phone_tabs or desktop_tabs %}{% include "includes/_phone_tabbar.html" %}{% endif %}
         {% endif %}
 
         {# ── Right-side auth + admin area ── #}
@@ -125,6 +146,21 @@ Usage
             {% if not explorer %}id="nav-controls"{% endif %}
             class="flex items-center gap-1.5 ml-auto"
         >
+            {% if desktop_tabs %}
+                {# SNOW-1774: the sidebar's Help. It presses the map's own "?", #}
+                {# which the sidebar hides (static/js/side_nav.js).             #}
+                <button
+                    type="button"
+                    id="side-nav-help"
+                    class="side-nav-row hover-affordance"
+                    aria-expanded="false"
+                    aria-controls="map-help-menu"
+                    data-testid="side-nav-help"
+                >
+                    {% include "includes/_icon_help.html" with size=24 only %}
+                    <span class="side-nav-label">{% trans "Help" %}</span>
+                </button>
+            {% endif %}
             {# SNOW-1541: the explorer keeps only the account menu (or Sign in): #}
             {# the sync badge and the network menu belong to the main site's app. #}
             {% if map_controls and not explorer %}

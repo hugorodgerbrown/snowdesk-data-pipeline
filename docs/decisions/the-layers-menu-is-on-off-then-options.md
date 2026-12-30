@@ -2,10 +2,12 @@
 name: the-layers-menu-is-on-off-then-options
 description: Layers menu #basemap-menu — switch per layer, options pages, master switches, zoom gates, Conditions group and ticks (SNOW-1586)
 status: current
-last-reviewed: 2026-12-23
+last-reviewed: 2026-12-30
 ---
 
 # The layers menu is on/off first, options one level down
+
+> Amended by [one-navigation-laid-out-by-css](one-navigation-laid-out-by-css.md) (SNOW-1774, `desktop_tabs`): beside the sidebar Layers keeps only what no panel owns, as on a phone, and opens in a panel's place when that panel's Display settings opened it.
 
 **Decision.** The map's layers menu (`#basemap-menu`, SNOW-1266) has two
 levels. Level one has one row per layer, in two groups:

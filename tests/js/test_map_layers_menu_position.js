@@ -190,6 +190,24 @@ describe('the menu stays below the top row of controls', () => {
   });
 });
 
+describe('opened from a panel beside the sidebar (SNOW-1774)', () => {
+  it('hangs from the top row, where the panel stood, and goes home after', async () => {
+    buildFixture({ topRow: { top: 126, bottom: 166, left: 236, right: 640 } });
+    const menu = await openMenu();
+    menu.insertAdjacentHTML('beforeend', '<div data-layers-page="bulletins" hidden></div>');
+    window.pwaLayersMenu.openAt('bulletins', () => {});
+    expect(menu.hasAttribute('data-from-panel')).toBe(true);
+    expect([menu.style.top, menu.style.bottom, menu.style.maxHeight]).toEqual(['174px', 'auto', '525px']);
+
+    const toggle = document.getElementById('basemap-toggle');
+    toggle.click();
+    toggle.click();
+    expect(menu.hidden).toBe(false);
+    expect(menu.hasAttribute('data-from-panel')).toBe(false);
+    expect([menu.style.top, menu.style.bottom]).toEqual(['', '53px']);
+  });
+});
+
 describe('the menu is not clipped by either group', () => {
   it('is a child of the stack, not of the capsule its pill sits in', async () => {
     // SNOW-664. #map-controls-collapsible is `overflow: hidden` for its

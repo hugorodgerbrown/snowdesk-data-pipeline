@@ -17,6 +17,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/i18n_strings.js';
 import { loadMapBundle } from './_load_map_bundle.js';
+import { clearSubjectNav, placeSubjectNav } from './_subject_nav.js';
 
 const FILTER_SWITCH = 'snowdesk.map.overlay.terrain_filter';
 const PROBLEM_SWITCH = 'snowdesk.map.overlay.problem_terrain';
@@ -131,6 +132,7 @@ async function boot(stored = {}, { waitForLoad = true } = {}) {
   window.history.replaceState({}, '', `/?d=${DAY}`);
   document.documentElement.setAttribute('data-phone-tabs', '');
   document.documentElement.setAttribute('data-app-bar', 'installed');
+  placeSubjectNav(inBar);
   document.body.innerHTML = `
     <div id="map" data-regions-url="/api/regions.geojson" data-ratings-url="/api/ratings/"
          data-resorts-url="/api/resorts.json" data-default-basemap-key="swisstopo_winter"
@@ -228,7 +230,7 @@ beforeEach(() => {
   asked = [];
   abroad = [];
   inBar = true;
-  gateListeners = [];
+  gateListeners = [({ matches }) => placeSubjectNav(matches)];
   centre = { lng: 7.5, lat: 46.5 };
   days = { [DAY]: payload(DAY, [rule()]), [NEXT]: payload(NEXT, [rule({ lower: 3000 })]) };
 });
@@ -236,8 +238,7 @@ beforeEach(() => {
 afterAll(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
-  document.documentElement.removeAttribute('data-phone-tabs');
-  document.documentElement.removeAttribute('data-app-bar');
+  clearSubjectNav();
   window.history.replaceState({}, '', '/');
   delete globalThis.maplibregl;
   delete window.pwaDb;

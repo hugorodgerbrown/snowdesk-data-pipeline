@@ -3179,6 +3179,12 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
     z-index: 9;
   }
 
+  /* The map carries the bar by subject for its sidebar alone where only that
+     flag is on; the installed app's first bar is the phone's then. */
+  :root:not([data-phone-tabs]) [data-phone-tabbar] {
+    display: none !important;
+  }
+
   :where([data-app-bar]) body {
     padding-bottom: var(--app-tabbar-h);
   }
@@ -3217,6 +3223,335 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
      keeps both (SNOW-1768). */
   :where([data-app-bar="installed"]) .installed-hidden {
     display: none !important;
+  }
+}
+
+/* ———————————————————————————————————————————
+   THE SIDEBAR (SNOW-1774)
+   From 640px, on the map, <html data-side-nav> stands the header on end: the
+   wordmark, the five subjects of the bar above, then Help and the header's
+   own menus. The markup is the phone's, in the phone's order
+   (includes/nav.html); only these rules differ. The map's half is in
+   static/css/map.css ("The map beside the sidebar").
+
+   72px of icons, or 224px with names from 1024px unless the reader folded it
+   (data-side-nav="icons", static/js/side_nav.js). A folded row's name is its
+   tooltip: the same label, drawn beside it on hover and focus.
+   docs/decisions/one-navigation-laid-out-by-css.md
+   ——————————————————————————————————————————— */
+
+.side-nav-fold,
+#side-nav-help {
+  display: none;
+}
+
+@media (min-width: 640px) {
+  :root[data-side-nav] {
+    --side-nav-row: 48px;
+    /* The column's box, a tablet's rounded corner or notch included. */
+    --side-nav-w: calc(72px + env(safe-area-inset-left, 0px));
+  }
+
+  :root[data-side-nav] body {
+    padding-left: var(--side-nav-w);
+  }
+
+  :root[data-side-nav] body > footer[data-testid="site-footer"] {
+    display: none;
+  }
+
+  /* The "?" menu's legal line stands in for the footer, as in the app. */
+  :root[data-side-nav] [data-testid="map-help-menu-legal"] {
+    display: block !important;
+  }
+
+  :root[data-side-nav] body > .site-nav {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: var(--side-nav-w);
+    padding-right: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-width: 0 1px 0 0;
+    background-color: var(--color-card);
+    /* Over the sheets, which open beside it, for its tooltips and menus. */
+    z-index: calc(var(--z-popup) + 2);
+  }
+
+  /* The first-visit intro covers the whole screen, this included. */
+  :root[data-side-nav]:has(#map-intro:not([hidden])) body > .site-nav {
+    z-index: 0;
+  }
+
+  :root[data-side-nav] .site-nav > div {
+    height: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 12px;
+  }
+
+  /* The wordmark: its logo alone, over the icons. */
+  :root[data-side-nav] .site-nav > div > a {
+    flex: 0 0 40px;
+    padding: 0 13px;
+  }
+
+  :root[data-side-nav] .nav-wordmark-words {
+    display: none;
+  }
+
+  :root[data-side-nav] [data-phone-tabbar],
+  :root[data-side-nav] #nav-controls {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  :root[data-side-nav] #nav-controls {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--color-border);
+  }
+
+  :root[data-side-nav] #side-nav-help {
+    display: flex;
+  }
+
+  :root[data-side-nav] :is(.app-tab, .side-nav-row) {
+    position: relative;
+    flex: 0 0 auto;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: var(--side-nav-row);
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    color: var(--color-text-2);
+    font-size: var(--text-label);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  :root[data-side-nav] :is(.app-tab, .side-nav-row) > svg {
+    flex: 0 0 auto;
+  }
+
+  :root[data-side-nav] :is(.app-tab, .side-nav-row):hover,
+  :root[data-side-nav] :is(.app-tab, .side-nav-row)[aria-expanded="true"] {
+    background-color: var(--color-tag);
+    color: var(--color-text-1);
+  }
+
+  /* The open panel's black bar, on the row's left edge. */
+  :root[data-side-nav] .app-tab[aria-expanded="true"]::before {
+    top: 10px;
+    bottom: 10px;
+    left: 0;
+    width: 3px;
+    height: auto;
+    margin: 0;
+    border-radius: 0 3px 3px 0;
+  }
+
+  :root[data-side-nav] .app-tab-dot {
+    top: 10px;
+    left: 30px;
+  }
+
+  /* A row's name, as its tooltip. In the accessibility tree throughout. */
+  :root[data-side-nav] .side-nav-label {
+    position: absolute;
+    left: calc(100% + 16px);
+    top: 50%;
+    translate: 0 -50%;
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--color-text-1);
+    color: var(--color-card);
+    font-size: var(--text-meta);
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Not over the panel it has just opened. */
+  :root[data-side-nav] :is(.app-tab, .side-nav-row):not([aria-expanded="true"]):is(:hover, :focus-visible) > .side-nav-label {
+    opacity: 1;
+  }
+
+  :root[data-side-nav] .app-tab-layers-on:not([hidden]) {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    clip-path: none;
+    opacity: 0.75;
+  }
+
+  :root[data-side-nav] .app-tab-layers-on:not([hidden])::before {
+    content: "· ";
+  }
+
+  /* The header's own menus open beside the column, from its foot. */
+  :root[data-side-nav] #nav-controls > details {
+    align-self: flex-start;
+    margin-left: 4px;
+  }
+
+  :root[data-side-nav] #nav-controls > details > :not(summary) {
+    position: fixed;
+    top: auto;
+    right: auto;
+    bottom: 12px;
+    left: calc(var(--side-nav-w) + 8px);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    margin: 0;
+  }
+
+  /* Signed out: the button is as wide as the column gives it. */
+  :root[data-side-nav] #nav-sign-in {
+    justify-content: center;
+    padding-inline: 0;
+    font-size: var(--text-caption);
+    white-space: nowrap;
+  }
+
+  :root[data-side-nav] [data-sync-badge] {
+    align-self: center;
+  }
+
+  /* Full map, Reload and what full map adds stand on the map's top right
+     corner, where they are at every width. --map-top is side_nav.js's: a
+     site banner stands above the map. */
+  :root[data-side-nav] .map-header-controls {
+    position: fixed;
+    top: calc(var(--map-top, 0px) + 12px);
+    right: var(--map-edge-inset-right);
+  }
+
+  /* Full map takes the column too, and leaves that corner. */
+  :root[data-side-nav][data-full-map] {
+    --side-nav-w: 0px;
+  }
+
+  :root[data-side-nav][data-full-map] body > .site-nav {
+    border: 0;
+  }
+
+  :root[data-side-nav][data-full-map] .site-nav > div > :not(#nav-controls),
+  :root[data-side-nav][data-full-map] #nav-controls > :not(.map-header-controls) {
+    display: none !important;
+  }
+
+  :root[data-side-nav][data-full-map] #nav-controls {
+    border: 0;
+  }
+}
+
+@media (min-width: 1024px) {
+  :root[data-side-nav="names"]:not([data-full-map]) {
+    --side-nav-w: calc(224px + env(safe-area-inset-left, 0px));
+  }
+
+  :root[data-side-nav] .side-nav-fold {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    align-self: center;
+    border-radius: 999px;
+    color: var(--color-text-3);
+    cursor: pointer;
+  }
+
+  /* The chevron points where a press sends the edge. */
+  :root[data-side-nav] .side-nav-fold > svg {
+    rotate: -90deg;
+  }
+
+  :root[data-side-nav="names"] .side-nav-fold > svg {
+    rotate: 90deg;
+  }
+
+  :root[data-side-nav="names"] .side-nav-fold {
+    position: absolute;
+    top: calc(env(safe-area-inset-top, 0px) + 12px);
+    right: 8px;
+  }
+
+  :root[data-side-nav="names"] .nav-wordmark-words {
+    display: inline;
+  }
+
+  :root[data-side-nav="names"] .side-nav-label {
+    position: static;
+    translate: none;
+    padding: 0;
+    background: none;
+    color: inherit;
+    font-size: inherit;
+    opacity: 1;
+  }
+
+  :root[data-side-nav="names"] .app-tab-layers-on:not([hidden]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  :root[data-side-nav="names"] #nav-sign-in {
+    flex: 1 1 auto;
+    padding-inline: 12px;
+    font-size: var(--text-label);
+  }
+
+  /* The menus' buttons in one row under Help. */
+  :root[data-side-nav="names"] #nav-controls {
+    flex-flow: row wrap;
+    align-items: center;
+  }
+
+  :root[data-side-nav="names"] #side-nav-help {
+    flex: 1 0 100%;
+  }
+}
+
+/* A phone on its side, or a very short window: tighter rows, and the column
+   scrolls if they still do not fit. */
+@media (min-width: 640px) and (max-height: 560px) {
+  :root[data-side-nav] {
+    --side-nav-row: 40px;
+  }
+
+  :root[data-side-nav] body > .site-nav {
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  :root[data-side-nav] .site-nav > div {
+    height: auto;
+    min-height: 100%;
+    gap: 0;
+    padding-block: 6px;
+  }
+
+  :root[data-side-nav] :is([data-phone-tabbar], #nav-controls) {
+    gap: 0;
+  }
+
+  :root[data-side-nav] #nav-controls {
+    padding-top: 0;
   }
 }
 

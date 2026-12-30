@@ -845,6 +845,19 @@ describe('on a phone the date lives in the top row', () => {
     expect(today.nextSibling).toBe(after);
   });
 
+  it('stands there at every width beside the sidebar (SNOW-1774)', async () => {
+    document.documentElement.setAttribute('data-side-nav', 'names');
+    document.body.insertAdjacentHTML('beforeend', '<div id="map-utility-cluster"></div>');
+    const width = stubPhone(false);
+    await loadCalendar();
+    const parent = () => document.getElementById('map-calendar-toggle').parentNode.id;
+    expect(parent()).toBe('map-utility-cluster');
+    width.set(true);
+    width.set(false);
+    expect(parent()).toBe('map-utility-cluster');
+    document.documentElement.removeAttribute('data-side-nav');
+  });
+
   it('stays where it is on a desktop', async () => {
     document.body.insertAdjacentHTML('beforeend', '<div id="map-utility-cluster"></div>');
     stubPhone(false);

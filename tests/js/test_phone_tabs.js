@@ -12,7 +12,7 @@
  *   - opening and closing a panel switch no layer; a switch in a panel
  *     presses its Layers row and shows that row's state;
  *   - the black bar (aria-expanded) and the blue strokes (data-layers-on)
- *     are independent, a secondary switch counts, Saved is never blue, and
+ *     are independent, a secondary switch counts, Saved's is its places, and
  *     a screen reader hears both;
  *   - ?tab= opens its panel once, inside the gate; ?panel= still works;
  *   - an alert opens Avalanche on today, and its dot is on that tab;
@@ -24,6 +24,8 @@
 import { readFileSync } from 'node:fs';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { clearSubjectNav, placeSubjectNav } from './_subject_nav.js';
 
 const TABS = ['avalanche', 'weather', 'terrain', 'routes', 'saved'];
 
@@ -71,7 +73,7 @@ const MARKUP = `
   <div data-app-tabbar data-phone-tabbar data-phone-tabbar-on-map>
     ${TABS.map((tab) => `<button data-app-tab="${tab}" aria-expanded="false">${tab}
       ${tab === 'avalanche' ? '<span data-app-tab-dot hidden></span>' : ''}
-      ${tab === 'saved' ? '' : '<span data-app-tab-layers-on hidden>layers on</span>'}</button>`).join('')}
+      <span data-app-tab-layers-on hidden>layers on</span></button>`).join('')}
   </div>
   <div id="basemap-menu" hidden><span data-zoom-gate="ski_routes"><i data-zoom-hint hidden></i></span><ul>${Object.values(PANELS).flat().map(layersRow).join('')}</ul></div>
   ${Object.keys(PANELS).map(panelMarkup).join('')}
@@ -79,7 +81,8 @@ const MARKUP = `
        data-detents="peek,half,full" data-detent-initial="half" hidden></div>
   <template id="subject-saved-sheet-template">
     <div data-sheet-drag><button data-action="dismiss">×</button></div>
-    <div data-panel-key="saved-panel:now"><button data-panel-open="saved-places" data-panel-id="list"></button></div>
+    <div data-panel-key="saved-panel:now"><button data-panel-open="saved-places" data-panel-id="list"></button>
+      <button data-panel-switch="places" role="switch"></button></div>
   </template>
   <div id="region-sheet" tabindex="-1" data-overlay data-detents="peek,half,full" hidden></div>`;
 
@@ -101,15 +104,23 @@ let region;
 /**
  * Load fresh copies of the modules.
  *
- * @param {{url?: string, inGate?: boolean, flag?: boolean, bar?: string|null}} [options]
- *   `inGate`: the screen is a phone's; `bar`: what base.html's head script set.
+ * @param {{url?: string, inGate?: boolean, flag?: boolean, bar?: string|null, sideNav?: boolean}} [options]
+ *   `inGate`: the screen is a phone's; `bar`: what base.html's head script set;
+ *   `sideNav`: the map has its sidebar from 640px.
  */
-async function load({ url = '/map/', inGate = true, flag = true, bar = 'installed' } = {}) {
+async function load({ url = '/map/', inGate = true, flag = true, bar = 'installed', sideNav = false } = {}) {
   window.history.replaceState(null, '', url);
   document.documentElement.toggleAttribute('data-phone-tabs', flag);
   document.documentElement.toggleAttribute('data-app-bar', bar !== null);
   if (bar) document.documentElement.setAttribute('data-app-bar', bar);
-  gate = { matches: inGate, listeners: [], addEventListener: (_t, fn) => gate.listeners.push(fn) };
+  document.documentElement.toggleAttribute('data-side-nav', sideNav);
+  placeSubjectNav(inGate);
+  // The head script's own listener is the first.
+  gate = {
+    matches: inGate,
+    listeners: [({ matches }) => placeSubjectNav(matches)],
+    addEventListener: (_t, fn) => gate.listeners.push(fn),
+  };
   window.matchMedia = vi.fn((query) => (
     query === '(max-width: 639.98px)'
       ? gate
@@ -171,7 +182,7 @@ afterEach(() => {
     'pwaTodayPanel', 'pwaMapHelpMenu', 'pwaLayersMenu', 'pwaTerrainFilterSheet', 'pwaReportSheet', 'pwaRouteDraw',
     'pwaRoutesSheet', 'pwaRegionSheet', 'pwaPlaceSheet', 'pwaWeatherDetail', 'CloseWatcher', 'matchMedia',
   ]) delete window[key];
-  document.documentElement.removeAttribute('data-phone-tabs');
+  clearSubjectNav();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -391,12 +402,12 @@ describe('the two marks', () => {
     expect(tab('avalanche').querySelector('[data-app-tab-layers-on]').hidden).toBe(true);
   });
 
-  it('never turns Saved blue', async () => {
+  it('turns Saved blue for its places on the map, as it does the rest', async () => {
+    $('basemap-menu').querySelector('ul').insertAdjacentHTML('beforeend', layersRow('places'));
     await load();
-    for (const key of Object.values(PANELS).flat()) row(key).setAttribute('aria-checked', 'true');
-    tab('saved').click();
+    row('places').setAttribute('aria-checked', 'true');
     await tick();
-    expect(blue()).toEqual(['avalanche', 'weather', 'terrain', 'routes']);
+    expect(blue()).toEqual(['saved']);
   });
 });
 
@@ -617,6 +628,33 @@ describe('around the bar', () => {
     expect(window.pwaPhoneTabsCore.inGate()).toBe(false);
   });
 
+  it('is in use from 640px beside the sidebar, and only there (SNOW-1774)', async () => {
+    const core = () => window.pwaPhoneTabsCore;
+    await load({ inGate: false, sideNav: true });
+    expect([core().inGate(), core().onPhone()]).toEqual([true, false]);
+    await load({ sideNav: true });
+    expect([core().inGate(), core().onPhone()]).toEqual([true, true]);
+    // The desktop flag alone gives a phone nothing.
+    await load({ flag: false, sideNav: true });
+    expect([core().inGate(), core().onPhone()]).toEqual([false, false]);
+  });
+
+  it('keeps a panel open from the bar to the sidebar and back (SNOW-1774)', async () => {
+    await load({ sideNav: true });
+    const said = vi.fn();
+    const left = vi.fn();
+    window.pwaPhoneTabsCore.onGateChange(said);
+    window.pwaPhoneTabsCore.onLeavePhone(left);
+    tab('terrain').click();
+    for (const matches of [false, true]) {
+      gate.matches = matches;
+      for (const fn of gate.listeners) fn({ matches });
+    }
+    expect(openSheets()).toEqual(['terrain']);
+    expect(said).not.toHaveBeenCalled();
+    expect(left).toHaveBeenCalledOnce();
+  });
+
   it('is in the gate in a phone browser only where the page gives it a bar (SNOW-1768)', async () => {
     await load({ bar: null });
     expect(window.pwaPhoneTabsCore.inGate()).toBe(false);
@@ -642,9 +680,9 @@ describe('back to what the panel covered (SNOW-1759)', () => {
    * Boot with the three object sheets, one Saved list and Layers on the real
    * controller, so each open closes the others as it does on the page.
    *
-   * @param {{closeWatcher?: boolean, inGate?: boolean}} [options]
+   * @param {{closeWatcher?: boolean, inGate?: boolean, sideNav?: boolean}} [options]
    */
-  async function boot({ closeWatcher = true, inGate = true } = {}) {
+  async function boot({ closeWatcher = true, inGate = true, sideNav = false } = {}) {
     watchers = [];
     returned = [];
     if (closeWatcher) {
@@ -667,7 +705,7 @@ describe('back to what the panel covered (SNOW-1759)', () => {
       objects.place.open();
     };
     document.addEventListener('snowdesk:place-return', listener);
-    await load({ inGate });
+    await load({ inGate, sideNav });
     const attach = (id) => window.MapSheet.attach($(id), {});
     objects = { region, place: attach('place-sheet'), weather: attach('weather-sheet') };
     list = attach('favourite-sheet');
@@ -902,5 +940,41 @@ describe('back to what the panel covered (SNOW-1759)', () => {
     cross($('favourite-sheet'));
     await tick();
     expect(shownObjects()).toEqual([]);
+  });
+  it('listens for Back as an open panel comes to a phone\'s width, and stops as it leaves (SNOW-1774)', async () => {
+    await boot({ inGate: false, sideNav: true });
+    tab('avalanche').click();
+    await tick();
+    expect(watchers).toEqual([]);
+    const cross640 = (matches) => {
+      gate.matches = matches;
+      for (const fn of gate.listeners) fn({ matches });
+    };
+    cross640(true);
+    expect(watchers.map(({ live }) => live)).toEqual([true]);
+    cross640(false);
+    expect(watchers.map(({ live }) => live)).toEqual([false]);
+    expect(openSheets()).toEqual(['avalanche']);
+  });
+
+  it('opens the same panels beside the sidebar, and leaves Back alone (SNOW-1774)', async () => {
+    await boot({ inGate: false, sideNav: true });
+    region.open();
+    tab('avalanche').click();
+    await tick();
+    expect(openSheets()).toEqual(['avalanche']);
+    expect(watchers).toEqual([]);
+    tab('avalanche').click();
+    await tick();
+    expect(shownObjects()).toEqual(['region']);
+  });
+  it('leaves an open route\'s card open, for CSS to cover and uncover', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="route-rail"></div>');
+    await boot({ inGate: false, sideNav: true });
+    for (const name of ['weather', 'saved', 'saved']) {
+      tab(name).click();
+      await tick();
+      expect($('route-rail').hidden).toBe(false);
+    }
   });
 });
