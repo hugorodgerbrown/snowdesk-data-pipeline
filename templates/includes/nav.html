@@ -280,7 +280,10 @@ Usage
                             data-role="network-name-offline"
                             class="sr-only hidden"
                         >{% trans "Network menu: offline" %}</span>
-                        {% if desktop_tabs %}<span class="side-nav-label side-nav-label--roundel" aria-hidden="true">{% trans "Network" %}</span>{% endif %}
+                        {% if desktop_tabs %}<span
+                                class="side-nav-label side-nav-label--roundel"
+                                aria-hidden="true"
+                            >{% trans "Network" %}</span>{% endif %}
                     </summary>
                     {% include "includes/_connection_panel.html" %}
                 </details>
@@ -303,7 +306,10 @@ Usage
                         aria-label='{% trans "Account menu" %}'
                     >
                         {{ request.user.email|first|upper }}
-                        {% if desktop_tabs %}<span class="side-nav-label side-nav-label--roundel" aria-hidden="true">{% trans "Account" %}</span>{% endif %}
+                        {% if desktop_tabs %}<span
+                                class="side-nav-label side-nav-label--roundel"
+                                aria-hidden="true"
+                            >{% trans "Account" %}</span>{% endif %}
                     </summary>
                     <div
                         id="subscriber-menu"
@@ -437,7 +443,10 @@ Usage
                             <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
                             <circle cx="12" cy="12" r="3" />
                         </svg>
-                        {% if desktop_tabs %}<span class="side-nav-label side-nav-label--roundel" aria-hidden="true">{% trans "Admin" %}</span>{% endif %}
+                        {% if desktop_tabs %}<span
+                                class="side-nav-label side-nav-label--roundel"
+                                aria-hidden="true"
+                            >{% trans "Admin" %}</span>{% endif %}
                     </summary>
                     <ul
                         id="admin-menu"
