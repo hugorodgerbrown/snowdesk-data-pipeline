@@ -137,7 +137,7 @@ const OVERLAY_STORAGE_KEY = {
   // SNOW-1731 (every line on one map); it was opt-in until then, because a
   // GPX track is visually far heavier than a pin. A stored "off" stays off.
   routes: 'snowdesk.map.overlay.routes',
-  // SNOW-1742: the layers menu's "Your recordings" row, in Conditions: the
+  // SNOW-1742: the layers menu's "Your recordings" row: the
   // reader's recordings, drawn on the date row's day alone. Not ``season``,
   // which names the season scrubber and ribbon. Read and written only when
   // #map carries data-trip-lines-url (signed in). Defaults ON; a stored

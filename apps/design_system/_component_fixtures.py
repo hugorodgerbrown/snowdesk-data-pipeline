@@ -770,7 +770,7 @@ HOME_3D_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "Under the hero, for a reader who can open the map in 3D",
         "solo": True,
         "context": {
-            "map_3d_url": "/map/?mode=terrain&view=3d&at=7.748,46.012,10.9,72,197",
+            "map_3d_url": "/map/?view=3d&at=7.748,46.012,10.9,72,197",
         },
     },
 )
@@ -2351,9 +2351,6 @@ SWITCH_VARIANTS: tuple[dict[str, Any], ...] = (
 SWITCH_TRACK_VARIANTS: tuple[dict[str, Any], ...] = (
     {"caption": "Off", "context": {}},
     {"caption": "On", "context": {"demo_checked": True}},
-    # SNOW-1586: the tick box the layers menu's Conditions group draws.
-    {"caption": "Tick, off", "context": {"tick": True}},
-    {"caption": "Tick, on", "context": {"tick": True, "demo_checked": True}},
 )
 
 
@@ -2617,8 +2614,8 @@ MAP_LINE_KEY_VARIANTS: tuple[dict[str, Any], ...] = (
 
 
 # Layers menu switch row (SNOW-1266; SNOW-1742) -------------------------------
-# One on/off row of the map's layers menu: an icon and switch at level one,
-# or a tick inside the Conditions group, with an optional second line.
+# One on/off row of the map's layers menu: an icon and a switch,
+# with an optional second line.
 MAP_LAYERS_SWITCH_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "Switch row — Routes, on",
@@ -2631,19 +2628,18 @@ MAP_LAYERS_SWITCH_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
         },
     },
     {
-        "caption": "Tick row with a hint — Your recordings, in Conditions",
+        "caption": "With a hint — Your recordings",
         "context": {
             "key": "your_season",
             "label": "Your recordings",
             "hint": "GPX recordings for the selected day",
             "icon": "route",
             "sync": True,
-            "tick": True,
             "checked": True,
         },
     },
     {
-        "caption": "Tick row, off — Observations",
+        "caption": "Off — Observations",
         "context": {
             "key": "community_reports",
             "label": "Observations",

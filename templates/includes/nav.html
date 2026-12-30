@@ -126,8 +126,6 @@ Usage
         {# only — it was removed from the header to declutter the nav bar.         #}
         {# Every icon control in here is a .nav-roundel (src/css/main.css): #}
         {# one 40px raised disc, so no control looks bigger than another.  #}
-        {# SNOW-1471: #nav-controls is where tests/map/test_map_help_mode.py #}
-        {# looks for the header controls help mode on the map must name.    #}
         <div
             {% if not explorer %}id="nav-controls"{% endif %}
             class="flex items-center gap-1.5 ml-auto"
@@ -411,7 +409,6 @@ Usage
                 {% else %}
                     {% sign_in_href as nav_sign_in_href %}
                 {% endif %}
-                {# SNOW-1471: the id is what map help mode names it by. #}
                 {% include "includes/_button.html" with label=sign_in_label href=nav_sign_in_href variant="primary" size="compact" button_id="nav-sign-in" %}
             {% endif %}
 

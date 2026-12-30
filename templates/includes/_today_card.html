@@ -24,7 +24,8 @@ Context:
            url, region_id, trip_url, rating, missing, snow_strip (a
            SnowStrip); with a bulletin also level, trend, problems,
            new_snow, provenance.
-  in_map     — optional bool: the card is in the map's Today card.
+  in_map     — optional bool: drawn by the map's old Today card
+               (``public:today_sheet_partial``, kept for one release).
   card_count — optional int: how many cards Today shows; above one, this one
              folds.
   is_open    — optional bool: render a folding card open. Only the component

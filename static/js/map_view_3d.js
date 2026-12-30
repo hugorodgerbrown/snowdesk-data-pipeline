@@ -150,7 +150,7 @@
   /**
    * Where 3-D opens: terrain_filter_core's Swiss box (SWISS_BOUNDS), until
    * map_beyond_switzerland.js hands over the Alpine ring (SNOW-1460,
-   * setCoverage). Terrain mode's class tiles reach the Alps either way
+   * setCoverage). Steep terrain's class tiles reach the Alps either way
    * (SNOW-1459), so this is 3D's own reach, not theirs.
    *
    * @type {ReadonlyArray<number>|ReadonlyArray<ReadonlyArray<number>>|null}
@@ -715,7 +715,6 @@
   });
 
   // Both modes are drawn in 3-D: a mode change keeps the view.
-  document.addEventListener('snowdesk:map-mode-changed', sync);
 
   // Offline, 3-D stays inside a downloaded area that holds the elevation
   // tiles. The exit waits for the boxes to be read again (`refreshBoxes`

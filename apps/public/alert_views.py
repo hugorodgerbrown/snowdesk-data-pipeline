@@ -31,10 +31,11 @@ Not flag-gated, and open to a visitor, who sees what the page is for and a
 way to sign in.
 
 SNOW-1507: the cards are built by ``apps.public.today_body`` and drawn by
-``public/partials/_today_body.html``, which the map's Today card
+``public/partials/_today_body.html``, which the map's old Today card
 (``today_sheet_partial``, ``/partials/today/``) renders too: one body, two
-containers. The page keeps its frame: the another-day strip, the
-Today · Tomorrow switch and the title.
+containers. Nothing on the map has asked for that one since SNOW-1779; it is
+kept for one release, for a map left open across the deploy. The page keeps
+its frame: the another-day strip, the Today · Tomorrow switch and the title.
 """
 
 from __future__ import annotations
@@ -232,13 +233,17 @@ def today_sheet_partial(request: HttpRequest) -> HttpResponse:
     """
     Render the map's Today card: the Today page's cards for one day.
 
+    Kept for one release (SNOW-1779): the Avalanche panel took the card's
+    place, and only a map left open across the deploy asks for this. Remove
+    it, its URL and its templates after the next production release.
+
     ``?d=YYYY-MM-DD`` is the map's day. Today and tomorrow read as the page
     reads them (``/today/?day=today`` and ``/today/?day=next``); any other
     day as the page taking that day as today (``/today/<day>/``), so a day
     shows the same cards in both containers. Without ``?d`` it is today,
     whether or not tomorrow's bulletin is out (Hugo, 1 Dec 2026), and a
     signed-in reader's response names it in ``HX-Trigger``
-    (``snowdesk:today-shown``), which static/js/today_panel.js moves the
+    (``snowdesk:today-shown``), which the card's script moved the
     map's date row to.
 
     The card's title names the day the cards are for (``day_head``), and

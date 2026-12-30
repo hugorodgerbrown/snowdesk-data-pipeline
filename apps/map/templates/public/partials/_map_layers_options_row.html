@@ -13,8 +13,6 @@ master). A layer with no switch (the basemap: there is always one) keeps
 an empty slot, so the chevrons line up with the rows above it.
 
 A row that is only a switch is public/partials/_map_layers_switch_row.html.
-Extracted by SNOW-1421 from four inline copies in _map_embed.html, when the
-map_modes flag's menu became their second caller.
 
 Parameters (passed via {% include … with … only %}):
   page      (string) — the options page's slug: data-layers-open, the
@@ -26,51 +24,16 @@ Parameters (passed via {% include … with … only %}):
   checked   (bool, optional) — the master switch's server-rendered state.
   zoom_gate (string, optional) — the layer's key in window.pwaZoomGates
             (SNOW-1280): the row dims and says "· zoom in" outside it.
-  tick      (bool, optional) — SNOW-1586: draw the master as a tick box on
-            the left, before the opener, which then drops its icon; for a
-            row inside the Conditions group. Needs `master` or
-            `overlay_key`.
-  overlay_key (string, optional) — for a `tick` row whose layer is one
-            overlay of its own rather than the sum of its page's rows
-            (problem terrain, SNOW-1728): the tick is that overlay's
-            `.basemap-menu-item--overlay` row, as a switch row's is.
-  reason    (string, optional) — SNOW-1769: a translated second line saying
-            why the row is disabled, hidden until map_basemap_picker.js
-            disables it. Problem terrain's "Needs the bulletin".
-  phone_gate (string, optional) — "out" hides the row in the phone's bar by
-            subject, where a panel has the switch and presses this row.
+  panel_owned (bool, optional) — SNOW-1779: a panel has this layer's
+            switch and presses this row, so the row stays in the page and
+            is never drawn (`data-panel-owned`, map.css).
 {% endcomment %}
 <li
     role="none"
-    class="basemap-menu-layer{% if tick %} basemap-menu-layer--tick{% endif %}"
+    class="basemap-menu-layer"
     {% if zoom_gate %}data-zoom-gate="{{ zoom_gate }}"{% endif %}
-    {% if phone_gate %}data-phone-gate="{{ phone_gate }}"{% endif %}
+    {% if panel_owned %}data-panel-owned{% endif %}
 >
-    {% if tick and overlay_key %}
-        <button
-            type="button"
-            role="menuitemcheckbox"
-            class="basemap-menu-item basemap-menu-item--overlay basemap-menu-switch basemap-menu-switch--tick group hover-affordance"
-            data-overlay-key="{{ overlay_key }}"
-            data-layer-switch
-            aria-checked="false"
-            aria-label="{{ label }}"
-        >
-            {% include "includes/_switch_track.html" with tick=True only %}
-        </button>
-    {% elif tick and master %}
-        <button
-            type="button"
-            role="menuitemcheckbox"
-            class="basemap-menu-switch basemap-menu-switch--tick group hover-affordance"
-            data-layer-master="{{ page }}"
-            data-layer-switch
-            aria-checked="{% if checked %}true{% else %}false{% endif %}"
-            aria-label="{{ label }}"
-        >
-            {% include "includes/_switch_track.html" with tick=True only %}
-        </button>
-    {% endif %}
     <button
         type="button"
         role="menuitem"
@@ -79,11 +42,9 @@ Parameters (passed via {% include … with … only %}):
         aria-haspopup="true"
         aria-controls="basemap-menu-page-{{ page }}"
     >
-        {% if not tick %}
-            <span
-                class="basemap-menu-layer-icon"
-            >{% include "includes/_icon_"|add:icon|add:".html" with size=18 only %}</span>
-        {% endif %}
+        <span
+            class="basemap-menu-layer-icon"
+        >{% include "includes/_icon_"|add:icon|add:".html" with size=18 only %}</span>
         <span class="basemap-menu-item-text">
             {% if zoom_gate %}
                 {% include "public/partials/_map_layers_zoom_label.html" with label=label only %}
@@ -91,12 +52,10 @@ Parameters (passed via {% include … with … only %}):
                 <span data-row-label>{{ label }}</span>
             {% endif %}
             <span class="basemap-menu-item-detail" data-page-summary="{{ page }}"></span>
-            {% if reason %}<span class="basemap-menu-item-detail" data-row-reason hidden>{{ reason }}</span>{% endif %}
         </span>
         {% include "includes/_icon_chevron_right.html" with size=16 svg_class="basemap-menu-layer-chevron" only %}
     </button>
-    {# With a tick the master leads the row, above. #}
-    {% if master and not tick %}
+    {% if master %}
         <button
             type="button"
             role="menuitemcheckbox"
@@ -108,7 +67,7 @@ Parameters (passed via {% include … with … only %}):
         >
             {% include "includes/_switch_track.html" only %}
         </button>
-    {% elif not master and not overlay_key %}
+    {% else %}
         <span class="basemap-menu-switch" aria-hidden="true"></span>
     {% endif %}
 </li>

@@ -105,7 +105,7 @@ Context:
                 {% elif card.key == "terrain" %}
                     {% trans "Terrain" as heading %}
                     {% trans "3D mapping, slope angle, hazardous terrain." as line %}
-                {% elif card.key == "routes" %}
+                {% elif mode != "page" and card.key == "routes" %}
                     {% trans "Routes" as heading %}
                     {% trans "Upload & create routes, plan trips. View terrain under foot." as line %}
                 {% elif card.key == "alerts" %}
@@ -165,7 +165,7 @@ Context:
                                 href="{{ card.href }}"
                                 data-intro-show-me="{{ card.show_me }}"
                             >{% trans "Show me" %}</a>
-                        {% elif card.key == "routes" %}
+                        {% elif mode != "page" and card.key == "routes" %}
                             {# SNOW-1756: the Routes panel. #}
                             <button
                                 type="button"

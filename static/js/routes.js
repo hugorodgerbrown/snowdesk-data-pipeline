@@ -1048,15 +1048,6 @@
     controller.open();
   }
 
-  /** Whether the phone's bar by subject is drawn, whose Routes panel has
-   * the switches the cards name (SNOW-1753).
-   *
-   * @returns {boolean}
-   */
-  function hasRoutesPanel() {
-    return !!window.pwaPhoneTabsCore?.inGate();
-  }
-
   /** Say on the open card which switch draws the new line.
    *
    * @param {string} text
@@ -1080,7 +1071,7 @@
    */
   function revealTrip(html) {
     const day = parseAnswer(html)?.querySelector('[data-upload-tour]')?.getAttribute('data-upload-date');
-    if (!day || !hasRoutesPanel()) return;
+    if (!day) return;
     window.pwaYourSeasonLayer?.show();
     document.dispatchEvent(new CustomEvent('snowdesk:scrub-to', { detail: { date: day } }));
     window.pwaRowFocus?.reveal({ overlay: null, coordinates: uploadedBounds(html) });
@@ -1188,7 +1179,7 @@
         slot.textContent = route.notice;
         slot.hidden = false;
       }
-      if (hasRoutesPanel()) sayUnderSwitch(STRINGS['under-routes']);
+      sayUnderSwitch(STRINGS['under-routes']);
       showCardTools(route.editable ? route.id : '');
       bindCardName(route.id, route.name, RENAME_URL_TEMPLATE, function () {
         announceRoutesChanged({});

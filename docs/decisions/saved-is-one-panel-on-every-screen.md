@@ -7,6 +7,8 @@ last-reviewed: 2026-12-30
 
 # Saved is one panel on every screen
 
+> Amended by SNOW-1779: the Saved rail, its flyout and the Saved lists' roundels are gone. The Saved tab is the way in, and a tap on Observations opens the list.
+
 > Amended by [one-navigation-laid-out-by-css](one-navigation-laid-out-by-css.md) (SNOW-1774): beside the sidebar Saved opens on its five named rows, as on a phone, and the rail and the icon tabs are not drawn.
 
 > Amended by [an-open-panel-inverts-its-roundel](an-open-panel-inverts-its-roundel.md) (SNOW-1516): the star no longer fills while Saved is open. The roundel for the Saved tab on show inverts instead: the star for Places and Trips, Routes for Routes, the binoculars for Observations, and since SNOW-1518 the frame for Downloads.

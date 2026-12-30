@@ -16,7 +16,8 @@ Covers:
     nothing in a Saved sheet is `app-hidden` (SNOW-1486); the Avalanche tab
     carries the alert dot.
   - The Today page loads today_seen.js for a signed-in reader, which
-    clears the dot. (The avatar menu's Today, `app-hidden` now, is in
+    clears the dot, and the bar carries where the dot reads its alerts.
+    (The avatar menu's Today, `app-hidden` now, is in
     tests/public/test_nav_partial.py.)
   - The CSS gate: the bar and the hidden chrome are drawn only under
     ``(max-width: 639.98px)`` with ``<html data-app-bar>`` (SNOW-1768), and
@@ -39,6 +40,7 @@ from django.urls import reverse
 from waffle.testutils import override_flag
 
 from tests.factories import (
+    AccountFactory,
     MicroRegionFactory,
     ResortFactory,
     TripFactory,
@@ -213,19 +215,6 @@ class TestOnTheMap:
 
         assert 'id="phone-tab-' not in bar
 
-    @pytest.mark.parametrize("signed_in", [True, False])
-    def test_the_today_card_is_on_the_map_for_every_reader(
-        self, client: Client, signed_in: bool
-    ) -> None:
-        """The card renders signed out too: it holds the sign-in prompt."""
-        if signed_in:
-            client.force_login(UserFactory.create())
-        content = client.get(reverse("public:map")).content.decode()
-
-        assert 'id="today-sheet"' in content
-        assert 'id="today-sheet-template"' in content
-        assert reverse("public:today_sheet_partial") in content
-
     def test_the_avalanche_tab_carries_the_alert_dot(self, client: Client) -> None:
         """Off until phone_tabs.js finds an alert (SNOW-1751)."""
         bar = _bar(client.get(reverse("public:map")).content.decode())
@@ -234,6 +223,19 @@ class TestOnTheMap:
         assert "hidden" in dot
         start = bar.index('data-app-tab="avalanche"')
         assert start < bar.index(dot) < bar.index('data-app-tab="weather"')
+
+    @pytest.mark.parametrize("case", ["on", "flag_off", "alerts_off", "visitor"])
+    def test_the_bar_says_where_the_dot_reads_its_alerts(
+        self, client: Client, case: str
+    ) -> None:
+        """An account with alerts on; anyone else has none to read (SNOW-1779)."""
+        notify = "OFF" if case == "alerts_off" else "NEW_BULLETIN"
+        if case != "visitor":
+            client.force_login(AccountFactory.create(notify_when=notify).user)
+        with override_flag("bulletin_alerts", active=case != "flag_off"):
+            content = client.get(reverse("public:map")).content.decode()
+        carried = f'data-alerts-url="{reverse("accounts:alert_recent")}"'
+        assert (carried in _bar(content)) is (case == "on")
 
     def test_the_help_menu_gains_the_map_key_and_legal_line_with_the_bar(
         self, client: Client
@@ -512,19 +514,6 @@ class TestTheGate:
             i += 1
         return self.map_css[query:i]
 
-    def test_the_today_card_is_the_shared_full(self) -> None:
-        """SNOW-1507: on every phone, from under the date row to the bar.
-
-        It is the shared card's full, so it sets no top or height of its
-        own and Saved's full stands at the same top (Hugo, 15 Nov 2026).
-        """
-        start = self.map_css.index("/* —— The Today card (SNOW-1507)")
-        query = self.map_css.index("@media (max-width: 639.98px) {", start)
-        block = self.map_css[query : self.map_css.index("\n}\n", query)]
-        assert "top:" not in block
-        assert "height" not in block
-        assert "#today-sheet" not in _gated_blocks(self.map_css)
-
     def test_every_sheet_shares_one_top_room_and_peek(self) -> None:
         """Hugo, 15 Nov 2026: one mechanic for every sheet.
 
@@ -561,7 +550,7 @@ class TestTheGate:
         """Hugo, 15 Nov 2026: "Three panels extended to full height. Three
         different heights."
 
-        Each token is defined once, and no sheet rule (the cards, Today, the
+        Each token is defined once, and no sheet rule (the cards, the
         "?" menu, the object sheets, in the browser or in the app's gate)
         sets a height or max-height from the screen's own height: only the
         shared tokens, the measured fit, or ``auto`` for a task. A rule that
@@ -572,7 +561,7 @@ class TestTheGate:
         for token in ("--map-sheet-top:", "--map-sheet-room:", "--map-sheet-peek:"):
             assert len(re.findall(re.escape(token), self.map_css)) == 1, token
         sheet_rule = re.compile(
-            r"(?P<sel>[^{}]*(?:\[data-detents\]|\[data-sheet-card\]|#today-sheet|#map-help-menu)[^{}]*)\{(?P<body>[^{}]*)\}"
+            r"(?P<sel>[^{}]*(?:\[data-detents\]|\[data-sheet-card\]|#map-help-menu)[^{}]*)\{(?P<body>[^{}]*)\}"
         )
         for match in sheet_rule.finditer(self.map_css):
             for line in match["body"].splitlines():
@@ -709,7 +698,6 @@ class TestTheGate:
             "#route-sheet",
             "#trips-sheet",
             "#report-sheet",
-            "#today-sheet",
             "#map-help-menu",
             "[data-detents]",
         ):
@@ -731,10 +719,8 @@ class TestTheGate:
         inside the scroll area, so the list runs to just above the switch and
         scrolls under its own edge; 0.5rem stays, the gap between region
         cards, so a part-scrolled row clips at a clear edge. SNOW-1486: a
-        Saved card's rule is in the phone query every phone shares. SNOW-1507:
-        the Today card has no foot, so no rule of its own.
+        Saved card's rule is in the phone query every phone shares.
         """
-        assert "#today-sheet" not in _gated_blocks(self.map_css)
         for css, selector in ((self._phone_card_block(), r"\[data-sheet-card\] "),):
             rule = re.search(
                 selector
@@ -793,15 +779,10 @@ class TestTheGate:
                 rest = rest.replace(block, "")
             # The sidebar replaces the same things (SNOW-1774).
             rest = re.sub(r":root\[data-(?:subject|side)-nav\][^{},]*", "", rest)
-            for selector in (
-                'body > footer[data-testid="site-footer"]',
-                "#map-today-panel-toggle,",
-            ):
-                assert selector not in rest, selector
+            assert 'body > footer[data-testid="site-footer"]' not in rest
 
-    def test_the_map_hides_its_roundels_only_under_the_gate(self) -> None:
+    def test_the_map_keeps_room_for_the_bar_under_the_gate(self) -> None:
         gated = _gated_blocks(self.map_css)
-        assert "#map-today-panel-toggle" in gated
         assert "--app-tabbar-h" in gated
 
     def test_the_map_key_keeps_no_right_hand_corner_in_the_app(self) -> None:
@@ -846,33 +827,13 @@ class TestTheGateBySubject:
             "#map-legend-toggle",
         ):
             assert not [s for s in hidden if roundel in s]
-        # The Avalanche tab opens what it opened (SNOW-1751).
-        assert "#map-today-panel-toggle" in hidden
 
-    def test_what_the_panels_replace_goes_on_any_screen(self) -> None:
-        """SNOW-1774: keyed on ``data-subject-nav``, with no width beside it."""
-        start = self.map_source.index("/* WHAT THE FIVE PANELS REPLACE")
-        block = self.map_source[start : self.map_source.index("@media", start)]
-        hidden = self._hidden(block)
-        for control in (
-            "#map-today-panel-toggle",
-            "#map-conditions-switch",
-            "[data-map-conditions-group]",
-        ):
-            assert f":root[data-subject-nav] {control}" in hidden
-
-    def test_a_row_for_one_side_of_the_gate_is_hidden_on_the_other(self) -> None:
-        """``data-phone-gate``: "in"/"out" the panels, "not-phone" a wide screen."""
-        hidden = self._hidden(self.map_source)
-        assert ':root:not([data-subject-nav]) [data-phone-gate="in"]' in hidden
-        assert ':root[data-subject-nav] [data-phone-gate="out"]' in hidden
-        value = ':root[data-subject-nav] [data-phone-gate="not-phone"]'
+    def test_a_row_the_panels_switch_is_drawn_on_no_screen(self) -> None:
+        """SNOW-1779: in the page for the switches to press, at no width."""
         assert re.search(
-            re.escape(f"@media (max-width: 639.98px) {{\n    {value} {{")
-            + r"\s*display: none;",
-            self.map_source,
+            r"^\[data-panel-owned\] \{\s*display: none;", self.map_source, re.M
         )
-        assert '[data-phone-gate="phone"]' not in self.map_source
+        assert "data-phone-gate" not in self.map_source
 
     def test_the_script_and_the_stylesheets_share_one_gate(self) -> None:
         core = Path(settings.BASE_DIR, "static/js/phone_tabs_core.js").read_text()

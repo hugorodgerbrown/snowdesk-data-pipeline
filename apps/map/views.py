@@ -49,7 +49,6 @@ from apps.public.map_shared import (
     intro_cards,
     map_3d_view_enabled,
     map_beyond_switzerland_contours_enabled,
-    map_modes_enabled,
     offline_audit_context,
     trip_url_templates,
 )
@@ -193,8 +192,8 @@ def _weather_deep_link(request: HttpRequest) -> dict[str, Any] | None:
 
     SNOW-1603: a link can open a weather point on the map, as ``?resort=``
     opens a resort. The coordinates come from here rather than from the
-    map's weather layer, because that overlay may not be loaded on arrival,
-    or Conditions may have switched it off (SNOW-1586). Scoped by
+    map's weather layer, because that overlay may not be loaded on
+    arrival. Scoped by
     ``Location.objects.public()``, the boundary the weather feed and
     ``api:weather_detail`` share, so a private or unknown id resolves to
     nothing and the map opens as it otherwise would.
@@ -380,7 +379,6 @@ def map_page(request: HttpRequest) -> HttpResponse:
     # one set?) and the resort guide's no-bulletin day (its day).
     example = RouteShare.objects.example().only("example_date").first()
     popular = resort_guide.popular_resorts()
-    modes_enabled = map_modes_enabled(request)
     map_3d_view = map_3d_view_enabled(request)
     # SNOW-1533: the contour lines past the border, behind their kill switch.
     beyond_contours = map_beyond_switzerland_contours_enabled(request)
@@ -425,13 +423,10 @@ def map_page(request: HttpRequest) -> HttpResponse:
             "resort_guide_date": resort_guide.guide_date(
                 is_offseason, example.example_date if example else None
             ),
-            # SNOW-1333: the date row's bell lists the account's alerts, and
-            # is not drawn at all without them to list.
+            # SNOW-1333: where the Avalanche tab's red dot reads the account's
+            # alerts; empty for an account without them, which has no dot.
             "alert_list_url": alert_list_url(request),
-            # SNOW-1394: the Conditions switch (SNOW-1586), behind its flag.
-            "map_modes_enabled": modes_enabled,
-            # SNOW-1449: inside both flags the roundel tilts this map into
-            # 3D; the view needs the modes as well. SNOW-1453: the one gate,
+            # SNOW-1449: the 3D switch tilts this map. SNOW-1453: the one gate,
             # shared with /offline/'s elevation template. SNOW-1450: the
             # only 3D there is, since /map/3d/ became a redirect here.
             "map_3d_view": map_3d_view,

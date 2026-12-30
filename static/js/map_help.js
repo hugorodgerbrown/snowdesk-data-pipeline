@@ -12,8 +12,7 @@
  * Behaviour:
  *   - It opens through window.pwaMapHelp.open(trigger): static/js/
  *     phone_guide.js opens it by itself once per device and after "Where to
- *     start", and the "?" menu's Walkthrough on request. A
- *     'snowdesk:map-help-requested' CustomEvent opens it too.
+ *     start", and the "?" menu's Walkthrough on request.
  *   - A step whose target is not on screen when it opens is dropped. A step
  *     can point at nothing (no ring, the card at the foot of the screen), at
  *     several controls at once (one ring round them together), or at
@@ -706,10 +705,6 @@
       close();
     }).observe(shownPanelSheet, { attributes: true, attributeFilter: ['hidden'] });
   }
-
-  document.addEventListener('snowdesk:map-help-requested', () => {
-    open(true);
-  });
 
   // SNOW-1771: the way in for phone_guide.js (by itself, and after "Where to
   // start") and the "?" menu's Walkthrough. From step 1; says whether it

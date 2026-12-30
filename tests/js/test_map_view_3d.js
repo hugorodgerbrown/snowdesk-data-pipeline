@@ -5,9 +5,8 @@
  * Pinned: entering (swisstopo winter, the relief, the tilt, the floor, the
  * URL, one line) and leaving (the reader's basemap back, ESRI awaited,
  * none at all for a reader on swisstopo winter; pitch 0, bearing kept);
- * the relief put back after a setStyle; a reader's tilt entering 3D in
- * either mode; a mode change keeping 3D (SNOW-1452); leaving offline and
- * outside Switzerland; a route being drawn; why the roundel is disabled; the z9
+ * the relief put back after a setStyle; a reader's tilt entering 3D;
+ * leaving offline and outside Switzerland; a route being drawn; why the roundel is disabled; the z9
  * line once per attempt; and the basemap picker's rows disabled in 3D.
  *
  * SNOW-1455, with a controllable requestAnimationFrame and visibility: a
@@ -167,9 +166,9 @@ let env;
  * run the picker and then the runner, in the page's order.
  */
 async function boot({
-  search = '?mode=terrain', mode = 'terrain', stored = null, online = true,
+  search = '', stored = null, online = true,
   webgl = true, deviceMemory = 8, userAgent = DESKTOP_UA, pitch = 0,
-  areas = [], holdAreas = false, linkedPitch = null, modes = true, beyond = false,
+  areas = [], holdAreas = false, linkedPitch = null, beyond = false,
 } = {}) {
   const rows = Object.entries(URLS).map(([key, url]) => `
     <button class="basemap-menu-item" role="menuitemradio" data-basemap-key="${key}"
@@ -203,7 +202,6 @@ async function boot({
   window.cancelAnimationFrame = vi.fn((id) => { rafQueue.delete(id); });
   env = {
     map,
-    mode,
     online,
     // MapSheet.toast as the page has it: the line goes on the toast's body.
     toast: vi.fn((text) => {
@@ -221,9 +219,6 @@ async function boot({
   };
 
   window.MapSheet = { toast: env.toast };
-  // SNOW-1451: a reader without map_modes has no map_mode.js on the page.
-  if (modes) window.pwaMapMode = { get: () => env.mode };
-  else delete window.pwaMapMode;
   window.pwaConnectivity = { isOnline: () => env.online };
   window.maplibregl = { addProtocol: env.addProtocol };
   window.resolveBasemapStyle = env.resolveBasemapStyle;
@@ -253,9 +248,8 @@ const view = () => new URLSearchParams(window.location.search).get('view');
 describe('entering 3D', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('runs without the modes, setting the view on :root (SNOW-1451)', async () => {
-    const { map, button } = await boot({ modes: false, search: '' });
-    expect(window.pwaMapMode).toBeUndefined();
+  it('sets the view on :root', async () => {
+    const { map, button } = await boot({ search: '' });
     expect(document.documentElement.dataset.mapView).toBe('flat');
     button.click();
     await flush();
@@ -276,7 +270,6 @@ describe('entering 3D', () => {
     expect(map.pitch).toBe(core3d.OPENING_CAMERA.pitch);
     expect(map.pixelRatio).toBe(core3d.MAX_PIXEL_RATIO);
     expect(view()).toBe('3d');
-    expect(new URLSearchParams(window.location.search).get('mode')).toBe('terrain');
     expect(button.getAttribute('aria-pressed')).toBe('true');
     expect(window.pwaMapView.get()).toBe('3d');
     expect(toasts()).toEqual(['3D uses the swisstopo winter map; yours comes back in 2D.']);
@@ -292,7 +285,7 @@ describe('entering 3D', () => {
   });
 
   it('opens on ?view=3d in Terrain without a swap, as map.js booted swisstopo winter', async () => {
-    const { map } = await boot({ search: '?mode=terrain&view=3d' });
+    const { map } = await boot({ search: '?view=3d' });
     expect(map.setStyle).not.toHaveBeenCalled();
     expect(inThreeD(map)).toBe(true);
     expect(toasts()).toEqual([]);
@@ -303,7 +296,7 @@ describe('entering 3D', () => {
   // when terrain was on as the ease began, so terrain arriving mid-ease
   // threw in the render queue and froze the map blank. The tilt freezes it.
   it('tilts in with the elevation frozen, on a boot and on a tap', async () => {
-    const { map, button } = await boot({ search: '?mode=terrain&view=3d' });
+    const { map, button } = await boot({ search: '?view=3d' });
     expect(map.easeTo).toHaveBeenCalledWith(expect.objectContaining({
       pitch: core3d.OPENING_CAMERA.pitch, freezeElevation: true,
     }));
@@ -319,7 +312,7 @@ describe('entering 3D', () => {
 
   // SNOW-1450: map.js publishes the pitch a link's `?at=` asked for.
   it('keeps a linked pitch on a ?view=3d boot, with the ceiling open', async () => {
-    const { map } = await boot({ search: '?mode=terrain&view=3d', pitch: 30, linkedPitch: 30 });
+    const { map } = await boot({ search: '?view=3d', pitch: 30, linkedPitch: 30 });
     await flush();
     expect(window.pwaMapView.get()).toBe('3d');
     expect(map.maxPitch).toBe(core3d.MAX_PITCH);
@@ -331,14 +324,14 @@ describe('entering 3D', () => {
     ['a linked pitch of 0', 0],
     ['no linked pitch', null],
   ])('tilts a ?view=3d boot to the opening pitch with %s', async (_label, linkedPitch) => {
-    const { map } = await boot({ search: '?mode=terrain&view=3d', linkedPitch });
+    const { map } = await boot({ search: '?view=3d', linkedPitch });
     await flush();
     expect(window.pwaMapView.get()).toBe('3d');
     expect(map.pitch).toBe(core3d.OPENING_CAMERA.pitch);
   });
 
   it('tilts a later toggle to the opening pitch, whatever the link asked for', async () => {
-    const { map, button } = await boot({ search: '?mode=terrain&view=3d', pitch: 30, linkedPitch: 30 });
+    const { map, button } = await boot({ search: '?view=3d', pitch: 30, linkedPitch: 30 });
     await flush();
     button.click();
     expect(window.pwaMapView.get()).toBe('flat');
@@ -349,7 +342,7 @@ describe('entering 3D', () => {
   });
 
   it('lays a ?view=3d boot flat on the reader\'s basemap when offline', async () => {
-    const { map } = await boot({ search: '?mode=terrain&view=3d', online: false });
+    const { map } = await boot({ search: '?view=3d', online: false });
     await flush();
     expect(window.pwaMapView.get()).toBe('flat');
     expect(map.setStyle).toHaveBeenCalledWith(URLS.ign_plan, { diff: false });
@@ -464,21 +457,10 @@ describe('the tilt gesture', () => {
     expect(map.pitch).toBe(12);
   });
 
-  it('enters on a reader\'s own tilt in Conditions too', async () => {
-    const { map } = await boot({ mode: 'dated', search: '', stored: 'swisstopo_winter' });
-    expect(map.maxPitch).toBe(core3d.MAX_PITCH);
-    map.pitch = 12;
-    map.fire('pitch', { originalEvent: new Event('touchmove') });
-    expect(window.pwaMapView.get()).toBe('3d');
-  });
-
-  it('holds the flat map flat below z9, in either mode', async () => {
-    const { map } = await boot({ mode: 'dated', search: '' });
+  it('holds the flat map flat below z9', async () => {
+    const { map } = await boot({ search: '' });
     map.zoom = 7;
     map.fire('moveend');
-    expect(map.maxPitch).toBe(0);
-    env.mode = 'terrain';
-    document.dispatchEvent(new CustomEvent('snowdesk:map-mode-changed', { detail: { mode: 'terrain' } }));
     expect(map.maxPitch).toBe(0);
     map.zoom = 10;
     map.fire('moveend');
@@ -486,30 +468,11 @@ describe('the tilt gesture', () => {
   });
 });
 
-describe('both modes in 3D', () => {
-  it('opens ?view=3d in Conditions', async () => {
-    const { map } = await boot({ mode: 'dated', search: '?view=3d', stored: 'swisstopo_winter' });
+describe('a link to 3D', () => {
+  it('opens ?view=3d', async () => {
+    const { map } = await boot({ search: '?view=3d', stored: 'swisstopo_winter' });
     expect(window.pwaMapView.get()).toBe('3d');
     expect(inThreeD(map)).toBe(true);
-  });
-
-  it('keeps 3D, the URL and the tilt across a mode change, with no line', async () => {
-    const { map, button } = await boot();
-    button.click();
-    await flush();
-    const pitch = map.pitch;
-    env.toast.mockClear();
-    for (const next of ['dated', 'terrain', 'dated']) {
-      env.mode = next;
-      document.dispatchEvent(new CustomEvent('snowdesk:map-mode-changed', { detail: { mode: next } }));
-      expect(window.pwaMapView.get()).toBe('3d');
-      expect(inThreeD(map)).toBe(true);
-      expect(map.pitch).toBe(pitch);
-      expect(map.maxPitch).toBe(core3d.MAX_PITCH);
-      expect(view()).toBe('3d');
-      expect(button.getAttribute('aria-pressed')).toBe('true');
-    }
-    expect(toasts()).toEqual([]);
   });
 });
 
@@ -612,7 +575,7 @@ describe('offline, in a downloaded area', () => {
 
   it('enters a ?view=3d boot inside the area once the read of the areas lands', async () => {
     const { map, button } = await boot({
-      search: '?mode=terrain&view=3d', online: false, areas: [AREA], holdAreas: true,
+      search: '?view=3d', online: false, areas: [AREA], holdAreas: true,
     });
     // Until the areas are known the switch is off, for `offline`.
     expect(window.pwaMapView.get()).toBe('flat');
@@ -630,7 +593,7 @@ describe('offline, in a downloaded area', () => {
 
   it('lays the same boot flat on the reader\'s basemap outside every area', async () => {
     const { map } = await boot({
-      search: '?mode=terrain&view=3d', online: false, areas: [{ ...AREA, bbox: [7.2, 46.05, 7.3, 46.12] }],
+      search: '?view=3d', online: false, areas: [{ ...AREA, bbox: [7.2, 46.05, 7.3, 46.12] }],
       holdAreas: true,
     });
     env.releaseAreas();
@@ -646,7 +609,7 @@ describe('offline, in a downloaded area', () => {
     vi.useFakeTimers();
     try {
       const { map, button } = await boot({
-        search: '?mode=terrain&view=3d', online: false, areas: [AREA], holdAreas: true,
+        search: '?view=3d', online: false, areas: [AREA], holdAreas: true,
       });
       await vi.advanceTimersByTimeAsync(1900);
       expect(map.setStyle).not.toHaveBeenCalled();
@@ -667,7 +630,7 @@ describe('offline, in a downloaded area', () => {
     vi.useFakeTimers();
     try {
       const { map } = await boot({
-        search: '?mode=terrain&view=3d', online: false, areas: [{ ...AREA, bbox: [7.2, 46.05, 7.3, 46.12] }],
+        search: '?view=3d', online: false, areas: [{ ...AREA, bbox: [7.2, 46.05, 7.3, 46.12] }],
         holdAreas: true,
       });
       env.releaseAreas();
@@ -1175,7 +1138,7 @@ describe('the device gate', () => {
   });
 
   it('lays a ?view=3d boot flat on the reader\'s basemap', async () => {
-    const { map } = await boot({ search: '?mode=terrain&view=3d', webgl: false, pitch: 64 });
+    const { map } = await boot({ search: '?view=3d', webgl: false, pitch: 64 });
     await flush();
     expect(window.pwaMapView.get()).toBe('flat');
     expect(map.pitch).toBe(0);
@@ -1459,7 +1422,7 @@ describe('the coverage beyond Switzerland (SNOW-1460)', () => {
   });
 
   it('with the OSM style, a ?view=3d boot at Innsbruck waits for the gate, then enters', async () => {
-    const { map } = await boot({ beyond: true, search: '?mode=terrain&view=3d' });
+    const { map } = await boot({ beyond: true, search: '?view=3d' });
     map.centre = { ...INNSBRUCK };
     await flush();
     expect(inThreeD(map)).toBe(false);
@@ -1473,7 +1436,7 @@ describe('the coverage beyond Switzerland (SNOW-1460)', () => {
   it('with the OSM style, a ?view=3d boot at Innsbruck lays flat after two seconds when no gate comes', async () => {
     vi.useFakeTimers();
     try {
-      const { map } = await boot({ beyond: true, search: '?mode=terrain&view=3d' });
+      const { map } = await boot({ beyond: true, search: '?view=3d' });
       map.centre = { ...INNSBRUCK };
       await vi.advanceTimersByTimeAsync(1900);
       expect(view()).toBe('3d');

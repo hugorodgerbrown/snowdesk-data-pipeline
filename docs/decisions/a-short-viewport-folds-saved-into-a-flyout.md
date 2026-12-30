@@ -1,11 +1,13 @@
 ---
 name: a-short-viewport-folds-saved-into-a-flyout
 description: Saved rail — a roundel per Saved tab down the map's left, saved_choices, openAt; saved_flyout.js star and row at max-height 600px
-status: current
-last-reviewed: 2026-11-17
+status: historical
+last-reviewed: 2026-12-30
 ---
 
 # A short viewport folds Saved into a flyout
+
+> **Superseded by [one-navigation-laid-out-by-css](one-navigation-laid-out-by-css.md), and removed by SNOW-1779.** The Saved rail, its star and `saved_flyout.js` are gone: the Saved tab opens the five lists from named rows on every screen. The `saved_choices` tag and `openAt` stand.
 
 **Decision.** Off the installed app, the map gives each kind in Saved its
 own roundel, in the **Saved rail** (`#map-saved-rail`,

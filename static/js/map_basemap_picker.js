@@ -123,8 +123,7 @@
     favourites: () => window.pwaFavouritesOverlay,
     community_reports: () => window.pwaCommunityReportsOverlay,
     routes: () => window.pwaRoutesOverlay,
-    // SNOW-1742: Your recordings, the reader's recordings on the day, a tick
-    // in the Conditions group.
+    // SNOW-1742: Your recordings, the reader's recordings on the day.
     your_season: () => window.pwaYourSeasonLayer,
     downloads: () => window.pwaDownloadedOverlay,
     // SNOW-1109: the terrain filter's row is a checkbox now, not an action
@@ -133,10 +132,8 @@
     // "Highlight problem terrain" (SNOW-1769; "Sync with map terrain" from
     // SNOW-1377): the bulletins' own terrain, a switch row under Avalanche
     // bulletins rather than a colour of the filter. isEnabled() is what is
-    // drawn, so the row reads off while the bulletin is. SNOW-1421:
-    // with the map_modes flag it is a first-level row of Conditions' own,
-    // and since SNOW-1586 a tick in the Conditions group
-    // that Steep terrain no longer turns off.
+    // drawn, so the row reads off while the bulletin is. Steep
+    // terrain does not turn it off (SNOW-1586).
     problem_terrain: () => window.pwaBulletinTerrain,
     // SNOW-1185: "Show unsupported regions" — a re-filter of the micro
     // regions that only map.js's applyCountryFilters can compose.
@@ -245,10 +242,8 @@
       if (group) summary.textContent = summaryFor(group);
     }
     // SNOW-1769: problem terrain highlights the bulletin, so while the
-    // bulletin is off its row is disabled, dims and says what it needs —
-    // wherever it stands: a tick in the Conditions group, or a row on the
-    // bulletins' own page without the map_modes flag. The stored choice is
-    // map.js's and stays.
+    // bulletin is off its row is disabled, dims and says what it needs.
+    // The stored choice is map.js's and stays.
     const needsBulletin = !bulletinsOn();
     for (const row of menu.querySelectorAll('[data-overlay-key="problem_terrain"]')) {
       if (needsBulletin) row.setAttribute('aria-disabled', 'true');

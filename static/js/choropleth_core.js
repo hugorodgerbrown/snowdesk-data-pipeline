@@ -399,7 +399,7 @@
    *
    * ``text-field`` cannot read feature-state, where the rating lives, so the
    * level comes in as data and the source is rebuilt when a day's ratings
-   * are painted. ``name`` is the label alone, which Terrain mode draws.
+   * are painted.
    *
    * SNOW-1529: the level is followed by the region's sub-level suffix,
    * verbatim — "+", "-" and "=" alike — and by nothing when it has none.
@@ -427,8 +427,6 @@
         geometry: { type: 'Point', coordinates: [at[0], at[1]] },
         properties: {
           text: digit ? digit + suffix + ' · ' + props.name : String(props.name || ''),
-          // The bare name, for Terrain mode, where no level is drawn.
-          name: String(props.name || ''),
           country: props.country,
           covered: props.covered,
         },

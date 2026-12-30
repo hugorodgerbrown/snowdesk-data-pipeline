@@ -87,12 +87,6 @@
  * altitude reading (when it gave one) and a line saying the rest needs a
  * connection (Hugo, 3 Nov 2026: degrade gracefully).
  *
- * CONDITIONS ON OR OFF. The Conditions switch changes the map, not the
- * sheet (Hugo, 30 Nov 2026: "the toggle is the map, not the data"). The
- * sheet reads the map's day and shows the same body either way, and a
- * mode change asks for nothing. SNOW-1422's Terrain Today row, which read
- * today and stood in for the day's sections, is gone.
- *
  * SUGGESTIONS (SNOW-1610). A listed place's facts carry an Add
  * ([data-suggest-toggle]) that opens the inline form under it, and so does
  * "Not a ski village?". The body arrives over fetch, so htmx never sees the

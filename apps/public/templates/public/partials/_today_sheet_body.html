@@ -3,19 +3,22 @@
 public/partials/_today_sheet_body.html — the map's Today card's body
 (SNOW-1507).
 
+KEPT FOR ONE RELEASE (SNOW-1779). The Avalanche panel took the map's Today
+card's place, and nothing on the map asks for this now. A map left open
+across the deploy still does. Remove it after the next production release.
+
 Rendered by apps/public/alert_views.py::today_sheet_partial and put by
-static/js/today_panel.js into the card's [data-today-rows]
-(public/partials/_today_surface.html), under its header. It is the Today
+the card's script into its [data-today-rows], under its header. It is the Today
 page's own body, public/partials/_today_body.html, over the map
 (``in_map``): a card's header opens its region's sheet in place.
 
 The root names the panel for static/js/map_panel_trail.js: the sheet a
 card opens gets a back pill naming Today, which reopens this card.
-``data-today-date`` is the day the cards are for, which today_panel.js
+``data-today-date`` is the day the cards are for, which the script
 compares with the map's.
 
 The body carries the card's title (``day_head``, Hugo, 1 Dec 2026) in a
-``<template data-today-head>`` that today_panel.js puts in the header:
+``<template data-today-head>`` that the script puts in the header:
 the day the cards are for ("Today Tue 1 Dec",
 public/partials/_today_title.html), and, once tomorrow's bulletin is out,
 on today or tomorrow, a dropdown of both days
@@ -36,7 +39,7 @@ Context:
     data-testid="today-sheet-body"
 >
     {% if day_head %}
-        {# The card's title, put in the header by today_panel.js: a       #}
+        {# The card's title, put in the header by the script: a       #}
         {# <template>, so nothing renders in the body.                    #}
         <template data-today-head>
             {% if day_head.choices %}

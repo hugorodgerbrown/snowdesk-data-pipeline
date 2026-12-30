@@ -3,25 +3,18 @@
  * and the layers menu's "Highlight problem terrain" row (SNOW-1769; "Sync with
  * map terrain" from SNOW-1377, its own row since 2026-10-23).
  *
- * SNOW-1377 made the layer on by default for everyone and gave Steep
- * terrain precedence over it. What is pinned, because each is the way this
+ * SNOW-1377 made the layer on by default for everyone. What is pinned, because each is the way this
  * goes wrong:
  *   - a device that never touched the switch gets the layer on; one that
  *     switched it off keeps it off;
- *   - while Steep terrain (the terrain filter) is on, the bulletin's raster
- *     is hidden WITHOUT the stored switch being rewritten, so turning Steep
- *     terrain off brings it back;
  *   - it highlights the bulletin (SNOW-1769): bulletins off takes it off,
  *     disables its row and writes nothing, and bulletins back on restores
  *     the reader's last choice; the opacity step never moves its strength;
- *   - switching "Highlight problem terrain" on turns Steep terrain off — but
- *     not with the map_modes flag (SNOW-1421), where a Steep terrain
- *     setting is never written from it, and the row carries a z11 zoom
- *     gate;
- *   - with the flag (SNOW-1586) the map is always the terrain: problem
- *     terrain draws WITH Steep terrain on, and its raster sits above the
- *     terrain filter's whichever order the two install in, at boot and
- *     after a style reload;
+ *   - switching either layer on never writes the other's switch, and the
+ *     row carries a z11 zoom gate;
+ *   - problem terrain draws WITH Steep terrain on (SNOW-1586), and its
+ *     raster sits above the terrain filter's whichever order the two
+ *     install in, at boot and after a style reload;
  *   - a device that left the filter on in the retired "By bulletin" colour
  *     comes back with problem terrain on and the filter off, its own
  *     settings kept, and the carry-over runs once.
@@ -187,13 +180,11 @@ function stubMapLibre(basemap = []) {
 /**
  * The DOM map.js's boot reads, carrying the two rows under test.
  *
- * @param {boolean} [modes] Render the map_modes flag's attribute.
  * @param {string} [msaUrl] The 40 m tiles' template, where it is set.
  */
-function buildFixture(modes = false, msaUrl = '') {
+function buildFixture(msaUrl = '') {
   document.body.innerHTML = `
     <div id="map"
-         data-map-modes-enabled="${modes ? 'true' : 'false'}"
          data-regions-url="/api/regions.geojson"
          data-ratings-url="/api/ratings/"
          data-resorts-url="/api/resorts.json"
@@ -248,7 +239,6 @@ function buildFixture(modes = false, msaUrl = '') {
 }
 
 const row = () => document.querySelector('[data-overlay-key="problem_terrain"]');
-const filterRow = () => document.querySelector('[data-overlay-key="terrain"]');
 const settle = () => new Promise((r) => setTimeout(r, 50));
 
 /**
@@ -256,16 +246,14 @@ const settle = () => new Promise((r) => setTimeout(r, 50));
  * problem-terrain fetch land.
  *
  * @param {Object<string, string>} stored localStorage to start from.
- * @param {{modes?: boolean, msaUrl?: string}} [options] `modes`: boot with
- *   the map_modes flag, in Conditions (the bare URL's mode). `msaUrl`: with
- *   the 40 m tiles set (SNOW-1728).
+ * @param {{msaUrl?: string}} [options] `msaUrl`: with the 40 m tiles set (SNOW-1728).
  * @returns {Promise<object>} The stub map.
  */
 async function boot(stored, options = {}) {
   localStorage.clear();
   for (const [key, value] of Object.entries(stored)) localStorage.setItem(key, value);
   window.history.replaceState({}, '', `/?d=${DAY}`);
-  buildFixture(!!options.modes, options.msaUrl);
+  buildFixture(options.msaUrl);
   delete window.pwaRiskSlope;
   window.pwaDb = {
     get: vi.fn(async () => undefined),
@@ -299,7 +287,6 @@ async function boot(stored, options = {}) {
   await import('../../static/js/slabs_core.js');
   await import('../../static/js/bulletin_terrain_core.js');
   await import('../../static/js/layer_visibility_core.js');
-  await import('../../static/js/map_mode_core.js');
   if (options.bulletinTerrainCore) self.pwaBulletinTerrainCore = options.bulletinTerrainCore;
   loadMapBundle();
   for (const handler of map.handlers.load || []) await handler();
@@ -411,7 +398,7 @@ describe('it highlights the bulletin (SNOW-1769)', () => {
   const reason = () => document.querySelector('[data-row-reason]');
 
   it('goes off with the bulletin and comes back with it, writing nothing', async () => {
-    const map = await boot({}, { modes: true });
+    const map = await boot({});
     const writes = watchSwitchWrites();
     expect(window.pwaBulletinTerrain.needsBulletin()).toBe(false);
     expect(disabled()).toBe(false);
@@ -433,7 +420,7 @@ describe('it highlights the bulletin (SNOW-1769)', () => {
   });
 
   it('stays off when the bulletin comes back, on a device that had it off', async () => {
-    const map = await boot({ [SWITCH_KEY]: 'false' }, { modes: true });
+    const map = await boot({ [SWITCH_KEY]: 'false' });
     step(0).click();
     step(1).click();
     expect(rasterVisibility(map)).toBe('none');
@@ -442,7 +429,7 @@ describe('it highlights the bulletin (SNOW-1769)', () => {
   });
 
   it('opens off, disabled and unwritten on a device that left the bulletin off', async () => {
-    const map = await boot({ [BULLETINS_KEY]: '0' }, { modes: true });
+    const map = await boot({ [BULLETINS_KEY]: '0' });
     expect(rasterVisibility(map)).toBe('none');
     expect(row().getAttribute('aria-checked')).toBe('false');
     row().click();
@@ -451,7 +438,7 @@ describe('it highlights the bulletin (SNOW-1769)', () => {
   });
 
   it('is told apart from the opacity step, which fades the region colour alone', async () => {
-    const map = await boot({}, { modes: true });
+    const map = await boot({});
     const strength = self.pwaBulletinTerrainCore.RASTER_OPACITY;
     expect(map.layerDef(RASTER).paint['raster-opacity']).toBe(strength);
     map.paints.length = 0;
@@ -461,7 +448,7 @@ describe('it highlights the bulletin (SNOW-1769)', () => {
   });
 
   it('draws over the region colour, its dots and its band, and under the outlines', async () => {
-    const map = await boot({}, { modes: true });
+    const map = await boot({});
     const order = map.getLayersOrder();
     const at = order.indexOf(RASTER);
     for (const under of ['regions-fill', 'regions-subgrade', 'regions-edge']) {
@@ -481,7 +468,7 @@ describe('it highlights the bulletin (SNOW-1769)', () => {
   const COLOURS = ['regions-fill', 'regions-subgrade', 'regions-edge', RASTER];
 
   it("draws under the basemap's names, with the region colour, and over its paths", async () => {
-    const map = await boot({}, { modes: true, basemap: NAMED_BASEMAP });
+    const map = await boot({}, { basemap: NAMED_BASEMAP });
     const order = map.getLayersOrder();
     const at = order.indexOf('path');
     expect(order.filter((id) => ['path', ...COLOURS, 'peaks', 'towns', 'regions-line'].includes(id)))
@@ -495,7 +482,7 @@ describe('it highlights the bulletin (SNOW-1769)', () => {
       { id: 'water', type: 'fill', source: 'base' },
       ...NAMED_BASEMAP,
     ];
-    const map = await boot({}, { modes: true, basemap });
+    const map = await boot({}, { basemap });
     const order = map.getLayersOrder();
     expect(order.filter((id) => ['water', ...COLOURS, 'peaks'].includes(id)))
       .toEqual(['water', ...COLOURS, 'peaks']);
@@ -507,7 +494,7 @@ describe('it highlights the bulletin (SNOW-1769)', () => {
       { id: 'hazard', type: 'fill', source: 'base' },
       { id: 'countries', type: 'symbol', source: 'base', layout: { 'text-field': '{name}' } },
     ];
-    const map = await boot({}, { modes: true, basemap });
+    const map = await boot({}, { basemap });
     const order = map.getLayersOrder();
     expect(order.filter((id) => ['path', ...COLOURS, 'peaks', 'towns', 'countries'].includes(id)))
       .toEqual(['path', ...COLOURS, 'peaks', 'towns', 'countries']);
@@ -515,14 +502,14 @@ describe('it highlights the bulletin (SNOW-1769)', () => {
 
   it("does not take one of the map's own labels for the basemap's", async () => {
     const own = { id: 'route-name', type: 'symbol', source: 'routes', layout: { 'text-field': '{name}' } };
-    const map = await boot({}, { modes: true, basemap: [own] });
+    const map = await boot({}, { basemap: [own] });
     const order = map.getLayersOrder();
     expect(order.indexOf('regions-fill')).toBeGreaterThan(order.indexOf('route-name'));
     expect(order.indexOf('regions-line')).toBeGreaterThan(order.indexOf(RASTER));
   });
 
   it('is lifted back over the region colour when the regions are added again', async () => {
-    const map = await boot({}, { modes: true, basemap: NAMED_BASEMAP });
+    const map = await boot({}, { basemap: NAMED_BASEMAP });
     for (const id of COLOURS.slice(0, 3)) map.removeLayer(id);
     document.dispatchEvent(new CustomEvent('snowdesk:regions-reinstall'));
     const order = map.getLayersOrder();
@@ -653,59 +640,7 @@ describe('the steepest ground within 40 m (SNOW-1728)', () => {
   });
 });
 
-describe('Steep terrain takes precedence', () => {
-  it('hides the slopes while it is on, and brings them back, never rewriting the switch', async () => {
-    const map = await boot({});
-    const writes = watchSwitchWrites();
-
-    window.pwaTerrainFilter.show();
-    expect(rasterVisibility(map)).toBe('none');
-    expect(window.pwaBulletinTerrain.isEnabled()).toBe(false);
-    expect(row().getAttribute('aria-checked')).toBe('false');
-    expect(localStorage.getItem(SWITCH_KEY)).toBe(null);
-
-    window.pwaTerrainFilter.hide();
-    expect(rasterVisibility(map)).toBe('visible');
-    expect(window.pwaBulletinTerrain.isEnabled()).toBe(true);
-    expect(row().getAttribute('aria-checked')).toBe('true');
-    expect(writes).toEqual([]);
-  });
-
-  it('opens with the slopes hidden on a device that left Steep terrain on', async () => {
-    const map = await boot({ [FILTER_SWITCH_KEY]: 'true' });
-    expect(window.pwaTerrainFilter.isEnabled()).toBe(true);
-    expect(window.pwaBulletinTerrain.isEnabled()).toBe(false);
-    expect(row().getAttribute('aria-checked')).toBe('false');
-    expect(rasterVisibility(map)).toBe('none');
-    expect(dayAsked()).toBe(false);
-  });
-
-  it('turns Steep terrain off when "Highlight problem terrain" is switched on', async () => {
-    const map = await boot({ [FILTER_SWITCH_KEY]: 'true' });
-    row().click();
-    expect(window.pwaTerrainFilter.isEnabled()).toBe(false);
-    expect(localStorage.getItem(FILTER_SWITCH_KEY)).toBe('false');
-    expect(filterRow().getAttribute('aria-checked')).toBe('false');
-    expect(window.pwaBulletinTerrain.isEnabled()).toBe(true);
-    expect(localStorage.getItem(SWITCH_KEY)).toBe('true');
-    expect(row().getAttribute('aria-checked')).toBe('true');
-    expect(rasterVisibility(map)).toBe('visible');
-    // The day was never fetched while the slopes were hidden; it is now.
-    await settle();
-    expect(dayAsked()).toBe(true);
-  });
-
-  it('leaves Steep terrain alone when the layer is switched off', async () => {
-    await boot({});
-    window.pwaBulletinTerrain.setEnabled(false);
-    expect(localStorage.getItem(SWITCH_KEY)).toBe('false');
-    window.pwaTerrainFilter.show();
-    expect(window.pwaTerrainFilter.isEnabled()).toBe(true);
-    expect(localStorage.getItem(SWITCH_KEY)).toBe('false');
-  });
-});
-
-describe('with the map_modes flag, Conditions on (SNOW-1421, SNOW-1586)', () => {
+describe('with Steep terrain (SNOW-1421, SNOW-1586)', () => {
   /** Whether problem terrain draws above Steep terrain. */
   const slopesOnTop = (map) => {
     const order = map.getLayersOrder();
@@ -713,7 +648,7 @@ describe('with the map_modes flag, Conditions on (SNOW-1421, SNOW-1586)', () => 
   };
 
   it('shows problem terrain with Steep terrain on, both drawn', async () => {
-    const map = await boot({ [FILTER_SWITCH_KEY]: 'true' }, { modes: true });
+    const map = await boot({ [FILTER_SWITCH_KEY]: 'true' });
     expect(window.pwaTerrainFilter.isEnabled()).toBe(true);
     expect(map.getLayoutProperty('terrain-filter-raster', 'visibility')).toBe('visible');
     expect(window.pwaBulletinTerrain.isEnabled()).toBe(true);
@@ -723,7 +658,7 @@ describe('with the map_modes flag, Conditions on (SNOW-1421, SNOW-1586)', () => 
   });
 
   it('keeps problem terrain shown when Steep terrain is switched on, writing nothing', async () => {
-    const map = await boot({}, { modes: true });
+    const map = await boot({});
     const writes = watchSwitchWrites();
     window.pwaTerrainFilter.show();
     expect(map.getLayoutProperty('terrain-filter-raster', 'visibility')).toBe('visible');
@@ -733,12 +668,12 @@ describe('with the map_modes flag, Conditions on (SNOW-1421, SNOW-1586)', () => 
   });
 
   it('draws problem terrain above the terrain filter on install', async () => {
-    const map = await boot({ [FILTER_SWITCH_KEY]: 'true' }, { modes: true });
+    const map = await boot({ [FILTER_SWITCH_KEY]: 'true' });
     expect(slopesOnTop(map)).toBe(true);
   });
 
   it('puts problem terrain back above the terrain filter when they install the other way round', async () => {
-    const map = await boot({ [FILTER_SWITCH_KEY]: 'true' }, { modes: true });
+    const map = await boot({ [FILTER_SWITCH_KEY]: 'true' });
     // A style reload before the regions are back: neither layer has its
     // `beforeId`, so the slopes land first and the filter on top of them.
     map.wipeStyle();
@@ -752,7 +687,7 @@ describe('with the map_modes flag, Conditions on (SNOW-1421, SNOW-1586)', () => 
   });
 
   it('keeps problem terrain above the terrain filter after a style reinstall', async () => {
-    const map = await boot({ [FILTER_SWITCH_KEY]: 'true' }, { modes: true });
+    const map = await boot({ [FILTER_SWITCH_KEY]: 'true' });
     map.wipeStyle();
     for (const handler of map.handlers['style.load'] || []) handler();
     for (const handler of map.handlers.styledata || []) handler();
@@ -763,7 +698,7 @@ describe('with the map_modes flag, Conditions on (SNOW-1421, SNOW-1586)', () => 
   });
 
   it('leaves Steep terrain switched on when "Highlight problem terrain" is switched on', async () => {
-    await boot({ [FILTER_SWITCH_KEY]: 'true', [SWITCH_KEY]: 'false' }, { modes: true });
+    await boot({ [FILTER_SWITCH_KEY]: 'true', [SWITCH_KEY]: 'false' });
     row().click();
     expect(localStorage.getItem(SWITCH_KEY)).toBe('true');
     expect(localStorage.getItem(FILTER_SWITCH_KEY)).toBe('true');
@@ -771,18 +706,8 @@ describe('with the map_modes flag, Conditions on (SNOW-1421, SNOW-1586)', () => 
     expect(window.pwaBulletinTerrain.isEnabled()).toBe(true);
   });
 
-  it('keeps Steep terrain and hides the slopes with Conditions off, writing neither', async () => {
-    const map = await boot({ [FILTER_SWITCH_KEY]: 'true' }, { modes: true });
-    window.pwaBulletinTerrain.setSuppressed('map-mode', true);
-    window.pwaTerrainFilter.setSuppressed('map-mode', false);
-    expect(map.getLayoutProperty('terrain-filter-raster', 'visibility')).toBe('visible');
-    expect(rasterVisibility(map)).toBe('none');
-    expect(localStorage.getItem(FILTER_SWITCH_KEY)).toBe('true');
-    expect(localStorage.getItem(SWITCH_KEY)).toBe(null);
-  });
-
   it('names the sync among the zoom gates, at z11 with Steep terrain', async () => {
-    await boot({}, { modes: true });
+    await boot({});
     expect(window.pwaZoomGates.list()).toContainEqual({ key: 'problem_terrain', zoom: 11, upTo: false });
   });
 });
@@ -805,7 +730,7 @@ describe('the zoom the slopes draw from', () => {
   });
 
   it('moves the gate with the staff tuning, and back', async () => {
-    await boot({}, { modes: true });
+    await boot({});
     const changed = vi.fn();
     document.addEventListener('snowdesk:zoom-gates-changed', changed);
     window.pwaZoomGates.tune({ problem_terrain: 13, region_select: 8 });
@@ -832,7 +757,7 @@ describe('carrying "By bulletin" over to its own row', () => {
     expect(localStorage.getItem(SWITCH_KEY)).toBe('true');
     expect(localStorage.getItem(FILTER_SWITCH_KEY)).toBe('false');
     expect(row().getAttribute('aria-checked')).toBe('true');
-    expect(filterRow().getAttribute('aria-checked')).toBe('false');
+    expect(document.querySelector('[data-overlay-key="terrain"]').getAttribute('aria-checked')).toBe('false');
     // Its own filter settings, in one tint, so the carry-over runs once.
     expect(JSON.parse(localStorage.getItem(FILTER_KEY)).mode).toBe('match');
     expect(window.pwaTerrainFilter.getFilter()).toMatchObject({

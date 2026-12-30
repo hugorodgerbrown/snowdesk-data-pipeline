@@ -227,51 +227,8 @@ describe('the two pages', () => {
   });
 });
 
-describe('the Conditions switch (SNOW-1421, SNOW-1586)', () => {
-  const CONDITIONS_ONLY = ['bulletins', 'l3', 'problem_terrain', 'weather', 'community_reports'];
-  const on = (name) => !document.querySelector(`[data-legend-on="${name}"]`).hidden;
-
-  /**
-   * The page as one setting leaves it: the reader had both terrain layers
-   * and the tours on, so both terrain sections were shown by their
-   * modules, and Conditions off holds its own (map.js's pwaMapModeState).
-   *
-   * @param {string[]} held The keys the setting holds.
-   */
-  function withHeld(held) {
-    window.pwaMapModeState = { isSuppressed: (k) => held.includes(k) };
-    key('problem_terrain').hidden = false;
-    key('terrain_filter').hidden = false;
-    layers.add('ski-tours-line');
-    features['ski-tours-line'] = [{ properties: { climbing: true } }];
-    if (held.includes('ski_tours')) hiddenLayers.add('ski-tours-line');
-  }
-
-  it('keys problem terrain, Steep terrain and the tours together with Conditions on', () => {
-    withHeld([]);
-    open();
-    expect(outOfView(key('problem_terrain'))).toBe(false);
-    expect(outOfView(key('terrain_filter'))).toBe(false);
-    expect(outOfView(key('ski_tours'))).toBe(false);
-    expect(on('problem_terrain')).toBe(true);
-    expect(on('terrain_filter')).toBe(true);
-  });
-
-  it('keys the terrain alone with Conditions off: no danger, no problem terrain', () => {
-    withHeld(CONDITIONS_ONLY);
-    bulletinsOn = false;
-    features['regions-fill'] = [{ properties: {} }];
-    open();
-    expect(outOfView(key('danger'))).toBe(true);
-    expect(outOfView(key('problem_terrain'))).toBe(true);
-    expect(outOfView(key('terrain_filter'))).toBe(false);
-    expect(outOfView(key('ski_tours'))).toBe(false);
-    expect(on('danger')).toBe(false);
-    expect(on('problem_terrain')).toBe(false);
-    expect(on('terrain_filter')).toBe(true);
-  });
-
-  it('keys both terrain layers off the flag, where nothing is held', () => {
+describe('the two terrain layers', () => {
+  it('are both keyed while both are on', () => {
     key('problem_terrain').hidden = false;
     key('terrain_filter').hidden = false;
     open();

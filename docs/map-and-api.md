@@ -245,18 +245,11 @@ whole matrix by registering, without naming a sibling;
 one that forgets to register fails there.
 
 Each panel's own roundel toggles: a second tap closes what the first
-opened, matching the layers pill. The one exception is the help "?"
-roundel, which since SNOW-1119 toggles **help mode** (`_map_help_mode.html`,
-`static/js/map_help_mode.js`): every control named, a tap on one showing a
-card instead of acting, and a sheet opened while it is on keyed with
-numbered badges. Help mode is a mode, not an overlay — it does not register
-with `pwaMapOverlays`; it closes every overlay as it starts and lets taps
-on the map through, so a sheet can open under it. Its bar's "Walkthrough" button
-is now the way into the tour (`snowdesk:map-help-requested`), which
-re-opens from step 1 as the "?" itself did from SNOW-457 to SNOW-1118.
-(Between SNOW-535 and SNOW-1117 the "?" opened the welcome panel.) Each
-control's card and each sheet's key links to its `/help/` topic;
-`static/js/help_topic_anchor.js` opens the collapsed topic the link names.
+opened, matching the layers pill. The help "?" opens its menu; "Walkthrough" there opens the
+walkthrough of the five panels (`window.pwaMapHelp`, `static/js/map_help.js`).
+A panel's own "?" turns it over to its help, whose entries link to their
+`/help/` topics; `static/js/help_topic_anchor.js` opens the collapsed topic a
+link names. (Help mode and the eleven-step map tour went with SNOW-1779.)
 
 The intro registers because it appears by itself, over a map the visitor
 may already be using: opening any other overlay closes it, and it closes
@@ -281,19 +274,9 @@ the menu can no longer be orphaned (see
 coachmark closes
 without persisting `snowdesk.map.help`: being displaced is not the user
 saying "seen", which is what Done / Escape / "×" mean. Registering it is
-safe because every tour step targets map chrome — a roundel, the date
-control, a tab of the installed app's bar — with two exceptions the tour
-arranges itself, each an entry in `map_help.js`'s `ACTIONS` (SNOW-1525). Its "Tap a
-region" step (SNOW-1118) asks map.js to select a region
-(`snowdesk:map-help-show-region`), which on a phone opens the region sheet
-the step points at; the tour ignores the registry's close while it makes
-that request, so the sheet announcing itself does not end the tour.
-Leaving the step sends `snowdesk:map-help-release-region` — map.js drops
-the selection if the tour made it — and closes the sheet. Its Saved step
-sends `snowdesk:map-help-show-saved`, which `saved_flyout.js` answers on a
-short viewport by unfolding the star's row of five (`saved-flyout` in the
-registry, under the same guard), and folds it again on
-`snowdesk:map-help-release-saved`.
+safe because the one surface a step opens is a panel the walkthrough asked
+for itself (`map_help.js`'s `ACTIONS`): it ignores the registry's close
+while it makes that request.
 
 The map JS reads endpoint URLs from `data-*` attributes on the `#map` element
 (`data-ratings-url`, `data-regions-url`, `data-weather-url`, … — a dozen or so
@@ -315,10 +298,10 @@ map's only for a reader who can open the weather page) and Get started.
 `static/js/map_intro.js` shows it on the installed app's first open on a
 phone or tablet, once per device and never over a deep link
 (`map_intro_core.js`), when the "?" menu's "Where to start" asks, and at
-`/map/?intro`. Avalanche bulletins' Show me turns help mode on and opens
-the first popular resort's region, numbered; 7-day forecasts' starts the
-"Find a resort" walkthrough; Routes' is the `routes:example` link to the
-example walkthrough; Get started and Escape only close it
+`/map/?intro`. Avalanche bulletins' Show me opens the first popular
+resort's region; 7-day forecasts' starts the "Find a resort" walkthrough;
+Routes' opens the Routes panel; Get started and Escape close it, and the
+walkthrough of the menus follows
 ([why](decisions/a-first-launch-shows-what-snowdesk-does.md)).
 
 **Basemap layer picker (SNOW-58)**: a Google-Maps-style stacked-layers
@@ -469,11 +452,9 @@ resort within 30 km, else the region holding the point, else Verbier with the
 map's own "Off the map" words. Keep `/scan` answering, since the stickers are
 printed.
 
-**Favourites overlay (SNOW-414)**: the Favourites roundel
-(`#favourite-add-btn`) in the bottom-right control column
-(`#map-controls-br`) opens the favourites panel for every visitor, and a
-`favourites` row in the layers menu's Places section (SNOW-904) switches the
-layer. `#map` carries `data-favourites-url` (`favourites:geojson`) always: a
+**Favourites overlay (SNOW-414)**: Saved › Places opens the favourites panel
+for every visitor, and its "Show places on map" switch presses the layers
+menu's `favourites` row, which switches the layer. `#map` carries `data-favourites-url` (`favourites:geojson`) always: a
 guest's feed is answered from their device through
 `window.pwaSavedPlaces.request`
 ([decision](decisions/a-guests-saves-live-on-the-device.md), SNOW-1760).
@@ -542,8 +523,7 @@ in full in `apps/map/editor.py`'s module docstring (moved out of
 the queue, and the chat tools that review it alongside the map, are the
 linked decision doc's.
 
-**Routes panel (SNOW-686)**: the fourth UGC roundel (`#route-add-btn`,
-`.map-utility-pill--route`) and the panel it opens (`#route-sheet`,
+**Routes panel (SNOW-686)**: Saved › Routes (`#route-sheet`,
 `public/partials/_routes_surface.html`), listing the reader's
 routes with a file picker to add one and the shared
 pencil/trash row controls. Built to the same shape as the favourites panel

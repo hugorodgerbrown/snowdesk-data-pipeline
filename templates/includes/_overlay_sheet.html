@@ -232,9 +232,7 @@ bug in a subtler form.
     {% if side == 'left' and not static %}data-sheet-side="left"{% endif %}
     {% if reader %}data-reader="{{ reader }}"{% endif %}
     aria-label="{{ aria_label }}"
-    {% if config_template %}
-        {% include config_template %}
-    {% endif %}
+    {% if config_template %}{% include config_template %}{% endif %}
     {% if detents %}
         data-detents="{{ detents }}"
         data-detent-initial="{{ initial|default:'' }}"

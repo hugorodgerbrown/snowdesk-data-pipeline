@@ -33,13 +33,8 @@
  *             phone's subject panel (SNOW-1750, SNOW-1751), on the map's day.
  *   terrain-panel — the same, for the pill the terrain filter's own sheet
  *             carries when the phone's Terrain panel opened it;
- *   today   — `window.pwaTodayPanel.open({ followMap: true })`, the Today
- *             card (SNOW-1366; SNOW-1507): never a row's target, only the
- *             back pill's, for a region reached from it. It reopens on the
- *             map's day as it stands, without moving the date row;
  *   places  — `window.pwaFavouritesSheet.open()`, Saved → Places
- *             (SNOW-1479; on every screen since SNOW-1481), on the same
- *             terms as Today.
+ *             (SNOW-1479): never a row's target, only the back pill's.
  *
  * A NEW PANEL OPENS AT THE HEIGHT THE OLD ONE HAD. On a phone a row or the
  * back pill tells map_sheet.js (`MapSheet.handOff`) the detent the open
@@ -69,18 +64,13 @@
     'favourite-sheet', 'route-sheet', 'trips-sheet', 'report-sheet', 'map-downloads-sheet',
   ];
   var PILL_SHEET_IDS = SHEET_IDS.concat(SAVED_SHEET_IDS);
-  // SNOW-1366: the Today card's header links (SNOW-1507) open a
-  // region the same way, so a link in it is followed too. It is not one of
-  // the place sheets above (it gets no back pill of its own and is not
-  // scrolled), so it joins only the list a followed row may sit in; its
-  // body's root carries `data-panel-key="today:<day>"`, so the sheet a card
-  // opens offers the way back to it (the `today` kind in openKey).
-  // SNOW-1479: so is the favourites sheet, whose Places list's root carries
-  // `data-panel-key="places:now"` (the `places` kind in openKey).
-  // So are the phone's Weather and Avalanche panels (`weather-panel:<day>`,
-  // SNOW-1750; `avalanche-panel:<day>`, SNOW-1751) and its Routes panel
-  // (`routes-panel:now`, SNOW-1753).
-  var LINK_SHEET_IDS = SHEET_IDS.concat(['today-sheet', 'favourite-sheet', 'subject-weather-sheet', 'subject-avalanche-sheet', 'subject-routes-sheet',
+  // A followed row may sit in these too. They are not place sheets (they get
+  // no back pill of their own and are not scrolled), but each body's root
+  // carries a `data-panel-key`, so the sheet a row opens offers the way back:
+  // the favourites sheet's Places list (`places:now`, SNOW-1479), and the
+  // subject panels' (`weather-panel:<day>`, SNOW-1750;
+  // `avalanche-panel:<day>`, SNOW-1751; `routes-panel:now`, SNOW-1753).
+  var LINK_SHEET_IDS = SHEET_IDS.concat(['favourite-sheet', 'subject-weather-sheet', 'subject-avalanche-sheet', 'subject-routes-sheet',
     'subject-saved-sheet']);
   var found = document.getElementById('panel-trail-back-template');
   if (!(found instanceof HTMLTemplateElement)) return;
@@ -151,8 +141,6 @@
       document.dispatchEvent(new CustomEvent('snowdesk:place-open', {
         detail: { short_id: id, href: href },
       }));
-    } else if (kind === 'today') {
-      if (window.pwaTodayPanel) window.pwaTodayPanel.open({ followMap: true });
     } else if (kind === 'places') {
       if (window.pwaFavouritesSheet) window.pwaFavouritesSheet.open();
     } else if (kind === 'saved-panel') {
@@ -203,7 +191,7 @@
       toTopOnNewPlace(sheet, body);
       var match = trail !== null && body !== null && !sheet.hasAttribute('hidden') &&
         body.getAttribute('data-panel-key') === trail.to;
-      var from = match && trail ? leadsBack(trail.from) : savedRows(sheet, body);
+      var from = match && trail ? trail.from : savedRows(sheet, body);
       if (match) showing = true;
       if (pill && from && pill.getAttribute('data-panel-back') === from.key) return;
       if (pill) pill.remove();
@@ -218,20 +206,8 @@
   }
 
   /**
-   * The trail's origin, unless it is a phone panel and the phone's bar is
-   * not drawn: turned on its side, the phone has no such panel to go to. The
-   * trail is kept, so the pill is back once the phone is upright.
-   *
-   * @param {{key: string, label: string}} from
-   * @returns {{key: string, label: string}|null}
-   */
-  function leadsBack(from) {
-    return /-panel:/.test(from.key) && !window.pwaPhoneTabsCore?.inGate() ? null : from;
-  }
-
-  /**
    * Where a Saved list goes back to when no panel's row opened it: Saved's
-   * five rows, which only the phone's bar by subject has (SNOW-1752).
+   * five rows (SNOW-1752).
    *
    * @param {HTMLElement} sheet
    * @param {Element|null} body
@@ -239,7 +215,6 @@
    */
   function savedRows(sheet, body) {
     if (!body || sheet.hasAttribute('hidden') || SAVED_SHEET_IDS.indexOf(sheet.id) === -1) return null;
-    if (!window.pwaPhoneTabsCore?.inGate()) return null;
     return { key: 'saved-panel:now', label: strings.saved };
   }
 
@@ -331,8 +306,6 @@
   document.addEventListener('snowdesk:date-changed', function (ev) {
     dateKey = /** @type {CustomEvent} */ (ev).detail?.date || null;
   });
-
-  document.addEventListener('snowdesk:phone-tabs-gate', sync);
 
   if (typeof MutationObserver === 'function') {
     var observer = new MutationObserver(sync);

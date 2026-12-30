@@ -233,14 +233,10 @@
     // still has to read as a state rather than as a fault.
     if (dateRibbonEl) {
       dateRibbonEl.hidden = false;
-      // SNOW-1394: with the Dated / Terrain toggle the separate "Today"
-      // button goes. The row said "Today" on today until 15 Nov 2026; now
-      // it names every day by its date and weekday ("Sun 15 Nov"), which
-      // the template asks for only when the toggle renders.
-      const weekday = dateRibbonEl.dataset.dateStyle === 'weekday';
+      // Every day by its date and weekday ("Sun 15 Nov"; Hugo, 15 Nov 2026).
       const todayKey = document.getElementById('season-scrubber')?.dataset.today;
       dateRibbonEl.textContent = dateKey
-        ? (weekday ? formatDateWeekday(dateKey, todayKey) : formatDatePopup(dateKey))
+        ? formatDateWeekday(dateKey, todayKey)
         : MAP_STRINGS['map-date-none'];
     }
     if (!readoutEl) return;

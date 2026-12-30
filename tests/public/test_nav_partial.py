@@ -986,10 +986,7 @@ class TestNav3dWordmark:
         self, rf: RequestFactory, regular_user: User, map_3d: bool
     ) -> None:
         """Inside map_3d or not, the wordmark is text and opens /map/."""
-        with (
-            override_flag("map_3d", active=map_3d),
-            override_flag("map_modes", active=True),
-        ):
+        with override_flag("map_3d", active=map_3d):
             html = _render_nav_for(rf, regular_user)
         assert 'data-testid="wordmark-3d"' not in html
         assert f'href="{reverse("public:map")}"' in html
@@ -1009,10 +1006,7 @@ class TestNav3dWordmark:
         self, rf: RequestFactory, regular_user: User
     ) -> None:
         """3D is a map mode now, so the menu offers no "3D map" Labs row."""
-        with (
-            override_flag("map_3d", active=True),
-            override_flag("map_modes", active=True),
-        ):
+        with override_flag("map_3d", active=True):
             html = _render_nav_for(rf, regular_user)
         assert "Labs" not in html
         assert reverse("public:map_3d") not in html

@@ -14,11 +14,12 @@
  *   - the black bar (aria-expanded) and the blue strokes (data-layers-on)
  *     are independent, a secondary switch counts, Saved's is its places, and
  *     a screen reader hears both;
- *   - ?tab= opens its panel once, inside the gate; ?panel= still works;
- *   - an alert opens Avalanche on today, and its dot is on that tab;
+ *   - ?tab= opens its panel once; ?panel= still works;
+ *   - an alert opens Avalanche on today, whether tapped, linked or sent by the
+ *     service worker, and its dot is on that tab until the panel opens;
  *   - closing a panel brings back what it covered, however the reader closes
  *     it, Android's Back button included, and only then (SNOW-1759);
- *   - the bar is inert under the intro, and leaving the gate closes a panel.
+ *   - the bar is inert under the intro.
  */
 
 import { readFileSync } from 'node:fs';
@@ -69,8 +70,7 @@ const panelMarkup = (tab) => `
 
 const MARKUP = `
   <div id="map-intro" hidden></div>
-  <button id="map-today-panel-toggle"><span data-today-dot hidden></span></button>
-  <div data-app-tabbar data-phone-tabbar data-phone-tabbar-on-map>
+  <div data-app-tabbar data-phone-tabbar data-phone-tabbar-on-map data-alerts-url="/account/alerts/recent/">
     ${TABS.map((tab) => `<button data-app-tab="${tab}" aria-expanded="false">${tab}
       ${tab === 'avalanche' ? '<span data-app-tab-dot hidden></span>' : ''}
       <span data-app-tab-layers-on hidden>layers on</span></button>`).join('')}
@@ -99,23 +99,29 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 let added;
 let gate;
 let presses;
+let newest;
 let region;
+
+/** What /account/alerts/recent/ answers: the newest alert first. */
+const alertsAnswer = () => ({ alerts: newest ? [{ sent_at: newest }] : [] });
+/** The panels' own fetches, the alerts' left out. */
+const panelFetches = () => fetch.mock.calls.filter(([url]) => !String(url).startsWith('/account/alerts/'));
 
 /**
  * Load fresh copies of the modules.
  *
- * @param {{url?: string, inGate?: boolean, bar?: string, sideNav?: boolean}} [options]
- *   `inGate`: the screen is a phone's; `bar`: what base.html's head script set;
- *   `sideNav`: the map has its sidebar from 640px.
+ * @param {{url?: string, phone?: boolean, bar?: string}} [options]
+ *   `phone`: the screen is a phone's, or else the map has its sidebar; `bar`:
+ *   what base.html's head script set.
  */
-async function load({ url = '/map/', inGate = true, bar = 'installed', sideNav = false } = {}) {
+async function load({ url = '/map/', phone = true, bar = 'installed' } = {}) {
   window.history.replaceState(null, '', url);
   document.documentElement.setAttribute('data-app-bar', bar);
-  document.documentElement.toggleAttribute('data-side-nav', sideNav);
-  placeSubjectNav(inGate);
+  document.documentElement.setAttribute('data-side-nav', 'names');
+  placeSubjectNav(phone);
   // The head script's own listener is the first.
   gate = {
-    matches: inGate,
+    matches: phone,
     listeners: [({ matches }) => placeSubjectNav(matches)],
     addEventListener: (_t, fn) => gate.listeners.push(fn),
   };
@@ -161,9 +167,12 @@ beforeEach(() => {
     close: vi.fn(() => { saved = false; }),
     isOpen: () => saved,
   };
-  window.pwaTodayPanel = { open: vi.fn() };
-  vi.stubGlobal('fetch', vi.fn(async () => (
-    { ok: true, headers: new Headers(), text: async () => '<p>Your regions</p>' }
+  newest = null;
+  window.pwaTodaySeen = { read: vi.fn(() => ''), markSeen: vi.fn() };
+  vi.stubGlobal('fetch', vi.fn(async (url) => (
+    String(url).startsWith('/account/alerts/')
+      ? { ok: true, json: async () => alertsAnswer() }
+      : { ok: true, headers: new Headers(), text: async () => '<p>Your regions</p>' }
   )));
   window.pwaMapHelpMenu = { open: vi.fn() };
   window.pwaLayersMenu = { openAt: vi.fn() };
@@ -177,7 +186,7 @@ afterEach(() => {
   for (const [type, fn, opts] of added) document.removeEventListener(type, fn, opts);
   for (const key of [
     'MapSheet', 'pwaMapOverlays', 'pwaPhoneTabs', 'pwaPhoneTabsCore', 'pwaSavedPanel',
-    'pwaTodayPanel', 'pwaMapHelpMenu', 'pwaLayersMenu', 'pwaTerrainFilterSheet', 'pwaReportSheet', 'pwaRouteDraw',
+    'pwaTodaySeen', 'pwaMapHelpMenu', 'pwaLayersMenu', 'pwaTerrainFilterSheet', 'pwaReportSheet', 'pwaRouteDraw',
     'pwaRoutesSheet', 'pwaRegionSheet', 'pwaPlaceSheet', 'pwaWeatherDetail', 'CloseWatcher', 'matchMedia',
   ]) delete window[key];
   clearSubjectNav();
@@ -289,17 +298,6 @@ describe('Saved (SNOW-1752)', () => {
     expect(sheet('saved').hasAttribute('data-tab-open')).toBe(false);
     expect(window.MapSheet.handOff).toHaveBeenCalledOnce();
     expect(expanded()).toEqual(['saved']);
-  });
-
-  it('keeps a list when the bar goes, and drops the rows', async () => {
-    await load();
-    tab('saved').click();
-    gate.matches = false;
-    gate.listeners.forEach((fn) => fn({ matches: false }));
-    expect(sheet('saved').hidden).toBe(true);
-    window.pwaSavedPanel.openAt('trips');
-    gate.listeners.forEach((fn) => fn({ matches: false }));
-    expect(window.pwaSavedPanel.isOpen()).toBe(true);
   });
 });
 
@@ -509,24 +507,77 @@ describe('an alert (SNOW-1751)', () => {
     expect(opened).toEqual([['avalanche', false], ['avalanche', true]]);
   });
 
-  it('is what ?panel=today opens here, not the Today card', async () => {
+  it('is what ?panel=today opens', async () => {
     await load({ url: '/map/?panel=today' });
     expect(opened).toEqual([['avalanche', true]]);
-    expect(window.pwaTodayPanel.open).not.toHaveBeenCalled();
     expect(window.location.search).toBe('');
   });
 
-  it("puts the sun's dot on the tab, and takes it off", async () => {
+  it('goes to today when a tapped alert reaches the open map', async () => {
+    const worker = new EventTarget();
+    vi.stubGlobal('navigator', Object.create(navigator, { serviceWorker: { value: worker } }));
     await load();
-    const sun = document.querySelector('[data-today-dot]');
-    const dot = tab('avalanche').querySelector('[data-app-tab-dot]');
-    expect(dot.hidden).toBe(true);
-    sun.hidden = false;
+    worker.dispatchEvent(new MessageEvent('message', { data: { type: 'something-else' } }));
+    expect(openSheets()).toEqual([]);
+    worker.dispatchEvent(new MessageEvent('message', { data: { type: 'open-today' } }));
+    expect(openSheets()).toEqual(['avalanche']);
+    expect(opened).toEqual([['avalanche', true]]);
+  });
+});
+
+describe("the Avalanche tab's dot (SNOW-1751)", () => {
+  const dot = () => tab('avalanche').querySelector('[data-app-tab-dot]');
+  const SENT = '2026-12-29T16:05:00+00:00';
+
+  it('shows for an alert sent since this device last looked', async () => {
+    newest = SENT;
+    await load();
     await tick();
-    expect(dot.hidden).toBe(false);
-    sun.hidden = true;
+    expect(dot().hidden).toBe(false);
+  });
+
+  it('stays away with none sent, or with the newest seen', async () => {
+    await load();
     await tick();
-    expect(dot.hidden).toBe(true);
+    expect(dot().hidden).toBe(true);
+    newest = SENT;
+    window.pwaTodaySeen.read.mockReturnValue(SENT);
+    await load();
+    await tick();
+    expect(dot().hidden).toBe(true);
+  });
+
+  it('goes as the panel opens, which marks the alerts seen', async () => {
+    newest = SENT;
+    window.pwaTodaySeen.markSeen.mockImplementation(() => window.pwaTodaySeen.read.mockReturnValue(SENT));
+    await load();
+    await tick();
+    tab('weather').click();
+    expect(window.pwaTodaySeen.markSeen).not.toHaveBeenCalled();
+    expect(dot().hidden).toBe(false);
+    tab('avalanche').click();
+    expect(window.pwaTodaySeen.markSeen).toHaveBeenCalledOnce();
+    expect(dot().hidden).toBe(true);
+  });
+
+  it('is read again on a page brought back from the cache', async () => {
+    newest = SENT;
+    await load();
+    await tick();
+    window.pwaTodaySeen.read.mockReturnValue(SENT);
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    expect(dot().hidden).toBe(true);
+  });
+
+  it('asks for nothing without alerts on the account, and stays hidden offline', async () => {
+    document.querySelector('[data-phone-tabbar]').removeAttribute('data-alerts-url');
+    await load();
+    expect(fetch).not.toHaveBeenCalled();
+    document.querySelector('[data-phone-tabbar]').setAttribute('data-alerts-url', '/account/alerts/recent/');
+    fetch.mockRejectedValue(new TypeError('offline'));
+    await load();
+    await tick();
+    expect(dot().hidden).toBe(true);
   });
 });
 
@@ -540,24 +591,14 @@ describe('the address', () => {
   it.each(['tab=avalanche', 'panel=today'])('fills the panel ?%s opens', async (query) => {
     await load({ url: `/map/?${query}` });
     await tick();
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(panelFetches()).toHaveLength(1);
     expect(sheet('avalanche').textContent).toContain('Your regions');
   });
 
-  it.each(['tab', 'panel'])('opens ?%s=saved on the rows, and on a list where there is no bar', async (param) => {
+  it.each(['tab', 'panel'])('opens ?%s=saved on the rows', async (param) => {
     await load({ url: `/map/?${param}=saved` });
     expect(sheet('saved').hidden).toBe(false);
     expect(window.pwaSavedPanel.open).not.toHaveBeenCalled();
-    sheet('saved').querySelector('[data-action="dismiss"]').click();
-    await load({ url: `/map/?${param}=saved`, inGate: false });
-    expect(sheet('saved').hidden).toBe(true);
-    expect(window.pwaSavedPanel.open).toHaveBeenCalledOnce();
-  });
-
-  it('opens no subject panel where there is no bar, and still tidies the address', async () => {
-    await load({ url: '/map/?tab=weather', inGate: false });
-    expect(openSheets()).toEqual([]);
-    expect(window.location.search).toBe('');
   });
 
   it('ignores a tab it does not know', async () => {
@@ -567,12 +608,12 @@ describe('the address', () => {
   });
 
   it.each([
-    ['today', () => window.pwaTodayPanel.open],
-    ['saved', () => window.pwaSavedPanel.open],
-    ['help', () => window.pwaMapHelpMenu.open],
-  ])('still opens ?panel=%s, at any width', async (name, opener) => {
-    await load({ url: `/map/?panel=${name}`, inGate: false });
-    expect(opener()).toHaveBeenCalledOnce();
+    ['today', () => expect(openSheets()).toEqual(['avalanche'])],
+    ['saved', () => expect(sheet('saved').hidden).toBe(false)],
+    ['help', () => expect(window.pwaMapHelpMenu.open).toHaveBeenCalledOnce()],
+  ])('opens ?panel=%s beside the sidebar too', async (name, opened) => {
+    await load({ url: `/map/?panel=${name}`, phone: false });
+    opened();
     expect(window.location.search).toBe('');
   });
 
@@ -594,49 +635,16 @@ describe('around the bar', () => {
     expect(bar.hasAttribute('inert')).toBe(false);
   });
 
-  it('closes a subject panel when the phone is turned on its side', async () => {
+  it('is a phone\'s below 640px, and not beside the sidebar (SNOW-1774)', async () => {
+    await load({ phone: false });
+    expect(window.pwaPhoneTabsCore.onPhone()).toBe(false);
     await load();
-    tab('terrain').click();
-    gate.matches = false;
-    for (const fn of gate.listeners) fn({ matches: false });
-    expect(openSheets()).toEqual([]);
-  });
-
-  it('opens no phone panel where the bar is not drawn, and says when that changes', async () => {
-    await load({ inGate: false });
-    window.pwaPhoneTabs.openSaved();
-    window.pwaPhoneTabs.select('routes');
-    expect(sheet('saved').hidden).toBe(true);
-    expect(openSheets()).toEqual([]);
-    const said = vi.fn();
-    document.addEventListener('snowdesk:phone-tabs-gate', said);
-    for (const matches of [true, false]) {
-      gate.matches = matches;
-      for (const fn of gate.listeners) fn({ matches });
-    }
-    expect(said).toHaveBeenCalledTimes(2);
-  });
-
-  it('is in the gate on every phone, and nowhere wider without a sidebar', async () => {
-    await load();
-    expect(window.pwaPhoneTabsCore.inGate()).toBe(true);
-    await load({ inGate: false });
-    expect(window.pwaPhoneTabsCore.inGate()).toBe(false);
-  });
-
-  it('is in use from 640px beside the sidebar, and only there (SNOW-1774)', async () => {
-    const core = () => window.pwaPhoneTabsCore;
-    await load({ inGate: false, sideNav: true });
-    expect([core().inGate(), core().onPhone()]).toEqual([true, false]);
-    await load({ sideNav: true });
-    expect([core().inGate(), core().onPhone()]).toEqual([true, true]);
+    expect(window.pwaPhoneTabsCore.onPhone()).toBe(true);
   });
 
   it('keeps a panel open from the bar to the sidebar and back (SNOW-1774)', async () => {
-    await load({ sideNav: true });
-    const said = vi.fn();
+    await load();
     const width = vi.fn();
-    window.pwaPhoneTabsCore.onGateChange(said);
     window.pwaPhoneTabsCore.onPhoneWidth(width);
     tab('terrain').click();
     for (const matches of [false, true]) {
@@ -644,16 +652,13 @@ describe('around the bar', () => {
       for (const fn of gate.listeners) fn({ matches });
     }
     expect(openSheets()).toEqual(['terrain']);
-    expect(said).not.toHaveBeenCalled();
     expect(width.mock.calls).toEqual([[false], [true]]);
   });
 
-  it('is in the gate in a phone browser as in the app, and tells the two apart (SNOW-1768)', async () => {
+  it('tells a phone\'s browser from the installed app (SNOW-1768)', async () => {
     await load({ bar: 'browser' });
-    expect(window.pwaPhoneTabsCore.inGate()).toBe(true);
     expect(window.pwaPhoneTabsCore.installed()).toBe(false);
     await load({ bar: 'installed' });
-    expect(window.pwaPhoneTabsCore.inGate()).toBe(true);
     expect(window.pwaPhoneTabsCore.installed()).toBe(true);
   });
 });
@@ -671,9 +676,9 @@ describe('back to what the panel covered (SNOW-1759)', () => {
    * Boot with the three object sheets, one Saved list and Layers on the real
    * controller, so each open closes the others as it does on the page.
    *
-   * @param {{closeWatcher?: boolean, inGate?: boolean, sideNav?: boolean}} [options]
+   * @param {{closeWatcher?: boolean, phone?: boolean}} [options]
    */
-  async function boot({ closeWatcher = true, inGate = true, sideNav = false } = {}) {
+  async function boot({ closeWatcher = true, phone = true } = {}) {
     watchers = [];
     returned = [];
     if (closeWatcher) {
@@ -696,7 +701,7 @@ describe('back to what the panel covered (SNOW-1759)', () => {
       objects.place.open();
     };
     document.addEventListener('snowdesk:place-return', listener);
-    await load({ inGate, sideNav });
+    await load({ phone });
     const attach = (id) => window.MapSheet.attach($(id), {});
     objects = { region, place: attach('place-sheet'), weather: attach('weather-sheet') };
     list = attach('favourite-sheet');
@@ -885,17 +890,6 @@ describe('back to what the panel covered (SNOW-1759)', () => {
     expect(shownObjects()).toEqual([]);
   });
 
-  it('brings nothing back when the phone is turned on its side', async () => {
-    await boot();
-    region.open();
-    tab('terrain').click();
-    gate.matches = false;
-    for (const fn of gate.listeners) fn({ matches: false });
-    await tick();
-    expect(shownObjects()).toEqual([]);
-    expect(watchers.map((w) => w.live)).toEqual([false]);
-  });
-
   it('listens for Back once per opening, and adds nothing to the history', async () => {
     const push = vi.spyOn(window.history, 'pushState');
     await boot();
@@ -921,19 +915,8 @@ describe('back to what the panel covered (SNOW-1759)', () => {
     expect(shownObjects()).toEqual(['region']);
   });
 
-  it('leaves Saved as it is outside the gate', async () => {
-    await boot({ inGate: false });
-    region.open();
-    window.pwaPhoneTabs.select('saved');
-    await tick();
-    expect(list.isOpen()).toBe(true);
-    expect(watchers).toEqual([]);
-    cross($('favourite-sheet'));
-    await tick();
-    expect(shownObjects()).toEqual([]);
-  });
   it('listens for Back as an open panel comes to a phone\'s width, and stops as it leaves (SNOW-1774)', async () => {
-    await boot({ inGate: false, sideNav: true });
+    await boot({ phone: false });
     tab('avalanche').click();
     await tick();
     expect(watchers).toEqual([]);
@@ -949,7 +932,7 @@ describe('back to what the panel covered (SNOW-1759)', () => {
   });
 
   it('opens the same panels beside the sidebar, and leaves Back alone (SNOW-1774)', async () => {
-    await boot({ inGate: false, sideNav: true });
+    await boot({ phone: false });
     region.open();
     tab('avalanche').click();
     await tick();
@@ -961,7 +944,7 @@ describe('back to what the panel covered (SNOW-1759)', () => {
   });
   it('leaves an open route\'s card open, for CSS to cover and uncover', async () => {
     document.body.insertAdjacentHTML('beforeend', '<div id="route-rail"></div>');
-    await boot({ inGate: false, sideNav: true });
+    await boot({ phone: false });
     for (const name of ['weather', 'saved', 'saved']) {
       tab(name).click();
       await tick();

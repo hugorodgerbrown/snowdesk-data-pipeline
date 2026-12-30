@@ -36,8 +36,7 @@ the map page's saved-pins feature (SNOW-413) and the favourite detail card
   have none), and both return the switch in its current state.
 - ``places`` (GET) — Saved → Places: the saved regions with the resorts
   and dropped pins in each, and the pins in no region last (SNOW-1479).
-  The Today panel's ``today`` view went in SNOW-1507: the map's Today card
-  is the Today page's own cards (``public:today_sheet_partial``).
+  The Today panel's ``today`` view went in SNOW-1507.
 - ``favourites_geojson`` (GET) — a FeatureCollection of the requesting
   user's own favourites, for the map's saved-pins layer. Not
   ``@require_htmx`` — this is consumed by a JS ``fetch()`` call, not an

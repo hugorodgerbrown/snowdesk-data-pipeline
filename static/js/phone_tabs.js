@@ -29,15 +29,18 @@
  *   - ON A WIDE SCREEN the bar is the map's sidebar (SNOW-1774): the same
  *     tabs and panels, placed by CSS. Nothing here asks which it is but the
  *     Back button's listener, which is a phone's.
- *   - OUTSIDE THE GATE neither is drawn (phone_tabs_core.js), and an open
- *     subject panel closes: there is no tab left to close it with. The map
- *     has the bar or the sidebar at every width, so this is a safeguard.
  *   - LINKS. `?tab=` opens that panel once and is taken off the URL.
  *     `?panel=today|saved|help`, the links alerts carry, open Avalanche on
  *     today, Saved and the "?" menu. Other `?panel=` values are
  *     left for map.js, which runs after this.
- *   - AN ALERT opens Avalanche on today (`openToday`), and the alert dot is
- *     on that tab. Outside the gate the Today card is what opens (SNOW-1751).
+ *   - AN ALERT opens Avalanche on today (`openToday`): from `?panel=today`,
+ *     or tapped while the map is open (static/js/sw.js posts
+ *     `{type: 'open-today'}`).
+ *   - THE ALERT DOT is on that tab. For an account with alerts on the bar
+ *     carries `data-alerts-url` (/account/alerts/recent/), and the dot shows
+ *     while the newest alert was sent after this device last opened the
+ *     panel or the Today page (window.pwaTodaySeen, static/js/today_seen.js).
+ *     Offline or refused, it stays hidden.
  *   - CLOSING PUTS THE READER BACK (SNOW-1759). A panel opened over a region,
  *     place or weather point covers it; closed by its tab, ×, Escape, a drag
  *     or the phone's Back button, it brings that back. A panel closed by
@@ -140,13 +143,12 @@
   }
 
   // Saved is its five rows, then whichever list a row opened (SNOW-1752):
-  // the tab is open over either. Where the bar is not drawn there are no
-  // rows, and Saved opens on a list. pwaSavedPanel is read when used, so
+  // the tab is open over either. pwaSavedPanel is read when used, so
   // saved_panel.js may load on either side of this.
   const savedRows = panels.get('saved');
   panels.set('saved', {
     open: function (options) {
-      if (savedRows && phoneTabs.inGate()) savedRows.open(options);
+      if (savedRows) savedRows.open(options);
       else window.pwaSavedPanel?.open(options);
     },
     close: function () {
@@ -167,7 +169,7 @@
    * @returns {void}
    */
   function openSaved() {
-    if (!savedRows || savedRows.isOpen() || !phoneTabs.inGate()) return;
+    if (!savedRows || savedRows.isOpen()) return;
     window.MapSheet.handOff?.();
     const current = openTab();
     if (current) panels.get(current)?.close();
@@ -302,8 +304,7 @@
    */
   function select(tab, options) {
     const next = panels.get(tab);
-    // Only Saved has a place where the bar is not drawn.
-    if (!next || (tab !== 'saved' && !phoneTabs.inGate())) return;
+    if (!next) return;
     const current = openTab();
     if (current === tab) {
       closeByReader();
@@ -316,15 +317,14 @@
       window.MapSheet.handOff?.();
       panels.get(current)?.close();
     } else {
-      covered = options?.back || !phoneTabs.inGate() ? null : openObject();
+      covered = options?.back ? null : openObject();
     }
     next.open({ rise: !current, today: options?.today });
     paint();
   }
 
   /**
-   * Open the Avalanche panel on today: what an alert opens here in place of
-   * the Today card (SNOW-1751). Open already, it only goes to today.
+   * Open the Avalanche panel on today: what an alert opens (SNOW-1751). Open already, it only goes to today.
    *
    * @returns {void}
    */
@@ -482,37 +482,63 @@
     });
   });
 
-  // The alert dot, mirrored from the sun roundel's (today_panel.js), which
-  // the bar hides.
-  const sourceDot = document.querySelector('#map-today-panel-toggle [data-today-dot]');
-  const tabDot = bar.querySelector('[data-app-tab-dot]');
-  if (sourceDot && tabDot) {
-    const mirror = function () {
-      tabDot.toggleAttribute('hidden', sourceDot.hasAttribute('hidden'));
-    };
-    mirror();
-    if (typeof MutationObserver === 'function') {
-      new MutationObserver(mirror).observe(sourceDot, { attributes: true, attributeFilter: ['hidden'] });
+  // ---------------------------------------------------------------------
+  // The alert dot.
+  // ---------------------------------------------------------------------
+
+  const dot = /** @type {HTMLElement|null} */ (bar.querySelector('[data-app-tab-dot]'));
+  const alertsUrl = bar.getAttribute('data-alerts-url') || '';
+  // When the newest alert was sent, as an ISO string; "" for none.
+  let newest = '';
+
+  /** Show the dot while an alert is newer than the last opening. */
+  function paintDot() {
+    if (dot) dot.hidden = !newest || newest <= (window.pwaTodaySeen?.read() || '');
+  }
+
+  /** Read the newest alert's time; leave the dot hidden on any failure. */
+  async function loadAlerts() {
+    if (!alertsUrl) return;
+    try {
+      const res = await fetch(alertsUrl, {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      newest = (Array.isArray(data?.alerts) && data.alerts[0]?.sent_at) || '';
+      paintDot();
+    } catch {
+      // Offline or refused: no dot.
     }
   }
 
-  // Back is a phone's (watchBack), and a panel can stay open from the bar to
-  // the sidebar, where the gate itself does not change.
-  phoneTabs.onPhoneWidth(paint);
-
-  phoneTabs.onGateChange(function (/** @type {boolean} */ inGate) {
-    // The back pills to these panels come and go with the bar
-    // (map_panel_trail.js).
-    document.dispatchEvent(new CustomEvent('snowdesk:phone-tabs-gate'));
-    if (inGate) return;
-    sheets.forEach(function (_sheet, tab) {
-      // A Saved list has a place on every screen; only its rows go.
-      const panel = tab === 'saved' ? savedRows : panels.get(tab);
-      if (panel?.isOpen()) panel.close();
-    });
-    covered = null;
-    paint();
+  // The panel lists the bulletins an alert is about, so opening it counts
+  // as seeing them.
+  document.addEventListener('snowdesk:subject-open', function (event) {
+    if (/** @type {CustomEvent} */ (event).detail?.tab !== 'avalanche') return;
+    window.pwaTodaySeen?.markSeen();
+    paintDot();
   });
+
+  // A map restored from the back-forward cache (Back from the Today page,
+  // which marks the alerts seen) keeps the dot it had: read it again.
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted) paintDot();
+  });
+
+  loadAlerts();
+
+  // A tapped alert while the map is open (static/js/sw.js).
+  if (navigator.serviceWorker && typeof navigator.serviceWorker.addEventListener === 'function') {
+    navigator.serviceWorker.addEventListener('message', function (event) {
+      if (/** @type {MessageEvent} */ (event).data?.type === 'open-today') openToday();
+    });
+  }
+
+  // Back is a phone's (watchBack), and a panel can stay open from the bar to
+  // the sidebar.
+  phoneTabs.onPhoneWidth(paint);
 
   // ---------------------------------------------------------------------
   // The first-launch intro covers the bar: its tabs leave the tab order
@@ -548,15 +574,12 @@
     } catch {
       // A sandboxed frame refuses it; the panel still opens.
     }
-    // A subject panel has no way in or out where the bar is not drawn.
-    // Saved has its own there.
-    if (tab && (tab === 'saved' || phoneTabs.inGate())) {
+    if (tab) {
       select(tab);
       return;
     }
     if (panel === 'saved') select('saved');
-    else if (panel === 'today' && phoneTabs.inGate()) openToday();
-    else if (panel === 'today') window.pwaTodayPanel?.open();
+    else if (panel === 'today') openToday();
     else if (panel === 'help') openHelp();
   }
 

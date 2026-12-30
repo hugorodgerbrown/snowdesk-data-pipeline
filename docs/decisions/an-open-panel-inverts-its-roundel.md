@@ -2,10 +2,12 @@
 name: an-open-panel-inverts-its-roundel
 description: Roundel open state — aria-expanded inverts a panel roundel; Saved tab ownership, saved_panel.js; not aria-pressed or data-overlay-shown
 status: current
-last-reviewed: 2026-11-28
+last-reviewed: 2026-12-30
 ---
 
 # An open panel inverts its roundel
+
+> Amended by SNOW-1779: four roundels are left to invert: Layers, the "?", the map key and the zoom. The Saved rail's five, its star, the Today sun, help mode and `map_roundel_overlay_state.js` are gone, so their rows below are history. A subject's tab says its panel is open with a bar of its own ([phones-get-one-bar-by-subject](phones-get-one-bar-by-subject.md)).
 
 > Amended by [a-short-viewport-folds-saved-into-a-flyout](a-short-viewport-folds-saved-into-a-flyout.md) (SNOW-1520): each Saved tab has its own roundel in the Saved rail, so `#favourite-add-btn` is Places alone, `#trips-btn` inverts for Trips, and the rail's star (`#map-saved-star`, short viewports only) inverts while the row it opens is out (`saved_flyout.js`).
 

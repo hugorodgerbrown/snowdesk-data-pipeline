@@ -36,8 +36,8 @@
  * lines:geojson through the same arrival, moves the day only for a trip's
  * line, and opens the panel with Save a copy in its claim slot.
  *
- * SNOW-1742: a recorded day draws on its own day alone, with Conditions on
- * and Your recordings ticked, driven by real date and mode events; the key
+ * SNOW-1742: a recorded day draws on its own day alone, with Your
+ * recordings on, driven by real date events; the key
  * names the day's figures; an open recording stays drawn until its sheet
  * closes, and closing keeps a day the reader moved to; Routes and Your
  * season never write each other's stored choice, through a fresh boot,
@@ -965,14 +965,6 @@ function commitDay(date) {
   }));
 }
 
-/** Conditions on or off, as map_mode.js's suppression hooks drive it. */
-function conditions(on) {
-  window.pwaYourSeasonLayer.setSuppressed('map-mode', !on);
-  document.dispatchEvent(new CustomEvent('snowdesk:map-mode-changed', {
-    detail: { mode: on ? 'dated' : 'terrain' },
-  }));
-}
-
 /** The date row's words for a day, as map_shared.js formats them. */
 function weekday(dateKey) {
   const [y, m, d] = dateKey.split('-').map(Number);
@@ -1042,21 +1034,6 @@ describe('Your recordings (SNOW-1742)', () => {
     commitDay(DAY);
   });
 
-  it('draws none with Conditions off, keeps the tick, and comes back with it', () => {
-    conditions(false);
-
-    expect(recordedDrawn()).toEqual([]);
-    expect(lineKey().hidden).toBe(true);
-    expect(window.pwaYourSeasonLayer.isEnabled()).toBe(true);
-    expect(localStorage.getItem(YOUR_SEASON_KEY)).toBeNull();
-    expect(drawnBy('trip-lines-planned')).toEqual([`${LINE_TRIP}:line`]);
-
-    conditions(true);
-
-    expect(drawnBy('trip-lines-recorded')).toEqual([`${SEASON_A}:line`, `${SEASON_B}:line`]);
-    expect(lineKey().hidden).toBe(false);
-  });
-
   it('unticked, draws none and writes its own choice alone', async () => {
     const routesBefore = localStorage.getItem(ROUTES_KEY);
 
@@ -1102,9 +1079,8 @@ describe('Your recordings (SNOW-1742)', () => {
     expect(scrubs).toEqual([{ date: DAY, silent: true }]);
     expect(drawnBy('trip-lines-recorded')).toEqual([`${SEASON_B}:line`]);
 
-    // The reader moves the day, switches Conditions off and unticks the row.
+    // The reader moves the day and switches Your recordings off.
     commitDay('2026-12-22');
-    conditions(false);
     window.pwaYourSeasonLayer.hide();
     await settle();
 
@@ -1119,7 +1095,6 @@ describe('Your recordings (SNOW-1742)', () => {
     // No move back to 1 December: the day the reader moved to stays.
     expect(scrubs).toEqual([{ date: DAY, silent: true }]);
 
-    conditions(true);
     window.pwaYourSeasonLayer.show();
     await settle();
   });

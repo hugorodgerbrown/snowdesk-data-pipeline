@@ -465,7 +465,7 @@
   /**
    * A followed Places row (SNOW-1479) hands over to the place it names:
    * map_panel_trail.js opens its sheet, so this one steps aside — one panel
-   * at a time, as the Today panel does. Never stops the click: the trail's
+   * at a time. Never stops the click: the trail's
    * own document listener opens the place.
    *
    * @param {MouseEvent} event

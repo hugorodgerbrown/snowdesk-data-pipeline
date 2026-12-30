@@ -12,8 +12,8 @@
  *     Show me and a link are not;
  *   - a guide, a link or something over the map puts it off to the next
  *     load; storage that throws opens nothing;
- *   - the controls card opens from the "?" and records nothing; ×, Back and
- *     leaving the gate close it.
+ *   - the controls card opens from the "?" and records nothing; × and
+ *     Back close it.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -280,14 +280,6 @@ describe('after "Where to start" (SNOW-1771)', () => {
     await settle();
     expect(tours()).toEqual([]);
   });
-
-  it('nothing follows where the bar is not drawn', async () => {
-    await load({ narrow: false });
-    intro();
-    answer('start', 'replay');
-    await settle();
-    expect(tours()).toEqual([]);
-  });
 });
 
 describe('a reader in a phone browser (SNOW-1768)', () => {
@@ -326,13 +318,6 @@ describe('a reader who knew the first bar', () => {
     document.documentElement.removeAttribute('data-map-sheet');
     await load();
     expect(tours()).toEqual(['auto']);
-  });
-
-  it('gets nothing where the bar is not drawn', async () => {
-    await load({ narrow: false });
-    expect(tours()).toEqual([]);
-    expect(window.pwaPhoneGuide.open('controls', 'menu')).toBe(false);
-    expect(localStorage.getItem(KEY)).toBeNull();
   });
 
   it('gets nothing where storage throws, rather than a walkthrough on every load', async () => {
@@ -398,13 +383,5 @@ describe('the controls card', () => {
     await Promise.resolve();
     expect(watchers).toHaveLength(2);
     expect(watchers[1].live).toBe(false);
-  });
-
-  it('closes when the phone is turned and the bar goes', async () => {
-    await load();
-    window.pwaPhoneGuide.open('controls');
-    gate.matches = false;
-    gate.changed({ matches: false });
-    expect(shown()).toBeNull();
   });
 });

@@ -16,10 +16,13 @@ it's the same on all viewports, with CSS managing the layout."
 - **One attribute says the panels are in use.** `<html data-subject-nav>` is
   there on every phone, and from 640px where `<html data-side-nav>` is, which
   is the map (`{% map_page %}`). `base.html`'s head script sets it before the first
-  paint and as the width crosses 640px. `pwaPhoneTabsCore.inGate()` reads it,
-  and so does every CSS rule about what the panels replace (the Saved rail,
-  the sun, the Conditions switch, the Layers rows a panel owns). Those rules
-  name no width. A media query says only where a thing stands.
+  paint and as the width crosses 640px. The stylesheets read it. A media query
+  says only where a thing stands.
+- **What the panels replaced is gone** (SNOW-1779): the Saved rail, the sun
+  and its Today card, the Conditions switch, help mode and the old map tour.
+  They were hidden by CSS while the flags lasted. A Layers row that a panel's
+  switch presses stays in the page, as its layer's one owner of state, and is
+  never drawn (`data-panel-owned`).
 - **`onPhone()` is the narrower question**: the panels are in use and the
   screen is a phone's. Ask it only for what is about a phone: Android's Back,
   sending `/today/` on to the map.
@@ -27,8 +30,7 @@ it's the same on all viewports, with CSS managing the layout."
   with the sidebar as the first one's target. It opens by itself once per
   device, for a reader who knew the desktop map as it was too, and stays open
   from the bar to the sidebar. Its card stands beside the sidebar or the panel
-  where there is room. The map tour and help mode are for a map without the
-  panels.
+  where there is room.
 - **Help gives one way** (`help/_direction.html`). While the flags lasted it
   gave two, with a lead-in for each kind of screen (SNOW-1775); every screen
   has the panels since SNOW-1778, and the Conditions topic went with the
@@ -63,10 +65,8 @@ turned on, and every change to a panel had to be thought through twice.
 
 **Consequences.**
 
-- The names `phone_tabs*.js`, `_phone_tab*.html` and `data-phone-gate` are
-  older than this. `data-phone-gate="in"` and `"out"` mean the
-  panels are in use or not; `"not-phone"` is the "?" menu's 3D test, which a
-  phone with the bar leaves out.
+- The names `phone_tabs*.js` and `_phone_tab*.html` are older than this.
+- `data-wide-only` marks the "?" menu's 3D test, which a phone leaves out.
 
 **Rejected.**
 

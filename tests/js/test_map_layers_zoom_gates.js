@@ -12,8 +12,7 @@
  *   - the switch is never touched: it keeps its state;
  *   - an up-to gate says "· zoom out";
  *   - a row whose gate the registry does not list stays plain;
- *   - "Problem terrain" (SNOW-1421, on level one with the map_modes
- *     flag) dims below z12 as the others do, whatever the bulletins do.
+ *   - "Problem terrain" dims below z12 as the others do, whatever the bulletins do.
  *     Its registry entry is map.js's, pinned with the layer in
  *     tests/js/test_map_problem_terrain_bridge.js.
  */

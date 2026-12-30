@@ -31,7 +31,7 @@ URL structure:
                                                (SNOW-1497).
   /today/<date>/                               The Today page taking that date
                                                as today (SNOW-1497).
-  /partials/today/?d=<date>                    The map's Today card: the Today
+  /partials/today/?d=<date>                    The map's old Today card: the Today
                                                page's cards for the map's day
                                                (SNOW-1507, HTMX only).
   /alerts/<date>/                              Permanent redirect to
@@ -164,7 +164,8 @@ urlpatterns = [
     path("today/", alert_views.today, name="today"),
     path("today/<str:day>/", alert_views.today, name="today_as_of"),
     path("alerts/<str:day>/", alert_views.alerts_day, name="alerts_day"),
-    # SNOW-1507: the map's Today card, the page's own cards for the map's day.
+    # SNOW-1507: the map's old Today card. Kept for one release (SNOW-1779),
+    # for a map left open across the deploy.
     path(
         "partials/today/",
         alert_views.today_sheet_partial,

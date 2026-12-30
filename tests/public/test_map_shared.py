@@ -29,7 +29,6 @@ from apps.public.map_shared import (
     beyond_switzerland_context,
     map_3d_view_enabled,
     map_beyond_switzerland_contours_enabled,
-    map_modes_enabled,
     weather_page_open,
 )
 from apps.routes.services.map_3d_grant import GRANT_SESSION_KEY
@@ -54,33 +53,24 @@ def _request(rf: RequestFactory, *, signed_in: bool) -> HttpRequest:
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("map_modes", [True, False])
 @pytest.mark.parametrize("map_3d", [True, False])
 def test_map_3d_view_follows_map_3d_alone_when_signed_in(
-    rf: RequestFactory, map_3d: bool, map_modes: bool
+    rf: RequestFactory, map_3d: bool
 ) -> None:
-    """Signed in, the 3D view is map_3d's answer whatever map_modes says."""
+    """Signed in, the 3D view is map_3d's answer."""
     request = _request(rf, signed_in=True)
-    with (
-        override_flag("map_3d", active=map_3d),
-        override_flag("map_modes", active=map_modes),
-    ):
+    with override_flag("map_3d", active=map_3d):
         assert map_3d_view_enabled(request) is map_3d
-        assert map_modes_enabled(request) is map_modes
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("map_modes", [True, False])
 @pytest.mark.parametrize("map_3d", [True, False])
 def test_map_3d_view_follows_the_flag_when_signed_out(
-    rf: RequestFactory, map_3d: bool, map_modes: bool
+    rf: RequestFactory, map_3d: bool
 ) -> None:
     """Signed out it follows map_3d alone, since the launch opened 3D to all."""
     request = _request(rf, signed_in=False)
-    with (
-        override_flag("map_3d", active=map_3d),
-        override_flag("map_modes", active=map_modes),
-    ):
+    with override_flag("map_3d", active=map_3d):
         assert map_3d_view_enabled(request) is map_3d
 
 

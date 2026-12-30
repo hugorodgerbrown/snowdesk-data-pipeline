@@ -153,21 +153,21 @@ describe('window.pwaMapOverlays', () => {
     vi.restoreAllMocks();
   });
 
-  // SNOW-1516: Today is an object sheet a roundel opens. The calendar still
+  // SNOW-1516: an object sheet a roundel opens. The calendar still
   // spares it, but the layers menu and legend card close it even on a
   // desktop, so only one roundel shows its panel open at a time.
   it("spares a roundel's own panel for the calendar but not for 'wide'", () => {
     vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
       matches: query === '(min-width: 768px)',
     }));
-    const today = fakeOverlay('today-sheet', true, true, true);
+    const own = fakeOverlay('roundel-sheet', true, true, true);
     const region = fakeOverlay('map-region-sheet', true, true);
 
     window.pwaMapOverlays.opening('map-calendar', { spareObjectSheets: true });
-    expect(today.open).toBe(true);
+    expect(own.open).toBe(true);
 
     window.pwaMapOverlays.opening('map-legend-card', { spareObjectSheets: 'wide' });
-    expect(today.open).toBe(false);
+    expect(own.open).toBe(false);
     expect(region.open).toBe(true);
     vi.restoreAllMocks();
   });

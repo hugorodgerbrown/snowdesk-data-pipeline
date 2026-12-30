@@ -17,7 +17,6 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/i18n_strings.js';
 import { loadMapBundle } from './_load_map_bundle.js';
-import { clearSubjectNav, placeSubjectNav } from './_subject_nav.js';
 
 const FILTER_SWITCH = 'snowdesk.map.overlay.terrain_filter';
 const PROBLEM_SWITCH = 'snowdesk.map.overlay.problem_terrain';
@@ -52,9 +51,6 @@ let asked = [];
 let abroad = [];
 const abroadOf = (country) => (country === 'at' ? abroad : []);
 let centre = { lng: 7.5, lat: 46.5 };
-/** Whether the phone's bar is drawn, and who hears it come and go. */
-let inBar = true;
-let gateListeners = [];
 
 function stubMapLibre() {
   const handlers = {};
@@ -130,12 +126,10 @@ async function boot(stored = {}, { waitForLoad = true } = {}) {
   const from = { [PROBLEM_SWITCH]: 'false', [FILTER_SWITCH]: 'true', ...stored };
   for (const [key, value] of Object.entries(from)) localStorage.setItem(key, value);
   window.history.replaceState({}, '', `/?d=${DAY}`);
-  document.documentElement.setAttribute('data-app-bar', 'installed');
-  placeSubjectNav(inBar);
   document.body.innerHTML = `
     <div id="map" data-regions-url="/api/regions.geojson" data-ratings-url="/api/ratings/"
          data-resorts-url="/api/resorts.json" data-default-basemap-key="swisstopo_winter"
-         data-map-modes-enabled="true" data-terrain-filter-eligible="true"
+         data-terrain-filter-eligible="true"
          data-problem-terrain-enabled="true" data-terrain-class-tile-url="${TILE_URL}"
          data-season-end="2026-05-31"></div>
     <div id="search-pill" data-state="collapsed">
@@ -148,16 +142,13 @@ async function boot(stored = {}, { waitForLoad = true } = {}) {
     </li></ul></div>`;
   window.pwaDb = { get: vi.fn(async () => undefined), put: vi.fn(async () => {}), delete: vi.fn(async () => {}) };
   const map = stubMapLibre();
-  vi.stubGlobal('matchMedia', (query) => {
-    const bar = query === '(max-width: 639.98px)';
-    return {
-      get matches() { return bar && inBar; },
-      addEventListener: (_type, fn) => { if (bar) gateListeners.push(fn); },
-      removeEventListener: () => {},
-      addListener: () => {},
-      removeListener: () => {},
-    };
-  });
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+  }));
   vi.stubGlobal('ImageData', class { constructor(data) { this.data = data; } });
   vi.stubGlobal('createImageBitmap', async (source) => source);
   vi.stubGlobal('OffscreenCanvas', class {
@@ -192,7 +183,7 @@ async function boot(stored = {}, { waitForLoad = true } = {}) {
   for (const name of [
     'basemap_download_core', 'search_core', 'choropleth_core', 'slope_classes_core',
     'terrain_coverage', 'terrain_filter_core', 'terrain_msa_core', 'slabs_core',
-    'bulletin_terrain_core', 'terrain_sync_core', 'layer_visibility_core', 'map_mode_core',
+    'bulletin_terrain_core', 'terrain_sync_core', 'layer_visibility_core',
     'phone_tabs_core',
   ]) await import(`../../static/js/${name}.js`);
   loadMapBundle();
@@ -228,8 +219,6 @@ beforeEach(() => {
   address = '';
   asked = [];
   abroad = [];
-  inBar = true;
-  gateListeners = [({ matches }) => placeSubjectNav(matches)];
   centre = { lng: 7.5, lat: 46.5 };
   days = { [DAY]: payload(DAY, [rule()]), [NEXT]: payload(NEXT, [rule({ lower: 3000 })]) };
 });
@@ -237,7 +226,6 @@ beforeEach(() => {
 afterAll(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
-  clearSubjectNav();
   window.history.replaceState({}, '', '/');
   delete globalThis.maplibregl;
   delete window.pwaDb;
@@ -337,32 +325,6 @@ describe('a change of day', () => {
     await settle();
     expect(address).not.toBe(before);
     expect(address).toContain('sync-');
-  });
-});
-
-describe('where the bar is not drawn', () => {
-  it('a stored sync has no effect, and none can be set', async () => {
-    inBar = false;
-    await boot({ [SYNC]: 'true' });
-    expect(filter().isSynced()).toBe(false);
-    expect(asked).toEqual([]);
-    expect(address).not.toContain('sync-');
-    filter().setSynced(false);
-    expect(localStorage.getItem(SYNC)).toBe('true');
-  });
-
-  it('gives the reader’s filter back as the bar goes, and sync as it returns', async () => {
-    await boot({ [SYNC]: 'true' });
-    const synced = address;
-    const turn = async (matches) => {
-      inBar = matches;
-      gateListeners.forEach((fn) => fn({ matches }));
-      await settle();
-    };
-    await turn(false);
-    expect(address).not.toContain('sync-');
-    await turn(true);
-    expect(address).toBe(synced);
   });
 });
 

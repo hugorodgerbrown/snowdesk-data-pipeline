@@ -32,7 +32,6 @@
 
   /**
    * @typedef {Object} GuideInput
-   * @property {boolean} inGate The phone's bar by subject is drawn.
    * @property {boolean} installed The installed app, not a browser.
    * @property {string|null} state KEY's value.
    * @property {boolean} introSeen The device has seen the first-launch intro.
@@ -46,7 +45,7 @@
    * @returns {boolean}
    */
   function isNew(input) {
-    return input.inGate && input.introOpen && !input.introSeen && input.state === null;
+    return input.introOpen && !input.introSeen && input.state === null;
   }
 
   /**
@@ -57,7 +56,7 @@
    * @returns {PhoneGuideCard|null}
    */
   function cardFor(input) {
-    if (!input.inGate || input.introOpen || input.linked || input.busy) return null;
+    if (input.introOpen || input.linked || input.busy) return null;
     if (input.state === DUE) return 'tour';
     if (input.state !== null) return null;
     if (!input.installed) return 'tour';

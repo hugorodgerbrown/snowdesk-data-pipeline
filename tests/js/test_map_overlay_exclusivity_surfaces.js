@@ -118,9 +118,7 @@ const SURFACES = {
     isOpen: () => document.getElementById('map-legend').dataset.state === 'expanded',
   },
   'map-help-overlay': {
-    open: () => document.dispatchEvent(
-      new CustomEvent('snowdesk:map-help-requested'),
-    ),
+    open: () => window.pwaMapHelp.open('replay'),
     isOpen: () => shownByAttribute('map-help-overlay'),
   },
   // SNOW-1077: the zoom control's flyout. (The bulletin fill-strength

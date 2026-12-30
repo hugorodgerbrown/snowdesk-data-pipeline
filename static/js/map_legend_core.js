@@ -10,7 +10,7 @@
  * "All keys & sources" (the layers menu's own on/off-then-detail pattern).
  *
  * "Drawn in the current view" is three tests, and a key needs all three:
- * the layer is switched on (and not held by Terrain mode), the zoom draws
+ * the layer is switched on, the zoom draws
  * it, and something of it is inside the viewport. map_legend.js asks the
  * map; this module turns the answers into which keys and which of their
  * rows show, and touches neither the DOM nor the map.
@@ -31,9 +31,8 @@
   'use strict';
 
   /**
-   * Every first-tier key, in the order the card lists them: the dated
-   * keys first (Terrain mode drops them as a block), then the ones every
-   * mode can draw.
+   * Every first-tier key, in the order the card lists them: the
+   * day's keys first, then the ones that draw whatever the day.
    */
   const KEYS = Object.freeze([
     'danger',
@@ -101,7 +100,7 @@
    *
    * @typedef {Object} LegendView
    * @property {boolean} [bulletins] The bulletins layer is drawn (on, and
-   *   not held by Terrain mode or resort editing).
+   *   not held by resort editing).
    * @property {boolean} [problemTerrain] Problem terrain is on, and the
    *   view is one it paints (zoom 12+, inside its coverage).
    * @property {boolean} [terrainFilter] Steep terrain is on, and the view

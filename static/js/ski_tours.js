@@ -46,17 +46,6 @@
  *   savedBlock(sac)     — a saved copy's block for the panel: the credit
  *   guidePill(sac)      — a saved copy's "SAC guide ↗" pill for its title
  *                         (SNOW-1354), or null
- *   setSuppressed(reason, active)
- *                       — SNOW-1421: a mode hold of both parts off the
- *                         map (map_mode.js); never writes a switch
- *
- * THE MODE (SNOW-1421, SNOW-1586). Each part's visibility asks
- * window.pwaMapModeState (map.js, which knows the boot mode before this
- * file runs), so a first install is held whenever the mode holds the
- * parts; the hook covers later changes. Since SNOW-1586 nothing holds
- * them: the map is always the terrain, so the tours draw as their switch
- * says with Conditions on or off, and finding a tour or a summit no longer
- * switches anything.
  */
 
 // @ts-check
@@ -86,10 +75,6 @@
   const SIGNIN_URL = config.dataset.signinUrl || '';
   const SAVE_ELIGIBLE = config.dataset.saveEligible === 'true';
 
-  // The map mode's suppression reason (layer_visibility_core.js).
-  const MAP_MODE_REASON = self.pwaLayerVisibilityCore
-    ? self.pwaLayerVisibilityCore.SUPPRESSION.MAP_MODE
-    : 'map-mode';
 
   const SOURCE = 'ski-tours';
   // A way up and a way down, a layer each, so map_state.js can name them.
@@ -165,14 +150,13 @@
   }
 
   /**
-   * Whether either part is switched on and not held by the map's mode,
-   * so a Conditions map never fetches tours it cannot draw (SNOW-1421).
+   * Whether either part is switched on, so a map never fetches tours it
+   * does not draw.
    *
    * @returns {boolean}
    */
   function shown() {
-    const on = !!(window.pwaSkiRoutes && window.pwaSkiRoutes.isShown());
-    return on && !(held('ski_tours') && held('ski_summits'));
+    return !!(window.pwaSkiRoutes && window.pwaSkiRoutes.isShown());
   }
 
   /** @returns {boolean} Whether a placement mode (draw mode) has the map. */
@@ -181,18 +165,8 @@
   }
 
   /**
-   * Whether the map's mode holds a part off the map (SNOW-1421).
-   *
-   * @param {'ski_tours'|'ski_summits'} key
-   * @returns {boolean}
-   */
-  function held(key) {
-    return !!(window.pwaMapModeState && window.pwaMapModeState.isSuppressed(key));
-  }
-
-  /**
-   * A part's layers' visibility: as its switch says, hidden while a
-   * placement mode has the map, and hidden while the map's mode holds it.
+   * A part's layers' visibility: as its switch says, and hidden while a
+   * placement mode has the map.
    * PlacementFocus hides only the layers that exist when it starts, and the
    * tours are often added later, on the first zoom past z9.
    *
@@ -201,7 +175,7 @@
    */
   function partVisibility(key) {
     const on = window.pwaSkiRoutes && window.pwaSkiRoutes.isPartShown(key);
-    return on && !focused() && !held(key) ? 'visible' : 'none';
+    return on && !focused() ? 'visible' : 'none';
   }
 
   /** Show or hide each part's layers, once they exist. */
@@ -928,8 +902,7 @@
 
   /**
    * "Find a route": the routes panel closes, the tours come on, the hint
-   * shows. SNOW-1586: the Conditions switch is left as it is, since the
-   * tours draw either way.
+   * shows.
    */
   function find() {
     window.pwaMapOverlays?.closeAll();
@@ -999,18 +972,5 @@
      */
     savedBlock: (props) => (claimTemplate ? buildClaim(props, { saved: true }) : null),
     guidePill: guidePill,
-    /**
-     * SNOW-1421: hold or release both parts for the map's mode, without
-     * writing either switch. Only the mode's reason is taken.
-     *
-     * @param {string} reason A ``pwaLayerVisibilityCore.SUPPRESSION`` value.
-     * @param {boolean} active
-     */
-    setSuppressed: (reason, active) => {
-      if (reason !== MAP_MODE_REASON || !window.pwaMapModeState) return;
-      window.pwaMapModeState.hold('ski_tours', active);
-      window.pwaMapModeState.hold('ski_summits', active);
-      document.dispatchEvent(new CustomEvent('snowdesk:overlay-visibility-changed'));
-    },
   });
 })();

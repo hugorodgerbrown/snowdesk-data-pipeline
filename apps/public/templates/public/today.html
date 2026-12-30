@@ -16,7 +16,7 @@ Signed in, it loads static/js/today_seen.js, which marks this device's
 alerts seen, clearing the alert dot.
 
 The cards, the empty state and the sign-in prompt are
-public/partials/_today_body.html, which the map's Today card renders too
+public/partials/_today_body.html, which the map's old Today card renders too
 (SNOW-1507, docs/decisions/today-is-one-body-in-two-shells.md); this page
 keeps its frame: the another-day strip, the switch and the title.
 
@@ -54,8 +54,8 @@ Context: ``heading``, ``another_day``, ``as_of``, ``today_url``, ``map_url``, ``
                 </nav>
             {% endif %}
             {% include "includes/_page_title.html" with text=heading %}
-            {# The cards, or the sign-in prompt: the body the map's Today card #}
-            {# renders too (SNOW-1507). data-today-mark-seen: opening the page  #}
+            {# The cards, or the sign-in prompt: the body the map's old Today  #}
+            {# card renders too (SNOW-1507). data-today-mark-seen: opening the page  #}
             {# marks this device's alerts seen (static/js/today_seen.js).      #}
             <div {% if body.signed_in %}data-today-mark-seen{% endif %} data-today-map-url="{{ map_url }}">
                 {% include "public/partials/_today_body.html" with body=body %}

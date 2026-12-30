@@ -234,9 +234,9 @@ change the frozenset + document the property shape here.
   `map.welcome.chosen` (`region` / `resort` / `example` / `close`, "What's
   the plan?", SNOW-1573, and the cards before it), retired by SNOW-1729.
   `map.help_menu.chosen` with `properties.choice` (`welcome` — "Where to
-  start", "Show me the panels" before SNOW-1573 — / `help-mode` / `pages`,
-  the "?" menu; `tour` — Walkthrough, SNOW-1771 — and `controls` with the
-  phone's bar), and the example route
+  start", "Show me the panels" before SNOW-1573 — / `pages` / `tour` —
+  Walkthrough, SNOW-1771 — / `controls`, the "?" menu; `help-mode` until
+  SNOW-1779), and the example route
   walkthrough's `map.example.opened`, `map.example.step_completed` with
   `properties.step` (`intro` / `drag` / `zoom` / `colours`),
   `map.example.exited` with the `step` it was left on,

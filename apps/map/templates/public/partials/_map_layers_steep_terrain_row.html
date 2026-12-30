@@ -11,14 +11,13 @@ line is the filter's summary (terrain_filter_sheet.js). The switch is a
 `.basemap-menu-item--overlay` row keyed `terrain`, toggled through
 window.pwaTerrainFilter (map_basemap_picker.js OVERLAY_BRIDGES).
 
-Extracted by SNOW-1421 from _map_embed.html, which renders it in both the
-map_modes flag's menu and the one without it. The caller checks
-terrain_filter_eligible.
+The Terrain panel has the switch and the options, so the row is never drawn
+(`data-panel-owned`, map.css): it is the layer's state, which that switch
+presses. The caller checks terrain_filter_eligible.
 {% endcomment %}
 {% trans "Steep terrain" as layer_steep_terrain %}
 {% trans "Steep terrain options" as steep_terrain_options %}
-{# "out": the phone's Terrain panel has the switch and the options. #}
-<li role="none" class="basemap-menu-layer" data-zoom-gate="terrain_filter" data-phone-gate="out">
+<li role="none" class="basemap-menu-layer" data-zoom-gate="terrain_filter" data-panel-owned>
     <button
         type="button"
         role="menuitem"

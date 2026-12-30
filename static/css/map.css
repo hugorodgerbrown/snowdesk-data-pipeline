@@ -122,8 +122,8 @@
 }
 
 @media (min-width: 640px) {
-    /* SNOW-1520: the Saved rail hangs from the same shelf, so the panel
-       stands just beyond the rail's column, as the Saved card does. */
+    /* Under the search row and one roundel in: where the Saved rail stood
+       until SNOW-1779. Beside the sidebar "The sidebar" below moves it. */
     .route-rail {
         top: calc(12px + var(--map-control-lg) + 8px);
         left: calc(var(--map-edge-inset-left) + var(--map-control-lg) + 8px);
@@ -486,9 +486,8 @@
 }
 
 /* Bottom-right control column — one capsule (.map-control-group, below),
-   "the map": locate, layers and the 3D switch. What the reader keeps is the
-   Saved rail on the left (SNOW-1520, below); the "yours" capsule and the
-   chevron that folded it went with it.
+   "the map": locate, layers and the 3D switch. What the reader keeps is
+   in the Saved panel.
    Bottom-anchored + column means a hidden control simply shortens the stack
    from the top: the column always sits on the baseline, never leaving a gap
    above the corner. */
@@ -526,9 +525,9 @@
    `aria-expanded="true"` is the one signal, and each roundel's own module
    paints it:
    map_basemap_picker.js Layers,
-   map_help_menu.js Help (its menu only), map_legend.js the map key,
+   map_help_menu.js Help (its menu only), map_legend.js the map key and
    map_zoom_control.js the zoom roundel while its flyout is out (Hugo,
-   17 Nov 2026) and today_panel.js Today. Each panel closes the others
+   17 Nov 2026). Each panel closes the others
    (map_overlay_exclusivity.js), so one roundel is inverted at a time.
 
    Named by id, not by class: the search toggle and the sheets' overflow
@@ -538,8 +537,7 @@
     #basemap-toggle,
     #map-help-toggle,
     #map-legend-toggle,
-    #map-zoom-toggle,
-    #map-today-panel-toggle
+    #map-zoom-toggle
 )[aria-expanded="true"] {
     background: var(--color-text-1);
     color: var(--color-card);
@@ -792,8 +790,7 @@
    to find out. SNOW-1523 made it the header every roundel's panel shares
    (includes/_sheet_header.html: the layers glyph, "Layers" and ×, at
    every width), inset as an overlay sheet's (16px). The "N layers on"
-   count it carried went with it, and SNOW-1586 took away the Conditions |
-   Terrain tabs that sat under it behind map_modes. */
+   count it carried went with it. */
 .basemap-menu-header {
     display: flex;
     flex-direction: column;
@@ -824,7 +821,7 @@
 }
 
 /* SNOW-1742: the layers menu's row itself (.basemap-menu-item, the
-   switch-only and tick rows, their second line and the sync dot) moved to
+   switch-only rows, their second line and the sync dot) moved to
    src/css/main.css, so /help/ can draw a row from output.css alone. That
    stylesheet loads before this one, so every rule here still wins where it
    won before. */
@@ -908,7 +905,7 @@
     display: none;
 }
 
-/* The map is outside the layer's zoom: the row dims as Terrain mode's
+/* The map is outside the layer's zoom: the row dims as
    disabled rows do (40%), all but its switch, which keeps its state and
    stays live, and its hint, which is the reason. */
 [data-zoom-hidden] .basemap-menu-layer-icon,
@@ -1927,16 +1924,13 @@ html[data-route-drawing] #map-slopes-notice {
    shows up in its new place with nothing more to undo. Same breakpoint as
    map_calendar.js's `phone` query. */
 /* The same beside the sidebar, whose top row is the date's too (SNOW-1774). */
-:root[data-side-nav] #map-date-row > :is(#map-calendar-toggle, #map-today-control, .map-day-step) {
+:root[data-side-nav] #map-date-row > :is(#map-calendar-toggle, .map-day-step) {
     display: none;
 }
 
 @media (max-width: 639.98px) {
     #map-date-row > #map-calendar-toggle,
-    #map-date-row > #map-today-control,
-    #map-date-row > .map-day-step,
-    #map-date-row > .map-conditions-switch,
-    #map-date-row > .map-today-panel-toggle {
+    #map-date-row > .map-day-step {
         display: none;
     }
 }
@@ -1978,49 +1972,11 @@ html[data-route-drawing] #map-slopes-notice {
     cursor: pointer;
 }
 
-/* SNOW-1165: "Today" — the date control's right-hand half. One pill read
-   as two presses: the date opens the picker, "Today" goes back to today.
-   The date control squares its right end when this follows it, the row's
-   8px gap is taken back, and a hairline divides the two.
-
-   Always shown; disabled on today. Disabled dims the content only, the
-   roundel rule (DESIGN.md), so the pill keeps its shape on every day. */
-.map-date-control:has(+ .map-today-control) {
-    border-top-right-radius: 0;
-    border-bottom-right-radius: 0;
-}
-
-.map-today-control {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    height: var(--map-control-sm);
-    margin-left: -8px;
-    padding: 0 12px 0 10px;
-    background: var(--color-glass);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-    border: 0.5px solid var(--color-border);
-    border-radius: 0 999px 999px 0;
-    box-shadow: var(--shadow-glass);
-    color: var(--color-text-1);
-    /* The readout's own face, so the two halves read as one pill. */
-    font-family: ui-monospace, "SF Mono", Menlo, monospace;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    white-space: nowrap;
-}
-
-.map-today-control:disabled > * {
-    opacity: 0.45;
-}
-
 /* SNOW-1195: a day back and a day forward, joined to the date control as
-   "Today" is — the left end of the pill and a square segment after the
-   date. The date control squares whichever ends they meet, and each takes
-   the row's 8px gap back. Disabled at an end of the reachable range, dimmed
-   as "Today" is, so the pill keeps its shape. */
+   the two ends of its pill. The date control squares the ends they meet,
+   and each takes the row's 8px gap back. Disabled at an end of the
+   reachable range: the content dims (the roundel rule, DESIGN.md), so the
+   pill keeps its shape. */
 .map-day-step {
     display: inline-flex;
     align-items: center;
@@ -2046,10 +2002,6 @@ html[data-route-drawing] #map-slopes-notice {
 
 .map-day-step--next {
     margin-left: -8px;
-    border-radius: 0;
-}
-
-.map-day-step--next:not(:has(+ .map-today-control)) {
     padding-right: 4px;
     border-radius: 0 999px 999px 0;
 }
@@ -2058,141 +2010,13 @@ html[data-route-drawing] #map-slopes-notice {
     cursor: default;
 }
 
-/* SNOW-1586: the Conditions switch, right of the date stepper behind the
-   map_modes flag (Hugo, 29 Nov 2026) — the glass pill of its neighbours
-   holding the shared switch track (includes/_switch_track.html, which
-   reads this button's aria-checked). It has no visible label; its
-   aria-label names it. */
-.map-conditions-switch {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    height: var(--map-control-sm);
-    padding: 0 6px;
-    background: var(--color-glass);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-    border: 0.5px solid var(--color-border);
-    border-radius: 999px;
-    box-shadow: var(--shadow-glass);
-    cursor: pointer;
-}
-
-.map-conditions-switch:focus-visible {
-    outline: 2px solid var(--color-text-1);
-    outline-offset: 2px;
-}
-
-/* Conditions off: the stepper stays where it is, so the row never moves,
-   but there is no day to step through. Its contents dim and the pill keeps
-   its shape (the roundel rule, DESIGN.md, as a disabled step does), and
-   map_mode.js makes each part `inert`, so neither a tap nor the keyboard
-   reaches it. pointer-events covers the moment before that script runs. */
-:root[data-map-mode="terrain"] .map-day-step,
-:root[data-map-mode="terrain"] .map-date-control {
-    pointer-events: none;
-    cursor: default;
-}
-
-:root[data-map-mode="terrain"] .map-day-step > *,
-:root[data-map-mode="terrain"] .map-date-control > * {
-    opacity: 0.35;
-}
-
-/* The season scrubber is a dated control: Conditions off has no day to
-   scrub. */
-:root[data-map-mode="terrain"] #season-scrubber {
-    display: none;
-}
-
-/* SNOW-1586: the layers menu's Conditions group, behind map_modes — the
-   day laid over the terrain, at the top of level one. A tinted block (the
-   status-info tint the date row's Conditions colour uses, softened so a
-   row's text keeps its contrast) holding its own switch row and a tick per
-   layer of the day's. */
-.basemap-menu-conditions {
-    margin: 2px 0 6px;
-    padding: 2px 0 4px;
-    background: color-mix(in srgb, var(--color-status-info-bg) 55%, transparent);
-    border-radius: 10px;
-}
-
-/* The header row is one control, the switch: laid out as a switch-only
-   row, so its track shares the menu's one centre line. Not a
-   .basemap-menu-item, so map_basemap_picker.js never binds it. */
-.basemap-menu-conditions-switch {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    min-height: 48px;
-    padding: 6px 0 6px 12px;
-    background: transparent;
-    border: 0;
-    border-radius: 8px;
-    color: var(--color-text-1);
-    font: inherit;
-    font-size: 14px;
-    text-align: left;
-    cursor: pointer;
-}
-
-.basemap-menu-conditions-switch:focus-visible {
-    outline: 2px solid var(--color-text-1);
-    outline-offset: -2px;
-}
-
-.basemap-menu-conditions-title {
-    font-weight: 600;
-}
-
-/* The ticks sit under the header's name, so they read as its parts. */
-.basemap-menu-conditions-items {
-    padding-left: 28px;
-}
-
-/* The bulletins' tick is its master switch, before its opener. */
-.basemap-menu-layer--tick {
-    gap: 0;
-}
-
-.basemap-menu-layer--tick > .basemap-menu-layer-options {
-    min-height: 40px;
-    padding-left: 10px;
-}
-
-.basemap-menu-switch.basemap-menu-switch--tick {
-    width: auto;
-    min-height: 40px;
-    padding: 0 0 0 12px;
-}
-
-/* Conditions off: the group folds to its switch. The ticks keep their
-   stored values (suppression, never preference), but some of them read
-   what is drawn (the bulletins' opacity step), so with nothing drawn they
-   would say "off" for a layer the reader left on. Folded, nothing on screen
-   contradicts the choice the switch will bring back. The day goes too: off
-   has no day. */
-:root[data-map-mode="terrain"] .basemap-menu-conditions-items,
-:root[data-map-mode="terrain"] [data-map-conditions-day] {
-    display: none;
-}
-
-/* Conditions in its own colour (Hugo, 15 Nov 2026: the two modes looked
-   almost the same on a day with no bulletins): the status-info blue on the
-   date stepper beside its switch, the tint the layers menu's Conditions
-   group uses. SNOW-1586 took Terrain's green away with its segment. */
-:root[data-map-mode="dated"] .map-date-control,
-:root[data-map-mode="dated"] .map-day-step {
+/* The day in the status-info blue (Hugo, 15 Nov 2026), so what sets the
+   day's layers stands out from the row's glass. */
+:root .map-date-control,
+:root .map-day-step {
     background: var(--color-status-info-bg);
     border-color: color-mix(in srgb, var(--color-status-info-text) 35%, transparent);
     color: var(--color-status-info-text);
-}
-
-@media (max-width: 639.98px) {
-    .map-utility-cluster > .map-conditions-switch {
-        height: var(--map-control-lg);
-    }
 }
 
 .map-day-step:disabled > * {
@@ -2207,50 +2031,6 @@ html[data-route-drawing] #map-slopes-notice {
 .map-date-control:has(+ .map-day-step--next) {
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
-}
-
-/* SNOW-1366: the Today panel's sun — an icon roundel in the date row. It
-   took the place of SNOW-1333's bell, which listed the account's alerts of
-   the past week: Today shows the same places' state, so the bell's list
-   went and its red dot came here (Hugo, 2 Nov 2026). */
-.map-today-panel-toggle {
-    position: relative;
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: var(--map-control-sm);
-    height: var(--map-control-sm);
-    padding: 0;
-    background: var(--color-glass);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-    border: 0.5px solid var(--color-border);
-    border-radius: 999px;
-    box-shadow: var(--shadow-glass);
-    color: var(--color-text-1);
-    cursor: pointer;
-}
-
-/* Open, it inverts like every panel roundel (SNOW-1516's open-state block
-   under the control groups); the lighter card ground it took here went. */
-
-/* The dot: an alert sent since this device last opened Today. The
-   high-danger red is the map's one "look here" colour, ringed in the card
-   colour so it reads on the glass at either theme. */
-.map-today-dot {
-    position: absolute;
-    top: 5px;
-    right: 6px;
-    width: 8px;
-    height: 8px;
-    border-radius: 999px;
-    background: var(--color-eaws-high);
-    box-shadow: 0 0 0 2px var(--color-card);
-}
-
-.map-today-dot[hidden] {
-    display: none;
 }
 
 /* SNOW-794: the date control — one pill that both SAYS the day and OPENS
@@ -4684,8 +4464,7 @@ html[data-route-drawing] #map-slopes-notice {
    opened-it.md), and on a desktop it grew upward with nothing to stop it:
    at 1280×800 its "Help" title rose under the search pill, and on a short
    window off the top of the map. From 640px its box runs from the shelf
-   under the search row (the row's top inset, its 40px and the 8px gap, as
-   the Saved rail hangs) down to its usual foot; the card keeps the
+   under the search row (the row's top inset, its 40px and the 8px gap) down to its usual foot; the card keeps the
    bottom-left corner, as tall as its rows, and scrolls inside past that.
    Below 640px it is the phone sheet card instead (One sheet design on a
    phone, below). :not([hidden]), or the id would beat
@@ -5100,11 +4879,6 @@ html[data-route-drawing] #map-slopes-notice {
         background: var(--color-card);
     }
 
-    /* The date row has no room for the badge and the word "Today" both;
-       the control keeps its arrow. */
-    #map-calendar-toggle:has(.map-example-day-badge:not([hidden])) ~ .map-today-control > span {
-        display: none;
-    }
 }
 
 /* On the date control while the map is on the example's day. */
@@ -6516,12 +6290,6 @@ body.map-framing #map-legend {
         width: 100%;
     }
 
-    /* The Today sun takes the top row's height, as the date control does. */
-    .map-utility-cluster > .map-today-panel-toggle {
-        width: var(--map-control-lg);
-        height: var(--map-control-lg);
-    }
-
     .search-results {
         left: 0;
         right: 0;
@@ -6535,7 +6303,6 @@ body.map-framing #map-legend {
    phone, and beside the sidebar at any width (SNOW-1774). Outside the phone
    query, since the row is the same row. */
 .map-utility-cluster > .map-date-control,
-.map-utility-cluster > .map-today-control,
 .map-utility-cluster > .map-day-step {
     height: var(--map-control-lg);
 }
@@ -6591,9 +6358,8 @@ body.map-framing #map-legend {
    drops to just under that row: the row's top inset, its lg height and the
    8px gap the map's chrome uses. On a short phone the right-hand roundels
    reach that high, so the banner stops one lg roundel and a gap short of
-   the right edge rather than being centred across them; the Saved rail
-   hangs from the same shelf on the left (SNOW-1520), so it starts one lg
-   roundel and a gap in from the left edge too. */
+   the right edge rather than being centred across them, and starts as
+   far in from the left. */
 #map-3d-notice,
 #offline-basemap-banner,
 #offmap-banner,
@@ -6777,24 +6543,6 @@ body.map-framing #map-legend {
     }
 }
 
-/* —— The Today card (SNOW-1507) ————————————————————————————————————
-   The Today page's cards over the map (#today-sheet,
-   public/partials/_today_surface.html): a card with one detent, FULL,
-   which on a phone, in the installed app and in a browser alike, is the
-   shared card's FULL ("One sheet design on a phone", above): from just
-   under the date row — the top row there, beside search — down to the
-   card's bottom inset, which clears the app's tab bar. Saved's FULL has
-   the same top, so a swap between them changes only the content.
-
-   The calendar drops from the date row over the card, so the row rises
-   above the card while it is open, as it does above the left column from
-   640px (above). From 640px Today docks left under search as Saved does. */
-@media (max-width: 639.98px) {
-    :root:has(#today-sheet:not([hidden])) .map-utility-cluster {
-        z-index: calc(var(--z-popup) + 1);
-    }
-}
-
 [data-tab-open] {
     animation: app-tab-panel-rise 200ms cubic-bezier(0.32, 0.72, 0, 1);
 }
@@ -6834,25 +6582,16 @@ body.map-framing #map-legend {
      sheets (region, place, weather, route) through their own bottom and
      max-height.
    - It has no tab for Help or the key, so the "?" and (i) roundels stay.
-   - The Today card, the five Saved sheets, the "?" menu and the map key
+   - The five Saved sheets, the "?" menu and the map key
      its Map key item opens are the phone card on every phone (SNOW-1486,
-     "One sheet design on a phone", SNOW-1507, "The Today card", above,
+     "One sheet design on a phone", above,
      and SNOW-1517), which the bottom inset lifts above the bar.
    Nothing here applies to a wider screen. */
-/* WHAT THE FIVE PANELS REPLACE, ON ANY SCREEN (SNOW-1774). <html
-   data-subject-nav> says the panels are in use now, on a phone with the bar
-   by subject or beside the sidebar (base.html's head script). No width is
-   written here: what a panel does instead is the same on both. */
-:root:not([data-subject-nav]) [data-phone-gate="in"],
-:root[data-subject-nav] [data-phone-gate="out"] {
-    display: none;
-}
-
-/* The sun: the Avalanche tab opens what it opened. Conditions: Avalanche and Weather carry the day's layers
-   (SNOW-1754); map_mode.js keeps it on meanwhile. */
-:root[data-subject-nav] #map-today-panel-toggle,
-:root[data-subject-nav] #map-conditions-switch,
-:root[data-subject-nav] [data-map-conditions-group] {
+/* A Layers row the five panels' switches press, or have taken over
+   (SNOW-1774, SNOW-1779): in the page as its layer's one owner of state,
+   never drawn. Not the `hidden` attribute, which the zoom gates and
+   map_basemap_picker.js may write. */
+[data-panel-owned] {
     display: none;
 }
 
@@ -6870,10 +6609,6 @@ body.map-framing #map-legend {
 
     :where([data-app-bar]) #map {
         --map-bottom-row-offset: var(--map-edge-gap);
-    }
-
-    :where([data-app-bar]) #map-today-panel-toggle {
-        display: none;
     }
 
     /* No chevron was drawn here, so the column stands on the baseline. */
@@ -6901,7 +6636,7 @@ body.map-framing #map-legend {
    <html>: map.html's head sets it from localStorage before the first
    paint, static/js/map_full_map.js flips it on a press.
 
-   - Hidden under it: the search pill, the Saved rail, the right-hand
+   - Hidden under it: the search pill, the right-hand
      capsule, the left-hand stack with the date row and scrubber, the site
      footer, the installed app's tab bar and the install and first-launch
      cards.
@@ -7150,7 +6885,7 @@ html[data-full-map] #map {
    - THE TOP ROW is the date, then search. The date is first because the pill
      is as wide as the region's name, and would push it about.
    - Panels, object sheets and the route card hang from that row at one left
-     edge: there is no Saved rail to stand beside.
+     edge.
    - A panel or a Saved list covers an open route's card and its leader, and
      closing it uncovers them. The line on the map stays.
    - No footer, so the map's foot clears the home indicator itself. */
@@ -7171,7 +6906,7 @@ html[data-full-map] #map {
         max-width: calc(100% - var(--map-edge-inset-left) - var(--map-edge-inset-right) - var(--map-control-lg) - 8px);
     }
 
-    :root[data-side-nav] .map-utility-cluster > :is(.map-date-control, .map-today-control, .map-day-step) {
+    :root[data-side-nav] .map-utility-cluster > :is(.map-date-control, .map-day-step) {
         flex: 0 0 auto;
     }
 

@@ -197,7 +197,7 @@ of its mechanism survives:
 
 **The fill's strength is the user's choice, in five steps** — 0, 25%, 50%
 (default), 75%, 100% — from the "Bulletin opacity" row of the layers menu's
-Conditions section, five swatches after the ALBINA row (`#map-bulletin-opacity`,
+Avalanche bulletin page, five swatches after the ALBINA row (`#map-bulletin-opacity`,
 a `role="radiogroup"`; picking one leaves the menu open). Until the
 two-capsule column it was a roundel of its own with a flyout
 ([why it moved](decisions/map-controls-are-two-groups-without-an-on-map-marker.md)). 0 is the off position, so the control subsumes the on/off
@@ -260,15 +260,12 @@ return to it across sessions. It is the user's own private data.
   anything is typed rather than in the pins sheet; SNOW-814 put it in the
   chip's region panel, and SNOW-1173 retired that panel).
 - **Who can use it.** Signed-in users — authentication is the whole gate
-  since SNOW-724 retired the rollout flag. Anonymous visitors see the
-  Saved rail and Saved, get a sign-in prompt inside it, and their browsers never
-  fetch the per-user endpoint.
-- **When / how.** The Places roundel, first in the Saved rail (§3.6a),
-  opens **Saved** at Places (SNOW-1520; the star opened it on the tab last
-  used from SNOW-1481): Places, Routes, Trips, Observations and Downloads,
-  the panel the installed app's Saved tab opens, with the Places roundel
-  inverted while it is open. On a desktop it docks left under search,
-  beside the rail; on a phone it
+  since SNOW-724 retired the rollout flag. A visitor's places
+  are kept on their device (SNOW-1760), and their browser never fetches the
+  per-user endpoint.
+- **When / how.** The **Saved** tab, then **Places**, the first of its five
+  rows (SNOW-1752): Places, Routes, Trips, Observations and Downloads. From
+  640px it stands at the map's left edge under the date; on a phone it
   is the inset card at half the screen, its handle takes it to three
   quarters, and a drag down or its × closes it
   ([why](decisions/one-sheet-design-on-a-phone.md)). Places' + opens **New
@@ -731,15 +728,20 @@ The "N layers on" count it carried until then is gone.
 
 **On/off first, options one level down** (SNOW-1266,
 [why](decisions/the-layers-menu-is-on-off-then-options.md)). Level one has
-one row per layer, in two groups. A row's switch says whether the layer is
+one row per layer. A row's switch says whether the layer is
 drawn. A row with an arrow also opens its options, on a page of their own
 with a back arrow. Every open starts at level one. On a phone the menu is
 the bottom card; on a desktop it sits beside the roundels. Its × closes it
 at every width.
 
+Since SNOW-1779 the menu draws **Regions**, **Basemap** and **Downloads**. A
+layer with a switch in a subject's panel keeps its row in the page, for that
+switch to press, but it is not drawn; its options page is what the panel's
+**Display settings** opens. The table is every row, drawn or not.
+
 | Group | Row | Switch | Options |
 |-------|-----|--------|---------|
-| **Reference data** | Avalanche bulletin | Master: on while an opacity step above 0 is checked; remembers the step it was switched off at | SLF bulletins (CH), MétéoFrance (FR), ALBINA (AT, IT); Bulletin opacity (four steps); Highlight problem terrain (a switch, on by default; disabled, with "Needs the bulletin", while the bulletin is off, SNOW-1769; absent without `TERRAIN_CLASS_TILE_URL`); Rate Swiss slopes by the steepest ground (Within 40 m, the default, or At the point) and Include ground under 30° (a switch, on by default, disabled at the point), both on Problem terrain's own page with the `map_modes` flag and absent without `TERRAIN_MSA_TILE_URL` (SNOW-1728) |
+| **Reference data** | Avalanche bulletin | Master: on while an opacity step above 0 is checked; remembers the step it was switched off at | SLF bulletins (CH), MétéoFrance (FR), ALBINA (AT, IT); Bulletin opacity (four steps); Highlight problem terrain (a switch, on by default; disabled, with "Needs the bulletin", while the bulletin is off, SNOW-1769; absent without `TERRAIN_CLASS_TILE_URL`); Rate Swiss slopes by the steepest ground (Within 40 m, the default, or At the point) and Include ground under 30° (a switch, on by default, disabled at the point), both on Problem terrain's own page and absent without `TERRAIN_MSA_TILE_URL` (SNOW-1728) |
 | | Steep terrain (absent without `TERRAIN_CLASS_TILE_URL`) | The terrain filter | The terrain filter's own sheet (§3.5a–b) |
 | | Weather | Yes | None |
 | | Ski touring: SAC ski tours, and Summits and huts (only with the `route_drawing` flag) | Yes, both on by default; SAC's tours, Switzerland only, drawn and tappable from z9 | None |
@@ -779,45 +781,18 @@ For what the dot on a row means — and why two rows have none — see
 The bottom-right column is **one glass capsule**, the map
 (`.map-control-group`, `#map-control-group-map`): Locate me
 (`#locate-toggle`), Layers (`#basemap-pill`) and, for a map_3d reader, the
-3D switch. What the reader keeps is the **Saved rail** on the left
-(SNOW-1520; why:
-[`decisions/a-short-viewport-folds-saved-into-a-flyout.md`](decisions/a-short-viewport-folds-saved-into-a-flyout.md)),
-one roundel per Saved tab, top to bottom in the tabs' order:
-
-| Saved rail (`#map-saved-rail`) | Opens |
-|---------|---------|
-| Places (`#favourite-add-btn`, the mountain) | Saved › Places |
-| Routes (`#route-add-btn`) | Saved › Routes |
-| Trips (`#trips-btn`) | Saved › Trips |
-| Observations (`#report-btn`) | the new-observation form, through Place pin, wherever the map is (SNOW-1578; Saved › Observations from SNOW-1515) |
-| Downloads (`#map-custom-download-control`, `_map_custom_download_control.html`) | Saved › Downloads |
-| the star (`#map-saved-star`, a viewport 600px high or less only) | the five as a horizontal row |
-
-The roundel for the tab on show inverts, and a tap on it closes Saved. A
-signed-out visitor sees all five, as Saved offers all five tabs.
-
-The binoculars are the one roundel that opens no Saved tab (SNOW-1578).
-A tap starts a new observation from wherever the map is: Saved closes if
-it is open, the map clears to the placing step's Place pin, and Add
-observation opens the form there. No route or trip is asked for, and
-nothing is filed for one. They invert while the form is open, and a tap
-then closes it. A visitor who cannot report gets Saved › Observations and
-its sign-in or verify-email prompt. The reader's past observations stay
-in Saved › Observations, reached from the Saved tabs, the app's Saved tab
-and `?panel=reports`.
-SNOW-1520 removed the "yours" capsule that held the star and the
-observations, routes and downloads roundels in this column, and removed
-with it the chevron (`#map-controls-toggle`) that folded it.
+3D switch. What the reader keeps is under the **Saved** tab, not on the map
+(SNOW-1774; a rail of five roundels stood on the left until SNOW-1779).
+**Add observation** is in the Avalanche panel and at the head of Saved ›
+Observations.
 
 The map help "?" (`#map-help-toggle`) is not in this column: it sits in the
 bottom-LEFT stack (`#map-legend`), above the legend toggle and the date row
 (SNOW-794), and under the zoom control (§3.6b).
 
 The split is by what a control is about. "The map" is how the map itself is
-read — where am I, what is drawn on it. The Saved rail is the reader's own
-things — places, routes, trips, reports, the areas saved to this device.
-With a route open on a phone the map capsule stays and the rail keeps only
-the Routes roundel.
+read — where am I, what is drawn on it. The tabs are the five subjects, the
+reader's own things last.
 
 The layers menu is a child of `.map-controls-br`, **not** of the roundel
 that opens it: the capsule clips its children to its rounded outline, so a
@@ -944,9 +919,8 @@ needs: how close the camera is to the next whole zoom.
 ## 3.7 The overlay panels, and why they differ by viewport
 
 Downloads, Favourites (Saved, since SNOW-1481), Field observations and
-Routes each open a panel from their own roundel in the bottom-right stack
-(the binoculars start a new observation since SNOW-1578, and the list is Saved › Observations). The four share one shape — a
-header carrying the roundel's own mark, a list of what the user has, and an
+Routes are lists opened from the **Saved** tab's rows. The four share one shape — a
+header carrying the list's own mark, a list of what the user has, and an
 "add" call to action — and **two layouts**, chosen by viewport width at the
 `sm` breakpoint (640px). The weather sheet is built on the same
 `_overlay_sheet.html` primitive and follows the same two layouts.
@@ -993,19 +967,14 @@ layers sign-in — stay inset on the **right**, beside the roundel column that
 opens them, with the layers menu. The partial's `side="left"` is what marks
 a selection sheet.
 
-**Saved docks left too (SNOW-1481).** The star opens Saved — the favourites,
-routes, trips and report sheets as one panel — and it docks in the same
-left column under search, though its roundel is on the right: an exception
-to "beside what opened it", Hugo's call, so that Saved sits where the
-installed app's Saved sits and the selection column holds the reader's own
-lists as well as what they picked
-([why](decisions/saved-is-one-panel-on-every-screen.md)). The binoculars
-open the observation form straight away (SNOW-1578), and the form, from
-them, from Saved › Observations' +, from the hold bar or from a region
-sheet, opens in the same sheet.
+**Saved docks left too (SNOW-1481).** Its lists dock in the same left column
+as the subjects' panels and what the reader picks on the map
+([why](decisions/saved-is-one-panel-on-every-screen.md)). The observation
+form, from Avalanche's **Add observation**, from Saved › Observations' +,
+from the hold bar or from a region sheet, opens in the same sheet.
 
 **One sheet design below `sm` (SNOW-1486).** In the app and a phone
-browser alike, every map sheet is one card (Saved, Today, Help (the "?"
+browser alike, every map sheet is one card (Saved, the subjects' panels, Help (the "?"
 menu), New pin and, since 15 Nov 2026, the object sheets): the
 same 12px inset each side, card corners and glass shadow, and a header of a
 grab handle, then the title and × on one row. Saved is titled **Saved
@@ -1171,42 +1140,24 @@ rows straight away, and a plan or trip lists under Coming up or Earlier
 by its date
 ([why](decisions/a-trip-is-a-day-a-route-is-a-line.md#one-object-derived-happened-no-submit-snow-1569)).
 
-## 3.8 Overlay roundel state — is it on the map right now?
+## 3.8 Is it on the map right now?
 
-Each of the overlay roundels — downloads, field observations and, since
-SNOW-687, routes — states whether **its own** overlay is currently drawn, in
-its accessible label ("Your routes — shown on the map"). The star did too
-until SNOW-1481: it opens Saved, four lists and no one layer, so it carries
-no overlay state; its `aria-expanded` says whether Saved is open. One
-signal, one meaning, on all of them. **Nothing on the roundel draws it**:
-the coloured rim that used to was removed with the two-capsule column. A
-rim on one roundel inside a shared capsule read as a selected tab, and the
-layers menu already answers "what is on my map" in one place
+A layer's switch says so: in its subject's panel, in the list's own "Show on
+the map" switch and in the layers menu, which are one setting. A tab is blue
+while one of its subject's layers is drawn. No roundel says it: the overlay
+roundels and the label they carried went with SNOW-1779
 ([why](decisions/map-controls-are-two-groups-without-an-on-map-marker.md)).
-
-The state (`data-overlay-shown`, painted by
-`static/js/map_roundel_overlay_state.js`) is live rather than a snapshot: it
-follows the layers-menu row and the panel's "Show on the map" switch, and
-also anything else that takes an overlay off the map — positioning a pin
-clears every overlay for the duration. It survives a basemap switch, which
-re-draws every layer.
 
 (Turning Bulletins on used to switch the downloaded-area squares off, the
 two paint the same polygons. SNOW-663 ended that: the squares are a hatch
 the danger colour reads through, and the two overlays are now independent.)
 
-**The label states what is drawn, not what was asked for.** Switch an
-overlay on with no data to draw — offline, first enable, a fetch that
-fails — and the row and the switch stay ON (the setting took, and will be
-restored next time) while the label says it is not shown, because nothing
-reached the map.
+**A switch states what was asked for.** Switch an overlay on with no data to
+draw (offline, first enable, a fetch that fails) and it stays on, and the
+layer is drawn as soon as its data arrives.
 
-The downloads roundel used to carry a different signal — "this device
-holds at least one downloaded area" — which is a fact about storage, not
-about what is on the map. It was removed rather than kept alongside: two
-meanings on one roundel is unreadable, and the downloads panel answers the
-storage question properly with a list, per-area sizes and a budget bar.
-See [`offline-map.md`](offline-map.md).
+What this device holds is the downloads list's to say, with per-area sizes
+and a budget bar. See [`offline-map.md`](offline-map.md).
 
 ---
 

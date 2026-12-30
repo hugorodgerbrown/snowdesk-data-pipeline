@@ -3990,7 +3990,7 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
 /* —— The layers menu's rows (moved from static/css/map.css, SNOW-1742) ——
    public/partials/_map_layers_switch_row.html and the menu's other rows:
    the row, its leading glyph, its name and second line, the switch-only
-   and tick rows, and the sync dot. Here so /help/'s live picture of the
+   rows, and the sync dot. Here so /help/'s live picture of the
    Your season row draws from output.css alone
    (docs/decisions/help-illustrations-are-live-mocks.md); map.css, loaded
    after this on /map/, still wins every rule it won before. Moved as they
@@ -4204,16 +4204,6 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
 
 .basemap-menu-item-detail[hidden] {
   display: none;
-}
-
-.basemap-menu-item.basemap-menu-layer-row--tick {
-  min-height: 40px;
-  padding-right: 12px;
-}
-
-.basemap-menu-tick-slot {
-  display: inline-flex;
-  flex: 0 0 auto;
 }
 
 /* Faint contour lines behind a static page's header: the sticker page's

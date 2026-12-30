@@ -781,7 +781,7 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
     ),
     _icon(
         "slope",
-        "Steep terrain — the slope and terrain-filter layer, and Terrain mode",
+        "Steep terrain — the slope and terrain-filter layer",
         18,
     ),
     _icon(
@@ -1913,8 +1913,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         description=(
             "One on/off row of the map's layers menu (SNOW-1266): the whole "
             "row is one menuitemcheckbox, with the layer's icon, its name and "
-            "a switch at the right edge, or, inside the Conditions group "
-            "(SNOW-1586), a tick box on the left. An optional second line "
+            "a switch at the right edge. An optional second line "
             "says what the layer draws (SNOW-1742: 'Your recording on the "
             "day' under Your recordings), and an optional sync dot says whether "
             "it is held offline. On /map/ map.js writes its state and "
@@ -2155,12 +2154,11 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "One Today card (SNOW-1507): a followed place's bulletin on a "
             "day, with its danger, move, problems, new snow, its last week of "
             "snowfall (the snow strip, SNOW-1574; on a waiting card too) and "
-            "provider, and its link onward. The Today page and the map's "
-            "Today card both draw it (public/partials/_today_body.html), built by "
+            "provider, and its link onward. The Today page draws it "
+            "(public/partials/_today_body.html), built by "
             "apps/public/today_body.py. With more than one card each folds to its "
             "header and opens in place, always starting folded (SNOW-1577); one "
-            "card alone is always open. The last row is the link onward: over "
-            "the map it opens the region in place."
+            "card alone is always open. The last row is the link onward."
         ),
         kind="components",
         partial="includes/_today_card.html",
@@ -3096,10 +3094,11 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="saved-add-roundel",
         label="Saved add roundel",
         description=(
-            "The + in a Saved list's header (SNOW-1479): a glass roundel carrying the panel's own add hook "
-            "(data-panel-add: drop a pin, report, upload, frame a custom "
-            "area). Trips has the trip route picker instead; Downloads has "
-            "its … menu (Copy report) beside it."
+            "The + in a Saved list's header (SNOW-1479): a glass "
+            "roundel carrying the panel's own add hook (data-panel-add: drop "
+            "a pin, report, upload, frame a custom area). Trips has the "
+            "trip route picker instead; Downloads has its … menu (Copy "
+            "report) beside it."
         ),
         kind="components",
         partial="includes/_saved_add_roundel.html",
@@ -3468,9 +3467,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "already a button — the map layers menu's menuitemcheckbox rows. "
             "Same 44×26 track and 20px thumb as the Switch; aria-hidden, and "
             "it reads its state from the nearest `group` ancestor's "
-            "aria-checked, so the button stays the one copy of the state. "
-            "`tick` draws the same state as a tick box (SNOW-1586), for the "
-            "rows inside the layers menu's Conditions group."
+            "aria-checked, so the button stays the one copy of the state."
         ),
         kind="components",
         partial="includes/_switch_track.html",

@@ -554,13 +554,9 @@ class TestHelpPageFlagGating:
         assert b'data-testid="help-topic-what3words"' in response.content
         assert b"help-what3words-fallback" in response.content
 
-    @pytest.mark.parametrize("map_modes", [True, False])
-    def test_no_reader_is_told_of_the_conditions_switch(
-        self, client: Client, map_modes: bool
-    ) -> None:
-        """SNOW-1778: the five panels stand in for it on every screen."""
-        with override_flag("map_modes", active=map_modes):
-            content = client.get(reverse("public:help")).content.decode()
+    def test_no_reader_is_told_of_the_conditions_switch(self, client: Client) -> None:
+        """SNOW-1779: the five panels took its place."""
+        content = client.get(reverse("public:help")).content.decode()
         assert 'data-testid="help-topic-map-modes"' not in content
         assert "Conditions switch" not in content
         assert "Layers › Conditions" not in html.unescape(content)

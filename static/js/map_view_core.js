@@ -3,18 +3,17 @@
  * static/js/map_view_core.js — the map's two views, flat and 3-D (SNOW-1449,
  * SNOW-1455, SNOW-1452).
  *
- * The view sits beside the mode (map_mode_core.js), not inside it: the mode
- * is what the map shows, the view is how it is drawn. Both Conditions and
- * Terrain can be drawn in 3-D (SNOW-1452), which is MapLibre's own terrain
+ * The view is how the map is drawn, never what it shows. 3-D is MapLibre's
+ * own terrain
  * on the swisstopo winter map
  * (docs/decisions/a-3d-map-is-maplibre-terrain.md). Every rule that can be
  * decided without a map is here, so Vitest can pin it; static/js/map.js
  * reads it at parse time (the boot basemap, the boot camera and every
  * setStyle path), and static/js/map_view_3d.js applies it.
  *
- *   - THE URL. `?view=3d`, beside `?mode=terrain`. Nothing is stored on
- *     the device, so a bare /map/ always opens flat, and a link opens 3-D
- *     in either mode; the view never picks the mode. Flat is written by
+ *   - THE URL. `?view=3d`. Nothing is stored on
+ *     the device, so a bare /map/ always opens flat, and a link opens 3-D.
+ *     Flat is written by
  *     leaving the parameter out.
  *   - AVAILABILITY. 3-D needs a device that can draw it, a
  *     connection, no route being drawn, a centre inside the elevation's

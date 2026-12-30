@@ -6,8 +6,7 @@
  * writing it to `?d=` (`silent`): it is the trip's day, not one the reader
  * chose to keep. Closing the trip, when the address bar named no day
  * before it, puts today back and takes `?d=` off again (`clear`), keeping
- * the mode and the view as every date write does
- * (`pwaMapModeCore.withDate`). Either way the day is committed, so the
+ * the rest of the address, as every date write does. Either way the day is committed, so the
  * date row and the map's dated layers move with it.
  *
  * `map_scrubber.js` is loaded on its own against a stubbed scope, the
@@ -23,7 +22,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/scrubber_core.js';
 import '../../static/js/calendar_core.js';
-import '../../static/js/map_mode_core.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SHARED = readFileSync(path.join(here, '../../static/js/map_shared.js'), 'utf8');
@@ -33,10 +31,10 @@ const SEASON_END = '2026-01-11';
 const TODAY = '2026-01-06';
 const RATINGS = { [TODAY]: { 'CH-4115': 2 } };
 
-/** The scrubber, and #map behind the map_modes flag. */
+/** The scrubber, and #map. */
 function buildFixture() {
   document.body.innerHTML = `
-    <div id="map" data-map-modes-enabled="true"></div>
+    <div id="map"></div>
     <div id="season-scrubber"
          data-today="${TODAY}"
          data-today-pct="50"
@@ -123,14 +121,14 @@ describe('snowdesk:scrub-to', () => {
     expect(location.search).toBe('');
   });
 
-  it('clear commits the day and removes ?d=, keeping ?mode=terrain and ?view=3d', async () => {
+  it('clear commits the day and removes ?d=, keeping ?view=3d and dropping the old ?mode=', async () => {
     history.replaceState(null, '', '/map/?d=2026-01-03&mode=terrain&view=3d#CH-4115');
     const commits = await loadScrubber();
 
     scrubTo({ date: TODAY, clear: true });
 
     expect(commits.at(-1)).toEqual({ date: TODAY, source: 'scrubber' });
-    expect(location.search).toBe('?mode=terrain&view=3d');
+    expect(location.search).toBe('?view=3d');
     expect(location.hash).toBe('#CH-4115');
   });
 
@@ -144,12 +142,12 @@ describe('snowdesk:scrub-to', () => {
   });
 
   it('with neither, writes ?d= as a pick does', async () => {
-    history.replaceState(null, '', '/map/?mode=terrain');
+    history.replaceState(null, '', '/map/?view=3d');
     await loadScrubber();
 
     scrubTo({ date: '2026-01-04' });
 
-    expect(location.search).toBe('?d=2026-01-04&mode=terrain');
+    expect(location.search).toBe('?view=3d&d=2026-01-04');
   });
 
   it('a trip opened before the ratings load keeps its day over a boot ?d=', async () => {

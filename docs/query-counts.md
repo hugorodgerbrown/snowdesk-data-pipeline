@@ -94,7 +94,7 @@ not a regression.** Each superuser-targeted flag out of step costs 2
 queries (3 present against 1 absent), so a handful of stale rows moved
 `home` by four before SNOW-724 cut the manifest to one flag. The surface
 is different now — since the launch (15 Nov 2026) the manifest creates the
-rollout flags `map_3d`, `map_modes` and `route_drawing` with
+rollout flags `map_3d` and `route_drawing` with
 `everyone=True` (`map_beyond_switzerland` too until SNOW-1615 removed it,
 taking `home` from 8 to 7 queries and `map` from 14 to 13), and `home`, `map` and
 `bulletin_historic` read them for an anonymous request, while `debug_log`

@@ -20,8 +20,10 @@ marks, independent of each other:
     words "layers on" say the same to a screen reader. On Saved,
     that is its places on the map.
 
-A red dot on Avalanche is an unread alert (SNOW-1751), mirrored from the
-sun roundel's, which this bar hides. The panel is where an alert opens.
+A red dot on Avalanche is an alert sent since this device last opened that
+panel or the Today page (SNOW-1751). The panel is where an alert opens.
+`data-alerts-url` is where phone_tabs.js reads the newest one's time: on the
+map, for an account with alerts on (`alert_list_url`, from the map's view).
 
 ELSEWHERE they are links to /map/?tab=<name>, which opens the map with that
 panel open. `?panel=routes` was already taken: it means Saved, Routes. No
@@ -29,7 +31,7 @@ tab is lit there, since the page is none of them, and no blue is shown,
 since there is no map for a layer to be on.
 
 `data-app-tabbar` and `data-app-tab` are what everything that steps round the
-bar reads: map_sheet.js's tap outside, full map in map.css, help mode.
+bar reads: map_sheet.js's tap outside, full map in map.css.
 
 Parameters (passed via {% include … with … %}):
   preview (bool, optional) — draw the bar whatever the display mode, for
@@ -50,6 +52,7 @@ Parameters (passed via {% include … with … %}):
     data-app-tabbar
     data-phone-tabbar
     {% if on_map %}data-phone-tabbar-on-map{% endif %}
+    {% if on_map and alert_list_url %}data-alerts-url="{{ alert_list_url }}"{% endif %}
     data-testid="phone-tabbar"
 >
     {% include "includes/_phone_tab.html" with tab="avalanche" label=tab_avalanche icon="danger" on_map=on_map only %}

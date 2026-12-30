@@ -184,15 +184,14 @@ describe('the module', () => {
 describe('the day whose recordings draw (SNOW-1742)', () => {
   const DAY = '2026-12-21';
 
-  it('is the date row\'s day with Conditions on and the row ticked', () => {
-    expect(core.recordedDay({ dated: true, enabled: true, date: DAY })).toBe(DAY);
+  it('is the date row\'s day with Your recordings on', () => {
+    expect(core.recordedDay({ enabled: true, date: DAY })).toBe(DAY);
   });
 
-  it('is none with Conditions off, the row unticked, or no day known', () => {
-    expect(core.recordedDay({ dated: false, enabled: true, date: DAY })).toBeNull();
-    expect(core.recordedDay({ dated: true, enabled: false, date: DAY })).toBeNull();
-    expect(core.recordedDay({ dated: true, enabled: true, date: null })).toBeNull();
-    expect(core.recordedDay({ dated: true, enabled: true, date: '' })).toBeNull();
+  it('is none with Your recordings off, or no day known', () => {
+    expect(core.recordedDay({ enabled: false, date: DAY })).toBeNull();
+    expect(core.recordedDay({ enabled: true, date: null })).toBeNull();
+    expect(core.recordedDay({ enabled: true, date: '' })).toBeNull();
     expect(core.recordedDay(null)).toBeNull();
   });
 });

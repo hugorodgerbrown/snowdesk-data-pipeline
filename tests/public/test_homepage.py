@@ -166,7 +166,7 @@ class TestExplorerLinks:
 class TestHomepage3dBranding:
     """SNOW-1454: the 3D card shows only to readers who can open the map in 3D."""
 
-    MAP_3D_URL = "/map/?mode=terrain&view=3d&at=7.748,46.012,10.9,72,197"
+    MAP_3D_URL = "/map/?view=3d&at=7.748,46.012,10.9,72,197"
     # As the template renders it, autoescaped.
     MAP_3D_HREF = MAP_3D_URL.replace("&", "&amp;")
 
@@ -196,11 +196,10 @@ class TestHomepage3dBranding:
         return body[start : body.index("</section>", start)]
 
     @override_flag("map_3d", active=True)
-    @override_flag("map_modes", active=False)
     def test_the_card_renders_between_the_daily_read_and_the_features(
         self, client: Client
     ) -> None:
-        """With map_3d alone, signed in: the card, in place, with its heading and CTA.
+        """With map_3d, signed in: the card, in place, with its heading and CTA.
 
         Today's conditions lead: the daily read sits above the 3D card (Hugo,
         2026-11-17). The card is the picture, so it carries no paragraph and

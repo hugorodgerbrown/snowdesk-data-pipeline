@@ -271,7 +271,7 @@
   var PEEK_FALLBACK_PX = 92;
 
   // A scroll region a sheet's content lays out in (a scroll_body sheet's
-  // list, the Today cards): a flex child that grows to fill the sheet and
+  // list): a flex child that grows to fill the sheet and
   // scrolls past it, so its box says neither how tall its content is nor
   // how much it overflows.
   var SCROLLER_SELECTOR = '[data-panel-scroll], .flex-1.overflow-y-auto';
@@ -1213,7 +1213,7 @@
       }).observe(el, { childList: true, subtree: true, characterData: true });
     }
 
-    // A <details> opened or folded in place (a Today card, SNOW-1577)
+    // A <details> opened or folded in place
     // changes no child list and, inside a nested scroller, no child's box,
     // so neither observer above sees it. `toggle` does not bubble: listen
     // in the capture phase. The re-fit grows the sheet and never shrinks it
@@ -1805,9 +1805,7 @@
       if (!target || !target.closest) return;
       if (el.contains(target)) return;
       // A node taken out of the page during this click was replaced by
-      // whatever it did, so where it was cannot be told: the Today card's
-      // day menu swaps its own title, menu and all, when it picks a day
-      // (Hugo, 1 Dec 2026: "When I select tomorrow the sheet closes"). A
+      // whatever it did, so where it was cannot be told. A
       // swap in place never reads as a tap outside.
       if (!target.isConnected) return;
       if (opts.triggerSelector && target.closest(opts.triggerSelector)) return;

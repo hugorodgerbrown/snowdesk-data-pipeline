@@ -834,7 +834,6 @@ describe("an upload from the phone's Routes panel (SNOW-1753)", () => {
     document.addEventListener('snowdesk:scrub-to', onScrub);
     vi.stubGlobal('formatDateWeekday', (day) => `<${day}>`);
     vi.stubGlobal('readTodayDateParam', () => '2026-12-27');
-    window.pwaPhoneTabsCore = { inGate: () => true, onPhone: () => true };
     window.pwaYourSeasonLayer = { show: vi.fn(() => moves.push('layer')) };
     window.pwaMapFocus = { point: vi.fn(), bounds: vi.fn(() => moves.push('camera')) };
   });
@@ -842,7 +841,6 @@ describe("an upload from the phone's Routes panel (SNOW-1753)", () => {
   afterEach(() => {
     document.removeEventListener('snowdesk:scrub-to', onScrub);
     vi.unstubAllGlobals();
-    delete window.pwaPhoneTabsCore;
     delete window.pwaYourSeasonLayer;
     delete window.pwaMapFocus;
   });
@@ -881,17 +879,6 @@ describe("an upload from the phone's Routes panel (SNOW-1753)", () => {
     // The layer, then its day, then the camera: Your recordings draws the
     // date row's day only, so framing first would frame an empty map.
     expect(moves).toEqual(['layer', 'day', 'camera']);
-  });
-
-  it('leaves the day and the words alone without the bar', async () => {
-    window.pwaPhoneTabsCore = { inGate: () => false, onPhone: () => false };
-    answer(TRIP);
-    openPanel();
-    choose(gpxFile());
-    await settleUpload();
-    expect(line().hidden).toBe(true);
-    expect(scrubbed).toEqual([]);
-    expect(window.pwaYourSeasonLayer.show).not.toHaveBeenCalled();
   });
 });
 

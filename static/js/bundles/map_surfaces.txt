@@ -275,13 +275,9 @@ map_region_sheet.js
 map_place_sheet.js
 
 # SNOW-1507: when this device last opened Today, and marking its alerts
-# seen (window.pwaTodaySeen), shared with the Today page. Before the Today
-# card, which reads it to paint the alert dot and calls it on every open.
+# seen (window.pwaTodaySeen), shared with the Today page. phone_tabs.js
+# paints the alert dot from it, reading it when used.
 today_seen.js
-
-# SNOW-1366: the Today panel; since SNOW-1507 the Today card, the Today
-# page's cards over the map, rendered for every reader.
-today_panel.js
 
 map_panel_trail.js
 
@@ -325,8 +321,8 @@ trips_panel.js
 saved_panel.js
 
 # SNOW-1754: the bar by subject, on every page's phone and, from 640px, in
-# the map's sidebar. The core says whether the panels are in use; map.js and
-# map_mode.js read it too, so it is here, in the bundle that runs first.
+# the map's sidebar. The core says whether the panels are in use; map.js
+# reads it too, so it is here, in the bundle that runs first.
 # phone_tabs.js is after every module above, whose panels it drives.
 phone_tabs_core.js
 # SNOW-1750, SNOW-1751: the Weather and Avalanche panels' bodies, for the

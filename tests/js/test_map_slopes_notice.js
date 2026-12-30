@@ -118,25 +118,12 @@ describe('the slopes notice', () => {
     expect(keyRows()).toContain('whole scale');
   });
 
-  it('stays away while Steep terrain replaces the slopes, off the flag', async () => {
+  it('shows with Steep terrain on, since the slopes draw over it (SNOW-1586)', async () => {
     window.pwaTerrainFilter = { isEnabled: () => true };
     boot(() => Promise.resolve({ ok: true, text: () => Promise.resolve('') }));
     fire('moveend');
     await flush();
-    expect(notice().hidden).toBe(true);
-  });
-
-  it('shows with Steep terrain on behind map_modes, where the slopes draw over it (SNOW-1586)', async () => {
-    window.pwaTerrainFilter = { isEnabled: () => true };
-    window.pwaMapMode = { isTerrain: () => false };
-    try {
-      boot(() => Promise.resolve({ ok: true, text: () => Promise.resolve('') }));
-      fire('moveend');
-      await flush();
-      expect(notice().hidden).toBe(false);
-    } finally {
-      delete window.pwaMapMode;
-    }
+    expect(notice().hidden).toBe(false);
   });
 
   it('does not show on a device that has seen it', async () => {

@@ -147,13 +147,6 @@ describe('opening the walkthrough', () => {
     expect(currentStepAndTotal()[0]).toBe(1);
   });
 
-  it('opens on the snowdesk:map-help-requested event too', async () => {
-    buildFixture();
-    await loadModules();
-    document.dispatchEvent(new CustomEvent('snowdesk:map-help-requested'));
-    expect(overlayHidden()).toBe(false);
-    expect(currentStepAndTotal()[0]).toBe(1);
-  });
 });
 
 describe('Next / Back', () => {
@@ -398,10 +391,10 @@ describe('the phone\'s walkthrough of the menus (SNOW-1771)', () => {
     expect(titles).toEqual(PHONE_STEPS.map((step) => step.title));
   });
 
-  it('the help request opens it', async () => {
+  it('a request opens it', async () => {
     buildPhoneFixture();
     await loadPhone();
-    document.dispatchEvent(new CustomEvent('snowdesk:map-help-requested'));
+    window.pwaMapHelp.open('replay');
     expect(overlayHidden()).toBe(false);
     expect(tooltipTitle()).toBe('Five panels');
   });

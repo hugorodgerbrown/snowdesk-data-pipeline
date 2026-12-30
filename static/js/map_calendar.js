@@ -58,17 +58,12 @@
  * bounds whether or not a bulletin existed, and missed the early-season
  * days before 1 November that did have one.
  *
- * ## "Today" in its footer, behind map_modes
+ * ## "Today" in its footer
  *
- * With the Conditions / Terrain toggle the date row's own "Today"
- * (#map-today-control, map_today.js) is not rendered, so the card carries
- * the way back instead (#map-calendar-today; Hugo, 5 Nov 2026). Like the
- * one it stands in for it is always shown and disabled while the map is on
- * today. A press goes through ``window.pwaMapMode.toConditionsToday()``,
- * map_mode.js's single path to Conditions on today (it dispatches the same
- * ``snowdesk:scrub-to`` the date row's did, with today read from
- * ``#season-scrubber[data-today]``), and the card closes. Off the flag the
- * button is not in the page and none of this runs.
+ * The way back to today (#map-calendar-today; Hugo, 5 Nov 2026): always
+ * shown, and disabled while the map is on today. A press dispatches
+ * ``snowdesk:scrub-to`` with today, read from
+ * ``#season-scrubber[data-today]``, and the card closes.
  */
 
 (function mapCalendarInit() {
@@ -88,7 +83,6 @@
   const monthLabel = document.getElementById('map-calendar-month');
   const prevButton = document.getElementById('map-calendar-prev');
   const nextButton = document.getElementById('map-calendar-next');
-  // Rendered only behind map_modes; see the header.
   const todayButton = document.getElementById('map-calendar-today');
 
   const seasonStart = root.dataset.seasonStart || '';
@@ -295,23 +289,18 @@
   }
 
   /**
-   * Move the map to Conditions on today, then close.
+   * Move the map to today, then close.
    *
    * @returns {void}
    */
   function goToToday() {
     if (!todayKey) return;
-    const mode = window.pwaMapMode;
-    if (mode && typeof mode.toConditionsToday === 'function') {
-      mode.toConditionsToday();
-    } else {
-      // The scrubber owns the commit — see the header.
-      document.dispatchEvent(
-        new CustomEvent('snowdesk:scrub-to', {
-          detail: { date: todayKey, source: 'today' },
-        })
-      );
-    }
+    // The scrubber owns the commit — see the header.
+    document.dispatchEvent(
+      new CustomEvent('snowdesk:scrub-to', {
+        detail: { date: todayKey, source: 'today' },
+      })
+    );
     close();
   }
 
@@ -529,14 +518,10 @@
   // rather than duplicated: the listeners above stay bound to the one
   // element, and map.css's phone rules place the card under the row.
   //
-  // SNOW-1165: the control's "Today" half (#map-today-control) travels with
-  // it, so the two stay one pill. Put back in reverse: each element's
-  // remembered next sibling may be the one after it in this list, which has
-  // to be home first.
+  // Put back in reverse: each element's remembered next sibling may be the
+  // one after it in this list, which has to be home first.
   //
-  // SNOW-1195: so do the day steps either side of it, (SNOW-1366) the
-  // Today panel's sun, which took the place of the bell, and (SNOW-1586)
-  // the Conditions switch after them.
+  // SNOW-1195: the day steps either side of it travel with it.
   //
   // SNOW-1774: beside the sidebar the top row is the date's at every width,
   // above the panel whose day it sets, so there it never moves back.
@@ -547,10 +532,6 @@
       document.getElementById('map-day-prev'),
       toggle,
       document.getElementById('map-day-next'),
-      // SNOW-1586: the Conditions switch, right of the stepper as at home.
-      document.getElementById('map-conditions-switch'),
-      document.getElementById('map-today-control'),
-      document.getElementById('map-today-panel-toggle'),
       root,
     ].filter(Boolean);
     const homes = moved.map((el) => ({ el, parent: el.parentNode, next: el.nextSibling }));

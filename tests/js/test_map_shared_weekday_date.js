@@ -1,6 +1,6 @@
 /*
- * tests/js/test_map_shared_weekday_date.js — the date row's words behind
- * map_modes: every day by its weekday and date, "Sun 15 Nov", where the row
+ * tests/js/test_map_shared_weekday_date.js — the date row's words:
+ * every day by its weekday and date, "Sun 15 Nov", where the row
  * said "Today" on today until 15 Nov 2026 (map_shared.js formatDateWeekday).
  */
 

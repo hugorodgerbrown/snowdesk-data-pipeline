@@ -103,42 +103,28 @@ const readDisplayDate = () => readUrlDateParam() || readTodayDateParam();
 //     not days anyone asked to keep: the day that matters is the one
 //     playback leaves on screen.
 //
-// SNOW-1394: the map's mode (``?mode=terrain``) is the one other parameter a
-// date write carries through — a reader in Terrain who moves the day is
-// still in Terrain. pwaMapModeCore.withDate keeps it, but only where the
-// map_modes flag put data-map-modes-enabled on #map; anywhere else the write
-// is ``?d=`` alone, as it always was, so a pasted ?mode= is not carried on.
+// Every other parameter is kept, the 3D view's among them. ``mode`` is the
+// exception: it was the Conditions switch's until SNOW-1779 and means
+// nothing now, so a link that still carries it is tidied on the way.
+const dayQuery = (dateKey) => {
+  const params = new URLSearchParams(location.search);
+  params.delete('mode');
+  if (dateKey) params.set('d', dateKey);
+  else params.delete('d');
+  const query = params.toString();
+  return query ? '?' + query : '';
+};
+
 const writeUrlDateParam = (dateKey) => {
-  const mapEl = document.getElementById('map');
-  const modesOn = !!mapEl && mapEl.dataset.mapModesEnabled === 'true';
-  const query = modesOn && self.pwaMapModeCore
-    ? self.pwaMapModeCore.withDate(location.search, dateKey)
-    : '?d=' + dateKey;
-  history.replaceState(null, '', location.pathname + query + location.hash);
+  history.replaceState(null, '', location.pathname + dayQuery(dateKey) + location.hash);
 };
 
 // SNOW-1579: take ``?d=`` off the address bar, so a reload means today
 // again. What viewing a trip on the map leaves behind when the day before
 // it was a bare URL: the trip's day was never written (a silent commit),
 // but a day the reader picked while the trip was open was.
-//
-// The same parameters a date write keeps are kept here — the mode and the
-// view, read through pwaMapModeCore.withDate so the two cannot disagree
-// about which ones those are — and only where the map_modes flag put
-// data-map-modes-enabled on #map; anywhere else the query is emptied, as
-// ``writeUrlDateParam`` writes ``?d=`` alone there.
 const clearUrlDateParam = () => {
-  const mapEl = document.getElementById('map');
-  const modesOn = !!mapEl && mapEl.dataset.mapModesEnabled === 'true';
-  let query = '';
-  if (modesOn && self.pwaMapModeCore) {
-    // Any valid key does: it is written only to be taken off again.
-    const kept = new URLSearchParams(self.pwaMapModeCore.withDate(location.search, '2000-01-01'));
-    kept.delete('d');
-    const rest = kept.toString();
-    query = rest ? '?' + rest : '';
-  }
-  history.replaceState(null, '', location.pathname + query + location.hash);
+  history.replaceState(null, '', location.pathname + dayQuery(null) + location.hash);
 };
 
 // localStorage guarded by try/catch — private mode / disabled storage / quota
@@ -173,7 +159,7 @@ const formatDatePopup = (dateKey) => {
   return `${parseInt(d, 10)} ${POPUP_MONTHS[parseInt(m, 10) - 1]} ${y}`;
 };
 
-// The date row behind map_modes: the day with its weekday ("Sun 15 Nov"),
+// The date row: the day with its weekday ("Sun 15 Nov"),
 // on today as on any other day, where the row used to say "Today" (Hugo,
 // 15 Nov 2026). The year joins it only for a day in another year than
 // `todayKey` ("Wed, 31 Dec 2025", with Intl's comma), so a season that

@@ -2,7 +2,8 @@
 apps/public/today_body.py — What Today shows: one builder, two containers.
 
 SNOW-1507. The Today page (``/today/``, ``public:today``) and the map's
-Today card (``public:today_sheet_partial``) show the same cards, so both
+old Today card (``public:today_sheet_partial``, kept for one release,
+SNOW-1779) show the same cards, so both
 call ``build_today_body`` and render ``public/partials/_today_body.html``
 around it (docs/decisions/today-is-one-body-in-two-shells.md, after
 docs/decisions/the-sheet-is-the-page.md). Moved here from
