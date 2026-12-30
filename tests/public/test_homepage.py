@@ -769,6 +769,15 @@ class TestPhoneHomepageIsTheIntro:
         )
         assert "<h3" not in intro
 
+    def test_each_card_has_its_own_heading(self, client: Client) -> None:
+        """No card repeats the one before it, so Routes is headed Routes."""
+        intro = _home_intro(client.get("/").content.decode())
+        headings = re.findall(r"<h2 class=[^>]*>([^<]+)</h2>", intro)
+        assert len(set(headings)) == len(headings)
+        routes = _intro_card(intro, "routes")
+        assert 'aria-label="Routes"' in routes
+        assert ">Routes</h2>" in routes
+
     def test_the_headline(self, client: Client) -> None:
         """The headline is "Know your line before you leave."."""
         intro = _home_intro(client.get("/").content.decode())
