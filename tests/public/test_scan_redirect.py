@@ -2,13 +2,15 @@
 tests/public/test_scan_redirect.py — the promo QR sticker's /scan address.
 
 The sticker's QR code encodes https://snowdesk.info/scan (SNOW-1710). Since
-SNOW-1773 /scan is the scan page itself: a visit without the sticker's utm
-tags is sent once, uncached, to the tagged address so fivebar counts it;
-the tagged address renders. Any capitalisation works.
+SNOW-1773 /scan is the scan page itself. A visit without the sticker's utm
+tags renders at once (the redirect it used to get cost a first visit a round
+trip, Hugo 30 Dec 2026) and puts the tags in the address bar before fivebar
+reads it. Any capitalisation works.
 """
 
 from __future__ import annotations
 
+from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -29,23 +31,36 @@ STICKER_TAGS = {
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("path", PATHS)
-class TestScanStickerRedirect:
+class TestScanStickerUntagged:
     """Every spelling of the sticker's QR address, untagged."""
 
-    def test_redirects_to_the_tagged_page(self, client: Client, path: str) -> None:
-        """A 302 straight to the tagged page."""
+    def test_renders_the_page_at_once(self, client: Client, path: str) -> None:
+        """No redirect: the page itself, cacheable like the tagged one."""
         response = client.get(path)
 
-        assert response.status_code == 302
-        assert response["Location"] == SCAN_STICKER_TARGET
+        assert response.status_code == 200
+        assert "public/scan.html" in [t.name for t in response.templates]
+        assert "max-age=300" in response["Cache-Control"]
 
-    def test_is_never_cached(self, client: Client, path: str) -> None:
-        """Neither a browser nor Cloudflare may keep the redirect."""
-        response = client.get(path)
+    def test_tags_the_address_before_fivebar(
+        self, client: Client, path: str, settings: Any
+    ) -> None:
+        """The tagged address goes into the bar ahead of fivebar's tag."""
+        settings.FIVEBAR_DOMAIN = "snowdesk.info"
 
-        cache_control = response["Cache-Control"]
-        assert "no-cache" in cache_control
-        assert "no-store" in cache_control
+        html = client.get(path).content.decode()
+
+        replace = html.index("history.replaceState(")
+        assert "/scan/?utm_source" in html[replace : replace + 200]
+        assert replace < html.index("fiveb.ar/js/tally.js")
+
+
+@pytest.mark.django_db
+def test_a_tagged_visit_leaves_the_address_alone(client: Client) -> None:
+    """Already tagged: nothing rewrites the address."""
+    html = client.get(SCAN_STICKER_TARGET).content.decode()
+
+    assert "history.replaceState(" not in html
 
 
 @pytest.mark.parametrize("path", ["/scanx/", "/xscan/"])

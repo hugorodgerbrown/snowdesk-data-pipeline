@@ -71,7 +71,8 @@ from django.template.loader import render_to_string
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.cache import add_never_cache_headers, patch_cache_control
+from django.utils.cache import patch_cache_control
+from django.utils.formats import date_format
 from django.utils.html import strip_tags
 from django.utils.http import quote_etag
 from django.utils.text import slugify
@@ -628,12 +629,15 @@ _SCAN_PAGE_MAX_AGE = 300
 _SCAN_BODY_CACHE_SECONDS = 600
 
 
-def _cached_scan_body(resort: Resort, now: datetime.datetime) -> str:
+def _cached_scan_body(
+    resort: Resort, now: datetime.datetime, day: datetime.date
+) -> str:
     """Return the scan page's body for a resort, rendered, from the cache.
 
     Args:
         resort: The resort, with ``region`` and ``location`` loaded.
         now: The current time.
+        day: The day the page shows (``shown_day``).
 
     Returns:
         ``public/partials/_scan_body.html`` rendered for the resort, built
@@ -649,7 +653,7 @@ def _cached_scan_body(resort: Resort, now: datetime.datetime) -> str:
             get_language() or "",
             resort.slug,
             today.isoformat(),
-            shown_day(resort.region, today).isoformat(),
+            day.isoformat(),
         ]
     )
     html: str | None = cache.get(key)
@@ -665,33 +669,40 @@ def _cached_scan_body(resort: Resort, now: datetime.datetime) -> str:
 def scan_sticker(request: HttpRequest) -> HttpResponseBase:
     """Render the sticker's scan page: one place's conditions on one screen.
 
+    Renders Verbier (``SCAN_DEFAULT_RESORT``) through
+    ``apps.public.scan.build_resort_scan`` (SNOW-1773), cacheable for five
+    minutes when signed out, private and never stored when signed in, since
+    the shell then names the reader. The tab's title names the place and the
+    day shown (Hugo, 30 Dec 2026).
+
     A visit without the sticker's tags (the QR code itself, or a typed
-    address) is sent on to ``SCAN_STICKER_TARGET`` with a temporary,
-    never-cached redirect, so fivebar counts it under the sticker's campaign
-    (SNOW-1710). A tagged visit renders Verbier (``SCAN_DEFAULT_RESORT``)
-    through ``apps.public.scan.build_resort_scan`` (SNOW-1773): cacheable
-    for five minutes when signed out, private and never stored when signed
-    in, since the shell then names the reader.
+    address) is no longer redirected to ``SCAN_STICKER_TARGET``, which cost
+    a first visit a whole round trip: the page renders at once and puts the
+    tags in the address bar before fivebar's tag reads it, so fivebar still
+    counts it under the sticker's campaign (SNOW-1710).
 
     Args:
         request: The incoming HTTP request.
 
     Returns:
-        A 302 to the tagged page, or the rendered page.
+        The rendered page.
 
     """
-    if "utm_source" not in request.GET:
-        response: HttpResponseBase = HttpResponseRedirect(SCAN_STICKER_TARGET)
-        add_never_cache_headers(response)
-        return response
     resort = default_resort()
-    body_html = _cached_scan_body(resort, timezone.now()) if resort is not None else ""
-    response = render(
+    body_html, scan_title = "", ""
+    if resort is not None:
+        now = timezone.now()
+        day = shown_day(resort.region, timezone.localdate(now))
+        body_html = _cached_scan_body(resort, now, day)
+        scan_title = f"{resort.name} · {date_format(day, 'D j M')}"
+    response: HttpResponseBase = render(
         request,
         "public/scan.html",
         {
             "body": None,
             "body_html": body_html,
+            "scan_title": scan_title,
+            "tag_url": "" if "utm_source" in request.GET else SCAN_STICKER_TARGET,
             "show_locate": True,
             "local_url": reverse("public:scan_local"),
         },

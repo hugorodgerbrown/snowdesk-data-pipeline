@@ -18,13 +18,28 @@ Context:
                 empty.
   show_locate — True: the page offers "Show me local conditions".
   local_url   — the fragment's address (public:scan_local).
+  scan_title  — the tab's title, "Verbier · Wed 30 Dec", or "" for the
+                generic one.
+  tag_url     — the tagged address to put in the address bar when the visit
+                came untagged, or "".
 {% endcomment %}
 
 {% block page_meta %}
     {# A QR landing for people standing in a bar, not a page to share or  #}
     {# to find in search: it unfurls nothing and is noindex.              #}
-    {% trans "Today's conditions" as scan_title %}
+    {# The tab names the place and the day shown (Hugo, 30 Dec 2026). #}
+    {% if not scan_title %}
+        {% trans "Today's conditions" as scan_title %}
+    {% endif %}
     {% include "includes/_page_meta.html" with title=scan_title description="" sharing=False noindex=True %}
+    {% if tag_url %}
+        {# An untagged visit (the QR code itself) is not redirected, which  #}
+        {# cost a round trip: the sticker's tags go into the address here,  #}
+        {# before fivebar's tag further down the head reads it (SNOW-1710). #}
+        <script nonce="{{ request.csp_nonce }}">
+            history.replaceState(null, "", "{{ tag_url|escapejs }}");
+        </script>
+    {% endif %}
 {% endblock page_meta %}
 
 {% block nav %}

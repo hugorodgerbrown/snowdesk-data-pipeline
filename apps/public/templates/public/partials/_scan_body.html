@@ -53,13 +53,17 @@ Context:
                 tabindex="-1"
                 data-testid="scan-map-card"
             >
+                {# Near the top of the page, so fetched first rather than lazily, #}
+                {# at the width the screen needs (Hugo, 30 Dec 2026).            #}
                 <img
                     src="{% static body.map_picture.src %}"
+                    srcset="{% for path, width in body.map_picture.smaller %}{% static path %} {{ width }}w, {% endfor %}{% static body.map_picture.src %} 1440w"
+                    sizes="(min-width: 448px) 408px, calc(100vw - 40px)"
                     alt=""
                     class="block h-full w-full"
                     width="720"
                     height="298"
-                    loading="lazy"
+                    fetchpriority="high"
                 >
                 {% for badge in body.map_picture.badges %}
                     {# Drawn as the map draws a weather station, at 80% (Hugo): centred on its point. #}

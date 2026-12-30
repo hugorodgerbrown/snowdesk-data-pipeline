@@ -238,6 +238,16 @@ class TestScanPage:
 
         assert len(calls) == 2
 
+    def test_title_names_the_place_and_the_day(self, client: Client) -> None:
+        """The tab reads "Verbier · Wed 30 Dec", not a generic title."""
+        _verbier()
+        day = timezone.localdate()
+
+        html = _page(client)
+
+        assert f"<title>Verbier · {day:%a} {day.day} {day:%b}" in html
+        assert "Today's conditions" not in html.split("</title>")[0]
+
     def test_contour_band(self, client: Client) -> None:
         """The header carries the contour band."""
         _verbier()
