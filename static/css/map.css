@@ -5480,9 +5480,7 @@ html[data-route-drawing] #map-slopes-notice {
     50%      { box-shadow: 0 0 0 7px rgba(0, 0, 0, 0.10); }
 }
 
-/* SNOW-1118: a class, not the id, because a step that points at several
-   controls (search, locate, zoom) draws a ring round each; map_help.js
-   makes the extra rings beside #map-help-ring. */
+/* One ring, round every control its step names together. */
 .map-help-ring {
     position: fixed;
     border: 1.5px solid var(--ink);
