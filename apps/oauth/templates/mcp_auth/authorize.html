@@ -6,7 +6,9 @@ Snowdesk's copy of mcp-auth's consent template, rendered by its
 ``ConsentView`` once the client, redirect URI and every authorize parameter
 have been checked. Names the app, the host a code will be sent to (the fact a
 user can verify — the name is whatever the app called itself), the account
-it will act as, and what access means: reading avalanche data, nothing else.
+it will act as, and what access means: reading avalanche data and the
+user's own saved routes and trips (SNOW-1776), and nothing else unless the
+request asks for ``trips``.
 
 ``redirect_is_loopback`` adds a warning: the code goes to a program on this
 computer (Claude Code and similar), not to a named web service, so the host
@@ -29,7 +31,8 @@ not ask for it reads as before, read-only.
 the staff ops server at /api/ops/mcp/, and the body says what that opens:
 the command run register, with its output and errors, and the estate's
 build, ingest and health details — not the avalanche data the public
-endpoint serves.
+endpoint serves — and says what the ops tools that write can change
+(SNOW-1777): commands, flags, resorts and places, and place suggestions.
 
 ``error`` set means the request itself was bad (an unknown client, a
 callback it did not register); there is no form to show.
@@ -64,18 +67,19 @@ answers with oauth/verify_first.html first.
     {% elif ops_access %}
         {% blocktrans trimmed with name=application.name|default:_("The app") account=account_name %}
             {{ name }} will be able to read Snowdesk's operational data as {{ account }}: the record of every management
-            command run, with its output and errors, and build, release, ingest and data-health details. It cannot
-            change anything.
+            command run, with its output and errors, and build, release, ingest and data-health details. It can also run
+            commands, switch flags, edit resorts and places, and accept or reject place suggestions, which emails the
+            person who sent them.
         {% endblocktrans %}
     {% elif "trips" in scopes %}
         {% blocktrans trimmed with name=application.name|default:_("The app") account=account_name %}
-            {{ name }} will be able to read avalanche bulletins, danger ratings and resort information as
-            {{ account }}.
+            {{ name }} will be able to read avalanche bulletins, danger ratings, resort information and your saved
+            routes and trips as {{ account }}.
         {% endblocktrans %}
     {% else %}
         {% blocktrans trimmed with name=application.name|default:_("The app") account=account_name %}
-            {{ name }} will be able to read avalanche bulletins, danger ratings and resort information as
-            {{ account }}. It cannot change anything in your account.
+            {{ name }} will be able to read avalanche bulletins, danger ratings, resort information and your saved
+            routes and trips as {{ account }}. It cannot change anything in your account.
         {% endblocktrans %}
     {% endif %}
 {% endblock %}

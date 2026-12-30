@@ -5636,19 +5636,22 @@ msgstr ""
 msgid ""
 "%(name)s will be able to read Snowdesk's operational data as %(account)s: "
 "the record of every management command run, with its output and errors, and "
-"build, release, ingest and data-health details. It cannot change anything."
+"build, release, ingest and data-health details. It can also run commands, "
+"switch flags, edit resorts and places, and accept or reject place "
+"suggestions, which emails the person who sent them."
 msgstr ""
 
 #, python-format
 msgid ""
-"%(name)s will be able to read avalanche bulletins, danger ratings and resort "
-"information as %(account)s."
+"%(name)s will be able to read avalanche bulletins, danger ratings, resort "
+"information and your saved routes and trips as %(account)s."
 msgstr ""
 
 #, python-format
 msgid ""
-"%(name)s will be able to read avalanche bulletins, danger ratings and resort "
-"information as %(account)s. It cannot change anything in your account."
+"%(name)s will be able to read avalanche bulletins, danger ratings, resort "
+"information and your saved routes and trips as %(account)s. It cannot change "
+"anything in your account."
 msgstr ""
 
 msgid "Create and change trips"
