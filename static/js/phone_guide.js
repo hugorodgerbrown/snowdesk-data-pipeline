@@ -95,7 +95,7 @@
   /** What the core decides from. */
   function reading() {
     return {
-      inGate: phoneTabs.inGate(),
+      inGate: phoneTabs.onPhone(),
       installed: phoneTabs.installed(),
       state: readState(),
       introSeen: introSeen(),
@@ -151,7 +151,7 @@
    */
   function open(card, trigger) {
     const template = document.getElementById('phone-guide-' + card + '-template');
-    if (!(template instanceof HTMLTemplateElement) || !phoneTabs.inGate()) return false;
+    if (!(template instanceof HTMLTemplateElement) || !phoneTabs.onPhone()) return false;
     if (controller.isOpen()) controller.close();
     sheet.replaceChildren(template.content.cloneNode(true));
     controller.open();
@@ -184,7 +184,7 @@
    * @returns {boolean} Whether it opened.
    */
   function openTour(trigger) {
-    if (!phoneTabs.inGate()) return false;
+    if (!phoneTabs.onPhone()) return false;
     return !!window.pwaMapHelp?.open(trigger);
   }
 
@@ -220,8 +220,9 @@
     document.getElementById('map-help-toggle')?.focus({ preventScroll: true });
   });
 
-  phoneTabs.onGateChange(function (/** @type {boolean} */ inGate) {
-    if (!inGate && controller.isOpen()) controller.close();
+  // These words are about the bar.
+  phoneTabs.onLeavePhone(function () {
+    if (controller.isOpen()) controller.close();
   });
 
   // A Show me hands over to a guide or a panel: the walkthrough waits for

@@ -444,7 +444,7 @@ describe('leaving', () => {
     await load();
     const upload = $('map-example-finish').querySelector('[data-example-upload]');
     window.pwaPhoneTabs = { select: vi.fn() };
-    window.pwaPhoneTabsCore = { inGate: () => true };
+    window.pwaPhoneTabsCore = { inGate: () => true, onPhone: () => true };
     upload.click();
     vi.advanceTimersByTime(1);
     expect(window.pwaPhoneTabs.select).toHaveBeenCalledWith('routes');

@@ -18,6 +18,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { clearSubjectNav, placeSubjectNav } from './_subject_nav.js';
+
 const KEY = 'snowdesk.phone-tabs.introduced';
 const SEEN = 'snowdesk.map.intro-seen';
 
@@ -51,7 +53,14 @@ async function load({ bar = 'installed', narrow = true, url = '/map/', prepare }
   document.body.innerHTML = MARKUP;
   document.documentElement.toggleAttribute('data-app-bar', bar !== null);
   if (bar) document.documentElement.setAttribute('data-app-bar', bar);
-  gate = { matches: narrow, addEventListener: (_type, fn) => { gate.changed = fn; } };
+  placeSubjectNav(narrow);
+  // The head script's own listener is the first.
+  const heard = [({ matches }) => placeSubjectNav(matches)];
+  gate = {
+    matches: narrow,
+    addEventListener: (_type, fn) => heard.push(fn),
+    changed: (event) => heard.forEach((fn) => fn(event)),
+  };
   window.matchMedia = vi.fn((query) => (query === '(max-width: 639.98px)'
     ? gate : { matches: false, addEventListener: vi.fn(), addListener: vi.fn() }));
   vi.resetModules();
@@ -106,8 +115,7 @@ afterEach(() => {
     'MapSheet', 'pwaMapOverlays', 'pwaPhoneTabs', 'pwaPhoneTabsCore', 'pwaPhoneGuide', 'pwaMapHelp',
     'pwaPhoneGuideCore', 'pwaMapIntroCore', 'pwaTelemetry', 'CloseWatcher', 'matchMedia',
   ]) delete window[key];
-  document.documentElement.removeAttribute('data-phone-tabs');
-  document.documentElement.removeAttribute('data-app-bar');
+  clearSubjectNav();
   document.documentElement.removeAttribute('data-map-tour-pending');
   delete document.readyState;
   window.history.replaceState(null, '', '/');

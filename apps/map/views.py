@@ -51,7 +51,7 @@ from apps.public.map_shared import (
     map_beyond_switzerland_contours_enabled,
     map_modes_enabled,
     offline_audit_context,
-    phone_tabs_enabled,
+    subject_tabs_enabled,
     trip_url_templates,
 )
 from apps.public.season_calendar import (
@@ -431,9 +431,9 @@ def map_page(request: HttpRequest) -> HttpResponse:
             "alert_list_url": alert_list_url(request),
             # SNOW-1394: the Conditions switch (SNOW-1586), behind its flag.
             "map_modes_enabled": modes_enabled,
-            # SNOW-1754: the phone's four subject panels, behind the flag
-            # that puts their bar on every page (base.html).
-            "phone_tabs_enabled": phone_tabs_enabled(request),
+            # SNOW-1754, SNOW-1774: the five subject panels, for a phone's
+            # bar or a wide screen's sidebar, behind either one's flag.
+            "subject_tabs_enabled": subject_tabs_enabled(request),
             # SNOW-1449: inside both flags the roundel tilts this map into
             # 3D; the view needs the modes as well. SNOW-1453: the one gate,
             # shared with /offline/'s elevation template. SNOW-1450: the

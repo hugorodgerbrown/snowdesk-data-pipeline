@@ -753,7 +753,7 @@ Optional context:
                 </li>
                 {# The phone's bar by subject hides the Conditions group, and    #}
                 {# with it the way to problem terrain's two choices.             #}
-                {% if terrain_msa_tile_url and map_modes_enabled and phone_tabs_enabled %}
+                {% if terrain_msa_tile_url and map_modes_enabled and subject_tabs_enabled %}
                     {% include "public/partials/_map_layers_options_row.html" with page="problem_terrain" label=layer_problem_terrain icon="slope" phone_gate="in" only %}
                 {% endif %}
                 {# "Highlight problem terrain" (SNOW-1769; "Sync with map        #}
@@ -1966,7 +1966,7 @@ Optional context:
     {# map tour's steps carry none of them, and a chapter with no steps is #}
     {# not drawn.                                                          #}
     <ol id="map-help-chapters" hidden>
-        {% if phone_tabs_enabled %}
+        {% if subject_tabs_enabled %}
             <li data-chapter="panels">{% trans "Panels" %}</li>
             <li data-chapter="controls">{% trans "On the map" %}</li>
         {% endif %}
@@ -2131,7 +2131,7 @@ Optional context:
             </p>
         </li>
     </ul>
-    {% if phone_tabs_enabled %}
+    {% if subject_tabs_enabled %}
         {# SNOW-1771: with the phone's bar by subject, map_help.js walks     #}
         {# these instead (pwaPhoneTabsCore.inGate()): how to use the menus,   #}
         {# one control and one line a step. Steps 2 to 4 carry "show-panel", #}

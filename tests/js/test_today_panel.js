@@ -505,7 +505,7 @@ describe('the alert dot', () => {
 
 describe("in the phone's bar by subject (SNOW-1751)", () => {
   beforeEach(() => {
-    window.pwaPhoneTabsCore = { inGate: () => true };
+    window.pwaPhoneTabsCore = { inGate: () => true, onPhone: () => true };
     window.pwaPhoneTabs = { openToday: vi.fn() };
   });
 

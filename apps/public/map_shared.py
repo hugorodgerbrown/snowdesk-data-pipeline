@@ -10,6 +10,8 @@ The answers the map and an apps/public page must give identically:
 - ``phone_tabs_enabled`` — whether a request's pages carry the phone's bar
   by subject (SNOW-1754). base.html reads it too, through the
   ``{% phone_tabs_on %}`` tag, since the bar is on every page.
+- ``desktop_tabs_enabled`` and ``subject_tabs_enabled`` — whether the map has
+  the sidebar, and whether it renders the panels at all (SNOW-1774).
 - ``phone_tabs_in_browser`` — whether phone browsers get that bar too, and
   not the installed app alone (SNOW-1768).
 - ``map_3d_view_enabled`` — whether a request gets the map's 3D view: the
@@ -113,6 +115,39 @@ def phone_tabs_in_browser(request: HttpRequest) -> bool:
     return phone_tabs_enabled(request) and bool(
         waffle.flag_is_active(request, "phone_tabs_browser")
     )
+
+
+def desktop_tabs_enabled(request: HttpRequest) -> bool:
+    """Whether the map gets the sidebar on a tablet or a desktop (SNOW-1774).
+
+    Behind the ``desktop_tabs`` waffle flag, on its own: it does not ask
+    ``phone_tabs``. The sidebar is the phone's bar by subject, laid out as a
+    column by ``src/css/main.css`` from 640px.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        True when ``/map/`` carries the sidebar for this reader.
+
+    """
+    return bool(waffle.flag_is_active(request, "desktop_tabs"))
+
+
+def subject_tabs_enabled(request: HttpRequest) -> bool:
+    """Whether the map renders the five subject panels, for any screen.
+
+    One set of panels serves a phone's bar and a desktop's sidebar; which of
+    the two is in use is the screen's to say (``<html data-subject-nav>``).
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        True when either flag gives this reader the panels.
+
+    """
+    return phone_tabs_enabled(request) or desktop_tabs_enabled(request)
 
 
 # Where ``map_3d_view_enabled`` keeps its answer on the request: /map/ asks

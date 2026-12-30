@@ -46,6 +46,11 @@
       "superusers": true
     },
     {
+      "name": "desktop_tabs",
+      "note": "Gives /map/ a sidebar on screens 640px and wider (SNOW-1774; apps/public/map_shared.py desktop_tabs_enabled): the phone's five subjects and their panels, laid out by CSS as a column in place of the header, with the date at the top of the map. Sets data-side-nav on the map's <html>. Works with or without phone_tabs, which is the same bar on phones. Off, tablets and desktops keep the header, the Saved rail, the Conditions switch and the sun. Superusers until the tours and help describe it (SNOW-1775); then everyone.",
+      "superusers": true
+    },
+    {
       "name": "map_3d",
       "note": "Gates /map/'s 3D view (SNOW-1449; apps/public/map_shared.py map_3d_view_enabled): MapLibre terrain on the swisstopo winter map, tilted by the 3D roundel or opened by ?view=3d. On for everyone, signed in or not, since the launch (15 Nov 2026); kept as a kill switch. A route share's 3D grant (SNOW-1469) still opens 3D for anyone while its sharer is inside the flag. Outside the flag /map/ ignores ?view=3d and opens flat. The old /map/3d/ page is a redirect to it since SNOW-1450.",
       "superusers": true,

@@ -537,6 +537,9 @@
   // SNOW-1195: so do the day steps either side of it, (SNOW-1366) the
   // Today panel's sun, which took the place of the bell, and (SNOW-1586)
   // the Conditions switch after them.
+  //
+  // SNOW-1774: beside the sidebar the top row is the date's at every width,
+  // above the panel whose day it sets, so there it never moves back.
   const cluster = document.getElementById('map-utility-cluster');
   if (cluster && typeof window.matchMedia === 'function') {
     const phone = window.matchMedia('(max-width: 639.98px)');
@@ -552,7 +555,7 @@
     ].filter(Boolean);
     const homes = moved.map((el) => ({ el, parent: el.parentNode, next: el.nextSibling }));
     const place = () => {
-      if (phone.matches) {
+      if (phone.matches || document.documentElement.hasAttribute('data-side-nav')) {
         cluster.prepend(...moved);
         return;
       }

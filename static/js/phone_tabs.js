@@ -27,10 +27,13 @@
  *     in the tab's panel is on; the hidden words "layers on" say it to a
  *     screen reader. Read from the panel's template, so a tab is right
  *     before its panel has ever opened, and a switch the page does not
- *     render is not counted. Saved has no switches, so is never blue.
- *   - OUTSIDE THE GATE the bar is not drawn (phone_tabs_core.js). A phone
- *     turned on its side leaves it, and an open subject panel closes: there
- *     is no tab left to close it with.
+ *     render is not counted. Saved's is its places on the map.
+ *   - ON A WIDE SCREEN the bar is the map's sidebar (SNOW-1774): the same
+ *     tabs and panels, placed by CSS. Nothing here asks which it is but the
+ *     Back button's listener, which is a phone's.
+ *   - OUTSIDE THE GATE neither is drawn (phone_tabs_core.js). A phone
+ *     turned on its side with no sidebar leaves it, and an open subject
+ *     panel closes: there is no tab left to close it with.
  *   - LINKS. `?tab=` opens that panel once and is taken off the URL.
  *     `?panel=today|saved|help`, the older bar's links, which alerts still
  *     carry, work as they did, at any width. Other `?panel=` values are
@@ -245,8 +248,10 @@
   }
 
   /**
-   * Listen for Back while a panel is open, and only then. A browser with no
-   * CloseWatcher keeps the Back button it has.
+   * Listen for Back while a panel is open on a phone, and only then. A
+   * browser with no CloseWatcher keeps the Back button it has. Not beside
+   * the sidebar: a desktop's Escape would reach the watcher first, and close
+   * the panel under a menu that wanted it.
    *
    * @param {boolean} open
    * @returns {void}
@@ -434,7 +439,7 @@
   function paint() {
     const open = openTab();
     if (!open) covered = null;
-    watchBack(!!open && phoneTabs.inGate());
+    watchBack(!!open && phoneTabs.onPhone());
     phoneTabs.TABS.forEach(function (/** @type {PhoneTab} */ tab) {
       const button = bar.querySelector('[data-app-tab="' + tab + '"]');
       if (!button) return;

@@ -2,10 +2,12 @@
 name: phones-get-one-bar-by-subject
 description: Phone bar by subject (Avalanche, Weather, Terrain, Routes, Saved), phone_tabs, phone_tabs_browser, data-app-bar, ?tab=
 status: current
-last-reviewed: 2026-12-28
+last-reviewed: 2026-12-30
 ---
 
 # Phones get one bar, by subject
+
+> Amended by [one-navigation-laid-out-by-css](one-navigation-laid-out-by-css.md) (SNOW-1774, `desktop_tabs`): on the map from 640px the same bar and panels are a sidebar. The gate is `<html data-subject-nav>`, so "inside the gate" below means wherever the panels are in use, and what is about the bar itself asks `onPhone()`. This reverses "tablets and desktops are unchanged" and "Every screen at once" under Rejected.
 
 **Decision.** Behind the `phone_tabs` flag, the installed app on a phone
 (the gate of

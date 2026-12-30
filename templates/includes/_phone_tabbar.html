@@ -8,6 +8,10 @@ drawn where that one is: the installed app on a phone, by the same block in
 src/css/main.css, and a phone browser too with phone_tabs_browser (SNOW-1768;
 docs/decisions/phones-get-one-bar-by-subject.md).
 
+FROM 640px, ON THE MAP, it is the sidebar's list (SNOW-1774, behind the
+desktop_tabs flag): the same element, stood on end by src/css/main.css in
+the header that carries it (includes/nav.html).
+
 There is no Map tab. The map never leaves, and a tab opens a panel over it.
 
 ON THE MAP the tabs are buttons that static/js/phone_tabs.js drives. Two
@@ -15,8 +19,8 @@ marks, independent of each other:
 
   - the short black bar, `aria-expanded`: this tab's panel is open;
   - blue strokes, `data-layers-on`: a switch in this tab's panel is on. The
-    words "layers on" say the same to a screen reader. Never on Saved,
-    which holds no switch.
+    words "layers on" say the same to a screen reader. On Saved,
+    that is its places on the map.
 
 A red dot on Avalanche is an unread alert (SNOW-1751), mirrored from the
 sun roundel's, which this bar hides. The panel is where an alert opens.
@@ -43,6 +47,7 @@ Parameters (passed via {% include … with … %}):
 {% trans "Saved" as tab_saved %}
 <div
     role="navigation"
+    id="phone-tabbar"
     class="app-tabbar{% if preview %} app-tabbar--preview{% endif %} border-t border-border bg-card"
     aria-label='{% trans "App" %}'
     data-app-tabbar

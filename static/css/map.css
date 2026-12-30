@@ -1144,6 +1144,15 @@
     .basemap-menu {
         width: 340px;
     }
+
+    /* A panel's "Display settings" stands where the panel stood (SNOW-1774);
+       map_basemap_picker.js measures its top. */
+    .basemap-menu[data-from-panel] {
+        position: fixed;
+        left: calc(var(--side-nav-w, 0px) + var(--map-edge-gap));
+        right: auto;
+        width: 25rem;
+    }
 }
 
 /* SNOW-904 removed `.basemap-menu-caption` (SNOW-505's "browsed areas
@@ -2046,6 +2055,11 @@ html[data-route-drawing] #map-slopes-notice {
    `#map-date-row >` stops matching the moment the control is moved, so it
    shows up in its new place with nothing more to undo. Same breakpoint as
    map_calendar.js's `phone` query. */
+/* The same beside the sidebar, whose top row is the date's too (SNOW-1774). */
+:root[data-side-nav] #map-date-row > :is(#map-calendar-toggle, #map-today-control, .map-day-step) {
+    display: none;
+}
+
 @media (max-width: 639.98px) {
     #map-date-row > #map-calendar-toggle,
     #map-date-row > #map-today-control,
@@ -6982,16 +6996,6 @@ body.map-framing #map-legend {
         width: 100%;
     }
 
-    .map-utility-cluster > .map-date-control,
-    .map-utility-cluster > .map-today-control,
-    .map-utility-cluster > .map-day-step {
-        height: var(--map-control-lg);
-    }
-
-    .map-utility-cluster > .map-day-step {
-        width: 34px;
-    }
-
     /* The Today sun takes the top row's height, as the date control does. */
     .map-utility-cluster > .map-today-panel-toggle {
         width: var(--map-control-lg);
@@ -7005,14 +7009,28 @@ body.map-framing #map-legend {
         max-height: min(320px, 50dvh);
     }
 
-    /* The calendar drops down from the row, as search's results do, rather
-       than rising from the bottom-left corner it left. */
-    .map-utility-cluster > .map-calendar {
-        top: calc(var(--map-control-lg) + 8px);
-        left: 0;
-        bottom: auto;
-        max-height: min(420px, calc(100dvh - 120px));
-    }
+}
+
+/* The date in the top row, wherever map_calendar.js has put it there: on a
+   phone, and beside the sidebar at any width (SNOW-1774). Outside the phone
+   query, since the row is the same row. */
+.map-utility-cluster > .map-date-control,
+.map-utility-cluster > .map-today-control,
+.map-utility-cluster > .map-day-step {
+    height: var(--map-control-lg);
+}
+
+.map-utility-cluster > .map-day-step {
+    width: 34px;
+}
+
+/* The calendar drops down from the row, as search's results do, rather
+   than rising from the bottom-left corner it left. */
+.map-utility-cluster > .map-calendar {
+    top: calc(var(--map-control-lg) + 8px);
+    left: 0;
+    bottom: auto;
+    max-height: min(420px, calc(100dvh - 120px));
 }
 
 @media (max-width: 639.98px) and (prefers-reduced-motion: reduce) {
@@ -7331,15 +7349,51 @@ body.map-framing #map-legend {
      "One sheet design on a phone", SNOW-1507, "The Today card", above,
      and SNOW-1517), which the bottom inset lifts above the bar.
    Nothing here applies to a phone without the bar, or to a wider screen. */
-@media not all and (max-width: 639.98px) {
-    /* A row or button for the bar by subject alone (SNOW-1756). */
-    :root [data-phone-gate="in"] {
+/* WHAT THE FIVE PANELS REPLACE, ON ANY SCREEN (SNOW-1774). <html
+   data-subject-nav> says the panels are in use now, on a phone with the bar
+   by subject or beside the sidebar (base.html's head script). No width is
+   written here: what a panel does instead is the same on both. */
+:root:not([data-subject-nav]) [data-phone-gate="in"],
+:root[data-subject-nav] [data-phone-gate="out"] {
+    display: none;
+}
+
+/* The Saved rail and the sun: the Saved and Avalanche tabs open what they
+   opened. Conditions: Avalanche and Weather carry the day's layers
+   (SNOW-1754); map_mode.js keeps it on meanwhile. */
+:root[data-subject-nav] #map-saved-rail,
+:root[data-subject-nav] #map-today-panel-toggle,
+:root[data-subject-nav] #map-conditions-switch,
+:root[data-subject-nav] [data-map-conditions-group] {
+    display: none;
+}
+
+/* Saved opens on five named rows, so a list has a way back to them in place
+   of the icon tabs, with its + across from it (SNOW-1752). */
+:root[data-subject-nav] [data-saved-tab-row] > :has(> [data-saved-tabs]) {
+    display: none;
+}
+
+:root[data-subject-nav] [data-saved-tab-row] > :last-child {
+    margin-left: auto;
+}
+
+/* What is about the bar and not the panels: a phone's own rows of the "?"
+   menu, until the tours describe the sidebar too (SNOW-1775). */
+:root:not([data-subject-nav]) [data-phone-gate="phone"] {
+    display: none;
+}
+
+@media (min-width: 640px) {
+    [data-phone-gate="phone"] {
         display: none;
     }
 }
 
-:root:not([data-app-bar]) [data-phone-gate="in"] {
-    display: none;
+@media (max-width: 639.98px) {
+    :root[data-subject-nav] [data-phone-gate="not-phone"] {
+        display: none;
+    }
 }
 
 @media (max-width: 639.98px) {
@@ -7356,29 +7410,6 @@ body.map-framing #map-legend {
     :root:not([data-phone-tabs]):where([data-app-bar]) #map-help-toggle,
     :root:not([data-phone-tabs]):where([data-app-bar]) #map-legend-toggle {
         display: none;
-    }
-
-    /* The bar by subject has no Conditions: Avalanche and Weather carry the
-       day's layers (SNOW-1754). Hidden here, not left out of the page, which
-       a tablet is served too; map_mode.js keeps Conditions on meanwhile. */
-    :root[data-phone-tabs]:where([data-app-bar]) #map-conditions-switch,
-    :root[data-phone-tabs]:where([data-app-bar]) [data-map-conditions-group] {
-        display: none;
-    }
-
-    /* What the bar by subject has another way to say or do (SNOW-1756). */
-    :root[data-phone-tabs]:where([data-app-bar]) [data-phone-gate="out"] {
-        display: none;
-    }
-
-    /* Saved opens on five named rows there, so a list has a way back to
-       them in place of the icon tabs, with its + across from it (SNOW-1752). */
-    :root[data-phone-tabs]:where([data-app-bar]) [data-saved-tab-row] > :has(> [data-saved-tabs]) {
-        display: none;
-    }
-
-    :root[data-phone-tabs]:where([data-app-bar]) [data-saved-tab-row] > :last-child {
-        margin-left: auto;
     }
 
     /* No chevron was drawn here, so the column stands on the baseline. */
@@ -7645,4 +7676,77 @@ html[data-full-map] #map {
     background: var(--color-text-1);
     border: 2px solid var(--color-card);
     box-shadow: 0 1px 3px color-mix(in srgb, var(--color-text-1) 35%, transparent);
+}
+
+/* —— The map beside the sidebar (SNOW-1774) ———————————————————————————
+   From 640px with <html data-side-nav>, the header and the bar by subject
+   are a column down the left (src/css/main.css, "The sidebar"), and #map
+   starts after it. The map's own half, and only what differs from a desktop
+   without it:
+
+   - THE TOP ROW is the date, then search. The date is first because the pill
+     is as wide as the region's name, and would push it about.
+   - Panels, object sheets and the route card hang from that row at one left
+     edge: there is no Saved rail to stand beside.
+   - A panel or a Saved list covers an open route's card and its leader, and
+     closing it uncovers them. The line on the map stays.
+   - No footer, so the map's foot clears the home indicator itself. */
+@media (min-width: 640px) {
+    :root[data-side-nav] {
+        /* For what is fixed to the screen; #map takes it back, below. */
+        --map-edge-inset-left: calc(var(--side-nav-w) + var(--map-edge-gap));
+    }
+
+    :root[data-side-nav] #map {
+        --map-edge-inset-left: var(--map-edge-gap);
+        --map-bottom-row-offset: var(--map-edge-inset-bottom);
+        --route-column-width: min(400px, calc(100% - 2 * var(--map-edge-gap)));
+    }
+
+    /* Clear of the full map button, in the same row. */
+    :root[data-side-nav] .map-utility-cluster {
+        max-width: calc(100% - var(--map-edge-inset-left) - var(--map-edge-inset-right) - var(--map-control-lg) - 8px);
+    }
+
+    :root[data-side-nav] .map-utility-cluster > :is(.map-date-control, .map-today-control, .map-day-step) {
+        flex: 0 0 auto;
+    }
+
+    /* The controls that join end to end keep no gap between them. */
+    :root[data-side-nav] .map-utility-pill--search {
+        flex: 0 1 auto;
+        min-width: var(--map-control-lg);
+    }
+
+    /* As wide as its results, so the two share an edge under the date. */
+    :root[data-side-nav] .map-utility-pill--search[data-state="expanded"] {
+        width: 320px;
+    }
+
+    :root[data-side-nav] .search-results {
+        left: auto;
+        right: 0;
+    }
+
+    :root[data-side-nav] .route-rail {
+        left: var(--map-edge-inset-left);
+    }
+
+    :root[data-side-nav]:has(:is([id^='subject-'][id$='-sheet'], #favourite-sheet, #route-sheet, #trips-sheet, #report-sheet, #map-downloads-sheet):not([hidden])) :is(#route-rail, .route-leader) {
+        visibility: hidden;
+    }
+
+    :root[data-side-nav]:has(:is(#favourite-sheet, #route-sheet, #trips-sheet, #report-sheet, #map-downloads-sheet):not([hidden])) .map-legend > :is(#map-legend-card, #map-zoom-flyout) {
+        translate: calc(25rem + 8px) 0;
+    }
+
+    /* The sidebar's Help presses it. */
+    :root[data-side-nav] #map-help-toggle {
+        display: none;
+    }
+
+    /* The banners share the row's right end with the full map button. */
+    :root[data-side-nav] :is(#map-3d-notice, #offline-basemap-banner, #offmap-banner, #locate-failed-banner) {
+        top: calc(12px + var(--map-control-lg) + 8px);
+    }
 }

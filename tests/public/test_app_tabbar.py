@@ -33,6 +33,7 @@ Covers:
     place: five tabs in order, buttons on the map and links to
     /map/?tab=… elsewhere, ``<html data-phone-tabs>``, and what the gate
     then hides and gives back. Its panels are in tests/map/test_map_page.py.
+  - Behind ``desktop_tabs`` (SNOW-1774), the same bar as the map's sidebar.
 """
 
 from __future__ import annotations
@@ -750,14 +751,12 @@ class TestTheGate:
         assert "50dvh" not in gated
 
     def test_the_icon_tabs_go_only_where_saved_has_rows(self) -> None:
-        """SNOW-1752: a phone browser, a tablet and a desktop keep them."""
+        """SNOW-1752: they stay wherever the five panels are not in use."""
         rule = re.compile(
             r"([^{}]*:has\(> \[data-saved-tabs\]\)[^{}]*)\{\s*display: none;"
         )
-        assert len(rule.findall(self.map_css)) == 1
-        gated = rule.findall(_gated_blocks(self.map_css))
-        assert len(gated) == 1
-        assert ":root[data-phone-tabs] [data-saved-tab-row]" in gated[0]
+        (selector,) = rule.findall(self.map_css)
+        assert ":root[data-subject-nav] [data-saved-tab-row]" in selector
 
     def _phone_blocks(self) -> list[str]:
         """Return the body of every phone-width block in map.css."""
@@ -925,6 +924,10 @@ class TestTheGate:
             block = re.sub(r"/\*.*?\*/", "", block, flags=re.S)
             for selectors in re.findall(r"([^{}]+)\{", block):
                 for selector in selectors.split(","):
+                    # The map's bar by subject with only its sidebar's flag on
+                    # is nobody's bar at this width (SNOW-1774).
+                    if ":root:not([data-phone-tabs]) [data-phone-tabbar]" in selector:
+                        continue
                     assert ":where([data-app-bar" in selector, selector
 
     def test_what_goes_with_the_app_alone_stays_in_a_browser(self) -> None:
@@ -941,6 +944,8 @@ class TestTheGate:
             rest = css
             for block in _gated_source(css):
                 rest = rest.replace(block, "")
+            # The sidebar replaces the same things (SNOW-1774).
+            rest = re.sub(r":root\[data-(?:subject|side)-nav\][^{},]*", "", rest)
             for selector in (
                 'body > footer[data-testid="site-footer"]',
                 "#map-today-panel-toggle,",
@@ -1014,8 +1019,8 @@ class TestTheBarBySubject:
         assert order == [("button", tab) for tab in PHONE_TABS]
         assert "data-phone-tabbar-on-map" in bar
         assert bar.count('aria-expanded="false"') == 5
-        # The hidden words behind the blue strokes: every tab but Saved.
-        assert bar.count("data-app-tab-layers-on") == 4
+        # The hidden words behind the blue strokes.
+        assert bar.count("data-app-tab-layers-on") == 5
         # The alert dot, off until phone_tabs.js finds one (SNOW-1751).
         (dot,) = re.findall(r"<span[^>]*data-app-tab-dot[^>]*>", bar)
         assert "hidden" in dot
@@ -1048,10 +1053,11 @@ class TestTheBarBySubject:
 
 
 class TestTheGateBySubject:
-    """What the gate hides and gives back under ``data-phone-tabs``."""
+    """What the bar by subject hides and gives back."""
 
     main = _gated_blocks(Path(settings.BASE_DIR, "src/css/main.css").read_text())
-    map_css = _gated_blocks(Path(settings.BASE_DIR, "static/css/map.css").read_text())
+    map_source = Path(settings.BASE_DIR, "static/css/map.css").read_text()
+    map_css = _gated_blocks(map_source)
 
     def _hidden(self, css: str) -> set[str]:
         """Return every selector the gate sets to ``display: none``."""
@@ -1086,33 +1092,146 @@ class TestTheGateBySubject:
         assert "#map-saved-rail" in hidden
         assert "#map-today-panel-toggle" in hidden
 
-    def test_conditions_goes_only_with_the_flag(self) -> None:
-        hidden = self._hidden(self.map_css)
-        for control in ("#map-conditions-switch", "[data-map-conditions-group]"):
-            assert f":root[data-phone-tabs] {control}" in hidden
-            assert control not in hidden
+    def test_what_the_panels_replace_goes_on_any_screen(self) -> None:
+        """SNOW-1774: keyed on ``data-subject-nav``, with no width beside it."""
+        start = self.map_source.index("/* WHAT THE FIVE PANELS REPLACE")
+        block = self.map_source[start : self.map_source.index("@media", start)]
+        hidden = self._hidden(block)
+        for control in (
+            "#map-saved-rail",
+            "#map-today-panel-toggle",
+            "#map-conditions-switch",
+            "[data-map-conditions-group]",
+        ):
+            assert f":root[data-subject-nav] {control}" in hidden
 
     def test_a_row_for_one_side_of_the_gate_is_hidden_on_the_other(self) -> None:
-        """SNOW-1756: ``data-phone-gate`` "in" and "out"."""
-        assert ':root[data-phone-tabs] [data-phone-gate="out"]' in self._hidden(
-            self.map_css
-        )
-        css = Path(settings.BASE_DIR, "static/css/map.css").read_text()
-        negated = "@media not all and " + GATE.removeprefix("@media ")
-        rule = re.search(re.escape(negated) + r" \{(.*?)\n\}", css, re.S)
-        assert rule
-        assert re.search(r'\[data-phone-gate="in"\] \{\s*display: none;', rule.group(1))
-        assert re.search(
-            r'^:root:not\(\[data-app-bar\]\) \[data-phone-gate="in"\] \{'
-            r"\s*display: none;",
-            css,
-            re.M,
-        )
+        """``data-phone-gate``: "in"/"out" the panels, "phone"/"not-phone"."""
+        hidden = self._hidden(self.map_source)
+        assert ':root:not([data-subject-nav]) [data-phone-gate="in"]' in hidden
+        assert ':root[data-subject-nav] [data-phone-gate="out"]' in hidden
+        assert ':root:not([data-subject-nav]) [data-phone-gate="phone"]' in hidden
+        for query, value in (
+            ("(min-width: 640px)", '[data-phone-gate="phone"]'),
+            (
+                "(max-width: 639.98px)",
+                ':root[data-subject-nav] [data-phone-gate="not-phone"]',
+            ),
+        ):
+            assert re.search(
+                re.escape(f"@media {query} {{\n    {value} {{") + r"\s*display: none;",
+                self.map_source,
+            ), value
 
     def test_the_script_and_the_stylesheets_share_one_gate(self) -> None:
         core = Path(settings.BASE_DIR, "static/js/phone_tabs_core.js").read_text()
         assert f"const GATE = '{GATE.removeprefix('@media ')}';" in core
         assert "const BAR_ATTR = 'data-app-bar';" in core
+
+
+@pytest.mark.django_db
+class TestTheSidebar:
+    """SNOW-1774: the same bar on the map from 640px, behind ``desktop_tabs``."""
+
+    def _get(self, client: Client, name: str, *, phone: bool, desktop: bool) -> str:
+        """Return a page with the two flags set."""
+        with (
+            override_flag("phone_tabs", active=phone),
+            override_flag("desktop_tabs", active=desktop),
+        ):
+            return client.get(reverse(f"public:{name}")).content.decode()
+
+    @pytest.mark.parametrize("phone", [False, True])
+    @pytest.mark.parametrize("desktop", [False, True])
+    def test_only_the_map_has_it_and_no_page_has_two(
+        self, client: Client, phone: bool, desktop: bool
+    ) -> None:
+        for name in ("map", "help"):
+            content = self._get(client, name, phone=phone, desktop=desktop)
+            sidebar = desktop and name == "map"
+            opener = re.search(r"<html\b[^>]*>", content)
+            assert opener
+            assert ('data-side-nav="names"' in opener.group(0)) is sidebar, name
+            assert ("data-phone-tabs" in opener.group(0)) is phone, name
+            bars = content.count('data-testid="phone-tabbar"')
+            assert bars == int(phone or sidebar), name
+            # The first bar is the installed app's wherever phone_tabs is off.
+            assert content.count('data-testid="app-tabbar"') == int(not phone), name
+            for control in ("side-nav-toggle", "side-nav-help"):
+                assert content.count(f' id="{control}"') == int(sidebar), name
+
+    @pytest.mark.parametrize(
+        ("phone", "desktop"), [(False, True), (True, False), (True, True)]
+    )
+    def test_either_flag_renders_each_panel_once(
+        self, client: Client, phone: bool, desktop: bool
+    ) -> None:
+        content = self._get(client, "map", phone=phone, desktop=desktop)
+        for tab in PHONE_TABS:
+            assert content.count(f'<template id="subject-{tab}-sheet-template"') == 1
+
+    def test_neither_flag_renders_none(self, client: Client) -> None:
+        content = self._get(client, "map", phone=False, desktop=False)
+        assert "subject-avalanche-sheet" not in content
+
+    def test_a_panel_covers_an_open_routes_card(self, client: Client) -> None:
+        """Every subject panel and Saved list, by the id it has in the page."""
+        client.force_login(UserFactory.create())
+        content = self._get(client, "map", phone=True, desktop=True)
+        css = Path(settings.BASE_DIR, "static/css/map.css").read_text()
+        rule = re.search(
+            r":root\[data-side-nav\]:has\(:is\((.*?)\):not\(\[hidden\]\)\) "
+            r":is\(#route-rail, \.route-leader\) \{\s*visibility: hidden;",
+            css,
+        )
+        assert rule
+        subjects, *lists = rule.group(1).split(", ")
+        assert subjects == "[id^='subject-'][id$='-sheet']"
+        for tab in PHONE_TABS:
+            assert f' id="subject-{tab}-sheet"' in content
+        for sheet in lists:
+            assert f' id="{sheet.removeprefix("#")}"' in content, sheet
+
+    def test_full_map_hides_the_sidebar_and_its_width(self) -> None:
+        css = Path(settings.BASE_DIR, "src/css/main.css").read_text()
+        full = r":root\[data-side-nav\]\[data-full-map\]"
+        assert re.search(full + r" \{\s*--side-nav-w: 0px;", css)
+        assert re.search(
+            full
+            + r" \.site-nav > div > :not\(#nav-controls\),\s*"
+            + full
+            + r" #nav-controls > :not\(\.map-header-controls\) \{\s*display: none",
+            css,
+        )
+
+    def test_the_markup_runs_in_the_order_the_sidebar_shows(
+        self, client: Client
+    ) -> None:
+        content = self._get(client, "map", phone=True, desktop=True)
+        start = content.index('class="site-nav')
+        order = [
+            content.index(mark, start)
+            for mark in (
+                'data-testid="nav-wordmark-words"',
+                'id="side-nav-toggle"',
+                'data-app-tab="avalanche"',
+                'data-app-tab="saved"',
+                'id="side-nav-help"',
+                'id="nav-sign-in"',
+                "</nav>",
+            )
+        ]
+        assert order == sorted(order)
+
+    def test_the_folded_state_is_restored_before_the_first_paint(
+        self, client: Client
+    ) -> None:
+        content = self._get(client, "map", phone=True, desktop=True)
+        assert "snowdesk.side_nav" in content[: content.index("<body")]
+
+    def test_the_tag_without_a_request_says_no(self) -> None:
+        source = "{% load app_tabbar %}{% desktop_tabs_on as on %}{{ on }}"
+        assert Template(source).render(Context()) == "False"
 
 
 @pytest.mark.django_db

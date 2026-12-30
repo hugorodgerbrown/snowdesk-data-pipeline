@@ -852,7 +852,7 @@ describe("an upload from the phone's Routes panel (SNOW-1753)", () => {
     document.addEventListener('snowdesk:scrub-to', onScrub);
     vi.stubGlobal('formatDateWeekday', (day) => `<${day}>`);
     vi.stubGlobal('readTodayDateParam', () => '2026-12-27');
-    window.pwaPhoneTabsCore = { inGate: () => true };
+    window.pwaPhoneTabsCore = { inGate: () => true, onPhone: () => true };
     window.pwaYourSeasonLayer = { show: vi.fn(() => moves.push('layer')) };
     window.pwaMapFocus = { point: vi.fn(), bounds: vi.fn(() => moves.push('camera')) };
   });
@@ -902,7 +902,7 @@ describe("an upload from the phone's Routes panel (SNOW-1753)", () => {
   });
 
   it('leaves the day and the words alone without the bar', async () => {
-    window.pwaPhoneTabsCore = { inGate: () => false };
+    window.pwaPhoneTabsCore = { inGate: () => false, onPhone: () => false };
     answer(TRIP);
     btn.click();
     choose(gpxFile());

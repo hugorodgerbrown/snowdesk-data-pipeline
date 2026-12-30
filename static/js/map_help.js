@@ -247,7 +247,7 @@
    * @returns {Element}
    */
   const activeList = () => (
-    phoneStepsList && self.pwaPhoneTabsCore?.inGate() ? phoneStepsList : stepsList
+    phoneStepsList && self.pwaPhoneTabsCore?.onPhone() ? phoneStepsList : stepsList
   );
 
   /**
@@ -858,8 +858,8 @@
 
   // SNOW-1771: the phone's walkthrough is about the bar; turned or widened
   // out of it, the bar and the panel are gone, so the tour goes too.
-  self.pwaPhoneTabsCore?.onGateChange?.((inGate) => {
-    if (!inGate && phoneTour && isOpen()) close(false);
+  self.pwaPhoneTabsCore?.onLeavePhone?.(() => {
+    if (phoneTour && isOpen()) close(false);
   });
 
   // SNOW-1117: help mode's tour button (map_help_mode.js) asks for the tour

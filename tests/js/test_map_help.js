@@ -442,7 +442,7 @@ function fakePhoneTabs() {
  */
 async function loadPhone(inGate) {
   vi.resetModules();
-  window.pwaPhoneTabsCore = { inGate: () => inGate };
+  window.pwaPhoneTabsCore = { inGate: () => inGate, onPhone: () => inGate };
   await import('../../static/js/map_overlay_exclusivity.js');
   await import('../../static/js/overlays.js');
   await import('../../static/js/map_help.js');
@@ -627,7 +627,7 @@ const PANEL_SIDES = `
  * Load the walkthrough with the real sheet controller on the Avalanche
  * panel, and a bar whose select() opens and closes it as phone_tabs.js does.
  *
- * @returns {Promise<{tabs: object, controller: object, gateChanged: (inGate: boolean) => void}>}
+ * @returns {Promise<{tabs: object, controller: object, leavePhone: () => void}>}
  */
 async function loadPhoneWithSheet() {
   buildPhoneFixture();
@@ -638,8 +638,8 @@ async function loadPhoneWithSheet() {
   sheet.setAttribute('data-detents', 'peek,half,full');
   sheet.setAttribute('data-detent-initial', 'half');
   vi.resetModules();
-  const gateListeners = [];
-  window.pwaPhoneTabsCore = { inGate: () => true, onGateChange: (fn) => gateListeners.push(fn) };
+  const leaveListeners = [];
+  window.pwaPhoneTabsCore = { inGate: () => true, onPhone: () => true, onLeavePhone: (fn) => leaveListeners.push(fn) };
   for (const name of [
     'overlays', 'sheet_detents_core', 'map_overlay_exclusivity', 'map_sheet', 'panel_help',
     'phone_guide_core', 'map_help',
@@ -660,7 +660,7 @@ async function loadPhoneWithSheet() {
     rest: vi.fn(),
   };
   window.pwaPhoneTabs = tabs;
-  return { tabs, controller, gateChanged: (inGate) => gateListeners.forEach((fn) => fn(inGate)) };
+  return { tabs, controller, leavePhone: () => leaveListeners.forEach((fn) => fn()) };
 }
 
 const panelOpen = () => !document.getElementById('subject-avalanche-sheet').hidden;
@@ -745,11 +745,11 @@ describe('the phone\'s walkthrough with the real panel (SNOW-1771)', () => {
     expect(tooltipTitle()).toBe('Five panels');
   });
 
-  it('closes when the screen leaves the gate', async () => {
-    const { gateChanged } = await loadPhoneWithSheet();
+  it('closes when the screen stops being a phone\'s', async () => {
+    const { leavePhone } = await loadPhoneWithSheet();
     window.pwaMapHelp.open('menu');
     next();
-    gateChanged(false);
+    leavePhone();
     expect(overlayHidden()).toBe(true);
     expect(panelOpen()).toBe(false);
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();

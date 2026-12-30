@@ -17,6 +17,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { clearSubjectNav, placeSubjectNav } from './_subject_nav.js';
+
 const TURN = '<button data-panel-turn aria-label="How this panel works">?</button>';
 const CLOSE = '<button data-action="dismiss">×</button>';
 
@@ -102,6 +104,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/map/');
   document.documentElement.setAttribute('data-phone-tabs', '');
   document.documentElement.setAttribute('data-app-bar', 'installed');
+  placeSubjectNav(true);
   document.body.innerHTML = MARKUP;
 });
 
@@ -111,8 +114,7 @@ afterEach(() => {
     'MapSheet', 'pwaMapOverlays', 'pwaPhoneTabs', 'pwaPhoneTabsCore', 'pwaPanelHelp',
     'pwaRegionSheet', 'CloseWatcher', 'matchMedia',
   ]) delete window[key];
-  document.documentElement.removeAttribute('data-phone-tabs');
-  document.documentElement.removeAttribute('data-app-bar');
+  clearSubjectNav();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });

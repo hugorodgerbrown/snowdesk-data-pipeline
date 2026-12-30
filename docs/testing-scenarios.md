@@ -1475,6 +1475,31 @@ browser has its own first visit (P14j).
 | 11 | On a device that had the first bar and has seen the pictures, open the app | The walkthrough, once |
 | 12 | In airplane mode, open the walkthrough and the card from **?** | They are there |
 
+### Scenario P14k: The map's sidebar (SNOW-1774, behind `desktop_tabs`)
+
+> The markup and flags are asserted in
+> [tests/public/test_app_tabbar.py](../tests/public/test_app_tabbar.py), the
+> panels in [tests/js/test_phone_tabs.js](../tests/js/test_phone_tabs.js), the
+> fold and Help in [tests/js/test_side_nav.js](../tests/js/test_side_nav.js).
+> How it stands on a real screen is manual.
+
+**Goal**: Verify the five subjects work beside the map on a tablet and a
+desktop as they do on a phone.
+
+**Preconditions**: `desktop_tabs` on for you.
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | Open `/map/` in a window 1024px wide or more | A column on the left: the wordmark, Avalanche, Weather, Terrain, Routes, Saved, then Help, the network and your account. The date and search are at the top left of the map, the timeline at its foot. No Saved rail, sun, Conditions switch or footer |
+| 2 | Tap a region, then each subject, then the last one again | Each panel takes the last one's place under the date; the region's sheet comes back and the map does not move |
+| 3 | In **Avalanche**, tap **Display settings**, then its back arrow | The settings stand where the panel stood; the arrow brings it back |
+| 4 | Press the chevron beside the wordmark, hover a subject, reload | 72px of icons; its name shows beside it, with "layers on" where it is blue; still folded after the reload |
+| 5 | Open a route, then **Terrain**, then **Terrain** again | The panel covers the route's card; the line stays on the map; the card comes back |
+| 6 | With a panel open, narrow the window under 640px and widen it again | The bar at the foot, or the roundels with the phone flags off; then the sidebar |
+| 7 | Press **Full map**, then again | The sidebar and every control go; both come back, folded or not as before |
+| 8 | Tab through the page from the top | Wordmark, chevron, the five subjects, Help, the header's menus, then the map's controls |
+| 9 | Turn a phone on its side | Icons only, every one reachable, scrolling if need be |
+
 ### Scenario P14j: The bar in a phone browser (SNOW-1768, behind `phone_tabs_browser`)
 
 > Manual, on a real phone: a desktop browser's phone view has no bars of its

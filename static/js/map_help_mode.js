@@ -675,7 +675,7 @@
   // SNOW-1230: the "?" menu's "Map tour". Not with the phone's bar by subject,
   // whose panels explain themselves (SNOW-1756).
   document.addEventListener('snowdesk:map-help-mode-requested', () => {
-    if (!self.pwaPhoneTabsCore?.inGate()) enter();
+    if (!self.pwaPhoneTabsCore?.onPhone()) enter();
   });
 
   // The tour opening (from anywhere) ends help mode: the two would talk
