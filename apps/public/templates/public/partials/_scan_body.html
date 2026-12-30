@@ -62,19 +62,28 @@ Context:
                     loading="lazy"
                 >
                 {% for badge in body.map_picture.badges %}
+                    {# Drawn as the map draws a weather station, at 80% (Hugo): centred on its point. #}
                     <span
-                        class="absolute flex -translate-x-1/2 -translate-y-[115%] items-center gap-0.5 rounded-pill bg-card py-0.5 pr-1.5 pl-0.5 text-chip font-semibold text-text-1 shadow-sm"
+                        class="map-weather-label absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
                         style="left: {{ badge.left }}%; top: {{ badge.top }}%"
                         data-testid="scan-map-badge"
                     >
-                        <img
-                            src="{% weather_icon_url badge.icon %}"
-                            alt=""
-                            class="size-5 {% weather_icon_class %}"
-                            width="20"
-                            height="20"
-                        >
-                        {{ badge.temp_max_c }}°
+                        <span class="flex items-end">
+                            <img
+                                src="{% weather_icon_url badge.icon %}"
+                                alt=""
+                                class="size-[27px] {% weather_icon_class %}"
+                                width="27"
+                                height="27"
+                            >
+                            <span class="map-weather-label__temp">&nbsp;{{ badge.temp_max_c }}°</span>
+                        </span>
+                        {% if badge.elevation_m %}
+                            <span class="map-weather-label__height flex items-baseline gap-1">
+                                {% include "includes/_icon_elevation_mark.html" with size=7 %}
+                                {{ badge.elevation_m }}&nbsp;m
+                            </span>
+                        {% endif %}
                     </span>
                 {% endfor %}
                 <span class="absolute right-1 bottom-1 rounded-sm bg-card/80 px-1 text-caption text-text-3"

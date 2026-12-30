@@ -11,7 +11,11 @@ apps.public.views.scan_local's fragment. A wordmark header and no footer:
 the page is a landing, and the map is where it leads.
 
 Context:
-  body        — the ScanBody for Verbier (apps/public/scan.py), or None.
+  body_html   — Verbier's body, already rendered and cached for ten minutes
+                (apps.public.views._cached_scan_body), or "" when Verbier is
+                missing.
+  body        — None: the partial's own "no place" state, when body_html is
+                empty.
   show_locate — True: the page offers "Show me local conditions".
   local_url   — the fragment's address (public:scan_local).
 {% endcomment %}
@@ -34,7 +38,11 @@ Context:
 {% block content %}
     <main class="relative mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-4 pb-8">
         <div id="scan-body" data-local-url="{{ local_url }}" aria-live="polite">
-            {% include "public/partials/_scan_body.html" %}
+            {% if body_html %}
+                {{ body_html }}
+            {% else %}
+                {% include "public/partials/_scan_body.html" %}
+            {% endif %}
         </div>
         <p class="mt-6 text-center text-caption text-text-3">{% trans "Terrain. Conditions. Tours." %}</p>
         <template id="scan-strings-template">

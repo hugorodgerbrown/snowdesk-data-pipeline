@@ -275,7 +275,7 @@ class TestMapBadges:
         row = SimpleNamespace(
             location_id=location.pk, temperature_2m_max=temp, weather_code=0
         )
-        return {"weather": row}
+        return {"weather": row, "elevation_m": 2177}
 
     def test_centre(self, django_assert_num_queries: Any) -> None:
         """The middle longitude is 50 %; Mercator puts 46.5° a little low."""
@@ -286,6 +286,7 @@ class TestMapBadges:
         assert 50.0 < float(badge["top"]) < 51.0
         assert badge["temp_max_c"] == 3
         assert badge["icon"].endswith(".svg")
+        assert badge["elevation_m"] == 2177
 
     def test_off_the_picture_or_no_row(self) -> None:
         """A point past the edge, with no row or no high gets no badge."""

@@ -14,11 +14,15 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from django.core.cache import cache
+from django.template.loader import render_to_string
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.bulletins.models import RegionDayRating
+from apps.design_system._component_fixtures import SCAN_BODY_VARIANTS
+from apps.public import views
 from apps.public.views import SCAN_STICKER_TARGET
 from apps.regions.models import Resort
 from tests.factories import (
@@ -98,6 +102,12 @@ def _local(client: Client, **params: Any) -> Any:
     return client.get(
         reverse("public:scan_local"), params, headers={"HX-Request": "true"}
     )
+
+
+@pytest.fixture(autouse=True)
+def _empty_cache() -> None:
+    """Start every test without a rendered body left by another."""
+    cache.clear()
 
 
 class TestScanPage:
@@ -186,6 +196,47 @@ class TestScanPage:
         )
         assert "verbier-map" in html
         assert "© swisstopo" in html
+
+    def test_body_is_built_once_then_read_back(
+        self, client: Client, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A second visit reads the rendered body back instead of rebuilding."""
+        _verbier()
+        calls: list[object] = []
+        real = views.build_resort_scan
+
+        def counting(*args: Any, **kwargs: Any) -> Any:
+            """Count builds, then build."""
+            calls.append(args)
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(views, "build_resort_scan", counting)
+
+        first, second = _page(client), _page(client)
+
+        assert len(calls) == 1
+        assert 'data-testid="scan-danger-tile"' in first
+        assert 'data-testid="scan-danger-tile"' in second
+
+    def test_a_new_release_rebuilds_the_body(
+        self, client: Client, settings: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The cached body is keyed on the release, so a deploy shows its own."""
+        _verbier()
+        calls: list[object] = []
+        real = views.build_resort_scan
+
+        def counting(*args: Any, **kwargs: Any) -> Any:
+            """Count builds, then build."""
+            calls.append(args)
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(views, "build_resort_scan", counting)
+        _page(client)
+        settings.RELEASE_VERSION = "next"
+        _page(client)
+
+        assert len(calls) == 2
 
     def test_contour_band(self, client: Client) -> None:
         """The header carries the contour band."""
@@ -350,3 +401,15 @@ class TestScanLocal:
         assert "Off the map" in html
         assert "Your location is outside the mapped regions." in html
         assert 'data-action="scan-locate"' in html
+
+
+def test_map_weather_is_drawn_as_the_map_draws_it() -> None:
+    """No boxed badge: the symbol, the temperature, the mark and the height."""
+    context = SCAN_BODY_VARIANTS[0]["context"]
+
+    html = render_to_string("public/partials/_scan_body.html", context)
+
+    assert html.count('data-testid="scan-map-badge"') == 3
+    assert "map-weather-label__height" in html
+    assert "1494&nbsp;m" in html
+    assert "rounded-pill bg-card" not in html

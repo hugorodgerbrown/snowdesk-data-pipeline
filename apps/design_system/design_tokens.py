@@ -603,6 +603,11 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         variants=(_PANEL_HEADER,),
     ),
     _icon(
+        "elevation_mark",
+        "Elevation — a peak and a shoulder before a height, as on the map's weather",
+        12,
+    ),
+    _icon(
         "ellipsis",
         "Overflow menu — three dots",
         17,
