@@ -870,9 +870,9 @@ class TestPhoneHomepageIsTheIntro:
         content = client.get("/").content.decode()
         assert "<title>Snowdesk · Terrain. Conditions. Tours.</title>" in content
         assert (
-            "Avalanche bulletins, weather forecasts, and route analysis for the Alps."
-            in content
-        )
+            "Know your line before you leave. Avalanche bulletins, weather forecasts, "
+            "and route analysis for the Alps. Create and share trip plans."
+        ) in content
 
     def test_no_new_query_but_the_weather_flag(self, client: Client) -> None:
         """The intro reads the cached example flags, and no popular resort."""
