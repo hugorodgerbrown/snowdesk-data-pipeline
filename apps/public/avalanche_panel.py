@@ -21,7 +21,7 @@ A region with no rating says why in words. Nothing here reads as safe.
 
 WHICH DAY. ``?d=`` is the map's day. Without it the server answers today and
 names it in ``HX-Trigger`` (``snowdesk:today-shown``), which is how an alert
-opens the panel: the date row then moves there, as for the Today card.
+opens the panel: the date row then moves there.
 
 It lives beside ``today_body`` and not in ``apps/map``, which may not import
 Today's builders (tests/map/test_boundary.py).

@@ -770,7 +770,7 @@ HOME_3D_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "Under the hero, for a reader who can open the map in 3D",
         "solo": True,
         "context": {
-            "map_3d_url": "/map/?mode=terrain&view=3d&at=7.748,46.012,10.9,72,197",
+            "map_3d_url": "/map/?view=3d&at=7.748,46.012,10.9,72,197",
         },
     },
 )
@@ -2282,14 +2282,14 @@ SHEET_HEADER_VARIANTS: tuple[dict[str, Any], ...] = (
     },
     {
         # SNOW-1518: a Saved sheet's header, the same on every screen: the
-        # star, "Saved" and × on one row, the five tabs and the + below.
-        "caption": "Saved sheet (star, Saved and ×; tabs and + below)",
+        # star, "Saved" and × on one row, the way back and the + below.
+        "caption": "Saved list (star, title and ×; + below)",
         "context": {
-            "title": "Saved",
+            "title": "Saved – Places",
             "icon_template": "includes/_icon_favourite.html",
             "close_action": "dismiss",
             "title_class": "text-lg font-semibold",
-            "lead_template": "includes/_saved_tabs.html",
+            "list_row": True,
             "actions_template": "includes/_saved_add_roundel.html",
             "saved_tab": "places",
             "cta_label": "Add a place",
@@ -2351,9 +2351,6 @@ SWITCH_VARIANTS: tuple[dict[str, Any], ...] = (
 SWITCH_TRACK_VARIANTS: tuple[dict[str, Any], ...] = (
     {"caption": "Off", "context": {}},
     {"caption": "On", "context": {"demo_checked": True}},
-    # SNOW-1586: the tick box the layers menu's Conditions group draws.
-    {"caption": "Tick, off", "context": {"tick": True}},
-    {"caption": "Tick, on", "context": {"tick": True, "demo_checked": True}},
 )
 
 
@@ -2379,28 +2376,6 @@ SEGMENTED_OPTION_VARIANTS: tuple[dict[str, Any], ...] = (
             "checked": True,
         },
     },
-    # SNOW-1479: an icon option, as the Saved tabs draw them — the label is
-    # visually hidden until the option is checked, and in the accessible
-    # name either way.
-    {
-        "caption": "Icon, unselected (label for screen readers only)",
-        "context": {
-            "name": "component-library-segmented-icon-off",
-            "value": "routes",
-            "label": "Routes",
-            "icon_template": "includes/_icon_route.html",
-        },
-    },
-    {
-        "caption": "Icon, selected (label shown)",
-        "context": {
-            "name": "component-library-segmented-icon-on",
-            "value": "places",
-            "label": "Places",
-            "icon_template": "includes/_icon_pin.html",
-            "checked": True,
-        },
-    },
     # SNOW-1497: a link option, as the Today page's Today · Tomorrow switch
     # draws them — a page per option, the selected one aria-current.
     {
@@ -2414,19 +2389,8 @@ SEGMENTED_OPTION_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
-# Saved tabs ------------------------------------------------------------------
-# SNOW-1479 (the Saved chips of SNOW-1476 before it): the Saved tab's Places /
-# Routes / Trips / Observations / Downloads icons, the selected one named.
-# Every reader sees all five since SNOW-1518.
-SAVED_TABS_VARIANTS: tuple[dict[str, Any], ...] = (
-    {"caption": "Places", "context": {"saved_tab": "places"}},
-    {"caption": "Trips", "context": {"saved_tab": "trips"}},
-    {"caption": "Downloads", "context": {"saved_tab": "downloads"}},
-)
-
-
 # Saved add roundel -----------------------------------------------------------
-# SNOW-1479: the + beside the Saved tabs, on every screen since SNOW-1481.
+# SNOW-1479: the + in a Saved list's header.
 SAVED_ADD_ROUNDEL_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "Places, Routes, Observations, Downloads — the panel's own add",
@@ -2650,8 +2614,8 @@ MAP_LINE_KEY_VARIANTS: tuple[dict[str, Any], ...] = (
 
 
 # Layers menu switch row (SNOW-1266; SNOW-1742) -------------------------------
-# One on/off row of the map's layers menu: an icon and switch at level one,
-# or a tick inside the Conditions group, with an optional second line.
+# One on/off row of the map's layers menu: an icon and a switch,
+# with an optional second line.
 MAP_LAYERS_SWITCH_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "Switch row — Routes, on",
@@ -2664,19 +2628,18 @@ MAP_LAYERS_SWITCH_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
         },
     },
     {
-        "caption": "Tick row with a hint — Your recordings, in Conditions",
+        "caption": "With a hint — Your recordings",
         "context": {
             "key": "your_season",
             "label": "Your recordings",
             "hint": "GPX recordings for the selected day",
             "icon": "route",
             "sync": True,
-            "tick": True,
             "checked": True,
         },
     },
     {
-        "caption": "Tick row, off — Observations",
+        "caption": "Off — Observations",
         "context": {
             "key": "community_reports",
             "label": "Observations",
@@ -5551,25 +5514,6 @@ MAP_ZOOM_CONTROL_VARIANTS: tuple[dict[str, Any], ...] = (
     _zoom_variant("At the maximum zoom (z18) — + disabled", 18),
     _zoom_variant("At the minimum zoom (z4) — − disabled", 4),
     _zoom_variant("DEBUG — with the camera zoom line", 12.47, debug=True),
-)
-
-# ── Map Saved rail (SNOW-1520) ──────────────────────────────────────────────
-# One roundel per Saved tab down the map's left side, or, on a viewport 600px
-# high or less, one star that opens them as a row. On /map/
-# static/js/saved_flyout.js sets the mode; here each variant does.
-MAP_SAVED_RAIL_VARIANTS: tuple[dict[str, Any], ...] = (
-    {
-        "caption": "Rail — the five where they fit, Places to Downloads",
-        "context": {"saved_rail_mode": "rail"},
-    },
-    {
-        "caption": "Flyout, folded — the star alone on a short viewport",
-        "context": {"saved_rail_mode": "flyout"},
-    },
-    {
-        "caption": "Flyout, open — the star inverted and the five as a row",
-        "context": {"saved_rail_mode": "flyout", "saved_rail_open": True},
-    },
 )
 
 # ── Map compass (SNOW-1449) ─────────────────────────────────────────────────

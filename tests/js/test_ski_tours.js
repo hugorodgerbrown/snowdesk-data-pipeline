@@ -405,55 +405,12 @@ describe('offline, from what a download saved (SNOW-1417)', () => {
   });
 });
 
-describe('a mode that holds the tours (SNOW-1421)', () => {
-  afterEach(() => {
-    delete window.pwaMapModeState;
-  });
-
-  it('fetches no tours while the mode holds both parts', async () => {
-    window.pwaMapModeState = { isSuppressed: () => true, hold: () => {} };
-    const map = await boot(lands);
-    window.pwaSkiRoutes.show();
-    map.flyTo({ center: [7.3, 46.0], zoom: 11 });
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(tourFetches).toBe(0);
-  });
-
-  it('fetches them once the mode lets them draw', async () => {
-    let held = true;
-    window.pwaMapModeState = { isSuppressed: () => held, hold: () => {} };
-    const map = await boot(lands);
-    window.pwaSkiRoutes.show();
-    map.flyTo({ center: [7.3, 46.0], zoom: 11 });
-    held = false;
-    document.dispatchEvent(new CustomEvent('snowdesk:overlay-visibility-changed'));
-    await settle();
-    expect(tourFetches).toBeGreaterThan(0);
-  });
-});
-
-describe('finding a tour with Conditions on (SNOW-1586)', () => {
-  afterEach(() => {
-    delete window.pwaMapMode;
-  });
-
-  /** A pwaMapMode stub with Conditions on, recording `set`. */
-  const modeStub = () => ({ isTerrain: () => false, set: vi.fn() });
-
-  it('switches nothing on "Find a route", and shows the tours', async () => {
-    window.pwaMapMode = modeStub();
+describe('finding a tour', () => {
+  it('shows the tours on "Find a route"', async () => {
     await boot(lands);
     document.body.insertAdjacentHTML('beforeend', '<button data-ski-tour-find>Find a route</button>');
     document.querySelector('[data-ski-tour-find]').click();
-    expect(window.pwaMapMode.set).not.toHaveBeenCalled();
     expect(window.pwaSkiRoutes.isShown()).toBe(true);
-  });
-
-  it('switches nothing on a summit pick', async () => {
-    window.pwaMapMode = modeStub();
-    await boot(lands);
-    window.pwaSkiTours.openSummit(SUMMIT);
-    expect(window.pwaMapMode.set).not.toHaveBeenCalled();
   });
 });
 

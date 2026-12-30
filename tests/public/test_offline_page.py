@@ -418,27 +418,17 @@ class TestElevationTiles:
     ) -> None:
         """The template the map's 3D toggle carries, on the toggle's own gate."""
         settings.MAP_3D_DEM_TILE_URL = "https://tiles.example/dem/{z}/{x}/{y}.webp"
-        # SNOW-1451: map_3d alone, without map_modes.
-        with (
-            override_flag("map_3d", active=True),
-            override_flag("map_modes", active=False),
-        ):
+        with override_flag("map_3d", active=True):
             html = (
                 _signed_in_client().get(reverse("public:offline_page")).content.decode()
             )
 
         assert 'data-dem-tile-url="https://tiles.example/dem/{z}/{x}/{y}.webp"' in html
 
-    @pytest.mark.parametrize(("map_3d", "map_modes"), [(False, True), (False, False)])
-    def test_it_renders_none_without_the_3d_view(
-        self, settings: Any, map_3d: bool, map_modes: bool
-    ) -> None:
+    def test_it_renders_none_without_the_3d_view(self, settings: Any) -> None:
         """Empty, as the map pins no elevation tiles without its 3D toggle."""
         settings.MAP_3D_DEM_TILE_URL = "https://tiles.example/dem/{z}/{x}/{y}.webp"
-        with (
-            override_flag("map_3d", active=map_3d),
-            override_flag("map_modes", active=map_modes),
-        ):
+        with override_flag("map_3d", active=False):
             html = (
                 _signed_in_client().get(reverse("public:offline_page")).content.decode()
             )

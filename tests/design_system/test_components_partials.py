@@ -542,142 +542,21 @@ class TestComponentLibraryWeatherIcons:
 
 
 # ---------------------------------------------------------------------------
-# SNOW-1479 — icon segmented options, the Saved tabs and their fixtures
+# The segmented option, the Saved sheet's header and their fixtures
 # ---------------------------------------------------------------------------
 
 
-class TestIconSegmentedOption:
-    """includes/_segmented_option.html with an ``icon_template``."""
+class TestSegmentedOption:
+    """includes/_segmented_option.html."""
 
-    def _render(self, checked: bool) -> str:
-        return render_to_string(
-            "includes/_segmented_option.html",
-            {
-                "name": "saved-tab",
-                "value": "routes",
-                "label": "Routes",
-                "icon_template": "includes/_icon_route.html",
-                "checked": checked,
-            },
-        )
-
-    def test_the_label_is_in_the_accessible_name_on_every_option(self) -> None:
-        """Inside the <label> that wraps the radio, so it names it, checked or not."""
-        for checked in (False, True):
-            html = self._render(checked)
-            assert html.index("<label") < html.index("Routes") < html.index("</label>")
-            assert '<span class="sr-only" data-segmented-label>' in html
-
-    def test_the_glyph_alone_is_drawn_checked_or_not(self) -> None:
-        """Hugo, 18 Nov 2026: the Saved title names the tab, not the tab."""
-        for checked in (False, True):
-            html = self._render(checked)
-            assert "not-sr-only" not in html
-            assert "<svg" in html
-            assert 'aria-hidden="true"' in html
-
-    def test_a_text_option_is_unchanged(self) -> None:
+    def test_an_option_is_its_text(self) -> None:
         html = render_to_string(
             "includes/_segmented_option.html",
             {"name": "theme", "value": "dark", "label": "Dark"},
         )
-        assert "sr-only group-has-checked" not in html
+        assert ">Dark<" in "".join(html.split())
+        assert "<svg" not in html
         assert 'class="cursor-pointer"' in html
-
-
-class TestSavedTabs:
-    """includes/_saved_tabs.html: five icon tabs, one checked (SNOW-1479, -1518)."""
-
-    def test_five_tabs_in_order_and_the_current_one_checked(self) -> None:
-        html = render_to_string(
-            "includes/_saved_tabs.html",
-            {"saved_tab": "trips"},
-        )
-        values = re.findall(r'name="saved-tab"\s+value="(\w+)"', html)
-        assert values == ["places", "routes", "trips", "observations", "downloads"]
-        checked = re.findall(r'value="(\w+)"\s+class="peer sr-only"\s+checked', html)
-        assert checked == ["trips"]
-        # SNOW-1481: drawn on every screen, not the installed app alone.
-        assert "app-only" not in html
-
-    def test_a_reader_who_is_not_signed_in_gets_all_five(self) -> None:
-        """SNOW-1518: Trips is offered signed out; its sheet asks them to sign in."""
-        html = render_to_string("includes/_saved_tabs.html", {"saved_tab": "places"})
-        values = re.findall(r'name="saved-tab"\s+value="(\w+)"', html)
-        assert values == ["places", "routes", "trips", "observations", "downloads"]
-
-    def test_downloads_wears_the_frame_glyph_and_can_be_checked(self) -> None:
-        html = render_to_string("includes/_saved_tabs.html", {"saved_tab": "downloads"})
-        checked = re.findall(r'value="(\w+)"\s+class="peer sr-only"\s+checked', html)
-        assert checked == ["downloads"]
-        option = html[html.index('value="downloads"') :]
-        assert "M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" in option
-        assert ">Downloads<" in option
-        assert "app-only" not in html
-
-    def test_each_tab_wears_its_content_types_one_icon(self) -> None:
-        """SNOW-1521: Places is the pin, Trips the two people.
-
-        Each option carries the partial its content type uses everywhere,
-        so the tab, the rail and the panel cannot disagree.
-        """
-        html = render_to_string("includes/_saved_tabs.html", {"saved_tab": "places"})
-        glyphs = {
-            "places": "includes/_icon_pin.html",
-            "routes": "includes/_icon_route.html",
-            "trips": "includes/_icon_trip.html",
-            "observations": "includes/_icon_observation.html",
-            "downloads": "includes/_icon_downloads.html",
-        }
-        for value, partial in glyphs.items():
-            option = html[html.index(f'value="{value}"') :]
-            option = option[: option.index("</label>")]
-            body = render_to_string(partial).split(">", 1)[1].strip()[:60]
-            assert body in option, value
-        places = html[html.index('value="places"') :]
-        assert "6.5 6.5 0 1 0-13 0" in places[: places.index("</label>")]
-        trips = html[html.index('value="trips"') :]
-        assert 'd="M2.5 20a6.5 6.5 0 0 1 13 0"' in trips[: trips.index("</label>")]
-
-
-class TestTheSavedRailSharesTheTabs:
-    """SNOW-1520: the rail and the tabs loop over one list, in one order."""
-
-    @staticmethod
-    def _rail(context: dict[str, object]) -> str:
-        return render_to_string("public/partials/_map_saved_rail.html", context)
-
-    def test_the_rail_offers_what_the_tabs_offer_in_their_order(self) -> None:
-        """All five, for everyone (SNOW-1518)."""
-        context: dict[str, object] = {"saved_tab": "places"}
-        tabs = re.findall(
-            r'name="saved-tab"\s+value="(\w+)"',
-            render_to_string("includes/_saved_tabs.html", context),
-        )
-        rail = re.findall(r'data-saved-choice="(\w+)"', self._rail(context))
-        assert (
-            rail == tabs == ["places", "routes", "trips", "observations", "downloads"]
-        )
-
-    def test_each_roundel_wears_its_tab_glyph(self) -> None:
-        """The icon partial is the tab's, so the two cannot drift."""
-        from apps.public.templatetags.components import saved_choices
-
-        html = self._rail({})
-        for choice in saved_choices():
-            glyph = render_to_string(choice["icon_template"], {"size": 18}).strip()
-            start = html.index(f'data-saved-choice="{choice["value"]}"')
-            assert glyph.split(">", 1)[1][:60] in html[start:], choice["value"]
-
-    def test_the_library_render_takes_a_mode(self) -> None:
-        folded = self._rail({"saved_rail_mode": "flyout"})
-        assert 'data-saved-mode="flyout"' in folded
-        assert "data-saved-open" not in folded
-        out = self._rail({"saved_rail_mode": "flyout", "saved_rail_open": True})
-        assert "data-saved-open" in out
-        star = out[out.index('id="map-saved-star"') :].split(">", 1)[0]
-        assert 'aria-expanded="true"' in star
-        assert 'data-saved-mode="rail"' in self._rail({})
 
 
 class TestOneSheetDesign:
@@ -691,14 +570,13 @@ class TestOneSheetDesign:
                 "icon_template": "includes/_icon_favourite.html",
                 "close_action": "dismiss",
                 "title_class": "text-lg font-semibold",
-                "lead_template": "includes/_saved_tabs.html",
+                "list_row": True,
                 "actions_template": "includes/_saved_add_roundel.html",
-                "saved_tab": "places",
                 "cta_label": "Add a favourite",
             },
         )
 
-    def test_the_saved_header_is_star_title_and_close_over_tabs_and_plus(
+    def test_the_saved_header_is_star_title_and_close_over_back_and_plus(
         self,
     ) -> None:
         """SNOW-1518: one layout on every width, at the other panels' sizes."""
@@ -717,15 +595,13 @@ class TestOneSheetDesign:
         close = html.index('data-action="dismiss"')
         row = html.index("data-saved-tab-row")
         assert box.start() < title.start() < close < row
-        assert row < html.index("data-saved-tabs")
-        assert html.index("data-saved-tabs") < html.index(
-            'data-testid="saved-add-roundel"'
-        )
+        assert row < html.index('data-testid="saved-add-roundel"')
+        assert "data-saved-tabs" not in html
         assert "app-hidden" not in html
         assert "data-sheet-handle" not in html
 
     def test_a_plain_header_is_unchanged(self) -> None:
-        """No lead_template: the one row of icon, title and × as before."""
+        """No list_row: the one row of icon, title and × as before."""
         html = render_to_string(
             "includes/_sheet_header.html",
             {"title": "Report", "close_action": "dismiss"},
@@ -802,11 +678,6 @@ class TestOneSheetDesign:
         )
         assert 'aria-label="Close"' in plain
 
-    def test_the_tabs_carry_no_trim_of_their_own(self) -> None:
-        """The header gives the tabs' cell the -12px trim from sm."""
-        html = render_to_string("includes/_saved_tabs.html", {"saved_tab": "places"})
-        assert '<fieldset class="min-w-0 flex-1" data-saved-tabs>' in html
-
 
 @pytest.mark.django_db
 class TestSnow1479Fixtures:
@@ -815,8 +686,6 @@ class TestSnow1479Fixtures:
     @pytest.mark.parametrize(
         "slug",
         [
-            "saved-tabs",
-            "map-saved-rail",
             "saved-add-roundel",
             "route-add-menu",
             "trip-route-picker",
@@ -925,10 +794,10 @@ class TestSavedTitle:
 
     def test_each_tab_is_named_after_saved(self) -> None:
         """Hugo, 18 Nov 2026: "Saved – Places", one per tab in tab order."""
-        from apps.public.templatetags.components import saved_choices, saved_title
+        from apps.public.templatetags.components import saved_title
 
-        for choice in saved_choices():
-            assert saved_title(choice["value"]) == f"Saved – {choice['label']}"
+        for label in ("Places", "Routes", "Trips", "Observations", "Downloads"):
+            assert saved_title(label.lower()) == f"Saved – {label}"
 
     def test_an_unknown_tab_is_plain_saved(self) -> None:
         from apps.public.templatetags.components import saved_title

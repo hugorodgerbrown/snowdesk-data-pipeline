@@ -30,12 +30,6 @@
       "everyone": true
     },
     {
-      "name": "map_modes",
-      "note": "Gates the map's Conditions / Terrain toggle (SNOW-1394): the toggle in the date row, each mode's suppression of the other's layers and its matching /help/ section. On for everyone, signed in or not, since the launch (15 Nov 2026); kept as a kill switch. Off, the map has its date row as before and a stored or linked mode is ignored.",
-      "superusers": true,
-      "everyone": true
-    },
-    {
       "name": "map_3d",
       "note": "Gates /map/'s 3D view (SNOW-1449; apps/public/map_shared.py map_3d_view_enabled): MapLibre terrain on the swisstopo winter map, tilted by the 3D roundel or opened by ?view=3d. On for everyone, signed in or not, since the launch (15 Nov 2026); kept as a kill switch. A route share's 3D grant (SNOW-1469) still opens 3D for anyone while its sharer is inside the flag. Outside the flag /map/ ignores ?view=3d and opens flat. The old /map/3d/ page is a redirect to it since SNOW-1450.",
       "superusers": true,

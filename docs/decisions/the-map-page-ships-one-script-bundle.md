@@ -67,8 +67,8 @@ one.
   today. Each member's `//# sourceMappingURL=` line is stripped, since it
   would point at the wrong offsets. A step that uploads maps would change
   this.
-- **Scripts that guard themselves load for everyone.** The route-draw six,
-  `today_panel.js`, `map_mode.js` and `terrain_filter_sheet.js` were behind
+- **Scripts that guard themselves load for everyone.** The route-draw six
+  and `terrain_filter_sheet.js` were behind
   a template condition. Each returns early when its markup or core is
   absent, so they joined the bundles unconditionally rather than splitting
   a bundle per condition. Scripts that stay behind a condition

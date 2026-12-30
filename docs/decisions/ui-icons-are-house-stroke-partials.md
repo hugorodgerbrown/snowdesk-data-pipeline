@@ -29,7 +29,7 @@ outline, so a roundel glyph reads the same on either ground when an open
 panel inverts it.
 
 **One icon per content type** (SNOW-1521). Each kind of content has one
-icon, and every surface that shows that kind uses it: the Saved rail's
+icon, and every surface that shows that kind uses it: the Saved lists'
 roundels, Saved's tabs, sheet headers and tiles, search rows, menus and
 Help. Before it a saved place, a region and a search result swapped icons
 from surface to surface, Trips had none of its own and Downloads drew an
@@ -44,7 +44,7 @@ arrow in some places and a frame in others.
 | Observations | binoculars | `_icon_observation.html` |
 | Downloads | frame | `_icon_downloads.html` |
 
-The rail and the tabs read the table from one place, the `saved_choices`
+The rail and the tabs, until SNOW-1779 removed them, read the table from one place, the `saved_choices`
 tag (`apps/public/templatetags/components.py`). The star stays on the save
 toggles, which put a thing into Saved. A download control carries the frame
 in its idle state; its busy, refresh and error glyphs are state marks, not

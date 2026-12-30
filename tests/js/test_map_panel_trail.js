@@ -21,7 +21,6 @@ document.body.innerHTML = `
   <div id="region-sheet" hidden></div>
   <div id="place-sheet" hidden></div>
   <div id="weather-sheet" hidden></div>
-  <div id="today-sheet"></div>
   <div id="subject-weather-sheet"></div>
   <div id="subject-avalanche-sheet"></div>
   <div id="subject-routes-sheet"></div>
@@ -130,17 +129,6 @@ describe('a place row', () => {
     document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: {} }));
   });
 
-  it('follows a region row in the Today panel (SNOW-1366)', () => {
-    const today = /** @type {HTMLElement} */ (document.getElementById('today-sheet'));
-    today.innerHTML = REGION_ROW;
-    const asked = listen('snowdesk:region-open');
-    const ev = click(today.querySelector('[data-panel-open]'));
-    expect(ev.defaultPrevented).toBe(true);
-    expect(asked).toHaveBeenCalledTimes(1);
-    expect(asked.mock.calls[0][0].detail.region_id).toBe('CH-4115');
-    today.innerHTML = '';
-  });
-
   it('leaves a modified click to the link, for a new tab', () => {
     show(place, 'resort:veysonnaz', 'Veysonnaz', REGION_ROW);
     const asked = listen('snowdesk:region-open');
@@ -201,13 +189,11 @@ describe("the phone's Saved routes row (SNOW-1753)", () => {
     saved.setAttribute('hidden', '');
     delete window.pwaSavedPanel;
     delete window.pwaPhoneTabs;
-    delete window.pwaPhoneTabsCore;
   });
 
   it('opens the list, whose pill opens the Routes panel again', async () => {
     window.pwaSavedPanel = { openAt: vi.fn() };
     window.pwaPhoneTabs = { select: vi.fn(), openTab: () => null };
-    window.pwaPhoneTabsCore = { inGate: () => true, onPhone: () => true };
     routes.innerHTML = `<div data-panel-key="routes-panel:now" data-panel-label="Routes">
       <button type="button" data-panel-open="saved-routes" data-panel-id="list">Saved routes</button></div>`;
     click(routes.querySelector('[data-panel-open]'));
@@ -220,13 +206,6 @@ describe("the phone's Saved routes row (SNOW-1753)", () => {
     expect(saved.querySelector('[data-panel-back-name]').textContent).toBe('Routes');
     click(saved.querySelector('[data-panel-back]'));
     expect(window.pwaPhoneTabs.select).toHaveBeenCalledWith('routes', { back: true });
-  });
-
-  it('puts no pill on a list opened from Saved', async () => {
-    saved.innerHTML = '<div data-panel-key="saved-routes:list" data-panel-label="Saved routes"></div>';
-    saved.removeAttribute('hidden');
-    await settle();
-    expect(saved.querySelector('[data-panel-back]')).toBeNull();
   });
 });
 
@@ -243,7 +222,6 @@ describe("Saved's five rows (SNOW-1752)", () => {
   beforeEach(() => {
     window.pwaSavedPanel = { openAt: vi.fn() };
     window.pwaPhoneTabs = { openSaved: vi.fn() };
-    window.pwaPhoneTabsCore = { inGate: () => true, onPhone: () => true };
   });
 
   afterEach(async () => {
@@ -253,7 +231,6 @@ describe("Saved's five rows (SNOW-1752)", () => {
     await settle();
     delete window.pwaSavedPanel;
     delete window.pwaPhoneTabs;
-    delete window.pwaPhoneTabsCore;
   });
 
   it.each(['places', 'routes', 'trips', 'observations', 'downloads'])('open %s', (choice) => {
@@ -272,12 +249,6 @@ describe("Saved's five rows (SNOW-1752)", () => {
     expect(window.pwaPhoneTabs.openSaved).toHaveBeenCalledOnce();
   });
 
-  it('are not offered where there is no bar', async () => {
-    window.pwaPhoneTabsCore = { inGate: () => false, onPhone: () => false };
-    await showTrips();
-    expect(trips.querySelector('[data-panel-back]')).toBeNull();
-  });
-
   it.each([
     ['Saved', () => {}],
     ['Routes', () => {
@@ -285,20 +256,10 @@ describe("Saved's five rows (SNOW-1752)", () => {
         <button data-panel-open="saved-trips" data-panel-id="list"></button></div>`;
       click(rows.querySelector('[data-panel-open]'));
     }],
-  ])('take the pill to %s away while the phone is on its side, and give it back', async (name, arrive) => {
-    let inGate = true;
-    window.pwaPhoneTabsCore = { inGate: () => inGate, onPhone: () => inGate };
-    const turn = (upright) => {
-      inGate = upright;
-      document.dispatchEvent(new CustomEvent('snowdesk:phone-tabs-gate'));
-    };
+  ])('put the pill to %s on a list, wherever it was opened from', async (name, arrive) => {
     const pill = () => trips.querySelector('[data-panel-back-name]')?.textContent;
     arrive();
     await showTrips();
-    expect(pill()).toBe(name);
-    turn(false);
-    expect(pill()).toBeUndefined();
-    turn(true);
     expect(pill()).toBe(name);
   });
 });
@@ -354,22 +315,6 @@ describe('a panel opening', () => {
 });
 
 describe('the back pill', () => {
-  it('leads back to the Today card, on the map day as it stands (SNOW-1507)', async () => {
-    const today = /** @type {HTMLElement} */ (document.getElementById('today-sheet'));
-    today.innerHTML = `<div data-panel-key="today:2026-11-02" data-panel-label="Today">${REGION_ROW}</div>`;
-    window.pwaTodayPanel = { open: vi.fn(), close: vi.fn(), isOpen: () => false };
-    click(today.querySelector('[data-panel-open]'));
-    today.innerHTML = '';
-    show(region, 'region:CH-4115', 'Martigny-Verbier');
-    await settle();
-    const pill = region.querySelector('[data-panel-back]');
-    expect(pill.querySelector('[data-panel-back-name]').textContent).toBe('Today');
-    click(pill);
-    expect(window.pwaTodayPanel.open).toHaveBeenCalledTimes(1);
-    expect(window.pwaTodayPanel.open).toHaveBeenCalledWith({ followMap: true });
-    delete window.pwaTodayPanel;
-  });
-
   it.each([
     ['Weather', 'opens', null, 1],
     ['Weather', 'leaves open', 'weather', 0],
@@ -382,7 +327,6 @@ describe('the back pill', () => {
       <a href="/resorts/verbier/" data-panel-open="resort" data-panel-id="verbier"
          data-resort-slug="verbier">Verbier</a></div>`;
     window.pwaPhoneTabs = { openTab: () => tab, select: vi.fn() };
-    window.pwaPhoneTabsCore = { inGate: () => true, onPhone: () => true };
     const asked = listen('snowdesk:resort-open');
     click(panel.querySelector('[data-panel-open]'));
     expect(asked.mock.calls[0][0].detail.slug).toBe('verbier');
@@ -394,7 +338,6 @@ describe('the back pill', () => {
     click(pill);
     expect(window.pwaPhoneTabs.select.mock.calls).toEqual(Array(selects).fill([name, { back: true }]));
     delete window.pwaPhoneTabs;
-    delete window.pwaPhoneTabsCore;
   });
 
   it('names the panel the reader came from, at the top of the new one', async () => {

@@ -306,9 +306,9 @@ differ in side (below).
 | Kind | Opened by | On a phone | Detents | Closed by | Today |
 |---|---|---|---|---|---|
 | **Object sheet** | Tapping a thing on the map | Full width, slides up from the foot, covers the map controls at half and full | `peek,half,full`, narrowed by content | Its ×, a drag below peek | Region, route, place (resort, saved pin), weather |
-| **Roundel panel** | A map-control roundel | The phone card at the foot, over the roundel column (SNOW-1486, SNOW-1517) | None; Saved `half,full` as a card | On a phone its × (Escape and a tap outside also work where the panel has them); on a desktop also a second tap on the roundel that opened it; Saved also a drag down from half | Saved (Places, Routes, Trips, Observations, Downloads; the frame roundel opens Saved › Downloads since SNOW-1518), Layers, Map key, Help, terrain filter |
+| **Roundel panel** | A map-control roundel | The phone card at the foot, over the roundel column (SNOW-1486, SNOW-1517) | None | On a phone its × (Escape and a tap outside also work where the panel has them); on a desktop also a second tap on the roundel that opened it | Layers, Map key, Help |
 | **Form panel** | An action that starts a task | Docked at the foot; in a Saved sheet, the card as tall as the form (`data-sheet-fit`) | None; a Saved card's handle is inert | Submit, cancel, or the shared dismissals (×, Escape, a tap outside, another overlay opening); never a drag | Report, New pin, rename favourite, sign in |
-| **Tab panel** | A tab of the installed phone app's bar (SNOW-1476) | The phone card, above the bar (SNOW-1486) | Saved `half,full` | Its tab (a toggle), the Map tab, another tab, its × | Saved (Places, Routes, Trips, Observations, Downloads); Help opens the "?" menu, the same card |
+| **Tab panel** | One of the five subjects' tabs: the bar on a phone, the sidebar from 640px (SNOW-1754, SNOW-1774) | The phone card, above the bar (SNOW-1486) | `half,full` | Its tab (a toggle), another tab, its ×, a drag down from half | Avalanche, Weather, Terrain, Routes, Saved and Saved's five lists |
 
 **Object sheet.** The reader asked "what is this?" about a place on the
 ground, so the sheet answers in stages and gives the ground back: peek is a
@@ -330,10 +330,8 @@ close a panel that had them; at Saved's peek the roundels stay tappable.
 **Every roundel panel opens on one header** (SNOW-1523):
 `includes/_sheet_header.html` with the glyph of the roundel that opened it
 (`icon_template`), the panel's name and ×, at every width and in one icon
-size, title size and × position: Help, Layers, Map key, Today and the
-new-observation form; Saved draws its tabs there instead. (Layers'
-Conditions | Terrain tabs sat on the row under it until SNOW-1586.) Today keeps its re-tap, because its sun sits in the date row, not the
-column. That is a choice, not a gap (Hugo, 17 Oct 2026,
+size, title size and × position: Help, Layers, Map key and the
+new-observation form. That is a choice, not a gap (Hugo, 17 Oct 2026,
 SNOW-1106): a panel stopped short of the column was built and shown, and
 the full-width list was judged worth the extra tap; revisit only if
 readers complain. A list has no one-line summary to peek with either. This
@@ -357,11 +355,9 @@ come with it: a surface opens beside its trigger; one object sheet at a
 time, at every width (the route panel shares the column); on a desktop a
 side panel covers the roundels under it and moves nothing (8 Nov 2026); and a sheet takes focus without drawing a ring round itself.
 
-**One exception to the first rule: Saved docks left (SNOW-1481).** The star
-roundel is on the right, but Saved, the reader's own lists, opens in the
-left column under search, where the installed app's Saved sits on a phone
-(Hugo's call). On a phone it is the one sheet card (below).
-Why: [`docs/decisions/saved-is-one-panel-on-every-screen.md`](decisions/saved-is-one-panel-on-every-screen.md).
+**The subjects' panels open on the left, beside the sidebar (SNOW-1774)**, and
+Saved's lists in the same place. On a phone each is the one sheet card (below).
+Why: [`docs/decisions/one-navigation-laid-out-by-css.md`](decisions/one-navigation-laid-out-by-css.md).
 
 **One sheet design on a phone (SNOW-1486).** Below 640px, in the app and a
 phone browser, every map sheet is one card (every sheet since
@@ -383,46 +379,24 @@ content, never past the date row; a task's handle does not drag. Why:
 Why, and the option declined:
 [`docs/decisions/a-panel-opens-beside-what-opened-it.md`](decisions/a-panel-opens-beside-what-opened-it.md).
 
-**Tab panel.** Only in the installed app on a phone, where the bar
-replaces the roundels that would otherwise open these lists; elsewhere the
-Saved rail's roundels open the same Saved panel as a roundel panel
-(SNOW-1481; one roundel per tab since SNOW-1520). The tab stays
-in charge, as a roundel does: its tab closes it and another tab swaps it.
+**Tab panel.** The five subjects and Saved's lists, opened by a tab: the bar
+at a phone's foot, the sidebar from 640px (SNOW-1754, SNOW-1774). The tab stays
+in charge: its tab closes it and another tab swaps it.
 A Saved tab switch keeps the card where it is, at the same height, and
 replaces only its content (Hugo, 8 Nov 2026; the height since SNOW-1486).
 Object sheets still open over the map above the bar.
 
 A Saved panel's header is the star and **Saved** with the ×, at the icon
-and title size every panel header uses, then five icon tabs
-(`includes/_saved_tabs.html` — Places, Routes, Trips, Observations,
-Downloads; only the selected one shows its name) and a + roundel
-(`includes/_saved_add_roundel.html`) right beside them on the row below
-(SNOW-1479; one layout on every screen since SNOW-1518, which retired the
-phone's **Saved items** and the desktop's untitled row). Every reader sees
-all five tabs; a list a visitor cannot have asks them to sign in. The
-sheet's subtitle and section label are hidden, as is the foot's add button
-the + replaces (Downloads keeps its foot: the budget meter since 19 Nov
-2026, when Sync all left it); the × shows on every screen. Each tab's + does that list's add:
-Places drops a pin, Routes opens the Find / Create / Upload menu, Trips
+and title size every panel header uses. One of its lists has the list's name
+beside it, and under it a way back to Saved's five rows and a + roundel
+(`includes/_saved_add_roundel.html`, SNOW-1752). Each list's + does that
+list's add: Places drops a pin, Routes opens the Find / Create / Upload menu, Trips
 opens a menu of the reader's routes to plan a trip from, Observations
 starts a report, and Downloads frames a custom area, with a "…" (Copy
 report) beside it.
 
-**The Saved rail (SNOW-1520).** Off the app, each Saved tab has its own
-roundel in a column down the map's left (`public/partials/_map_saved_rail.html`,
-component library `map-saved-rail`): Places, Routes, Trips, Observations,
-Downloads, top to bottom in the tabs' order, from the one `saved_choices`
-list the tabs loop over, each wearing its tab's glyph. The five are one
-glass capsule, the right-hand column's own size, hairlines and tokens, and
-the roundel for the tab on show inverts. On a desktop the rail hangs under
-search and the Saved card docks beside it; on a phone it hangs under the
-date and the card covers it. On a viewport 600px high or less the five fold
-behind one star (the **Saved flyout**), which opens them as a horizontal
-row in the same order, beside search from 640px wide; a choice, the star
-or a tap outside folds it
-([why](decisions/a-short-viewport-folds-saved-into-a-flyout.md)).
 Why:
-[`docs/decisions/the-installed-phone-app-has-a-tab-bar.md`](decisions/the-installed-phone-app-has-a-tab-bar.md).
+[`docs/decisions/phones-get-one-bar-by-subject.md`](decisions/phones-get-one-bar-by-subject.md).
 
 A new map panel picks its kind from the "Opened by" column before anything
 else. When a row in a roundel panel leads to one thing on the map, that

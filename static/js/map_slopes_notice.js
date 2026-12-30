@@ -154,9 +154,8 @@
     return open.some((name) => name !== OVERLAY_NAME);
   };
 
-  /** Whether a tour, help mode or a walkthrough is running. */
+  /** Whether a tour or a walkthrough is running. */
   const tourRunning = () => {
-    if (document.documentElement.hasAttribute('data-map-help-mode')) return true;
     return TOUR_IDS.some((id) => {
       const el = document.getElementById(id);
       return Boolean(el && !el.hidden);
@@ -207,10 +206,6 @@
       input: {
         zoom: MAP.getZoom(),
         slopesOn: !!(window.pwaBulletinTerrain && window.pwaBulletinTerrain.isEnabled()),
-        // SNOW-1586: behind map_modes (where window.pwaMapMode exists) the
-        // slopes draw over Steep terrain, so Steep terrain hides nothing.
-        filterOn: !window.pwaMapMode
-          && !!(window.pwaTerrainFilter && window.pwaTerrainFilter.isEnabled()),
         country: props.country || null,
         sheetOpen: sheetOpen(),
         overlayOpen: overlayOpen(),

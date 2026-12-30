@@ -2,13 +2,12 @@
  * tests/js/test_map_help_menu.js — Vitest unit tests for
  * static/js/map_help_menu.js (SNOW-1230).
  *
- * The "?" roundel opens a small menu now: show the welcome again, turn help
- * mode on, test 3D on this device (SNOW-1456), or go to the help pages. help mode hands the roundel's press to
- * this module as 'snowdesk:map-help-menu-requested'; these cases dispatch
- * that event directly and pin what each item asks for. SNOW-1486: on a
- * phone its header's × closes it, and so does a drag down on its handle
- * past the distance a Saved sheet closes at; a short one springs back.
- * SNOW-1771: with the phone's bar its Walkthrough opens map_help.js's tour.
+ * The "?" roundel opens a small menu: the welcome again, the walkthrough,
+ * the controls, test 3D on this device (SNOW-1456), or the help pages.
+ * SNOW-1486: on a phone its header's × closes it, and so does a drag down on
+ * its handle past the distance a Saved sheet closes at; a short one springs
+ * back.
+ * SNOW-1771: its Walkthrough opens map_help.js's tour.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,7 +25,6 @@ function buildFixture() {
       <button type="button" data-help-menu="welcome">Where to start</button>
       <button type="button" data-help-menu="tour">Walkthrough</button>
       <button type="button" data-help-menu="controls">Controls on the map</button>
-      <button type="button" data-help-menu="help-mode">Map tour</button>
       <button type="button" data-help-menu="test-3d">Test 3D on this device</button>
       <button type="button" data-help-menu="relief-tuning">Tune the relief</button>
       <button type="button" data-help-menu="layer-tuning">Tune the overlays</button>
@@ -40,7 +38,7 @@ function buildFixture() {
 
 const $ = (id) => document.getElementById(id);
 const menu = () => $('map-help-menu');
-const request = () => document.dispatchEvent(new CustomEvent('snowdesk:map-help-menu-requested'));
+const request = () => $('map-help-toggle').click();
 
 let added = [];
 const realAdd = document.addEventListener.bind(document);
@@ -127,9 +125,9 @@ describe("the roundel's open state (SNOW-1516)", () => {
     expect(expanded()).toBe('false');
   });
 
-  it('goes back to false once an item is chosen, help mode included', () => {
+  it('goes back to false once an item is chosen', () => {
     request();
-    menu().querySelector('[data-help-menu="help-mode"]').click();
+    menu().querySelector('[data-help-menu="welcome"]').click();
     expect(expanded()).toBe('false');
   });
 });
@@ -177,17 +175,6 @@ describe('the items', () => {
     expect(window.pwaTelemetry.emit).toHaveBeenCalledWith('map.help_menu.chosen', { choice: 'tour' });
     delete window.pwaMapHelp;
     delete window.pwaPhoneGuide;
-  });
-
-  it('"Map tour" asks for help mode', () => {
-    const helpMode = vi.fn();
-    document.addEventListener('snowdesk:map-help-mode-requested', helpMode);
-    request();
-
-    menu().querySelector('[data-help-menu="help-mode"]').click();
-
-    expect(helpMode).toHaveBeenCalledTimes(1);
-    document.removeEventListener('snowdesk:map-help-mode-requested', helpMode);
   });
 
   it('"Test 3D on this device" asks for the 3D test\'s panel', () => {

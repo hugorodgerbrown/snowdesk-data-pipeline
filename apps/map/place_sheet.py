@@ -38,10 +38,6 @@ it (SNOW-1721, ``track.slabs.ground_class``); in any other region, one warning
 row when the fix stands in the day's problem terrain
 (``apps.ingest.public.problems_at``). Both are the map layer's own test.
 
-The Conditions switch changes the map, not the sheet (Hugo, 30 Nov 2026):
-every kind renders the same body for the map's day whether Conditions is
-on or off. SNOW-1422's Terrain Today row is gone.
-
 SNOW-1608 adds a fourth kind: a PLACE, a named village staff listed without
 curating it into a resort (``place_sheet_partial``). Its header says
 "Village", its name, and its region and country; under it a status ladder

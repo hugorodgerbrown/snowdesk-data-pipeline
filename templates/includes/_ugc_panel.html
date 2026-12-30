@@ -105,18 +105,14 @@ Parameters (passed via {% include … with … %}):
                   anything to hold.
   saved_tab       (string, optional) — "places", "routes", "trips",
                   "observations" or "downloads": this panel's place in
-                  Saved. Renders includes/_saved_tabs.html in the header
-                  (SNOW-1479; the chips under the title block before it,
-                  SNOW-1476), on every screen since SNOW-1481. The tabs
-                  and the header's + roundel (``header_actions_template``)
-                  head the panel, under the star, the title "Saved" and
-                  its × on every screen (SNOW-1518; "Saved items" on a
-                  phone and no title from ``sm`` before it; ``title`` and
-                  ``icon_template`` are not drawn): the context strip, the
-                  section label and the foot, when it holds only the add
-                  button, are rendered ``hidden``. Downloads became the
-                  fifth tab with SNOW-1518; its budget meter
-                  (``header_template``) and foot (``foot_template``) stay.
+                  Saved. The header is the Saved one (``list_row`` in
+                  includes/_sheet_header.html): the star, "Saved – Routes",
+                  the way back and the + (``header_actions_template``);
+                  ``title`` and ``icon_template`` are not drawn. The
+                  context strip, the section label and the foot, when it
+                  holds only the add button, are rendered ``hidden``.
+                  Downloads' budget meter (``header_template``) and foot
+                  (``foot_template``) stay.
                   It also names the list ("saved-routes:list") for the way
                   back a phone shows on it (static/js/map_panel_trail.js,
                   SNOW-1752).
@@ -168,7 +164,7 @@ state should not have to remember to bring its own.
     <div>
         {% if saved_tab %}
             {% saved_title saved_tab as saved_heading %}
-            {% include "includes/_sheet_header.html" with title=saved_heading icon_template="includes/_icon_favourite.html" close_action="dismiss" title_class="text-lg font-semibold" actions_template=header_actions_template lead_template="includes/_saved_tabs.html" %}
+            {% include "includes/_sheet_header.html" with title=saved_heading icon_template="includes/_icon_favourite.html" close_action="dismiss" title_class="text-lg font-semibold" actions_template=header_actions_template list_row=True %}
         {% else %}
             {% include "includes/_sheet_header.html" with title=title icon_template=icon_template close_action="dismiss" title_class="text-lg font-semibold" actions_template=header_actions_template %}
         {% endif %}
@@ -197,7 +193,7 @@ state should not have to remember to bring its own.
         {# own rhythm. Downloads passes no `section_label`: it has two      #}
         {# groups and renders both headings through the same partial from   #}
         {# inside its rows template.                                        #}
-        {# A Saved tab's section label is `hidden`: its tab names the list. #}
+        {# A Saved tab's section label is `hidden`: its title names the list. #}
         {% if section_label %}
             <div class="flex flex-col gap-1">
                 {% if saved_tab %}

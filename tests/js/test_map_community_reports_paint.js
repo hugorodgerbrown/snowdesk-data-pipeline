@@ -19,7 +19,7 @@
  * Then the offline cache: the payload kept for whoever opens the map on
  * this device carries no `mine`, while the live source still does.
  *
- * Booted as tests/js/test_map_mode_suppression.js boots it.
+ * Booted on the bundle, against a stub map.
  */
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';

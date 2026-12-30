@@ -3,10 +3,6 @@ apps/public/map_shared.py — What the map shares with the help and offline page
 
 The answers the map and an apps/public page must give identically:
 
-- ``map_modes_enabled`` — whether a request gets the map's Conditions
-  switch (SNOW-1586; the Dated / Terrain toggle until then). The /help/
-  page reads it too, so the topic describing the switch shows exactly
-  where the switch does.
 - ``map_3d_view_enabled`` — whether a request gets the map's 3D view: the
   ``map_3d`` flag alone (SNOW-1451) for any reader, or a route
   share's 3D grant for anyone (SNOW-1469). The home page and ``/offline/``
@@ -52,25 +48,6 @@ from apps.routes.services.map_3d_grant import map_3d_granted
 logger = logging.getLogger(__name__)
 
 
-def map_modes_enabled(request: HttpRequest) -> bool:
-    """Whether this request gets the map's Conditions switch (SNOW-1394, SNOW-1586).
-
-    Behind the ``map_modes`` waffle flag, read for every request, signed in
-    or not: the launch opened every feature to every reader (Hugo,
-    15 Nov 2026), so the flag is now a kill switch rather than an audience.
-    The /help/ page reads the same answer, so the topic describing the
-    switch shows exactly where the switch does.
-
-    Args:
-        request: The incoming HTTP request.
-
-    Returns:
-        True when the switch (and its help topic) should render.
-
-    """
-    return bool(waffle.flag_is_active(request, "map_modes"))
-
-
 # Where ``map_3d_view_enabled`` keeps its answer on the request: /map/ asks
 # twice (the view, then the nav's tag), and a granted visitor's answer costs
 # queries.
@@ -83,9 +60,7 @@ def map_3d_view_enabled(request: HttpRequest) -> bool:
     The gate ``apps/map/views.py`` renders ``#map-view-toggle`` on
     (``map_3d_view``). Two ways in:
 
-    - any reader, signed in or not, inside the ``map_3d`` flag (SNOW-1451:
-      the flag alone, so a reader without ``map_modes`` gets 3D on the map's
-      one dated view);
+    - any reader, signed in or not, inside the ``map_3d`` flag (SNOW-1451);
     - anyone, signed in or not, whose session holds a route share's 3D
       grant that still holds (SNOW-1469,
       ``apps.routes.services.map_3d_grant``): the share is claimable and

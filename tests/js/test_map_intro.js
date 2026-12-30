@@ -53,7 +53,6 @@ function buildFixture({ popular = true } = {}) {
             </video>
           </li>
           <li data-intro-card="routes">
-            <a href="#example" data-intro-show-me="example">Show me</a>
             <button type="button" data-intro-show-me="routes">Show me</button>
           </li>
         </ul>
@@ -93,11 +92,9 @@ const PHONE = { standalone: true, coarse: true, reduced: false, width: 390, heig
 let sent = [];
 const record = (event) => sent.push({ type: event.type, detail: event.detail });
 const WATCHED = [
-  'snowdesk:map-help-mode-requested',
   'snowdesk:region-open',
   'snowdesk:resort-guide-requested',
 ];
-const enterHelpMode = () => document.documentElement.setAttribute('data-map-help-mode', '');
 
 /**
  * The document listeners each import adds, taken off after every case: a
@@ -136,14 +133,12 @@ const currentDots = () => Array.from(document.querySelectorAll('[data-intro-dot]
 beforeEach(() => {
   localStorage.clear();
   history.replaceState(null, '', '/map/');
-  document.documentElement.removeAttribute('data-map-help-mode');
   // map.js has booted and answers 'snowdesk:region-open', unless a case
   // says otherwise.
   document.documentElement.dataset.mapReady = '';
   device = { standalone: false, coarse: false, reduced: false, width: 1440, height: 900 };
   sent = [];
   WATCHED.forEach((name) => document.addEventListener(name, record));
-  document.addEventListener('snowdesk:map-help-mode-requested', enterHelpMode);
   window.pwaTelemetry = { emit: vi.fn() };
   HTMLMediaElement.prototype.play = vi.fn(() => Promise.resolve());
   HTMLMediaElement.prototype.pause = vi.fn();
@@ -154,7 +149,6 @@ afterEach(() => {
   added.forEach(([type, listener, options]) => document.removeEventListener(type, listener, options));
   added = [];
   WATCHED.forEach((name) => document.removeEventListener(name, record));
-  document.removeEventListener('snowdesk:map-help-mode-requested', enterHelpMode);
   history.replaceState(null, '', '/');
   delete window.pwaTelemetry;
   delete document.documentElement.dataset.mapReady;
@@ -267,15 +261,12 @@ describe('Show me', () => {
     device = PHONE;
   });
 
-  it('bulletins turns help mode on, then opens the sample region', async () => {
+  it('bulletins opens the sample region', async () => {
     await loadModules();
     document.querySelector('[data-intro-show-me="region"]').click();
     expect(isShown()).toBe(false);
-    expect(sent.map((e) => e.type)).toEqual([
-      'snowdesk:map-help-mode-requested',
-      'snowdesk:region-open',
-    ]);
-    expect(sent[1].detail).toEqual({ region_id: 'CH-4115' });
+    expect(sent.map((e) => e.type)).toEqual(['snowdesk:region-open']);
+    expect(sent[0].detail).toEqual({ region_id: 'CH-4115' });
     expect(emitted('map.intro.chosen')).toEqual([{ choice: 'region', index: 1 }]);
     expect(localStorage.getItem(SEEN_KEY)).not.toBeNull();
   });
@@ -299,14 +290,11 @@ describe('Show me', () => {
     await loadModules();
     document.querySelector('[data-intro-show-me="region"]').click();
     expect(isShown()).toBe(false);
-    expect(sent.map((e) => e.type)).toEqual(['snowdesk:map-help-mode-requested']);
+    expect(sent).toEqual([]);
     document.documentElement.dataset.mapReady = '';
     document.dispatchEvent(new CustomEvent('snowdesk:map-ready'));
-    expect(sent.map((e) => e.type)).toEqual([
-      'snowdesk:map-help-mode-requested',
-      'snowdesk:region-open',
-    ]);
-    expect(sent[1].detail).toEqual({ region_id: 'CH-4115' });
+    expect(sent.map((e) => e.type)).toEqual(['snowdesk:region-open']);
+    expect(sent[0].detail).toEqual({ region_id: 'CH-4115' });
   });
 
   it('a Show me pressed while the page still loads waits for DOMContentLoaded', async () => {
@@ -319,31 +307,11 @@ describe('Show me', () => {
     document.dispatchEvent(new Event('DOMContentLoaded'));
     expect(sent.map((e) => e.type)).toEqual([
       'snowdesk:resort-guide-requested',
-      'snowdesk:map-help-mode-requested',
       'snowdesk:region-open',
     ]);
   });
 
-  it('routes is a link: the choice is recorded and it navigates', async () => {
-    await loadModules();
-    const link = document.querySelector('[data-intro-show-me="example"]');
-    const event = new MouseEvent('click', { bubbles: true, cancelable: true });
-    link.dispatchEvent(event);
-    expect(event.defaultPrevented).toBe(false);
-    expect(emitted('map.intro.chosen')).toEqual([{ choice: 'example', index: 1 }]);
-    expect(isShown()).toBe(false);
-  });
-
-  // SNOW-1756.
-  it('with the bar by subject, bulletins opens the region and no help mode', async () => {
-    window.pwaPhoneTabsCore = { inGate: () => true, onPhone: () => true };
-    await loadModules();
-    document.querySelector('[data-intro-show-me="region"]').click();
-    expect(sent).toEqual([{ type: 'snowdesk:region-open', detail: { region_id: 'CH-4115' } }]);
-    delete window.pwaPhoneTabsCore;
-  });
-
-  it('with the bar by subject, routes opens the Routes panel', async () => {
+  it('routes opens the Routes panel', async () => {
     window.pwaPhoneTabs = { select: vi.fn() };
     await loadModules();
     document.querySelector('[data-intro-show-me="routes"]').click();
@@ -395,7 +363,7 @@ describe('the phone\'s walkthrough after the intro (SNOW-1771)', () => {
    */
   async function loadWithGuide() {
     document.body.insertAdjacentHTML('beforeend', '<div id="phone-guide-sheet" hidden></div>');
-    window.pwaPhoneTabsCore = { inGate: () => true, onPhone: () => true, installed: () => true, onGateChange: () => {} };
+    window.pwaPhoneTabsCore = { onPhone: () => true, installed: () => true };
     window.MapSheet = { attach: () => ({ isOpen: () => false, open: () => {}, close: () => {} }) };
     window.pwaMapHelp = { open: vi.fn(() => true), isOpen: () => false };
     await loadModules();

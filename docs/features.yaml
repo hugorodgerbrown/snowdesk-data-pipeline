@@ -73,10 +73,9 @@ groups:
       - {name: SAC ski tours, status: live, flag: route_drawing, what: "The touring network, tours, summits and huts, all searchable"}
       - {name: Wildlife rest zones, status: live, flag: route_drawing, what: "FOEN's protected zones, binding and recommended"}
       - {name: Search, status: live, what: "Regions, resorts, villages, summits, huts and your own pins"}
-      - {name: Conditions switch, status: live, flag: map_modes, what: "Hidden since the five subjects took its place; the code goes with SNOW-1779"}
       - {name: Map key, status: live, what: "Explains only what the map draws right now"}
       - {name: Full map, status: live, what: "Hide every control for the largest map"}
-      - {name: Getting started, status: live, what: "An intro to what Snowdesk does on the app's first launch, replayed from the ? menu, with help mode and an example route"}
+      - {name: Getting started, status: live, what: "An intro to what Snowdesk does on the app's first launch, replayed from the ? menu, then a walkthrough of the five panels, and an example route"}
       - {name: Nearby names when search fails, status: planned, tickets: [SNOW-1611], what: "Offer the map's own place names around you"}
       - {name: "Beyond the Alps' data", status: planned, tickets: [SNOW-1532, SNOW-1461], what: "Terrain for the Pyrenees and Corsica; tours and zones outside CH"}
 
@@ -119,7 +118,7 @@ groups:
       - {name: Bulletin alerts, status: live, flag: bulletin_alerts, who: signed in, what: "One message per country when a followed bulletin changes; push first, email if not"}
       - {name: Powder alerts, status: live, who: signed in, what: "New snow about to fall at a saved place, once a day at most"}
       - {name: Alerts per region, status: live, what: "A switch at the foot of every bulletin"}
-      - {name: Unread dot, status: live, what: "The Today sun shows a dot until you have read the latest alert"}
+      - {name: Unread dot, status: live, what: "The Avalanche tab shows a dot until you have read the latest alert"}
       - {name: Field observations, status: live, what: "Report what you see; everyone sees today's and the last three days'"}
       - {name: Suggest a place, status: live, what: "Ask for a village or spot to be added"}
       - {name: Storm alert, status: planned, tickets: [SNOW-1644], what: "\"Powder | New snow incoming\" from the storm detector"}

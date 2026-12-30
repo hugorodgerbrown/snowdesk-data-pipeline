@@ -114,17 +114,16 @@ phone browser draws the same bar as the installed app, signed in or not
   each tab: it said what each panel held but not how to use them. The test
   at the end of onboarding is "Does the user now understand how to
   self-serve and use the app?" (Hugo, 28 Dec 2026).
-- **No map tour in the gate.** Map tour, help mode and Test 3D are not
-  offered there, since they describe controls the bar replaced or name a
-  panel that explains itself; the walkthrough of the menus takes the map
-  tour's place. `data-phone-gate="in"` and `"out"` mark a row or a button
-  for one side of the gate. The Help page gives the way in through the panels in each
+- **No map tour and no help mode.** They described controls the bar
+  replaced, or named a panel that explains itself; the walkthrough of the
+  menus took the tour's place, and SNOW-1779 removed both. Test 3D is not
+  offered on a phone. The Help page gives the way in through the panels in each
   topic (`help/_direction.html`). Since SNOW-1775 the
   sidebar on a wider screen gets the same walkthrough, card and Help
   ([decision](one-navigation-laid-out-by-css.md)); Test 3D stays there.
 - **One home for each layer** (Hugo, 28 Dec 2026). A layer with a switch in a
-  panel leaves the Layers list in the gate: steep terrain, SAC ski touring,
-  the rest zones, routes and places, by `data-phone-gate="out"`. Layers keeps the
+  panel leaves the Layers list: steep terrain, SAC ski touring, the rest
+  zones, routes and places, by `data-panel-owned`. Layers keeps the
   basemap, the region outlines and downloads, which belong to no
   subject. The hidden rows stay in the page, because the switches press them.
   How a layer is drawn is under **Display settings** in its own panel:
@@ -140,9 +139,8 @@ phone browser draws the same bar as the installed app, signed in or not
   is an unread alert. Blue is for the map only: on another page no layer
   is drawn, so none is blue.
 - **No Conditions.** The switch and the Layers group that went with it
-  split into Avalanche and Weather, so the gate hides both and the map
-  opens dated whatever `?mode=` or the device says (`readMode`'s `forced`).
-  Leaving the gate brings the switch back.
+  split into Avalanche and Weather. SNOW-1779 removed both, and the map is
+  always on a day whatever an old `?mode=` says.
 - **No Today and no Help tab.** The "?" and the (i) return to the map in
   the app. The sun and the avatar menu's Today do not: Avalanche lists the
   same bulletins (SNOW-1751).

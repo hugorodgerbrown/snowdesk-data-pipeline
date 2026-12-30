@@ -1,23 +1,17 @@
 /*
  * static/js/map_help_menu.js — the "?" roundel's menu (SNOW-1230).
  *
- * The "?" (#map-help-toggle) turned help mode on (SNOW-1119). It opens
- * #map-help-menu now (public/partials/_map_help_menu.html), so the
- * first-launch intro is always one press away:
+ * The "?" (#map-help-toggle) opens #map-help-menu
+ * (public/partials/_map_help_menu.html), so the first-launch intro is
+ * always one press away:
  *
  *   Where to start                 → 'snowdesk:map-welcome-requested',
  *                                    which map_intro.js answers with the
  *                                    intro, what Snowdesk does (SNOW-1729;
  *                                    "What's the plan?" before it).
  *   Walkthrough                    → window.pwaMapHelp.open('menu'), the
- *                                    walkthrough of the menus (SNOW-1771;
- *                                    "One map, five panels" before it), and
- *   Controls on the map            → window.pwaPhoneGuide's card, with the
- *                                    phone's bar by subject only (SNOW-1756),
- *                                    where Map tour and Test 3D are not
- *                                    offered.
- *   Map tour                       → 'snowdesk:map-help-mode-requested',
- *                                    which map_help_mode.js answers.
+ *                                    walkthrough of the menus (SNOW-1771).
+ *   Controls on the map            → window.pwaPhoneGuide's card (SNOW-1756).
  *   Test 3D on this device         → 'snowdesk:map-3d-test-requested',
  *                                    which map_3d_test.js answers
  *                                    (SNOW-1456; only with the 3D view).
@@ -34,16 +28,7 @@
  *
  * THE MENU IS THE "?"'S PANEL (SNOW-1516). `aria-expanded` on the "?" is
  * true while this menu is open, and static/css/map.css inverts the roundel
- * then, as it does every panel roundel. Nothing else inverts it: help
- * mode's `aria-pressed` (map_help_mode.js) stays on while guided sheets are
- * open, and the coachmark tour is an overlay of its own, so either would
- * leave two roundels inverted at once.
- *
- * HELP MODE KEEPS THE ROUNDEL'S PRESS. map_help_mode.js takes every click
- * on the "?" in the capture phase, so nothing else bound to it ever runs;
- * while help mode is off and this menu is on the page, it dispatches
- * 'snowdesk:map-help-menu-requested' instead of starting, and this module
- * toggles the menu. While help mode is on, the "?" ends it, as before.
+ * then, as it does every panel roundel.
  *
  * A map overlay like the slopes notice it shares a corner with, so it
  * registers with window.pwaMapOverlays: opening anything else closes it.
@@ -89,7 +74,7 @@
   toggle.setAttribute('aria-controls', 'map-help-menu');
   toggle.setAttribute('aria-expanded', 'false');
 
-  document.addEventListener('snowdesk:map-help-menu-requested', () => {
+  toggle.addEventListener('click', () => {
     if (isOpen()) close();
     else open();
   });
@@ -117,8 +102,6 @@
     } else if (choice === 'controls') {
       // After this click, or the sheet would read it as one outside itself.
       window.setTimeout(() => window.pwaPhoneGuide?.open(choice, 'menu'), 0);
-    } else if (choice === 'help-mode') {
-      document.dispatchEvent(new CustomEvent('snowdesk:map-help-mode-requested'));
     } else if (choice === 'test-3d') {
       document.dispatchEvent(new CustomEvent('snowdesk:map-3d-test-requested'));
     } else if (choice === 'relief-tuning') {

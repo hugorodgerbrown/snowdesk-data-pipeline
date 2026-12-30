@@ -20,9 +20,7 @@
  * ``switchTo('downloads')``.
  *
  * The sheet itself is opened via ``window.pwaDownloadsManager.open()``
- * directly, not a DOM click — SNOW-634 moved the trigger
- * (``#map-custom-download-control``) into map.js, a module this file does
- * not load, so there is no DOM element here for a click to reach any more.
+ * directly, not a DOM click: its triggers are other modules'.
  *
  * The fixture below mirrors
  * apps/map/templates/public/partials/_map_downloads_sheet.html. It is a
@@ -114,7 +112,6 @@ function buildFixture() {
             <button type="button" data-action="dismiss">×</button>
             <!-- SNOW-1518: the Saved tabs, the + and the "…" beside it. -->
             <div data-saved-tab-row>
-              <fieldset data-saved-tabs></fieldset>
               <button type="button" data-panel-add data-testid="saved-add-roundel"
                       aria-label="Download an area">+</button>
               <button type="button" role="menuitem" data-downloads-copy-report>Copy report</button>
@@ -729,11 +726,6 @@ function headerAdd() {
 }
 
 function openSheet() {
-  // SNOW-634: the trigger that used to live in this module's own DOM
-  // fixture is now #map-custom-download-control in map.js, which this
-  // file does not load — its click handler is nothing but
-  // `window.pwaDownloadsManager?.open()`, so calling the bridge directly
-  // is the equivalent entry point.
   window.pwaDownloadsManager.open();
 }
 
@@ -744,27 +736,20 @@ function setOnline(value) {
 const SIGNIN_URL = '/accounts/sign-in/';
 
 /**
- * SNOW-749: add the element the sign-in gate reads its configuration off.
+ * SNOW-749: wire the sign-in gate, whose configuration the sheet carries.
  *
- * ``#map-custom-download-control`` is the roundel that opens this sheet,
- * and the config carrier for every download surface (see its own template
- * comment). It is deliberately ABSENT from the default fixture — a page
- * without it carries no downloads surface, applies no gate and does not
- * sync, which is what every other test in this file exercises — so a gate
- * test adds it, and has to do so BEFORE ``loadModule()``: the session is
- * fixed for the life of a document, so the module reads it once at parse
+ * Deliberately absent from the default fixture — a sheet without it applies
+ * no gate and does not sync, which is what every other test in this file
+ * exercises — so a gate test adds it, BEFORE ``loadModule()``: the session
+ * is fixed for the life of a document, so the module reads it once at parse
  * time.
  *
  * @param {{eligible: boolean}} options
  */
 function installDownloadsGate(options) {
-  const el = document.createElement('button');
-  el.id = 'map-custom-download-control';
-  // SNOW-1520: the Saved rail's Downloads, painted by saved_panel.js.
-  el.dataset.savedChoice = 'downloads';
+  const el = document.getElementById('map-downloads-sheet');
   el.dataset.downloadsEligible = String(options.eligible);
   el.dataset.signinUrl = SIGNIN_URL;
-  document.body.appendChild(el);
 }
 
 /** Let the module's async render settle. */
@@ -1002,29 +987,13 @@ describe('opening the sheet', () => {
     window.history.replaceState(null, '', '/');
   });
 
-  it('toggles shut when the roundel is tapped a second time', async () => {
-    // The roundel's own handler is one line — `pwaDownloadsManager.toggle()`
-    // — in map_custom_download.js, which this suite does not load; the
-    // bridge it calls is the equivalent entry point (see openSheet).
-    seed({ 'basemap.regions': REGIONS });
-    await loadModule();
-    await window.pwaDownloadsManager.toggle();
-    await settle();
-    expect(document.getElementById('map-downloads-sheet').hidden).toBe(false);
-
-    await window.pwaDownloadsManager.toggle();
-
-    expect(document.getElementById('map-downloads-sheet').hidden).toBe(true);
-  });
-
-  it('closes on its ×, and opens again on the next tap (SNOW-1517)', async () => {
-    // On a phone the sheet is the bottom card over the roundel that opened
-    // it, so × is the way out: overlays.js's shared dismiss, which the
-    // page loads ahead of this module.
+  it('closes on its ×, and opens again (SNOW-1517)', async () => {
+    // × is overlays.js's shared dismiss, which the page loads ahead of
+    // this module.
     seed({ 'basemap.regions': REGIONS });
     await loadModule();
     await import('../../static/js/overlays.js');
-    await window.pwaDownloadsManager.toggle();
+    await window.pwaDownloadsManager.open();
     await settle();
     const sheet = document.getElementById('map-downloads-sheet');
     expect(sheet.hidden).toBe(false);
@@ -1032,7 +1001,7 @@ describe('opening the sheet', () => {
     sheet.querySelector('[data-action="dismiss"]').click();
 
     expect(sheet.hidden).toBe(true);
-    await window.pwaDownloadsManager.toggle();
+    await window.pwaDownloadsManager.open();
     await settle();
     expect(sheet.hidden).toBe(false);
   });
@@ -1117,63 +1086,6 @@ describe('opening the sheet', () => {
   });
 });
 
-describe("the roundel's open state (SNOW-1516)", () => {
-  // SNOW-1518: Downloads is a Saved tab, so saved_panel.js paints the frame
-  // roundel with the other Saved roundels. Loaded after the manager, as the
-  // map's bundle loads it.
-  /** @returns {string|null} The frame roundel's aria-expanded. */
-  const expanded = () =>
-    document.getElementById('map-custom-download-control').getAttribute('aria-expanded');
-
-  async function loadWithSaved() {
-    await loadModule();
-    await import('../../static/js/saved_panel.js');
-  }
-
-  afterEach(() => {
-    delete window.pwaSavedPanel;
-    delete window.pwaDownloadsSheet;
-  });
-
-  it('is false while the sheet is shut', async () => {
-    installDownloadsGate({ eligible: true });
-    seed({ 'basemap.regions': REGIONS, 'basemap.budgetMb': 500 });
-    await loadWithSaved();
-    expect(expanded()).toBe('false');
-  });
-
-  it('is true once the roundel opens Saved › Downloads, and false once it closes', async () => {
-    installDownloadsGate({ eligible: true });
-    seed({ 'basemap.regions': REGIONS, 'basemap.budgetMb': 500 });
-    await loadWithSaved();
-    window.pwaDownloadsManager.toggle();
-    await settle();
-    await settle();
-    expect(document.getElementById('map-downloads-sheet').hidden).toBe(false);
-    expect(expanded()).toBe('true');
-
-    window.pwaDownloadsManager.toggle();
-    await settle();
-    expect(document.getElementById('map-downloads-sheet').hidden).toBe(true);
-    expect(expanded()).toBe('false');
-  });
-
-  it('follows the sheet however it is hidden', async () => {
-    installDownloadsGate({ eligible: true });
-    seed({ 'basemap.regions': REGIONS, 'basemap.budgetMb': 500 });
-    await loadWithSaved();
-    window.pwaSavedPanel.switchTo('downloads');
-    await settle();
-    await settle();
-    expect(expanded()).toBe('true');
-
-    // Framing and the sign-in hand-off close the sheet.
-    window.pwaDownloadsSheet.close();
-    await settle();
-    expect(expanded()).toBe('false');
-  });
-});
-
 describe('Saved › Downloads (SNOW-1518)', () => {
   afterEach(() => {
     delete window.pwaSavedPanel;
@@ -1193,38 +1105,6 @@ describe('Saved › Downloads (SNOW-1518)', () => {
     expect(window.pwaDownloadsSheet.isOpen()).toBe(false);
   });
 
-  it('a refresh while hidden leaves the open Saved tab checked (review)', async () => {
-    // All five Saved sheets share the saved-tab radio group; the body's
-    // checked Downloads option must not uncheck Places from a hidden render.
-    const template = /** @type {HTMLTemplateElement} */ (
-      document.getElementById('map-downloads-body-template')
-    );
-    template.content.querySelector('[data-saved-tabs]').innerHTML =
-      '<input type="radio" name="saved-tab" value="downloads" checked>';
-    const places = document.createElement('input');
-    places.type = 'radio';
-    places.name = 'saved-tab';
-    places.value = 'places';
-    places.checked = true;
-    document.body.append(places);
-    seed({ 'basemap.regions': REGIONS });
-    await loadModule();
-
-    const downloads = () => /** @type {HTMLInputElement} */ (
-      document.querySelector('#map-downloads-sheet input[value="downloads"]')
-    );
-
-    // A browser unchecks the rest of a group when a checked radio is put in
-    // the document (jsdom does not), so the hidden copy must arrive unchecked.
-    await window.pwaDownloadsManager.refresh();
-    expect(downloads().checked).toBe(false);
-    expect(places.checked).toBe(true);
-
-    await window.pwaDownloadsSheet.open();
-    expect(downloads().checked).toBe(true);
-    places.remove();
-  });
-
   it('attaches the sheet through MapSheet, registered as no object sheet', async () => {
     seed({});
     await loadModule();
@@ -1236,7 +1116,7 @@ describe('Saved › Downloads (SNOW-1518)', () => {
   });
 
   it.each([
-    ['the frame roundel', () => window.pwaDownloadsManager.toggle()],
+    ['the frame roundel', () => window.pwaDownloadsManager.open()],
     ['the bridge', () => window.pwaDownloadsManager.open()],
     ['the layers row', () => {
       const opener = document.createElement('button');
@@ -1272,18 +1152,6 @@ describe('Saved › Downloads (SNOW-1518)', () => {
 
     expect(window.pwaSavedPanel.switchTo).toHaveBeenCalledWith('downloads');
     window.history.replaceState(null, '', '/');
-  });
-
-  it('the roundel closes it when it is open, without asking Saved', async () => {
-    seed({ 'basemap.regions': REGIONS });
-    await loadModule();
-    await window.pwaDownloadsSheet.open();
-    window.pwaSavedPanel = { switchTo: vi.fn() };
-
-    window.pwaDownloadsManager.toggle();
-
-    expect(document.getElementById('map-downloads-sheet').hidden).toBe(true);
-    expect(window.pwaSavedPanel.switchTo).not.toHaveBeenCalled();
   });
 
   it('is on screen in the same task as Places hides, the rows after', async () => {
@@ -3292,11 +3160,9 @@ describe('a shared browser (SNOW-1142)', () => {
 
   /** The sync wiring `downloads_sync.js` reads, on the gate element. */
   function wireSync() {
-    const el = document.createElement('button');
-    el.id = 'map-custom-download-control';
+    const el = document.getElementById('map-downloads-sheet');
     el.dataset.downloadsEligible = 'true';
     el.dataset.downloadSyncUrl = '/downloads/partials/sync/';
-    document.body.appendChild(el);
     document.body.insertAdjacentHTML(
       'beforeend',
       '<form><input type="hidden" name="csrfmiddlewaretoken" value="t"></form>',
@@ -3813,7 +3679,7 @@ describe('the sign-in gate (SNOW-749)', () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
-  it('applies no gate on a page carrying no downloads surface', async () => {
+  it('applies no gate on a sheet without its wiring', async () => {
     // No config element means no roundel, no sheet trigger and nothing to
     // gate. Not a flag-off state — SNOW-749's `download_sync` flag was
     // dropped before merge — but a real one: this module is loaded from
@@ -3838,7 +3704,7 @@ describe('the add-trigger', () => {
   // SNOW-634: "Download an area" moved from the roundel's own click
   // into this sheet, as [data-panel-add] above the list.
 
-  it("starts framing from the + beside the Saved tabs too (SNOW-1518)", async () => {
+  it("starts framing from the + in the header (SNOW-1518)", async () => {
     seed({});
     await loadModule();
     openSheet();

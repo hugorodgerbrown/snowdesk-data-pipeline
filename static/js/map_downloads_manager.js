@@ -10,16 +10,13 @@
  * holds no logic worth testing without a DOM.
  *
  * Markup: apps/map/templates/public/partials/_map_downloads_sheet.html.
- * SNOW-1518: the sheet is Saved's fifth tab, Saved › Downloads
+ * SNOW-1518: the sheet is Saved's fifth list, Saved › Downloads
  * (docs/decisions/saved-is-one-panel-on-every-screen.md). It is attached
  * through ``window.MapSheet.attach``, as the other four Saved sheets are,
  * for its detents, drag, hand-off and its place in the one-overlay
  * registry, and ``window.pwaDownloadsSheet`` (``{open, close, isOpen}``)
  * is the controller saved_panel.js switches to. Every way in from outside
  * Saved goes through ``window.pwaSavedPanel.switchTo('downloads')``:
- * ``#map-custom-download-control`` (the Saved rail's Downloads roundel —
- * public/partials/_map_custom_download_control.html; since SNOW-1520 its
- * click belongs to saved_panel.js, ``window.pwaSavedPanel.openAt``),
  * the layers menu's Downloaded areas row and the account menu's Downloads
  * (``[data-downloads-open]``, public/partials/_map_layers_downloads_row.html),
  * the restore notice, the region control's Sync confirm
@@ -27,7 +24,7 @@
  * the account menu's link from another page, which ``_openFromUrl`` below
  * reads, and ``?panel=downloads``, which map.js's panel bridge reads.
  * ``window.pwaDownloadsManager`` keeps the operations other modules call:
- * ``refresh``, ``sync`` and the roundel's ``toggle``.
+ * ``refresh`` and ``sync``.
  * SNOW-588 through SNOW-632 reached this sheet only via a
  * ``[data-menu-action="manage-downloads"]`` row buried in the layers menu,
  * while the roundel opened a DIFFERENT surface directly (the "Download a
@@ -286,11 +283,7 @@
   // second tap is not read as a tap outside. The body is re-cloned by
   // render() on every open, so the controller's emptying on close costs
   // nothing.
-  var controller = window.MapSheet.attach(sheet, {
-    triggerSelector: '#map-custom-download-control',
-    // SNOW-1518: a Saved tab; every Saved roundel opens or switches it.
-    savedTab: true,
-  });
+  var controller = window.MapSheet.attach(sheet);
 
   /**
    * SNOW-748: true when the app is actually using the network — the interface
@@ -535,13 +528,12 @@
   // render, because the button that was pressed is re-cloned.
   var restoreQueueRunning = false;
 
-  // SNOW-749: the sign-in gate's configuration, read off the roundel that
-  // opens this sheet (#map-custom-download-control — see its own template
-  // comment for why that one element carries the wiring for every download
+  // SNOW-749: the sign-in gate's configuration, read off the sheet
+  // (_downloads_sheet_config.html; one element carries it for every download
   // surface). Read once at parse time: the session is fixed for the life
   // of the document, unlike `navigator.onLine`, which is why the offline
   // branch below is re-evaluated on every render and this is not.
-  var DOWNLOADS_CONFIG_EL = document.getElementById('map-custom-download-control');
+  var DOWNLOADS_CONFIG_EL = document.getElementById('map-downloads-sheet');
   var DOWNLOADS_CONFIG = DOWNLOADS_CONFIG_EL ? DOWNLOADS_CONFIG_EL.dataset : {};
   var DOWNLOADS_ELIGIBLE = DOWNLOADS_CONFIG.downloadsEligible === 'true';
   var DOWNLOADS_SIGNIN_URL = DOWNLOADS_CONFIG.signinUrl || '';
@@ -550,9 +542,9 @@
   // merge on query cost, and with it the only state in which "gate off"
   // and "gate passed" were different things.
   //
-  // A page with no config element applies no gate and does not sync — see
+  // A sheet with no wiring applies no gate and does not sync — see
   // `_adoptLocalAreas` for why that matters there specifically.
-  var NEEDS_SIGNIN = !!DOWNLOADS_CONFIG_EL && !DOWNLOADS_ELIGIBLE;
+  var NEEDS_SIGNIN = DOWNLOADS_CONFIG.downloadsEligible === 'false';
 
   /**
    * Send the visitor to sign in.
@@ -1063,27 +1055,12 @@
   }
 
   /**
-   * A fresh copy of the sheet's body (SNOW-1518 review).
+   * A fresh copy of the sheet's body.
    *
-   * The body carries Saved's tab row, whose Downloads option is checked,
-   * and all five Saved sheets share that ``name="saved-tab"`` radio group.
-   * Putting a checked radio in the document unchecks the visible tab, so a
-   * render while this sheet is hidden (a background sync's refresh while
-   * Places is open, or one finishing after a switch away) would strip the
-   * open tab's fill and label. While hidden the copy's radio is unchecked;
-   * open() clones a checked one again as it shows the sheet.
-   *
-   * @param {boolean} [showing] The sheet is about to show (open()).
    * @returns {DocumentFragment}
    */
-  function cloneBody(showing) {
-    const body = /** @type {DocumentFragment} */ (bodyTemplate.content.cloneNode(true));
-    if (!showing && !controller.isOpen()) {
-      body.querySelectorAll('input[name="saved-tab"]:checked').forEach(function (radio) {
-        /** @type {HTMLInputElement} */ (radio).checked = false;
-      });
-    }
-    return body;
+  function cloneBody() {
+    return /** @type {DocumentFragment} */ (bodyTemplate.content.cloneNode(true));
   }
 
   /**
@@ -2616,7 +2593,7 @@
       // map_sheet.js puts the handle back and re-fits the detent on that
       // swap.
       sheet.textContent = '';
-      sheet.appendChild(cloneBody(true));
+      sheet.appendChild(cloneBody());
       controller.open();
     }
     // A close, or another open, landing while the device is read wins: the
@@ -2651,25 +2628,6 @@
     // the same task as its open() call, and a sheet open during a click on
     // something outside it would read that click as one to close on.
     else window.setTimeout(open, 0);
-  }
-
-  /**
-   * Open Saved › Downloads, or close it when it is already open (SNOW-658).
-   *
-   * What ``#map-custom-download-control`` called until SNOW-1520, when
-   * saved_panel.js took that roundel's tap (``openAt('downloads')``). A roundel that opens a
-   * surface closes it on the second tap — the layers pill has always
-   * behaved that way, and Hugo's report is that the panels should behave
-   * alike.
-   *
-   * @returns {void}
-   */
-  function toggle() {
-    if (controller.isOpen()) {
-      close();
-      return;
-    }
-    show();
   }
 
   // Delegated on the sheet: cloned along with the body template on every
@@ -3763,7 +3721,6 @@
   // the sheet as Saved › Downloads (`show`).
   window.pwaDownloadsManager = Object.freeze({
     open: show,
-    toggle: toggle,
     refresh: render,
     sync: syncFromOutside,
     progress: backgroundProgress,

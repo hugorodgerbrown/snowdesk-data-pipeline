@@ -166,7 +166,7 @@ function installDbStub(initial) {
 /**
  * The DOM both download controls read.
  *
- * ``#map-custom-download-control`` is the config carrier for the whole
+ * ``#map-downloads-sheet`` is the config carrier for the whole
  * downloads surface (see its own template comment), so the gate's two
  * booleans and the sign-in URL live on it — NOT on the region roundel this
  * file is about. That indirection is exactly what a fixture has to
@@ -184,9 +184,9 @@ function buildFixture({ eligible, surface = true }) {
     <button id="map-download-control" type="button"></button>
     ${
       surface
-        ? `<button id="map-custom-download-control" data-saved-choice="downloads" type="button"
+        ? `<div id="map-downloads-sheet"
             data-downloads-eligible="${eligible}"
-            data-signin-url="${SIGNIN_URL}"></button>`
+            data-signin-url="${SIGNIN_URL}"></div>`
         : ''
     }
     <div id="search-pill" data-state="collapsed">
@@ -387,7 +387,7 @@ describe('signed in', () => {
 
 describe('a page with no downloads surface', () => {
   it('applies no gate rather than locking for want of an answer', async () => {
-    // This control reads its eligibility off #map-custom-download-control,
+    // This control reads its eligibility off #map-downloads-sheet,
     // which lives in a DIFFERENT partial. Absent it, the page carries no
     // downloads surface at all: no roundel, no sheet, nothing to sync and
     // no session to read. The control must fall back to its pre-SNOW-749

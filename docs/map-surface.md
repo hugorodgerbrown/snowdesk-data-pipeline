@@ -63,11 +63,7 @@ map click dispatcher"). It stops at the first rule that claims the tap:
    capture-phase document listener and stops it, or it would read as a tap
    on empty map (rule 9) and close whatever was open.
 1. **On a control over the map** (scrubber, utility cluster, bottom-right
-   roundels, legend, help coachmark): ignored. In help mode
-   (SNOW-1119) a control never gets that far — a capture-phase listener in
-   `map_help_mode.js` takes the tap and shows the control's card — but a
-   tap on the map itself is let through, so the rules below still decide
-   it.
+   roundels, legend, help coachmark): ignored.
 2. **On a marker** (favourite pin, report point or cluster, a route's line,
    legs or slope segments): the marker is activated. A route tap opens the
    route rail with the point placed where the line was hit; a tap on the
@@ -134,7 +130,7 @@ opens, closes and coexists (AGENTS.md, design-system rule 6).
 | Kind | Examples | Opened by | Phone shape | Closed by |
 |---|---|---|---|---|
 | **Object sheet** | region sheet, place sheet, weather sheet, rest zone sheet, route rail | a tap on something on the map | bottom sheet with detents (peek, half, full) | ×, drag below peek, Escape, deselecting, another object sheet |
-| **Roundel panel** | Saved (routes, favourites, trips, reports), downloads lists | its roundel | full-width docked panel, no detents; Saved is the inset card at half or full (SNOW-1486) | its roundel, its ×, another overlay; Saved a drag down from half |
+| **Subject panel** | Avalanche, Weather, Terrain, Routes, Saved and Saved's five lists | its tab | the inset card at half or full, above the bar (SNOW-1486) | its tab, its ×, another overlay, a drag down from half |
 | **Form panel** | field report, New pin, terrain filter | a call to action | docked panel, no detents, no drag-to-close; in a Saved sheet the card as tall as the form | its own buttons, its × |
 | **Flyout / card** | layers menu, zoom flyout, calendar, legend card, help coachmark, slopes notice (SNOW-1378, shown by the map once per device at z11 over the bulletin's slopes; closes on a map tap too) | its toggle | anchored card | a click away, another overlay |
 
@@ -146,49 +142,24 @@ sidebar from 640px. `static/js/phone_tabs.js` opens them and lights the tab
 On a phone they are the same inset card as Saved's lists and the "?" menu,
 above the bar (SNOW-1486,
 [`one-sheet-design-on-a-phone`](decisions/one-sheet-design-on-a-phone.md)).
-The Saved rail below, the Today roundel and the Conditions switch are hidden
-wherever the tabs are, which since SNOW-1778 is every screen; SNOW-1779
-removes them.
-
-Help mode (SNOW-1119, the "?" roundel) is none of these: it is a layer
-over the whole map that names the controls and keys whichever object sheet
-opens under it. It closes every overlay as it starts and does not register
-with `pwaMapOverlays`, so a sheet opening does not end it.
-
 ### The control column
 
 The bottom-right column is one glass capsule (`.map-control-group`),
 **the map** (`#map-control-group-map`): locate, layers and the 3D switch.
 Always shown.
 
-### The Saved rail
-
-What the reader keeps is the **Saved rail** (`#map-saved-rail`,
-`public/partials/_map_saved_rail.html`, SNOW-1520) down the map's left: one
-roundel per Saved tab — Places, Routes, Trips, Observations, Downloads —
-in the tabs' order, from the same `saved_choices` list, as one capsule.
-Each opens Saved at its tab (`window.pwaSavedPanel.openAt`); the one for the
-tab on show inverts, and a tap on it closes Saved. On a desktop it hangs
-under search and the Saved card docks beside it; on a phone it hangs under
-the date and the Saved card rises over it. On a viewport 600px high or
-less `static/js/saved_flyout.js` folds the five behind one star that opens
-them as a horizontal row (the **Saved flyout**; beside search from 640px
-wide). The "yours" capsule and its chevron went with SNOW-1520. Why:
-[`decisions/a-short-viewport-folds-saved-into-a-flyout.md`](decisions/a-short-viewport-folds-saved-into-a-flyout.md).
-
 A roundel carries no on-map marker for "my layer is drawn": the layers menu
 is where that is read. Bulletin opacity is a row in the layers menu (the
 `role="radiogroup"` "Bulletin opacity", after ALBINA), not a roundel. Each
-of the four layer-bearing Saved panels ends in a "Show on the map" switch bound to the
+of the four layer-bearing Saved lists ends in a "Show on the map" switch bound to the
 same setting as its layers-menu row (`static/js/map_panel_overlay_switch.js`).
 Why: [`decisions/map-controls-are-two-groups-without-an-on-map-marker.md`](decisions/map-controls-are-two-groups-without-an-on-map-marker.md).
 
 On a phone an object sheet steps up a detent on a press of its handle or
 a tap on its header (away from the header's buttons), and drags from
 either. While one rests at peek the bottom-right column keeps locate and
-layers, standing one slot up so the peek cuts none of it, and the Saved
-rail at the top keeps all five; at half and full the column, the rail and
-the bottom-left stack are hidden whole (`static/css/map.css`).
+layers, standing one slot up so the peek cuts none of it; at half and full
+the column and the bottom-left stack are hidden whole (`static/css/map.css`).
 
 ### Who can be open together
 

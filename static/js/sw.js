@@ -6893,7 +6893,7 @@ self.addEventListener('push', (event) => {
 
 /**
  * Whether a notification's target is the Today page (``/today/`` or a dated
- * ``/today/<day>/``), which the map's Today card stands in for (SNOW-1507).
+ * ``/today/<day>/``), which the map's Avalanche panel stands in for.
  *
  * @param {string} target The notification's URL.
  * @returns {boolean}
@@ -6919,7 +6919,7 @@ self.addEventListener('notificationclick', (event) => {
       includeUncontrolled: true,
     });
     // SNOW-1507: an alert opens Today. With the app already open on the map,
-    // bring it forward and open its Today card there (static/js/today_panel.js
+    // bring it forward and open its Avalanche panel there (static/js/phone_tabs.js
     // listens for the message) rather than loading the Today page over it.
     if (_opensToday(target)) {
       for (const client of all) {

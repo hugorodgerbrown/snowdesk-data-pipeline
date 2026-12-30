@@ -268,7 +268,6 @@
  "tests/map/test_map_country_groups.py": 0.6,
  "tests/map/test_map_defaults.py": 1.9,
  "tests/map/test_map_explainer.py": 0.2,
- "tests/map/test_map_help_mode.py": 3.9,
  "tests/map/test_map_legend.py": 2.2,
  "tests/map/test_map_page.py": 50.1,
  "tests/map/test_map_script_order.py": 4.2,

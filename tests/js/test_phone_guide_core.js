@@ -13,16 +13,15 @@ beforeAll(async () => {
 });
 
 const at = (over = {}) => ({
-  inGate: true, installed: true, state: null, introSeen: false, introOpen: false, linked: false, busy: false, ...over,
+  installed: true, state: null, introSeen: false, introOpen: false, linked: false, busy: false, ...over,
 });
 
 describe('isNew', () => {
-  it('is a reader whose first intro is up, on a phone with the bar', () => {
+  it('is a reader whose first intro is up', () => {
     expect(core.isNew(at({ introOpen: true }))).toBe(true);
   });
 
   it.each([
-    ['the bar is not drawn', { inGate: false }],
     ['the intro is not up', { introOpen: false }],
     ['the intro was seen before and asked for again', { introSeen: true }],
     ['a card is already owed', { state: 'due' }],
@@ -53,7 +52,6 @@ describe('cardFor', () => {
   });
 
   it.each([
-    ['outside the gate', { inGate: false }],
     ['over the intro', { introOpen: true }],
     ['over a link that opened something', { linked: true }],
     ['over anything on the map', { busy: true }],

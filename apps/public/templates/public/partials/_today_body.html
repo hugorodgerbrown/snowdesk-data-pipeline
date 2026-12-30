@@ -4,7 +4,8 @@ public/partials/_today_body.html — what Today shows, in both its containers
 (SNOW-1507; docs/decisions/today-is-one-body-in-two-shells.md).
 
 The Today page (public/today.html) renders it under its switch and title;
-the map's Today card (public/partials/_today_sheet_body.html) renders it
+the map's old Today card (public/partials/_today_sheet_body.html, kept for
+one release, SNOW-1779) renders it
 under its header. A section per country, headed by its name and who
 released its bulletin when, or "not yet available" (SNOW-1621), holding one
 card per followed place (includes/_today_card.html, which folds when Today
@@ -19,7 +20,7 @@ card open (``sign_in_url``).
 
 Context:
   body       — apps.public.today_body.TodayBody.
-  in_map     — optional bool: drawn in the map's Today card.
+  in_map     — optional bool: drawn in the map's old Today card.
   sign_in_url — optional: where Sign in goes; the current page otherwise.
 {% endcomment %}
 {% if not body.signed_in %}

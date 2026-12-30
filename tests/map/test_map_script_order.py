@@ -35,7 +35,6 @@ import re
 from pathlib import Path
 
 import pytest
-from django.conf import settings
 from django.test import Client
 from django.urls import reverse
 from waffle.testutils import override_flag
@@ -190,53 +189,6 @@ class TestMapScriptOrder:
             )
 
 
-# ---------------------------------------------------------------------------
-# SNOW-1394 — the Dated / Terrain toggle's two scripts, behind map_modes
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.django_db
-def test_map_mode_scripts_load_in_their_places_behind_the_flag() -> None:
-    """The core before the bundle; the toggle after what it binds over.
-
-    ``map_mode_core.js`` is read by ``map.js`` at parse time — the boot mode
-    decides each layer's first visibility — and by ``map_shared.js``'s date
-    write, so it precedes the whole bundle. ``map_mode.js`` calls the hooks
-    ``map.js`` publishes and binds over ``map_calendar.js``'s date control
-    and ``map_day_nav.js``'s steps, so it sits after those. Neither
-    breaks the bundle's contiguous run (the class above, without the flag).
-    """
-    client = Client()
-    client.force_login(UserFactory.create())
-    with override_flag("map_modes", active=True):
-        content = client.get(reverse("public:map")).content.decode()
-    rendered = _SCRIPT_SRC_RE.findall(content)
-    bundle = _map_bundle()
-    assert rendered.index("map_mode_core.js") < rendered.index(bundle[0])
-    toggle_at = rendered.index("map_mode.js")
-    for before in (BOOT_FILE, "map_calendar.js", "map_day_nav.js"):
-        assert rendered.index(before) < toggle_at, before
-    positions = [i for i, name in enumerate(rendered) if name in set(bundle)]
-    span = rendered[positions[0] : positions[-1] + 1]
-    assert "map_mode.js" not in span
-    assert "map_mode_core.js" not in span
-
-
-@pytest.mark.django_db
-def test_map_mode_toggle_loads_for_everyone_but_renders_only_behind_the_flag() -> None:
-    """Off, the toggle's markup is absent, so a stored or linked ?mode= has
-    nothing to apply it. Its script still loads (SNOW-1412): it is a member of the map bundle, and
-    it returns early without ``#map-conditions-switch``. The pure core loads
-    before the bundle's contiguous run, as every core map.js reads does.
-    """
-    client = Client()
-    content = client.get(reverse("public:map")).content.decode()
-    rendered = _SCRIPT_SRC_RE.findall(content)
-    assert ' id="map-conditions-switch"' not in content
-    assert "map_mode.js" in rendered
-    assert rendered.index("map_mode_core.js") < rendered.index(_map_bundle()[0])
-
-
 @pytest.mark.django_db
 def test_map_view_scripts_load_in_their_places() -> None:
     """SNOW-1449: the view's core before the bundle, its runner after it.
@@ -247,11 +199,12 @@ def test_map_view_scripts_load_in_their_places() -> None:
     the bundle, for everyone. ``map_compass.js`` reads the map at parse
     time, so it follows the bundle, for everyone. ``map_view_3d.js``, only
     inside map_3d, follows the bundle and the two 3-D helpers it reads at
-    parse time. None of them sits inside the contiguous run.
+    parse time, and the 3D test follows it. None of them sits inside the
+    contiguous run.
     """
     client = Client()
     client.force_login(UserFactory.create())
-    with override_flag("map_3d", active=True), override_flag("map_modes", active=True):
+    with override_flag("map_3d", active=True):
         content = client.get(reverse("public:map")).content.decode()
     rendered = _SCRIPT_SRC_RE.findall(content)
     bundle = _map_bundle()
@@ -260,8 +213,9 @@ def test_map_view_scripts_load_in_their_places() -> None:
         rendered.index("terrain_filter_core.js") < core_at < rendered.index(bundle[0])
     )
     runner_at = rendered.index("map_view_3d.js")
-    for before in (BOOT_FILE, "map_3d_core.js", "map_3d_terrain.js", "map_mode.js"):
+    for before in (BOOT_FILE, "map_3d_core.js", "map_3d_terrain.js"):
         assert rendered.index(before) < runner_at, before
+    assert runner_at < rendered.index("map_3d_test.js")
     assert rendered.index("map_zoom_control.js") < rendered.index("map_compass.js")
     positions = [i for i, name in enumerate(rendered) if name in set(bundle)]
     span = rendered[positions[0] : positions[-1] + 1]
@@ -269,57 +223,9 @@ def test_map_view_scripts_load_in_their_places() -> None:
         assert outside not in span, outside
 
 
-@pytest.mark.django_db
-def test_map_view_scripts_load_with_map_3d_alone() -> None:
-    """SNOW-1451: without map_modes the runner still follows the bundle and helpers.
-
-    The 3D test follows the runner.
-    """
-    client = Client()
-    client.force_login(UserFactory.create())
-    with override_flag("map_3d", active=True), override_flag("map_modes", active=False):
-        content = client.get(reverse("public:map")).content.decode()
-    rendered = _SCRIPT_SRC_RE.findall(content)
-    runner_at = rendered.index("map_view_3d.js")
-    for before in (BOOT_FILE, "map_3d_core.js", "map_3d_terrain.js"):
-        assert rendered.index(before) < runner_at, before
-    assert runner_at < rendered.index("map_3d_test.js")
-
-
 # ---------------------------------------------------------------------------
 # SNOW-894 — the error reporter must register before any page's boot scripts
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.django_db
-def test_the_saved_flyout_follows_saved_and_the_collapse_script_is_gone() -> None:
-    """SNOW-1520: saved_flyout.js runs after saved_panel.js, in its bundle.
-
-    The flyout folds the row on a choice's click, which saved_panel.js's
-    listener on the roundel must have answered first, and asks Saved whether
-    it is open; it registers with the overlay registry. The collapse script
-    went with the "yours" capsule it folded, from the bundle and the page.
-    """
-    surfaces = [
-        line.strip()
-        for line in Path(settings.BASE_DIR, "static/js/bundles/map_surfaces.txt")
-        .read_text(encoding="utf-8")
-        .splitlines()
-        if line.strip() and not line.startswith("#")
-    ]
-    assert surfaces.index("saved_panel.js") < surfaces.index("saved_flyout.js")
-    assert surfaces.index("map_overlay_exclusivity.js") < surfaces.index(
-        "saved_flyout.js"
-    )
-    main = Path(settings.BASE_DIR, "static/js/bundles/map.txt").read_text(
-        encoding="utf-8"
-    )
-    assert "map_controls_collapse.js" not in main
-    assert not Path(settings.BASE_DIR, "static/js/map_controls_collapse.js").exists()
-
-    rendered = _rendered_script_filenames()
-    assert rendered.index("saved_panel.js") < rendered.index("saved_flyout.js")
-    assert "map_controls_collapse.js" not in rendered
 
 
 @pytest.mark.django_db

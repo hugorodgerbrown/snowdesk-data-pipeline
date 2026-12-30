@@ -67,7 +67,7 @@ Nothing else in `apps/` or `config/` imports either new app.
 
 `season_calendar` and `map_shared` were added while SNOW-1428 was being
 implemented. The map's season ribbon is built by the same module as the
-bulletin season page. `map_shared.py` holds `map_modes_enabled` and
+bulletin season page. `map_shared.py` holds `map_3d_view_enabled` and
 `trip_url_templates`, two answers the help and `/offline/` pages must give
 exactly as the map does. Hugo chose this over duplicating them, on
 2026-11-05.

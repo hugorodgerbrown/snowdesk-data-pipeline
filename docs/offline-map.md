@@ -1668,26 +1668,12 @@ status — leaving the attribute driving only an aria-label. SNOW-658
 removed the attribute itself, together with `_renderControl`, its boot
 probe, and the `refresh` member of `window.pwaCustomAreaDownload`.
 
-What it carries instead is `data-overlay-shown`, and that means here
-exactly what it means on the favourites and field-observation roundels:
-the overlay this roundel's panel is about is drawn on the map right now
-(see §3.8 of
-[`docs/map-page-functional-spec.md`](map-page-functional-spec.md)). One
-roundel, one state, the same state on all four. Nothing paints it: the
-on-map ring that once drew it was removed, and it now drives only the
-roundel's aria-label (see
-[`decisions/map-controls-are-two-groups-without-an-on-map-marker.md`](decisions/map-controls-are-two-groups-without-an-on-map-marker.md)). The question the old one
-answered is answered properly by the sheet the roundel opens — a row list,
+It then carried only whether its overlay was drawn, in its aria-label, and
+SNOW-1779 removed the roundel: the way in is the Saved tab. The question the old state
+answered is answered properly by the sheet — a row list,
 per-area swatches, a budget bar — which is where it belonged.
 
-Two consequences worth naming. The roundel has no style-settle retry and
-listens for neither `snowdesk:connectivity-changed` nor
-`snowdesk:basemap-changed`: there is no tile-template dependency, no
-storage read, and no colour left for either to invalidate. (The
-`snowdesk:basemap-changed` listener has been removed, reinstated and
-removed again across SNOW-634/645/658 — do not re-add it without a real
-dependency.) And a basemap switch changes nothing about the roundel at
-all, where it once flipped `done` back to `idle`; which area is held under
+A basemap switch changes nothing about the way in; which area is held under
 which basemap is a per-basemap DETAIL, and details live in the sheet.
 
 Opening framing no longer re-centres the map on any previously-downloaded

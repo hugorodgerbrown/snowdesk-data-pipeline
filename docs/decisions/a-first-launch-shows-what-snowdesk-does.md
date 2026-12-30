@@ -2,10 +2,12 @@
 name: a-first-launch-shows-what-snowdesk-does
 description: First-launch intro (#map-intro, map_intro.js), once on an installed phone; ?intro; Where to start; the phone homepage (#home-intro)
 status: current
-last-reviewed: 2026-12-28
+last-reviewed: 2026-12-30
 ---
 
 # A first launch shows what Snowdesk does
+
+> Amended by SNOW-1779: help mode and the old map tour are gone. Avalanche bulletins' Show me opens the region, and Routes' opens the Routes panel, on every screen; the walkthrough of the menus follows Get started.
 
 ## Context
 

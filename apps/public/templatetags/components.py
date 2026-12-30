@@ -43,12 +43,8 @@ Registers three template abstractions that replace copy-pasted markup:
   that one decision in one place; five copies of the string would drift on
   the first change to any of them.
 
-* ``saved_choices`` — simple tag returning Saved's kinds in their one
-  order (SNOW-1520): Places, Routes, Trips, Observations, Downloads, each
-  with its label and the icon partial it wears.  The Saved tabs
-  (``includes/_saved_tabs.html``) and the map's Saved rail
-  (``public/partials/_map_saved_rail.html``) both loop over it, so the two
-  can never offer a different set or a different order.
+* ``saved_title`` — simple tag returning a Saved sheet's title, naming its
+  list: "Saved – Places".
 
 * ``keep_figures_whole`` — filter that keeps each " · "-separated figure of
   a line on one line (SNOW-1742): the spaces inside a figure become
@@ -348,56 +344,33 @@ def roundel_classes(extra: str = "") -> str:
     return f"{_ROUNDEL_BASE} {extra}" if extra else _ROUNDEL_BASE
 
 
-# Saved's kinds, in the order the tabs run left to right and the rail top to
-# bottom (SNOW-1520). Every reader is offered all five (SNOW-1518): a list a
-# visitor cannot have asks them to sign in, and Downloads lists what the
-# device holds. So the availability rule is this tuple whole; a kind that
-# one day depends on the reader would be filtered here, once, for both.
-# The labels are marked here and translated per request in the tag.
-_SAVED_CHOICES: tuple[tuple[str, str, str], ...] = (
-    ("places", gettext_noop("Places"), "includes/_icon_pin.html"),
-    ("routes", gettext_noop("Routes"), "includes/_icon_route.html"),
-    ("trips", gettext_noop("Trips"), "includes/_icon_trip.html"),
-    ("observations", gettext_noop("Observations"), "includes/_icon_observation.html"),
-    ("downloads", gettext_noop("Downloads"), "includes/_icon_downloads.html"),
-)
-
-
-@register.simple_tag
-def saved_choices() -> list[dict[str, str]]:
-    """Return Saved's kinds in their one order, for the tabs and the rail.
-
-    Returns:
-        One dict per kind: ``value`` (the choice saved_panel.js knows it
-        by), ``label`` (translated now, for the active language) and
-        ``icon_template`` (the glyph the tab and the roundel share).
-
-    """
-    return [
-        {"value": value, "label": gettext(label), "icon_template": icon}
-        for value, label, icon in _SAVED_CHOICES
-    ]
+# Saved's lists and their names, for a sheet's title. The labels are marked
+# here and translated per request in the tag.
+_SAVED_LISTS: dict[str, str] = {
+    "places": gettext_noop("Places"),
+    "routes": gettext_noop("Routes"),
+    "trips": gettext_noop("Trips"),
+    "observations": gettext_noop("Observations"),
+    "downloads": gettext_noop("Downloads"),
+}
 
 
 @register.simple_tag
 def saved_title(saved_tab: str) -> str:
-    """Return a Saved sheet's title, naming its tab: "Saved – Places".
-
-    The tabs are icons alone, so the title names the one selected (Hugo,
-    18 Nov 2026).
+    """Return a Saved sheet's title, naming its list: "Saved – Places".
 
     Args:
-        saved_tab: The tab's choice value, as ``saved_choices`` gives it.
+        saved_tab: The list's key in ``_SAVED_LISTS``.
 
     Returns:
         The translated title, or plain "Saved" for a value that is not a
-        tab.
+        list.
 
     """
-    for value, label, _icon in _SAVED_CHOICES:
-        if value == saved_tab:
-            return gettext("Saved – %(tab)s") % {"tab": gettext(label)}
-    return gettext("Saved")
+    label = _SAVED_LISTS.get(saved_tab)
+    if label is None:
+        return gettext("Saved")
+    return gettext("Saved – %(tab)s") % {"tab": gettext(label)}
 
 
 @register.simple_tag

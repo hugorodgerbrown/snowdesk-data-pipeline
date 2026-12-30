@@ -196,7 +196,7 @@ apps/            Parent package for the twenty-two Django apps (SNOW-557 — mov
                  the pins and resorts read from favourites.geojson. A
                  pinned resort is drawn as a blue resort dot, not a star.
                  Region pins and resorts are also the places the Today
-                 page and the map's Today card show (SNOW-1507,
+                 page shows (SNOW-1507,
                  ``apps/public/today_body.py``), and that the phone's
                  Avalanche panel lists by region (SNOW-1751,
                  ``apps/public/avalanche_panel.py``)

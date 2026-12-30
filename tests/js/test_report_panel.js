@@ -32,17 +32,12 @@
  * report carries NO coordinates, and that create must still switch the
  * layer on while moving nothing, rather than flying the map to NaN.
  *
- * SNOW-1516: the binoculars are `aria-expanded` while their sheet is open,
- * as Saved › Observations or as a direct form, and map.css inverts them
- * then. static/js/saved_panel.js paints it, so the last block loads it
- * beside this module.
- *
  * `IS_ELIGIBLE` is captured once when the IIFE runs, so the two ineligible
  * states keep their own files (test_report_gate_anonymous.js,
  * test_report_gate_unverified.js).
  */
 
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/i18n_strings.js';
 import '../../static/js/row_focus.js';
@@ -53,13 +48,7 @@ const LIST_URL = '/partials/report/list/';
 const FORM_URL = '/partials/report/form/';
 
 document.body.innerHTML = `
-  <button id="report-btn" data-saved-choice="observations"
-          data-report-eligible="true"
-          data-report-unverified="false"
-          data-signin-url="/sign-in/"
-          data-report-list-url="${LIST_URL}"
-          data-report-form-url="${FORM_URL}"></button>
-  <div id="report-sheet" hidden></div>
+  <div id="report-sheet" data-report-eligible="true" data-report-unverified="false" data-signin-url="/sign-in/" data-report-list-url="${LIST_URL}" data-report-form-url="${FORM_URL}" hidden></div>
   <div id="map-sheet-toast" class="hidden"><span data-toast-body></span></div>
   <template id="report-list-template">
     <div>
@@ -76,16 +65,10 @@ document.body.innerHTML = `
 globalThis.htmx = { ajax: vi.fn(() => Promise.resolve()), process: vi.fn() };
 
 await import('../../static/js/report.js');
-// SNOW-1520: the roundel's tap is Saved's (static/js/saved_panel.js),
-// which since SNOW-1578 asks for window.pwaReportSheet.openForm().
-await import('../../static/js/saved_panel.js');
-
-const btn = document.getElementById('report-btn');
 const sheet = document.getElementById('report-sheet');
 
 /**
- * Open the panel, as Saved › Observations does (the binoculars roundel,
- * which starts a new observation since SNOW-1578, has its own block below).
+ * Open the panel, as Saved › Observations does .
  *
  * @returns {void}
  */
@@ -493,9 +476,9 @@ describe('framing a report from its row', () => {
 });
 
 
-describe('the binoculars roundel (SNOW-1578)', () => {
+describe('a new observation for no trip (SNOW-1578)', () => {
   it('starts the placing step, not Saved › Observations', async () => {
-    btn.click();
+    window.pwaReportSheet.openForm();
     await settle();
 
     expect(window.pwaMapHold.place).toHaveBeenCalledOnce();
@@ -508,7 +491,7 @@ describe('the binoculars roundel (SNOW-1578)', () => {
   });
 
   it('opens the form, marked not Saved, once the pin is placed', async () => {
-    btn.click();
+    window.pwaReportSheet.openForm();
     await settle();
     lastPlaced()(46.1, 7.2);
 
@@ -522,7 +505,7 @@ describe('the binoculars roundel (SNOW-1578)', () => {
   });
 
   it('files the form for no trip, and keeps no trip line', async () => {
-    btn.click();
+    window.pwaReportSheet.openForm();
     await settle();
     lastPlaced()(46.1, 7.2);
 
@@ -532,19 +515,6 @@ describe('the binoculars roundel (SNOW-1578)', () => {
     for (const [options] of window.PlacePicker.activate.mock.calls) {
       expect(options.keepTripLine).toBe(false);
     }
-  });
-
-  it('closes the form on a second tap, lit over it', async () => {
-    btn.click();
-    await settle();
-    lastPlaced()(46.1, 7.2);
-    await settle();
-    expect(btn.getAttribute('aria-expanded')).toBe('true');
-
-    btn.click();
-    await settle();
-    expect(sheet.hidden).toBe(true);
-    expect(window.pwaMapHold.place).toHaveBeenCalledOnce();
   });
 });
 
@@ -794,46 +764,5 @@ describe("reportAt, the hold bar's Report (SNOW-1485)", () => {
   it('stays on the frozen bridge', () => {
     expect(Object.isFrozen(window.pwaReportSheet)).toBe(true);
     expect(typeof window.pwaReportSheet.reportAt).toBe('function');
-  });
-});
-
-describe("the binoculars' open state (SNOW-1516)", () => {
-  beforeAll(async () => {
-    // The painter of the four Saved roundels; it reads this module's
-    // bridge when the sheet changes.
-    await import('../../static/js/saved_panel.js');
-  });
-
-  it('is expanded while Saved › Observations is open, and not once it closes', async () => {
-    expect(btn.getAttribute('aria-expanded')).toBe('false');
-    openPanel();
-    await settle();
-    expect(btn.getAttribute('aria-expanded')).toBe('true');
-    btn.click();
-    await settle();
-    expect(btn.getAttribute('aria-expanded')).toBe('false');
-  });
-
-  it('is expanded over a direct report form from a region sheet', async () => {
-    const trigger = document.createElement('button');
-    trigger.setAttribute('data-action', 'open-report');
-    document.body.appendChild(trigger);
-
-    trigger.click();
-    lastPlaced()(46.1, 7.2);
-    await settle();
-
-    expect(sheet.hasAttribute('data-report-direct')).toBe(true);
-    expect(btn.getAttribute('aria-expanded')).toBe('true');
-    trigger.remove();
-  });
-
-  it("is expanded over the hold bar's direct report form", async () => {
-    window.pwaReportSheet.reportAt(46.1, 7.2);
-    await settle();
-    expect(btn.getAttribute('aria-expanded')).toBe('true');
-    window.pwaReportSheet.close();
-    await settle();
-    expect(btn.getAttribute('aria-expanded')).toBe('false');
   });
 });

@@ -16,8 +16,7 @@
  * writing it to `?d=` (`silent`): it is the trip's day, not one the reader
  * chose to keep. Closing the trip, when the address bar named no day
  * before it, puts today back and takes `?d=` off again (`clear`), keeping
- * the mode and the view as every date write does
- * (`pwaMapModeCore.withDate`). Either way the day is committed, so the
+ * the rest of the address, as every date write does. Either way the day is committed, so the
  * date row and the map's dated layers move with it.
  *
  * `map_scrubber.js` is loaded on its own against a stubbed scope, the
@@ -33,7 +32,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/scrubber_core.js';
 import '../../static/js/calendar_core.js';
-import '../../static/js/map_mode_core.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SHARED = readFileSync(path.join(here, '../../static/js/map_shared.js'), 'utf8');
@@ -43,10 +41,10 @@ const SEASON_END = '2026-01-11';
 const TODAY = '2026-01-06';
 const RATINGS = { [TODAY]: { 'CH-4115': 2 } };
 
-/** The scrubber, and #map behind the map_modes flag. */
+/** The scrubber, and #map. */
 function buildFixture() {
   document.body.innerHTML = `
-    <div id="map" data-map-modes-enabled="true"></div>
+    <div id="map"></div>
     <div id="season-scrubber"
          data-today="${TODAY}"
          data-today-pct="50"

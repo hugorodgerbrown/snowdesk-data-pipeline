@@ -27,13 +27,7 @@ const STORE = 'data:favourites';
 const FAILURE_LINE = "couldn't be loaded";
 
 document.body.innerHTML = `
-  <button id="favourite-add-btn" data-saved-choice="places"
-          data-signin-url="/sign-in/"
-          data-favourite-create-url="/favourites/partials/create/"
-          data-favourite-places-url="${PLACES_URL}"
-          data-favourite-rename-url-template="/favourites/partials/__UUID__/rename/"
-          data-favourite-delete-url-template="/favourites/partials/__UUID__/delete/"></button>
-  <div id="favourite-sheet" hidden></div>
+  <div id="favourite-sheet" data-signin-url="/sign-in/" data-favourite-create-url="/favourites/partials/create/" data-favourite-places-url="${PLACES_URL}" data-favourite-rename-url-template="/favourites/partials/__UUID__/rename/" data-favourite-delete-url-template="/favourites/partials/__UUID__/delete/" hidden></div>
   <template id="favourite-list-template">
     <div>
       <div data-favourites-rows><p>Loading your favourites…</p></div>
@@ -56,7 +50,7 @@ await import('../../static/js/favourites_offline.js');
 await import('../../static/js/favourites.js');
 await import('../../static/js/saved_panel.js');
 
-const btn = document.getElementById('favourite-add-btn');
+const openPanel = () => window.pwaFavouritesSheet.open();
 const sheet = document.getElementById('favourite-sheet');
 
 /** The rows container inside the currently-rendered panel body. */
@@ -113,7 +107,7 @@ describe('a failed Places load', () => {
     'says so on %s, even with favourites cached on the device',
     async (eventName) => {
       await window.pwaDb.put(STORE, record('fav-a', 'Verbier'));
-      btn.click();
+      openPanel();
 
       failPlacesRequest(eventName);
       await settle();
@@ -127,7 +121,7 @@ describe('a failed Places load', () => {
   it.each(['htmx:responseError', 'htmx:sendError'])(
     'says so on %s with nothing cached',
     async (eventName) => {
-      btn.click();
+      openPanel();
 
       failPlacesRequest(eventName);
       await settle();

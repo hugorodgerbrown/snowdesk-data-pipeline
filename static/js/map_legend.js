@@ -208,17 +208,10 @@
       || terrain.availability() === 'ok';
     const bulletins = window.pwaBulletinsLayer;
     const favourited = window.pwaFavouritedResorts;
-    // SNOW-1421, SNOW-1586: Conditions off holds the day's layers. The
-    // layer keys follow by themselves (a held layer is hidden, so
-    // switchedOn and the rendered features say so, and the danger reads
-    // the bulletins' isVisible()); the two terrain keys are read off their
-    // sections, which their modules show from the reader's switch, so a
-    // key the setting holds is keyed for nothing. Since SNOW-1586 nothing
-    // holds Steep terrain, so it is keyed beside problem terrain.
-    const state = window.pwaMapModeState;
-    const held = (/** @type {string} */ key) => !!(state && state.isSuppressed(key));
-    const problemTerrainOn = sectionOn('problem_terrain') && !held('problem_terrain');
-    const terrainFilterOn = sectionOn('terrain_filter') && !held('terrain_filter');
+    // The two terrain keys are read off their sections, which their modules
+    // show from the reader's switch.
+    const problemTerrainOn = sectionOn('problem_terrain');
+    const terrainFilterOn = sectionOn('terrain_filter');
     return {
       isPinnedResort: (slug) => {
         const state = favourited && typeof favourited.stateFor === 'function'
@@ -350,7 +343,6 @@
   for (const name of [
     'snowdesk:overlay-visibility-changed',
     'snowdesk:date-changed',
-    'snowdesk:map-mode-changed',
     'snowdesk:problem-terrain-changed',
     'snowdesk:terrain-filter-changed',
     'snowdesk:favourited-resorts-changed',

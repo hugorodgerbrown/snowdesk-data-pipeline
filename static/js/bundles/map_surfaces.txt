@@ -165,7 +165,7 @@ signin_cta.js
 # and map_region_download.js reach for it; both read it lazily, from
 # inside async functions, so this is belt-and-braces rather than a
 # load-order contract. Entirely inert for a signed-out visitor — it
-# reads eligibility off #map-custom-download-control.
+# reads eligibility off #map-downloads-sheet.
 downloads_sync.js
 
 # SNOW-475: place_picker.js is loaded by map.html (shared with
@@ -275,13 +275,9 @@ map_region_sheet.js
 map_place_sheet.js
 
 # SNOW-1507: when this device last opened Today, and marking its alerts
-# seen (window.pwaTodaySeen), shared with the Today page. Before the Today
-# card, which reads it to paint the alert dot and calls it on every open.
+# seen (window.pwaTodaySeen), shared with the Today page. phone_tabs.js
+# paints the alert dot from it, reading it when used.
 today_seen.js
-
-# SNOW-1366: the Today panel; since SNOW-1507 the Today card, the Today
-# page's cards over the map, rendered for every reader.
-today_panel.js
 
 map_panel_trail.js
 
@@ -319,20 +315,14 @@ trips_panel.js
 
 # SNOW-1481: Saved, the one panel of the five sheets above (favourites.js,
 # routes.js, trips_panel.js, report.js and, since SNOW-1518,
-# map_downloads_manager.js), opened by the Saved rail's roundels (SNOW-1520)
-# and the app's Saved tab (window.pwaSavedPanel). After those five, whose
+# map_downloads_manager.js), opened from the bar's Saved tab
+# (window.pwaSavedPanel). After those five, whose
 # controllers it reads when used, and before phone_tabs.js, which calls it.
 saved_panel.js
 
-# SNOW-1520: the Saved rail folds behind one star on a viewport 600px high
-# or less. After saved_panel.js, whose listeners on the roundels must open
-# a tab before this module folds the row, and which it asks whether Saved
-# is open. After map_overlay_exclusivity.js, which it registers with.
-saved_flyout.js
-
 # SNOW-1754: the bar by subject, on every page's phone and, from 640px, in
-# the map's sidebar. The core says whether the panels are in use; map.js and
-# map_mode.js read it too, so it is here, in the bundle that runs first.
+# the map's sidebar. The core says whether the panels are in use; map.js
+# reads it too, so it is here, in the bundle that runs first.
 # phone_tabs.js is after every module above, whose panels it drives.
 phone_tabs_core.js
 # SNOW-1750, SNOW-1751: the Weather and Avalanche panels' bodies, for the

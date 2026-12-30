@@ -41,9 +41,6 @@
    * @property {number} zoom The camera's zoom once the move has ended.
    * @property {boolean} slopesOn Whether the bulletin's slopes are drawn
    *   (`window.pwaBulletinTerrain.isEnabled()`).
-   * @property {boolean} filterOn Whether Steep terrain is on and takes
-   *   precedence, so the bulletin's slopes are not drawn. Off the map_modes
-   *   flag only: behind it the slopes draw over Steep terrain (SNOW-1586).
    * @property {?string} [country] ISO-2 country of the region at the centre.
    * @property {boolean} sheetOpen Whether an object sheet is open.
    * @property {boolean} [overlayOpen] Whether another map overlay is open —
@@ -69,7 +66,7 @@
    */
   function eligible(input) {
     if (!(input.zoom >= MIN_ZOOM)) return false;
-    if (!input.slopesOn || input.filterOn) return false;
+    if (!input.slopesOn) return false;
     if (!TERRAIN_COUNTRIES.includes(input.country || '')) return false;
     return !input.sheetOpen && !input.overlayOpen && !input.tourRunning;
   }

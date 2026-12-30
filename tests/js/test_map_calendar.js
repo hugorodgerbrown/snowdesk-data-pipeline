@@ -612,8 +612,8 @@ describe('the date moving underneath it', () => {
   });
 });
 
-describe('"Today" in the footer, behind map_modes', () => {
-  /** Add the footer's button, as the partial renders it behind the flag. */
+describe('"Today" in the footer', () => {
+  /** Add the footer's button, as the partial renders it. */
   function addTodayButton() {
     const button = document.createElement('button');
     button.id = 'map-calendar-today';
@@ -622,10 +622,6 @@ describe('"Today" in the footer, behind map_modes', () => {
     document.getElementById('map-calendar').append(button);
     return button;
   }
-
-  afterEach(() => {
-    delete window.pwaMapMode;
-  });
 
   it('is disabled while the map is on today, bare URL or ?d=', async () => {
     const button = addTodayButton();
@@ -648,20 +644,7 @@ describe('"Today" in the footer, behind map_modes', () => {
     expect(button.disabled).toBe(false);
   });
 
-  it('moves the map to Conditions on today and closes', async () => {
-    history.replaceState(null, '', '/?d=2026-02-11');
-    const button = addTodayButton();
-    window.pwaMapMode = { toConditionsToday: vi.fn() };
-    await loadCalendar();
-    openPopup();
-
-    button.click();
-
-    expect(window.pwaMapMode.toConditionsToday).toHaveBeenCalledTimes(1);
-    expect(document.getElementById('map-calendar').hidden).toBe(true);
-  });
-
-  it('commits today through the scrubber when the map has no modes', async () => {
+  it('commits today through the scrubber and closes', async () => {
     history.replaceState(null, '', '/?d=2026-02-11');
     const button = addTodayButton();
     const { commits } = await loadCalendar();
@@ -676,13 +659,13 @@ describe('"Today" in the footer, behind map_modes', () => {
 
   it('does nothing while disabled', async () => {
     const button = addTodayButton();
-    window.pwaMapMode = { toConditionsToday: vi.fn() };
-    await loadCalendar();
+    const { commits } = await loadCalendar();
     openPopup();
+    const before = commits.length;
 
     button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
-    expect(window.pwaMapMode.toConditionsToday).not.toHaveBeenCalled();
+    expect(commits).toHaveLength(before);
   });
 
   it('disables itself once the map reaches today under it', async () => {
@@ -821,28 +804,28 @@ describe('on a phone the date lives in the top row', () => {
     expect(card.parentNode).toBe(document.body);
   });
 
-  it('takes the "Today" half with it, and puts both back in order (SNOW-1165)', async () => {
+  it('takes the day steps with it, and puts them back in order (SNOW-1195)', async () => {
     document.body.insertAdjacentHTML(
       'beforeend',
       '<div id="map-utility-cluster"><div id="search-pill"></div></div>',
     );
     const toggle = document.getElementById('map-calendar-toggle');
-    toggle.insertAdjacentHTML('afterend', '<button id="map-today-control" type="button"></button>');
-    const today = document.getElementById('map-today-control');
-    const after = today.nextSibling;
+    toggle.insertAdjacentHTML('afterend', '<button id="map-day-next" type="button"></button>');
+    const next = document.getElementById('map-day-next');
+    const after = next.nextSibling;
     const card = document.getElementById('map-calendar');
     const width = stubPhone(true);
     await loadCalendar();
 
     const cluster = document.getElementById('map-utility-cluster');
     expect(cluster.firstElementChild).toBe(toggle);
-    expect(toggle.nextElementSibling).toBe(today);
-    expect(today.nextElementSibling).toBe(card);
+    expect(toggle.nextElementSibling).toBe(next);
+    expect(next.nextElementSibling).toBe(card);
 
     width.set(false);
     expect(toggle.parentNode.id).toBe('season-scrubber');
-    expect(toggle.nextSibling).toBe(today);
-    expect(today.nextSibling).toBe(after);
+    expect(toggle.nextSibling).toBe(next);
+    expect(next.nextSibling).toBe(after);
   });
 
   it('stands there at every width beside the sidebar (SNOW-1774)', async () => {

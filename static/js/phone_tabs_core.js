@@ -1,27 +1,25 @@
 // @ts-check
 /*
- * static/js/phone_tabs_core.js — the five subjects: whether their panels are
- * in use, and what their tabs mean (SNOW-1754).
+ * static/js/phone_tabs_core.js — the five subjects: whether the phone's bar
+ * is in use, and what the tabs mean (SNOW-1754).
  *
  * THE GATE IS ONE ATTRIBUTE, <html data-subject-nav> (SNOW-1774). The panels
  * are in use on a phone, which has the bar by subject, and on the map from
  * 640px with the sidebar, which is the same bar stood on end. base.html's
  * head script works that out, before the first paint and whenever the width
- * crosses GATE; the stylesheets and inGate() only read it. onPhone() is for
+ * crosses GATE; the stylesheets and onPhone() only read it. onPhone() is for
  * the few things that are about the bar itself, not the panels.
  *
  * Pure but for reading the page and the screen: no listener is added until
- * a caller asks for one. Loads before map.js, which reads the gate before
+ * a caller asks for one. Loads before map.js, which reads it before
  * it installs a layer.
  *
  * Exports (frozen `self.pwaPhoneTabsCore`):
  *
  *   GATE / TABS
  *   isTab(value)
- *   inGate()           the panels are in use now, on any screen
- *   onPhone()          they are, and the screen is a phone's
+ *   onPhone()          the panels are in use, on a phone's screen
  *   installed()        this is the installed app, not a browser
- *   onGateChange(fn)   fn(inGate) whenever that changes
  *   onPhoneWidth(fn)   fn(phone) when the screen starts or stops being a phone's
  *   sourceSelector(key) the Layers row behind one panel switch
  *   hintFor(key)       that layer's "zoom in" hint, wherever it stands
@@ -83,32 +81,9 @@
     return typeof window.matchMedia === 'function' ? window.matchMedia(GATE) : null;
   }
 
-  /** @returns {boolean} Whether the subject panels are in use now. */
-  function inGate() {
-    return document.documentElement.hasAttribute(IN_USE_ATTR);
-  }
-
-  /** @returns {boolean} Whether they are in use on a phone's screen. */
+  /** @returns {boolean} Whether the panels are in use on a phone's screen. */
   function onPhone() {
-    return inGate() && !!gateQuery()?.matches;
-  }
-
-  /**
-   * Hear the panels come into use and go out of it: a phone turned on its
-   * side is wider than the gate. A window with the bar on one side of the
-   * gate and the sidebar on the other hears nothing, since nothing changes.
-   * base.html's own listener is added first, so the attribute is right here.
-   *
-   * @param {(inGate: boolean) => void} fn
-   * @returns {void}
-   */
-  function onGateChange(fn) {
-    let was = inGate();
-    gateQuery()?.addEventListener?.('change', function () {
-      if (inGate() === was) return;
-      was = !was;
-      fn(was);
-    });
+    return document.documentElement.hasAttribute(IN_USE_ATTR) && !!gateQuery()?.matches;
   }
 
   /**
@@ -162,10 +137,8 @@
     TABS,
     TAB_PARAM,
     isTab,
-    inGate,
     onPhone,
     installed,
-    onGateChange,
     onPhoneWidth,
     sourceSelector,
     hintFor,

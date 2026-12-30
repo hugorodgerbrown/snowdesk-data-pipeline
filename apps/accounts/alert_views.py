@@ -76,7 +76,7 @@ def _account_or_404(request: HttpRequest) -> Account:
 
 def alert_list_url(request: HttpRequest) -> str:
     """
-    Return where the Today sun reads alerts for its dot, or "" for no dot.
+    Return where the Avalanche tab reads alerts for its dot, or "" for no dot.
 
     No dot when signed out, with the flag off, without an Account, or with
     alerts off (Hugo, 2026-10-30). The bell this fed was retired by SNOW-1366.

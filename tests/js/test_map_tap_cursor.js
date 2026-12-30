@@ -14,7 +14,7 @@
  * suppression an open route and playback apply per target, then the
  * mechanics: mouseout, route draw, overlay controls, one resolve a frame.
  *
- * map.js is booted on the tests/js/test_map_terrain_taps.js harness: a
+ * map.js is booted on the tests/js/test_map_region_choice.js harness: a
  * MapLibre stub whose hit-test answers with whatever `hitFeatures` holds
  * for the layers asked about, and a canvas whose style persists.
  */
@@ -304,17 +304,10 @@ beforeEach(async () => {
 });
 
 describe('gets the pointer', () => {
-  // The Conditions switch is the map, not the data (30 Nov 2026): a region
-  // is tapped with Conditions off too.
-  it('over a region with Conditions off', () => {
-    window.pwaMapMode = { isTerrain: () => true, toConditionsToday: () => {} };
-    try {
-      hitFeatures = [regionHit];
-      hover();
-      expect(cursor()).toBe('pointer');
-    } finally {
-      delete window.pwaMapMode;
-    }
+  it('over a region', () => {
+    hitFeatures = [regionHit];
+    hover();
+    expect(cursor()).toBe('pointer');
   });
 
   it.each([

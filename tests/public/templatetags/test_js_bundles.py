@@ -136,7 +136,6 @@ def _map_page(user: User | None, query: str = "") -> list[str]:
     if user is not None:
         client.force_login(user)
     with (
-        override_flag("map_modes", active=True),
         override_flag("route_drawing", active=True),
         override_settings(TERRAIN_CLASS_TILE_URL=TERRAIN_CLASS_URL),
     ):

@@ -39,13 +39,7 @@ const UUID = '11111111-2222-3333-4444-555555555555';
 const SHARE_TEXT = 'Mont Fort - https://w3w.co/filled.count.soap';
 
 document.body.innerHTML = `
-  <button id="favourite-add-btn" data-saved-choice="places"
-          data-signin-url="/sign-in/"
-          data-favourite-create-url="/favourites/partials/create/"
-          data-favourite-places-url="${PLACES_URL}"
-          data-favourite-rename-url-template="/favourites/partials/__UUID__/rename/"
-          data-favourite-delete-url-template="/favourites/partials/__UUID__/delete/"></button>
-  <div id="favourite-sheet" hidden></div>
+  <div id="favourite-sheet" data-signin-url="/sign-in/" data-favourite-create-url="/favourites/partials/create/" data-favourite-places-url="${PLACES_URL}" data-favourite-rename-url-template="/favourites/partials/__UUID__/rename/" data-favourite-delete-url-template="/favourites/partials/__UUID__/delete/" hidden></div>
   <template id="favourite-list-template">
     <div>
       <div data-favourites-rows><p>Loading your favourites…</p></div>
@@ -68,7 +62,7 @@ globalThis.htmx = { ajax: vi.fn(() => Promise.resolve()), process: vi.fn() };
 await import('../../static/js/favourites.js');
 await import('../../static/js/saved_panel.js');
 
-const btn = document.getElementById('favourite-add-btn');
+const openPanel = () => window.pwaFavouritesSheet.open();
 const sheet = document.getElementById('favourite-sheet');
 
 /**
@@ -98,7 +92,7 @@ function stubNavigator(parts) {
  * @returns {HTMLElement} The Share control.
  */
 function openPanelWithShareRow(text = SHARE_TEXT) {
-  btn.click();
+  openPanel();
   const rows = sheet.querySelector('[data-favourites-rows]');
   rows.innerHTML = `
     <ul><li id="favourite-${UUID}">

@@ -122,8 +122,8 @@
 }
 
 @media (min-width: 640px) {
-    /* SNOW-1520: the Saved rail hangs from the same shelf, so the panel
-       stands just beyond the rail's column, as the Saved card does. */
+    /* Under the search row and one roundel in: where the Saved rail stood
+       until SNOW-1779. Beside the sidebar "The sidebar" below moves it. */
     .route-rail {
         top: calc(12px + var(--map-control-lg) + 8px);
         left: calc(var(--map-edge-inset-left) + var(--map-control-lg) + 8px);
@@ -393,7 +393,7 @@
    is looking at the route.
 
    Below 640px: a phone with a route open is someone on the move, so the
-   map keeps locate, layers and routes and nothing else. Withdrawn there:
+   map keeps locate and layers and nothing else. Withdrawn there:
      #season-ribbon       — the top-left region readout, star and download,
                             whose row the panel takes;
      #map-utility-cluster — the top-right search;
@@ -402,11 +402,7 @@
                             date matters only for a route on the day, which
                             is the Tour feature's to bring back);
      #map-slopes-notice   — the slopes notice, if it is showing;
-   and, in the Saved rail (SNOW-1520; the "yours" capsule before it), every
-   roundel but Routes, and the star that folds them on a short phone.
-   The "map" capsule (locate and layers) needs no rule; Routes is shown
-   alone in the rail's capsule, as a column whatever the rail's mode, so
-   the three are always one tap away.
+   The "map" capsule (locate and layers) needs no rule.
 
    `visibility: hidden` also takes the controls out of the tab order and
    the accessibility tree, which opacity alone would not. It changes after
@@ -430,24 +426,6 @@
         transition: opacity 150ms ease-out, visibility 0s linear 150ms;
     }
 
-    #map[data-route-rail-open] #map-saved-row > :not(.map-utility-pill--routes),
-    #map[data-route-rail-open] .map-utility-pill--saved-star {
-        display: none;
-    }
-
-    /* Routes alone, as a column whatever the rail's mode: the star that
-       would fold it is withdrawn above. */
-    #map[data-route-rail-open] #map-saved-row {
-        display: flex;
-        flex-direction: column;
-        width: var(--map-control-lg);
-    }
-
-    /* Routes is no longer the first of its siblings on screen, so it drops
-       the hairline the capsule draws between its buttons. */
-    #map[data-route-rail-open] #map-saved-row > .map-utility-pill--routes {
-        border: 0;
-    }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -508,9 +486,8 @@
 }
 
 /* Bottom-right control column — one capsule (.map-control-group, below),
-   "the map": locate, layers and the 3D switch. What the reader keeps is the
-   Saved rail on the left (SNOW-1520, below); the "yours" capsule and the
-   chevron that folded it went with it.
+   "the map": locate, layers and the 3D switch. What the reader keeps is
+   in the Saved panel.
    Bottom-anchored + column means a hidden control simply shortens the stack
    from the top: the column always sits on the baseline, never leaving a gap
    above the corner. */
@@ -546,32 +523,21 @@
    them moves this too.
 
    `aria-expanded="true"` is the one signal, and each roundel's own module
-   paints it: saved_panel.js the Saved rail's five (SNOW-1520: the one for
-   the Saved tab on show, and the binoculars for a direct report form),
-   saved_flyout.js the rail's star while its row is out,
+   paints it:
    map_basemap_picker.js Layers,
-   map_help_menu.js Help (its menu only), map_legend.js the map key,
+   map_help_menu.js Help (its menu only), map_legend.js the map key and
    map_zoom_control.js the zoom roundel while its flyout is out (Hugo,
-   17 Nov 2026) and today_panel.js Today. Each panel closes the others
+   17 Nov 2026). Each panel closes the others
    (map_overlay_exclusivity.js), so one roundel is inverted at a time.
 
    Named by id, not by class: the search toggle and the sheets' overflow
-   triggers carry aria-expanded too, and are not panel roundels. Not `aria-pressed`: help mode holds it on the "?" while guided
-   sheets are open, and keeps its own look (the help-mode block below).
-   `data-overlay-shown` ("this layer is drawn") stays unpainted: see
+   triggers carry aria-expanded too, and are not panel roundels. See
    docs/decisions/an-open-panel-inverts-its-roundel.md. */
 :is(
-    #favourite-add-btn,
-    #route-add-btn,
-    #trips-btn,
-    #report-btn,
-    #map-custom-download-control,
-    #map-saved-star,
     #basemap-toggle,
     #map-help-toggle,
     #map-legend-toggle,
-    #map-zoom-toggle,
-    #map-today-panel-toggle
+    #map-zoom-toggle
 )[aria-expanded="true"] {
     background: var(--color-text-1);
     color: var(--color-card);
@@ -583,112 +549,15 @@
 
 /* The capsule's focus ring is drawn inside the button in the ink colour,
    which the inverted ground would swallow; it takes the card colour. */
-.map-control-group :is(
-    #favourite-add-btn,
-    #route-add-btn,
-    #trips-btn,
-    #report-btn,
-    #map-custom-download-control,
-    #basemap-toggle
-)[aria-expanded="true"]:focus-visible {
+.map-control-group #basemap-toggle[aria-expanded="true"]:focus-visible {
     outline-color: var(--color-card);
 }
 
-/* —— The Saved rail (SNOW-1520) —————————————————————————————————————
-   One roundel per Saved tab — Places, Routes, Trips, Observations,
-   Downloads — top to bottom in the tabs' order
-   (public/partials/_map_saved_rail.html), down the map's LEFT side under
-   the top row: under search from 640px, under the date on a phone. The
-   same shelf the route panel and a selection sheet hang from (the row's
-   top inset, its lg height and the 8px gap). The five are one glass
-   capsule, the right-hand column's own (.map-control-group, above): the
-   same 40px members, hairlines and tokens, so every roundel on the map
-   looks and inverts alike.
-
-   On a desktop the Saved card docks beside the column, its left edge
-   measured off the rail by static/js/map_overlay_bounds.js. On a phone
-   the card rises over it (it is under the card's half and full; "Covered,
-   not moved", below), and its × closes it.
-
-   ON A SHORT VIEWPORT, A STAR AND A ROW. At 600px high or less
-   static/js/saved_flyout.js sets data-saved-mode="flyout": the column
-   folds behind one star roundel, and the star opens the five as a
-   horizontal capsule beside it (data-saved-open), in the same order.
-   Server-rendered "rail", which needs no script. See
-   docs/decisions/a-short-viewport-folds-saved-into-a-flyout.md.
-
-   Over the canvas and the route panel (3), level with the right-hand
-   column (4) and under the top row (6), whose calendar and search results
-   drop over it; the open row rises over the sheets, so it can switch the
-   tab of a Saved card it sits beside. */
-.map-saved-rail {
-    position: absolute;
-    top: calc(12px + var(--map-control-lg) + 8px);
-    left: var(--map-edge-inset-left);
-    z-index: 4;
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-}
-
-.map-saved-rail[data-saved-open] {
-    z-index: calc(var(--z-popup) + 1);
-}
-
 /* The open layers menu is the top surface at every width (Hugo,
-   29 Nov 2026). Its z-index only orders it inside .map-controls-br, which
-   sits level with this rail (4) and before it in the DOM, so on a phone the
-   rail's roundels painted over the menu's header. The open menu lifts its
-   column above the rail, open or not. */
+   29 Nov 2026). Its z-index only orders it inside .map-controls-br, so the
+   open menu lifts its whole column. */
 .map-controls-br:has(> #basemap-menu:not([hidden])) {
     z-index: calc(var(--z-popup) + 2);
-}
-
-.map-utility-pill--saved-star {
-    width: var(--map-control-lg);
-    flex: 0 0 auto;
-    justify-content: center;
-}
-
-.map-saved-rail[data-saved-mode='rail'] > .map-utility-pill--saved-star {
-    display: none;
-}
-
-/* Folded: the star alone, until it opens the row beside it. */
-.map-saved-rail[data-saved-mode='flyout'] > .map-saved-row {
-    display: none;
-}
-
-.map-saved-rail[data-saved-mode='flyout'][data-saved-open] > .map-saved-row {
-    display: flex;
-    flex-direction: row;
-    width: auto;
-    height: var(--map-control-lg);
-}
-
-.map-saved-rail[data-saved-mode='flyout'] > .map-saved-row > :is(.map-utility-pill, .map-glass-roundel) {
-    width: var(--map-control-lg);
-    flex: 0 0 auto;
-}
-
-/* From 640px wide a viewport this short has no shelf to spare under
-   search: the bottom-left stack rises into it. So the star stands in the
-   top row, just beyond the search pill (saved_flyout.js measures where the
-   pill row ends into --map-saved-star-left; the fallback clears the pill at
-   its widest), and the row opens on along that line. Below 640px the date
-   row spans the map and the star keeps the shelf under it. */
-@media (min-width: 640px) {
-    .map-saved-rail[data-saved-mode='flyout'] {
-        top: 12px;
-        left: var(--map-saved-star-left, calc(var(--map-edge-inset-left) + 320px + 8px));
-    }
-}
-
-/* In a row the hairline stands between the buttons rather than over them.
-   As specific as the capsule's own divider rule, and later, so it wins. */
-.map-saved-rail[data-saved-mode='flyout'] .map-saved-row > :is(.map-utility-pill, .map-glass-roundel) + :is(.map-utility-pill, .map-glass-roundel) {
-    border-top: 0;
-    border-left: 0.5px solid var(--color-border);
 }
 
 /* .map-utility-pill, the glass pill, is in static/css/map_view_controls.css
@@ -921,8 +790,7 @@
    to find out. SNOW-1523 made it the header every roundel's panel shares
    (includes/_sheet_header.html: the layers glyph, "Layers" and ×, at
    every width), inset as an overlay sheet's (16px). The "N layers on"
-   count it carried went with it, and SNOW-1586 took away the Conditions |
-   Terrain tabs that sat under it behind map_modes. */
+   count it carried went with it. */
 .basemap-menu-header {
     display: flex;
     flex-direction: column;
@@ -953,7 +821,7 @@
 }
 
 /* SNOW-1742: the layers menu's row itself (.basemap-menu-item, the
-   switch-only and tick rows, their second line and the sync dot) moved to
+   switch-only rows, their second line and the sync dot) moved to
    src/css/main.css, so /help/ can draw a row from output.css alone. That
    stylesheet loads before this one, so every rule here still wins where it
    won before. */
@@ -1037,7 +905,7 @@
     display: none;
 }
 
-/* The map is outside the layer's zoom: the row dims as Terrain mode's
+/* The map is outside the layer's zoom: the row dims as
    disabled rows do (40%), all but its switch, which keeps its state and
    stays live, and its hint, which is the reason. */
 [data-zoom-hidden] .basemap-menu-layer-icon,
@@ -2056,16 +1924,13 @@ html[data-route-drawing] #map-slopes-notice {
    shows up in its new place with nothing more to undo. Same breakpoint as
    map_calendar.js's `phone` query. */
 /* The same beside the sidebar, whose top row is the date's too (SNOW-1774). */
-:root[data-side-nav] #map-date-row > :is(#map-calendar-toggle, #map-today-control, .map-day-step) {
+:root[data-side-nav] #map-date-row > :is(#map-calendar-toggle, .map-day-step) {
     display: none;
 }
 
 @media (max-width: 639.98px) {
     #map-date-row > #map-calendar-toggle,
-    #map-date-row > #map-today-control,
-    #map-date-row > .map-day-step,
-    #map-date-row > .map-conditions-switch,
-    #map-date-row > .map-today-panel-toggle {
+    #map-date-row > .map-day-step {
         display: none;
     }
 }
@@ -2107,49 +1972,11 @@ html[data-route-drawing] #map-slopes-notice {
     cursor: pointer;
 }
 
-/* SNOW-1165: "Today" — the date control's right-hand half. One pill read
-   as two presses: the date opens the picker, "Today" goes back to today.
-   The date control squares its right end when this follows it, the row's
-   8px gap is taken back, and a hairline divides the two.
-
-   Always shown; disabled on today. Disabled dims the content only, the
-   roundel rule (DESIGN.md), so the pill keeps its shape on every day. */
-.map-date-control:has(+ .map-today-control) {
-    border-top-right-radius: 0;
-    border-bottom-right-radius: 0;
-}
-
-.map-today-control {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    height: var(--map-control-sm);
-    margin-left: -8px;
-    padding: 0 12px 0 10px;
-    background: var(--color-glass);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-    border: 0.5px solid var(--color-border);
-    border-radius: 0 999px 999px 0;
-    box-shadow: var(--shadow-glass);
-    color: var(--color-text-1);
-    /* The readout's own face, so the two halves read as one pill. */
-    font-family: ui-monospace, "SF Mono", Menlo, monospace;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    white-space: nowrap;
-}
-
-.map-today-control:disabled > * {
-    opacity: 0.45;
-}
-
 /* SNOW-1195: a day back and a day forward, joined to the date control as
-   "Today" is — the left end of the pill and a square segment after the
-   date. The date control squares whichever ends they meet, and each takes
-   the row's 8px gap back. Disabled at an end of the reachable range, dimmed
-   as "Today" is, so the pill keeps its shape. */
+   the two ends of its pill. The date control squares the ends they meet,
+   and each takes the row's 8px gap back. Disabled at an end of the
+   reachable range: the content dims (the roundel rule, DESIGN.md), so the
+   pill keeps its shape. */
 .map-day-step {
     display: inline-flex;
     align-items: center;
@@ -2175,10 +2002,6 @@ html[data-route-drawing] #map-slopes-notice {
 
 .map-day-step--next {
     margin-left: -8px;
-    border-radius: 0;
-}
-
-.map-day-step--next:not(:has(+ .map-today-control)) {
     padding-right: 4px;
     border-radius: 0 999px 999px 0;
 }
@@ -2187,141 +2010,13 @@ html[data-route-drawing] #map-slopes-notice {
     cursor: default;
 }
 
-/* SNOW-1586: the Conditions switch, right of the date stepper behind the
-   map_modes flag (Hugo, 29 Nov 2026) — the glass pill of its neighbours
-   holding the shared switch track (includes/_switch_track.html, which
-   reads this button's aria-checked). It has no visible label; its
-   aria-label names it. */
-.map-conditions-switch {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    height: var(--map-control-sm);
-    padding: 0 6px;
-    background: var(--color-glass);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-    border: 0.5px solid var(--color-border);
-    border-radius: 999px;
-    box-shadow: var(--shadow-glass);
-    cursor: pointer;
-}
-
-.map-conditions-switch:focus-visible {
-    outline: 2px solid var(--color-text-1);
-    outline-offset: 2px;
-}
-
-/* Conditions off: the stepper stays where it is, so the row never moves,
-   but there is no day to step through. Its contents dim and the pill keeps
-   its shape (the roundel rule, DESIGN.md, as a disabled step does), and
-   map_mode.js makes each part `inert`, so neither a tap nor the keyboard
-   reaches it. pointer-events covers the moment before that script runs. */
-:root[data-map-mode="terrain"] .map-day-step,
-:root[data-map-mode="terrain"] .map-date-control {
-    pointer-events: none;
-    cursor: default;
-}
-
-:root[data-map-mode="terrain"] .map-day-step > *,
-:root[data-map-mode="terrain"] .map-date-control > * {
-    opacity: 0.35;
-}
-
-/* The season scrubber is a dated control: Conditions off has no day to
-   scrub. */
-:root[data-map-mode="terrain"] #season-scrubber {
-    display: none;
-}
-
-/* SNOW-1586: the layers menu's Conditions group, behind map_modes — the
-   day laid over the terrain, at the top of level one. A tinted block (the
-   status-info tint the date row's Conditions colour uses, softened so a
-   row's text keeps its contrast) holding its own switch row and a tick per
-   layer of the day's. */
-.basemap-menu-conditions {
-    margin: 2px 0 6px;
-    padding: 2px 0 4px;
-    background: color-mix(in srgb, var(--color-status-info-bg) 55%, transparent);
-    border-radius: 10px;
-}
-
-/* The header row is one control, the switch: laid out as a switch-only
-   row, so its track shares the menu's one centre line. Not a
-   .basemap-menu-item, so map_basemap_picker.js never binds it. */
-.basemap-menu-conditions-switch {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    min-height: 48px;
-    padding: 6px 0 6px 12px;
-    background: transparent;
-    border: 0;
-    border-radius: 8px;
-    color: var(--color-text-1);
-    font: inherit;
-    font-size: 14px;
-    text-align: left;
-    cursor: pointer;
-}
-
-.basemap-menu-conditions-switch:focus-visible {
-    outline: 2px solid var(--color-text-1);
-    outline-offset: -2px;
-}
-
-.basemap-menu-conditions-title {
-    font-weight: 600;
-}
-
-/* The ticks sit under the header's name, so they read as its parts. */
-.basemap-menu-conditions-items {
-    padding-left: 28px;
-}
-
-/* The bulletins' tick is its master switch, before its opener. */
-.basemap-menu-layer--tick {
-    gap: 0;
-}
-
-.basemap-menu-layer--tick > .basemap-menu-layer-options {
-    min-height: 40px;
-    padding-left: 10px;
-}
-
-.basemap-menu-switch.basemap-menu-switch--tick {
-    width: auto;
-    min-height: 40px;
-    padding: 0 0 0 12px;
-}
-
-/* Conditions off: the group folds to its switch. The ticks keep their
-   stored values (suppression, never preference), but some of them read
-   what is drawn (the bulletins' opacity step), so with nothing drawn they
-   would say "off" for a layer the reader left on. Folded, nothing on screen
-   contradicts the choice the switch will bring back. The day goes too: off
-   has no day. */
-:root[data-map-mode="terrain"] .basemap-menu-conditions-items,
-:root[data-map-mode="terrain"] [data-map-conditions-day] {
-    display: none;
-}
-
-/* Conditions in its own colour (Hugo, 15 Nov 2026: the two modes looked
-   almost the same on a day with no bulletins): the status-info blue on the
-   date stepper beside its switch, the tint the layers menu's Conditions
-   group uses. SNOW-1586 took Terrain's green away with its segment. */
-:root[data-map-mode="dated"] .map-date-control,
-:root[data-map-mode="dated"] .map-day-step {
+/* The day in the status-info blue (Hugo, 15 Nov 2026), so what sets the
+   day's layers stands out from the row's glass. */
+:root .map-date-control,
+:root .map-day-step {
     background: var(--color-status-info-bg);
     border-color: color-mix(in srgb, var(--color-status-info-text) 35%, transparent);
     color: var(--color-status-info-text);
-}
-
-@media (max-width: 639.98px) {
-    .map-utility-cluster > .map-conditions-switch {
-        height: var(--map-control-lg);
-    }
 }
 
 .map-day-step:disabled > * {
@@ -2336,50 +2031,6 @@ html[data-route-drawing] #map-slopes-notice {
 .map-date-control:has(+ .map-day-step--next) {
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
-}
-
-/* SNOW-1366: the Today panel's sun — an icon roundel in the date row. It
-   took the place of SNOW-1333's bell, which listed the account's alerts of
-   the past week: Today shows the same places' state, so the bell's list
-   went and its red dot came here (Hugo, 2 Nov 2026). */
-.map-today-panel-toggle {
-    position: relative;
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: var(--map-control-sm);
-    height: var(--map-control-sm);
-    padding: 0;
-    background: var(--color-glass);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-    border: 0.5px solid var(--color-border);
-    border-radius: 999px;
-    box-shadow: var(--shadow-glass);
-    color: var(--color-text-1);
-    cursor: pointer;
-}
-
-/* Open, it inverts like every panel roundel (SNOW-1516's open-state block
-   under the control groups); the lighter card ground it took here went. */
-
-/* The dot: an alert sent since this device last opened Today. The
-   high-danger red is the map's one "look here" colour, ringed in the card
-   colour so it reads on the glass at either theme. */
-.map-today-dot {
-    position: absolute;
-    top: 5px;
-    right: 6px;
-    width: 8px;
-    height: 8px;
-    border-radius: 999px;
-    background: var(--color-eaws-high);
-    box-shadow: 0 0 0 2px var(--color-card);
-}
-
-.map-today-dot[hidden] {
-    display: none;
 }
 
 /* SNOW-794: the date control — one pill that both SAYS the day and OPENS
@@ -3293,18 +2944,6 @@ html[data-route-drawing] #map-slopes-notice {
 /* The component library's stand-in for the bottom-left stack
    (_map_zoom_control_demo.html): a box whose foot is where the date row
    would be, so the flyout's two offsets land it where they do on /map/. */
-/* The component library's static Saved rail (SNOW-1520): the rail at the
-   box's top-left, in either mode, rather than on the map's shelf. */
-.map-saved-rail-demo {
-    position: relative;
-    min-height: calc(5 * var(--map-control-lg) + 8px);
-}
-
-.map-saved-rail-demo > .map-saved-rail {
-    top: 0;
-    left: 0;
-}
-
 .map-zoom-control-demo {
     position: relative;
     display: flex;
@@ -4197,11 +3836,7 @@ html[data-route-drawing] #map-slopes-notice {
     cursor: pointer;
 }
 
-/* sm, not lg — and scoped to the id rather than the class ON PURPOSE. This
-   ruleset is shared with #map-custom-download-control, which sits in the
-   bottom-right stack among the other lg roundels there and must stay lg;
-   only THIS control sits in .ribbon-header beside the sm #region-readout
-   chip.
+/* sm, not lg — and it sits in .ribbon-header beside the sm #region-readout chip.
    See the control scale's "WHY THE RIBBON-HEADER ROUNDELS ARE sm" paragraph
    at the top of this file.
 
@@ -4288,36 +3923,6 @@ html[data-route-drawing] #map-slopes-notice {
    override, so in dark mode the star was near-black on dark glass (Hugo's
    screenshot: "the pin star icon should be white on gray like the download
    one"). */
-
-/* SNOW-522: the custom-area download control shares .map-download-control's
-   glass-roundel chrome and lives in the bottom-right stack with no
-   dependency on a focused region.
-
-   This override used to restore `display: inline-flex` over the shared
-   `display: none` default. SNOW-642 made always-shown the shared default —
-   the per-region control is no longer hidden-until-focused either — so the
-   declaration is now redundant. Kept as an explicit statement that this
-   control's visibility has never depended on a focused region, which is the
-   one fact about it most likely to be re-broken by a future change to the
-   rule it inherits from.
-
-   Review (post-SNOW-645, Hugo's screenshot: "just make it work the same
-   as ALL THE OTHER ROUNDELS"): `color` is pinned to --color-text-1
-   (src/css/main.css, already dark-mirrored) rather than inheriting the
-   shared rule's --ink (map.css's own private token) — the two are a few
-   RGB units apart (#1a1a1a vs #1a1916) and read as identical to the eye,
-   but a byte-exact computed-style comparison against a neighbouring
-   .map-utility-pill (which uses --color-text-1 itself) is the actual bar
-   this control now has to clear, in both themes, with one declaration —
-   --color-text-1 already resolves to the right value under .dark without
-   a second rule. This is the one intentional difference left after the
-   "no fill" reversal below: everything else about this control now comes
-   from the shared .map-download-control rule, same as its neighbours get
-   their own look from .map-utility-pill alone. */
-.map-custom-download-control {
-    display: inline-flex;
-    color: var(--color-text-1);
-}
 
 /* Review (post-SNOW-645): was a lighter rgba(255, 255, 255, …) background +
    a bigger box-shadow — the same bespoke, no-dark-counterpart hover
@@ -4459,15 +4064,6 @@ html[data-route-drawing] #map-slopes-notice {
     z-index: 1;
 }
 
-/* SNOW-658: the custom-area roundel has no `data-download-state` at all any
-   more (its idle/done meaning went — see its own template comment), so it
-   matches none of the state-keyed rules below and its glyph would never be
-   revealed. It has exactly one glyph and one appearance, so it is stated
-   unconditionally rather than given a state to satisfy a display rule. */
-#map-custom-download-control .map-download-control-icon--idle {
-    display: block;
-}
-
 .map-download-control[data-download-state="idle"] .map-download-control-icon--idle,
 .map-download-control[data-download-state="no-region"] .map-download-control-icon--idle,
 .map-download-control[data-download-state="disabled"] .map-download-control-icon--idle,
@@ -4566,29 +4162,6 @@ html[data-route-drawing] #map-slopes-notice {
     background: var(--color-basemap-basemap-at, var(--color-sync-ok));
 }
 
-/* Review (post-SNOW-645, Hugo's screenshot: every other roundel in the
-   stack is glass chrome + a plain glyph; this one alone stood out as a
-   solid disc of some colour in every theme tried — an ACTIVE basemap
-   colour, then flat --ink, then --ink inverting per theme). Each attempt
-   fixed the theme mismatch and re-created the "stands out" complaint in a
-   new shape, because the real problem was never which colour to paint —
-   it was painting one at all. #map-custom-download-control OPENS a panel;
-   it does not need to also tell you what's inside it before you open it.
-   SNOW-634 already moved "what have I downloaded" into the Manage
-   downloads sheet itself (the row list, the swatches, the budget bar) —
-   this roundel restating any part of that answer as a fill colour was
-   always redundant with a surface that already answers it properly.
-
-   Two `#map-custom-download-control[data-download-state="busy"|"done"]`
-   rules used to sit here (a `content: none` cancelling the shared fill,
-   and a `color: inherit` for the glyph on top of it). SNOW-658 deleted
-   them along with the attribute they were keyed on: this roundel no longer
-   has a download state to cancel the paint of. The paragraph above stays,
-   because the reasoning it records — a panel opener does not describe its
-   own contents — is what stops the fill coming back a fourth time. The
-   shared busy/done fill below still paints a REAL status for
-   #map-download-control, the region control; that one is unchanged. */
-
 /* Done: the fill is pinned full — a solid disc matching the sync dot's
    colour language: green on the region roundel. The custom-area control
    briefly shared this fill mechanism under its own monochrome colour; it
@@ -4686,22 +4259,6 @@ html[data-route-drawing] #map-slopes-notice {
 .map-download-control-percent {
     display: none;
 }
-
-/* SNOW-658 drew a 2px --color-accent inset ring on `::after` of every
-   roundel carrying `[data-overlay-shown="true"]` — "the overlay this
-   roundel's panel switches is on the map right now". It is gone by design,
-   with the two-capsule column: readers took the ring for "selected" (the
-   roundel's own state, not its layer's), and it only repeated what the map
-   already shows. The map itself carries that state, the layers menu names
-   every layer that is on, and each panel's own "Show on the map" switch
-   states it for its layer.
-
-   static/js/map_roundel_overlay_state.js still paints the attribute and
-   composes the roundel's aria-label from it, so the state stays available
-   to assistive technology; it simply has no visual rule. A future rule
-   keyed on the attribute would bring the marker back — see
-   docs/decisions/map-controls-are-two-groups-without-an-on-map-marker.md
-   before adding one. */
 
 /* The max-width:640px rule that hid the major/minor download icons went with
    them. Only the micro control exists, it now lives in the bottom-right stack
@@ -4907,8 +4464,7 @@ html[data-route-drawing] #map-slopes-notice {
    opened-it.md), and on a desktop it grew upward with nothing to stop it:
    at 1280×800 its "Help" title rose under the search pill, and on a short
    window off the top of the map. From 640px its box runs from the shelf
-   under the search row (the row's top inset, its 40px and the 8px gap, as
-   the Saved rail hangs) down to its usual foot; the card keeps the
+   under the search row (the row's top inset, its 40px and the 8px gap) down to its usual foot; the card keeps the
    bottom-left corner, as tall as its rows, and scrolls inside past that.
    Below 640px it is the phone sheet card instead (One sheet design on a
    phone, below). :not([hidden]), or the id would beat
@@ -5323,11 +4879,6 @@ html[data-route-drawing] #map-slopes-notice {
         background: var(--color-card);
     }
 
-    /* The date row has no room for the badge and the word "Today" both;
-       the control keeps its arrow. */
-    #map-calendar-toggle:has(.map-example-day-badge:not([hidden])) ~ .map-today-control > span {
-        display: none;
-    }
 }
 
 /* On the date control while the map is on the example's day. */
@@ -5674,67 +5225,6 @@ html[data-route-drawing] #map-slopes-notice {
 
 /* SNOW-1118: what a step adds under its copy — the danger scale, the four
    lists of yours. */
-.map-help-tooltip-extra {
-    margin: -4px 0 14px;
-}
-
-.map-help-tooltip-extra[hidden] {
-    display: none;
-}
-
-.map-help-scale {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 4px;
-}
-
-.map-help-scale-level {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-    font-size: 10px;
-    line-height: 1.2;
-    text-align: center;
-    color: var(--color-text-2);
-}
-
-.map-help-scale-level .danger-tile {
-    min-width: 0;
-    height: 1.75rem;
-}
-
-.map-help-list {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    font-size: 12px;
-    line-height: 1.4;
-    color: var(--color-text-2);
-}
-
-.map-help-list li {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-}
-
-.map-help-list svg {
-    flex: 0 0 auto;
-    margin-top: 1px;
-    color: var(--color-text-1);
-}
-
-.map-help-list b {
-    font-weight: 600;
-    color: var(--color-text-1);
-}
-
-/* SNOW-457: Back + Next sit right-aligned. "Skip" moved out to the "×"
-   close button, so the row no longer needs space-between. */
 .map-help-tooltip-actions {
     display: flex;
     align-items: center;
@@ -5789,191 +5279,6 @@ html[data-route-drawing] #map-slopes-notice {
 .map-help-btn:focus-visible {
     outline: 2px solid var(--color-text-1);
     outline-offset: 2px;
-}
-
-/* —————————————————————————————————————————————————————————
-   SNOW-1119 — Help mode (#map-help-mode, public/partials/_map_help_mode.html)
-   The "?" roundel names every control and guides the sheets. Everything is
-   position: fixed and placed by static/js/map_help_mode.js from the
-   controls' own rectangles, like the tour above. Above the sheets for the
-   tour's reason: a guide numbers the parts of an open sheet, and over the
-   desktop search pill at --z-popup + 1 for the tour's too. The layer
-   itself takes no taps; only the bar, the cards and the names do.
-   ————————————————————————————————————————————————————————— */
-
-.map-help-mode {
-    position: fixed;
-    inset: 0;
-    z-index: calc(var(--z-popup) + 2);
-    pointer-events: none;
-}
-
-.map-help-mode[hidden],
-.map-help-mode [hidden] {
-    display: none;
-}
-
-/* While help mode is on the "?" reads as pressed: the way out is the way in. */
-:root[data-map-help-mode] #map-help-toggle {
-    background: var(--ink);
-    color: var(--on-ink);
-}
-
-.map-help-mode-bar {
-    position: fixed;
-    left: 50%;
-    transform: translateX(-50%);
-    width: min(440px, calc(100vw - 24px));
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 6px 6px 16px;
-    border-radius: 999px;
-    background: var(--ink);
-    color: var(--on-ink);
-    box-shadow: var(--shadow-glass);
-    pointer-events: auto;
-}
-
-.map-help-mode-bar-text {
-    flex: 1 1 auto;
-    margin: 0;
-    font-size: 13px;
-    line-height: 1.3;
-}
-
-.map-help-mode-bar-btn {
-    flex: 0 0 auto;
-    padding: 6px 14px;
-    border: none;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.14);
-    color: inherit;
-    font: 500 13px var(--sans);
-    cursor: pointer;
-}
-
-.map-help-mode-bar-btn--primary {
-    background: var(--on-ink);
-    color: var(--ink);
-}
-
-.map-help-mode-bar-btn:focus-visible {
-    outline: 2px solid var(--on-ink);
-    outline-offset: 2px;
-}
-
-/* A control's name, drawn beside it. Dimmed while another's card is open. */
-.map-help-mode-label {
-    position: fixed;
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: var(--ink);
-    color: var(--on-ink);
-    font: 500 12px/1.3 var(--sans);
-    white-space: nowrap;
-    box-shadow: var(--shadow-glass);
-    pointer-events: auto;
-    cursor: pointer;
-    transition: opacity 120ms ease;
-}
-
-.map-help-mode-label[data-state="dim"] {
-    opacity: 0.35;
-}
-
-/* The control card and the sheet guide share the tour card's look. */
-.map-help-mode-card {
-    position: fixed;
-    width: min(320px, calc(100vw - 24px));
-    max-height: calc(100dvh - 24px);
-    overflow-y: auto;
-    padding: 16px 18px;
-    border: 0.5px solid var(--color-border);
-    border-radius: var(--radius-card, 12px);
-    background: var(--color-glass);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
-    box-shadow: var(--shadow-glass);
-    color: var(--color-text-1);
-    font-family: var(--sans);
-    pointer-events: auto;
-}
-
-.map-help-mode-card:focus {
-    outline: none;
-}
-
-.map-help-mode-guide {
-    left: 12px;
-    width: min(420px, calc(100vw - 24px));
-}
-
-.map-help-mode-eyebrow {
-    margin: 0 0 4px;
-    padding-right: 28px;
-    font-family: var(--font-mono);
-    font-size: 11px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--color-text-3);
-}
-
-.map-help-mode-actions {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-}
-
-.map-help-mode-link {
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--color-text-1);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-}
-
-.map-help-mode-key {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin: 0 0 14px;
-    padding: 0;
-    list-style: none;
-    font-size: 13px;
-    line-height: 1.4;
-    color: var(--color-text-2);
-}
-
-.map-help-mode-key li {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-}
-
-.map-help-mode-key b {
-    font-weight: 600;
-    color: var(--color-text-1);
-}
-
-/* A number: in the key, and on the part of the sheet it keys. */
-.map-help-mode-badge {
-    flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    border-radius: 999px;
-    background: var(--ink);
-    color: var(--on-ink);
-    font: 600 11px/1 var(--sans);
-}
-
-.map-help-mode-badge--on-sheet {
-    position: fixed;
-    box-shadow: 0 0 0 2px var(--color-card);
 }
 
 /* —————————————————————————————————————————————————————————
@@ -6159,9 +5464,6 @@ html[data-route-drawing] #map-slopes-notice {
      #map-date-ribbon    describes a day; a download has no date
      #map-utility-cluster search/locate — navigating away mid-frame
      #map-controls-br    layers, map key, help, locate, 3D
-     #map-saved-rail     the Saved roundels, incl. the Downloads roundel
-                         that opened this frame (the sheet carries Cancel,
-                         so there is no way to get stuck with it hidden)
      #map-legend         a key for the choropleth, which is dimmed anyway
 
    The season scrubber needs no rule: the full-bleed CTA sheet covers it.
@@ -6170,7 +5472,6 @@ body.map-framing #season-ribbon,
 body.map-framing #map-date-ribbon,
 body.map-framing #map-utility-cluster,
 body.map-framing #map-controls-br,
-body.map-framing #map-saved-rail,
 body.map-framing #map-legend {
     display: none;
 }
@@ -6914,19 +6215,14 @@ body.map-framing #map-legend {
        anything: at peek the bottom row on the left (the info roundel)
        goes — the right-hand column stands one slot up on a phone, clear
        of a peek (SNOW-1520, .map-controls-br above) — and at half and
-       full both stacks and the Saved rail go whole, since the sheet
-       covers them entirely there (the Saved card over its own rail
-       included). Root-keyed on data-map-sheet, which map_sheet.js sets to
-       the current detent. At peek the column keeps locate and layers and
-       the rail, at the top, keeps all five (2026-10-19 kept routes; the
-       rail is not under a peek). */
+       full both stacks go whole, since the sheet covers them entirely
+       there. Root-keyed on data-map-sheet, which map_sheet.js sets to
+       the current detent. At peek the column keeps locate and layers. */
     :root[data-map-sheet='peek'] #map-legend-toggle,
     :root[data-map-sheet='half'] #map-controls-br,
     :root[data-map-sheet='half'] #map-legend,
-    :root[data-map-sheet='half'] #map-saved-rail,
     :root[data-map-sheet='full'] #map-controls-br,
-    :root[data-map-sheet='full'] #map-legend,
-    :root[data-map-sheet='full'] #map-saved-rail {
+    :root[data-map-sheet='full'] #map-legend {
         visibility: hidden;
     }
 
@@ -6994,12 +6290,6 @@ body.map-framing #map-legend {
         width: 100%;
     }
 
-    /* The Today sun takes the top row's height, as the date control does. */
-    .map-utility-cluster > .map-today-panel-toggle {
-        width: var(--map-control-lg);
-        height: var(--map-control-lg);
-    }
-
     .search-results {
         left: 0;
         right: 0;
@@ -7013,7 +6303,6 @@ body.map-framing #map-legend {
    phone, and beside the sidebar at any width (SNOW-1774). Outside the phone
    query, since the row is the same row. */
 .map-utility-cluster > .map-date-control,
-.map-utility-cluster > .map-today-control,
 .map-utility-cluster > .map-day-step {
     height: var(--map-control-lg);
 }
@@ -7069,9 +6358,8 @@ body.map-framing #map-legend {
    drops to just under that row: the row's top inset, its lg height and the
    8px gap the map's chrome uses. On a short phone the right-hand roundels
    reach that high, so the banner stops one lg roundel and a gap short of
-   the right edge rather than being centred across them; the Saved rail
-   hangs from the same shelf on the left (SNOW-1520), so it starts one lg
-   roundel and a gap in from the left edge too. */
+   the right edge rather than being centred across them, and starts as
+   far in from the left. */
 #map-3d-notice,
 #offline-basemap-banner,
 #offmap-banner,
@@ -7104,28 +6392,6 @@ body.map-framing #map-legend {
             calc(100% - 320px - var(--map-edge-inset-left) - var(--map-edge-inset-right) - 8px)
         );
     }
-}
-
-/* —— The Saved tabs fit their row (Hugo, 18 Nov 2026) ——————————————————
-   Five icon tabs, the title naming the one checked ("Saved – Places";
-   includes/_saved_tabs.html). Each is 42px where the row has room; beside
-   the + and Downloads' "…" on a phone narrower than about 390px the five
-   share what is left, down to the icon and a little air, so the track never
-   runs under the +. The same on every tab, so the row never changes. */
-[data-saved-tabs-track] {
-    /* Five 42px tabs, the 2px padding and the 1px border each side. */
-    width: calc(5 * 2.625rem + 6px);
-    max-width: 100%;
-}
-
-[data-saved-tabs-track] > label {
-    flex: 0 1 2.625rem;
-    min-width: 1.75rem;
-}
-
-[data-saved-tabs-track] > label > span {
-    width: 100%;
-    padding-inline: 0;
 }
 
 /* —— One sheet design on a phone (SNOW-1486; every sheet since 15 Nov 2026)
@@ -7211,10 +6477,10 @@ body.map-framing #map-legend {
 
     /* PEEK IS THE TITLE ROW (Hugo, 16 Nov 2026: "It just needs to say what
        it is"). --map-sheet-peek stops under every sheet's title; Saved's
-       tabs and + sit on the row below it, so at peek they are not drawn,
+       way back and + sit on the row below it, so at peek they are not drawn,
        rather than showing as a sliver at the card's foot. The row holds
        Downloads' "…" too (SNOW-1518). */
-    [data-detents][data-detent='peek'] :is([data-saved-tab-row], [data-saved-tabs], [data-panel-add]) {
+    [data-detents][data-detent='peek'] :is([data-saved-tab-row], [data-panel-add]) {
         visibility: hidden;
     }
 
@@ -7277,24 +6543,6 @@ body.map-framing #map-legend {
     }
 }
 
-/* —— The Today card (SNOW-1507) ————————————————————————————————————
-   The Today page's cards over the map (#today-sheet,
-   public/partials/_today_surface.html): a card with one detent, FULL,
-   which on a phone, in the installed app and in a browser alike, is the
-   shared card's FULL ("One sheet design on a phone", above): from just
-   under the date row — the top row there, beside search — down to the
-   card's bottom inset, which clears the app's tab bar. Saved's FULL has
-   the same top, so a swap between them changes only the content.
-
-   The calendar drops from the date row over the card, so the row rises
-   above the card while it is open, as it does above the left column from
-   640px (above). From 640px Today docks left under search as Saved does. */
-@media (max-width: 639.98px) {
-    :root:has(#today-sheet:not([hidden])) .map-utility-cluster {
-        z-index: calc(var(--z-popup) + 1);
-    }
-}
-
 [data-tab-open] {
     animation: app-tab-panel-rise 200ms cubic-bezier(0.32, 0.72, 0, 1);
 }
@@ -7334,44 +6582,22 @@ body.map-framing #map-legend {
      sheets (region, place, weather, route) through their own bottom and
      max-height.
    - It has no tab for Help or the key, so the "?" and (i) roundels stay.
-   - The Today card, the five Saved sheets, the "?" menu and the map key
+   - The five Saved sheets, the "?" menu and the map key
      its Map key item opens are the phone card on every phone (SNOW-1486,
-     "One sheet design on a phone", SNOW-1507, "The Today card", above,
+     "One sheet design on a phone", above,
      and SNOW-1517), which the bottom inset lifts above the bar.
    Nothing here applies to a wider screen. */
-/* WHAT THE FIVE PANELS REPLACE, ON ANY SCREEN (SNOW-1774). <html
-   data-subject-nav> says the panels are in use now, on a phone with the bar
-   by subject or beside the sidebar (base.html's head script). No width is
-   written here: what a panel does instead is the same on both. */
-:root:not([data-subject-nav]) [data-phone-gate="in"],
-:root[data-subject-nav] [data-phone-gate="out"] {
+/* A Layers row the five panels' switches press, or have taken over
+   (SNOW-1774, SNOW-1779): in the page as its layer's one owner of state,
+   never drawn. Not the `hidden` attribute, which the zoom gates and
+   map_basemap_picker.js may write. */
+[data-panel-owned] {
     display: none;
 }
 
-/* The Saved rail and the sun: the Saved and Avalanche tabs open what they
-   opened. Conditions: Avalanche and Weather carry the day's layers
-   (SNOW-1754); map_mode.js keeps it on meanwhile. */
-:root[data-subject-nav] #map-saved-rail,
-:root[data-subject-nav] #map-today-panel-toggle,
-:root[data-subject-nav] #map-conditions-switch,
-:root[data-subject-nav] [data-map-conditions-group] {
-    display: none;
-}
-
-/* Saved opens on five named rows, so a list has a way back to them in place
-   of the icon tabs, with its + across from it (SNOW-1752). */
-:root[data-subject-nav] [data-saved-tab-row] > :has(> [data-saved-tabs]) {
-    display: none;
-}
-
-:root[data-subject-nav] [data-saved-tab-row] > :last-child {
-    margin-left: auto;
-}
-
-/* A row for a wider screen only, whatever it navigates with: the 3D test in
-   the "?" menu. */
+/* A row for a wider screen only: the 3D test in the "?" menu. */
 @media (max-width: 639.98px) {
-    :root[data-subject-nav] [data-phone-gate="not-phone"] {
+    [data-wide-only] {
         display: none;
     }
 }
@@ -7383,11 +6609,6 @@ body.map-framing #map-legend {
 
     :where([data-app-bar]) #map {
         --map-bottom-row-offset: var(--map-edge-gap);
-    }
-
-    :where([data-app-bar]) #map-saved-rail,
-    :where([data-app-bar]) #map-today-panel-toggle {
-        display: none;
     }
 
     /* No chevron was drawn here, so the column stands on the baseline. */
@@ -7415,7 +6636,7 @@ body.map-framing #map-legend {
    <html>: map.html's head sets it from localStorage before the first
    paint, static/js/map_full_map.js flips it on a press.
 
-   - Hidden under it: the search pill, the Saved rail, the right-hand
+   - Hidden under it: the search pill, the right-hand
      capsule, the left-hand stack with the date row and scrubber, the site
      footer, the installed app's tab bar and the install and first-launch
      cards.
@@ -7517,7 +6738,6 @@ html[data-full-map] .map-full-credits-group {
    choice, not the app's layout, it has an exit in the header, and a press
    on the toggle brings the footer's Help back with every other control. */
 html[data-full-map] #map-utility-cluster,
-html[data-full-map] #map-saved-rail,
 html[data-full-map] #map-controls-br,
 html[data-full-map] #map-legend,
 html[data-full-map] body > footer,
@@ -7665,7 +6885,7 @@ html[data-full-map] #map {
    - THE TOP ROW is the date, then search. The date is first because the pill
      is as wide as the region's name, and would push it about.
    - Panels, object sheets and the route card hang from that row at one left
-     edge: there is no Saved rail to stand beside.
+     edge.
    - A panel or a Saved list covers an open route's card and its leader, and
      closing it uncovers them. The line on the map stays.
    - No footer, so the map's foot clears the home indicator itself. */
@@ -7686,7 +6906,7 @@ html[data-full-map] #map {
         max-width: calc(100% - var(--map-edge-inset-left) - var(--map-edge-inset-right) - var(--map-control-lg) - 8px);
     }
 
-    :root[data-side-nav] .map-utility-cluster > :is(.map-date-control, .map-today-control, .map-day-step) {
+    :root[data-side-nav] .map-utility-cluster > :is(.map-date-control, .map-day-step) {
         flex: 0 0 auto;
     }
 

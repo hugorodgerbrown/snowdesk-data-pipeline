@@ -271,7 +271,7 @@
   var PEEK_FALLBACK_PX = 92;
 
   // A scroll region a sheet's content lays out in (a scroll_body sheet's
-  // list, the Today cards): a flex child that grows to fill the sheet and
+  // list): a flex child that grows to fill the sheet and
   // scrolls past it, so its box says neither how tall its content is nor
   // how much it overflows.
   var SCROLLER_SELECTOR = '[data-panel-scroll], .flex-1.overflow-y-auto';
@@ -1213,7 +1213,7 @@
       }).observe(el, { childList: true, subtree: true, characterData: true });
     }
 
-    // A <details> opened or folded in place (a Today card, SNOW-1577)
+    // A <details> opened or folded in place
     // changes no child list and, inside a nested scroller, no child's box,
     // so neither observer above sees it. `toggle` does not bubble: listen
     // in the capture phase. The re-fit grows the sheet and never shrinks it
@@ -1501,26 +1501,13 @@
   }
 
   /**
-   * The Saved rail's buttons (public/partials/_map_saved_rail.html,
-   * SNOW-1520): its five roundels, each `data-saved-choice`, and the star
-   * that opens them as a row on a short viewport. Each roundel opens or
-   * switches Saved itself (static/js/saved_panel.js), and the star only
-   * unfolds the row, so a Saved sheet reads none of them as a tap outside
-   * it: Trips switching Places to Trips, or the star showing the row over
-   * an open Saved, would otherwise see the sheet closed by that tap.
-   */
-  var SAVED_ROUNDELS = '[data-saved-choice], #map-saved-star';
-
-  /**
    * Wire one sheet element and return its controller.
    *
    * @param {HTMLElement} el - The sheet container ([data-overlay], hidden).
-   * @param {{ triggerSelector?: string, savedTab?: boolean, onBeforeOpen?: function(): void, onTeardown?: function(): void }} [options]
+   * @param {{ triggerSelector?: string, onBeforeOpen?: function(): void, onTeardown?: function(): void }} [options]
    *   ``triggerSelector`` — the control that opens the sheet. Its own click
    *   handler does the opening, so a click on it must not also be read as
    *   an outside click and close what just opened.
-   *   ``savedTab`` — the sheet is one of Saved's five tabs: every Saved
-   *   roundel (SAVED_ROUNDELS) is one of its triggers too.
    *   ``onBeforeOpen`` — runs before the sheet is revealed.
    *   ``onTeardown`` — runs after every close, by whichever route (Escape,
    *   click-outside, the ×, a drag below peek, another overlay opening).
@@ -1818,13 +1805,10 @@
       if (!target || !target.closest) return;
       if (el.contains(target)) return;
       // A node taken out of the page during this click was replaced by
-      // whatever it did, so where it was cannot be told: the Today card's
-      // day menu swaps its own title, menu and all, when it picks a day
-      // (Hugo, 1 Dec 2026: "When I select tomorrow the sheet closes"). A
+      // whatever it did, so where it was cannot be told. A
       // swap in place never reads as a tap outside.
       if (!target.isConnected) return;
       if (opts.triggerSelector && target.closest(opts.triggerSelector)) return;
-      if (opts.savedTab && target.closest(SAVED_ROUNDELS)) return;
       if (target.closest('#map')) return;
       if (target.closest('[data-place-picker]')) return;
       // A row that opens another map panel, or the back pill, hands over
@@ -1833,11 +1817,10 @@
       // the newly open sheet read the tap as one outside it and closed
       // straight away (Hugo, 25 Oct 2026).
       if (target.closest('[data-panel-open], [data-panel-back]')) return;
-      // The bar by subject and the Saved tabs open and close the panels
-      // themselves (static/js/phone_tabs.js,
-      // static/js/saved_panel.js); a tap there is not a tap outside to
+      // The bar by subject opens and closes the panels itself
+      // (static/js/phone_tabs.js); a tap there is not a tap outside to
       // close on.
-      if (target.closest('[data-app-tab], [data-saved-tabs]')) return;
+      if (target.closest('[data-app-tab]')) return;
       // SNOW-1771: the phone's walkthrough opens the Avalanche panel from its
       // own Next and Back (map_help.js "show-panel"), DURING this click; the
       // panel read the same click as a tap outside it and closed at once.

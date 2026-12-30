@@ -2,7 +2,8 @@
  * static/js/report.js — SNOW-333 field-report affordance with auth gate.
  *
  * Loaded when the field_observations flag is active (report_visible=True),
- * regardless of whether the user is authenticated.  The button carries the
+ * regardless of whether the user is authenticated. The sheet,
+ * #report-sheet, carries the
  * data attributes that drive the branching:
  *
  *   data-report-eligible="true|false"   — True for authenticated + verified
@@ -31,21 +32,10 @@
  * static/js/map_panel_overlay_switch.js owns it, and this module only
  * seeds it after each clone.
  *
- * SNOW-1578: the binoculars roundel (#report-btn) starts a new
- * observation in one tap, from wherever the map is: static/js/
- * saved_panel.js calls openForm() with no options, so the placing step
- * opens and nothing is filed for a trip. (SNOW-1481 had the roundel start
- * a report in one tap, SNOW-1515 had it open Saved › Observations instead,
- * and SNOW-1578 reversed that again.) Saved › Observations, the panel of
- * the reader's own observations, is reached from the Saved tabs, the tab
- * bar's Saved and ?panel=reports; its [data-panel-add] starts one too.
- * The other direct routes to the form are the map's hold bar (reportAt)
- * and a region's "Add observation" (openForm).
- *
- * SNOW-1516: the roundel's `aria-expanded` — true while this sheet is open,
- * as Saved › Observations or a direct form, which map.css draws as the
- * inverted roundel — is painted by static/js/saved_panel.js with the other
- * two Saved roundels', not here: one painter keeps them from disagreeing.
+ * Saved › Observations, the panel of the reader's own observations, is
+ * reached from Saved and ?panel=reports; its [data-panel-add] starts a new
+ * one. The direct routes to the form are the map's hold bar (reportAt) and
+ * a region's "Add observation" (openForm).
  *
  * Flow when eligible (authenticated) — PLACE, THEN FINE-TUNE (Hugo,
  * 25 Nov 2026). Every report placed by hand starts with the shared placing
@@ -53,7 +43,7 @@
  * to the basemap and a small bar with Place pin and Cancel, no pin on the
  * map yet. Nothing asks for the device's position, and the pin is never
  * put at it: the reader drops it.
- *   1. The binoculars or a region's "Add observation" (openForm),
+ *   1. A region's "Add observation" (openForm),
  *      [data-panel-add] in Saved › Observations, or the Trip notes sheet's
  *      + Add observation
  *      (openForm({trip, frame, onCancel})) opens the placing step;
@@ -125,9 +115,8 @@
 (function () {
   'use strict';
 
-  const btn = document.getElementById('report-btn');
   const sheet = document.getElementById('report-sheet');
-  if (!btn || !sheet) return;
+  if (!sheet) return;
   // SNOW-658: the panel body. Optional on purpose — a surface without it
   // still reaches the report flow straight from the roundel.
   const listTemplate = document.getElementById('report-list-template');
@@ -155,10 +144,10 @@
   const esc = self.pwaStrings.escapeHtml;
   const interpolate = self.pwaStrings.interpolate;
 
-  const FORM_URL = btn.dataset.reportFormUrl;
-  const LIST_URL = btn.dataset.reportListUrl;
-  const SIGNIN_URL = btn.dataset.signinUrl;
-  const IS_ELIGIBLE = btn.dataset.reportEligible === 'true';
+  const FORM_URL = sheet.dataset.reportFormUrl;
+  const LIST_URL = sheet.dataset.reportListUrl;
+  const SIGNIN_URL = sheet.dataset.signinUrl;
+  const IS_ELIGIBLE = sheet.dataset.reportEligible === 'true';
 
   // SNOW-879: warm this panel's rows at idle so the FIRST open of a
   // session is instant too, not just the ones after it. Gated on
@@ -169,7 +158,7 @@
   // Authenticated but email not yet verified (SNOW-477): not eligible for the
   // report flow, but distinct from anonymous — gets a "verify your email"
   // prompt rather than the sign-in CTA.
-  const IS_UNVERIFIED = btn.dataset.reportUnverified === 'true';
+  const IS_UNVERIFIED = sheet.dataset.reportUnverified === 'true';
 
   // ---------------------------------------------------------------------------
   // Sheet controller + toast — SNOW-608's shared static/js/map_sheet.js, which
@@ -185,11 +174,7 @@
   // arbitrary: it opened over whatever happened to be up.
   // ---------------------------------------------------------------------------
 
-  const controller = window.MapSheet.attach(sheet, {
-    triggerSelector: '#report-btn',
-    // SNOW-1518: a Saved tab; every Saved roundel opens or switches it.
-    savedTab: true,
-  });
+  const controller = window.MapSheet.attach(sheet);
   const closeSheet = controller.close;
   const showToast = window.MapSheet.toast;
 

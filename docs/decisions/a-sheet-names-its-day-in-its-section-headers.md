@@ -24,8 +24,8 @@ date in the info colours ("Mon 27 Oct").
 - The sheet views pass `section_day` (with `another_day`); the bulletin and
   resort pages do not, so the shared bodies render plain eyebrows there and
   the pages keep their title card and another-day strip.
-- No "Back to today" in a sheet. The date control's "Today"
-  (`static/js/map_today.js`) is the way back.
+- No "Back to today" in a sheet. The calendar's "Today"
+  (`#map-calendar-today`, `static/js/map_calendar.js`) is the way back.
 - "On the ground" lists today's reports with no "Live today" over them.
 
 ## Why

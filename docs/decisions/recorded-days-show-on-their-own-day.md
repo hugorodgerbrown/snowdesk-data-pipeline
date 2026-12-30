@@ -2,10 +2,12 @@
 name: recorded-days-show-on-their-own-day
 description: your_season, recordedDay, recordedDayFigures — a recorded day is drawn on its own day only, under Conditions › Your recordings
 status: current
-last-reviewed: 2026-12-24
+last-reviewed: 2026-12-30
 ---
 
 # A recorded day shows on its own day, under Your recordings
+
+> Amended by SNOW-1779: with no Conditions switch the recordings follow the date row and their own switch alone, which is in the Routes panel. `ONLY_IN` and `map_mode_core.js` are gone.
 
 SNOW-1742. Accepted 2026-12-24. Supersedes in part
 [`every-line-is-on-the-map.md`](every-line-is-on-the-map.md) (SNOW-1731).

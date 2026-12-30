@@ -30,7 +30,7 @@ document.body.innerHTML = `
     <div>
       <div data-sheet-drag>
         <div data-saved-tab-row>
-          <fieldset data-saved-tabs></fieldset>
+          <span data-panel-back-slot></span>
           <span>
             <div data-overflow-menu>
               <button type="button" data-overflow-trigger aria-label="Plan a trip"></button>
@@ -88,10 +88,10 @@ describe('a signed-out visitor opening Trips', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('removes the + route picker, and keeps the tabs', () => {
+  it('removes the + route picker, and keeps the way back', () => {
     window.pwaTripsSheet.open();
 
     expect(sheet.querySelector('[data-overflow-menu]')).toBeNull();
-    expect(sheet.querySelector('[data-saved-tabs]')).not.toBeNull();
+    expect(sheet.querySelector('[data-panel-back-slot]')).not.toBeNull();
   });
 });

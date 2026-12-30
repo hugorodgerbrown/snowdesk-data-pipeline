@@ -2,10 +2,12 @@
 name: today-is-one-body-in-two-shells
 description: Today page and map Today card share one body (build_today_body, _today_body.html, today_panel.js); cards fold (details)
 status: current
-last-reviewed: 2026-12-01
+last-reviewed: 2026-12-30
 ---
 
 # Today is one body in two shells
+
+> Amended by SNOW-1779: the map's Today card is gone (`today_panel.js`, `#today-sheet`, the sun), so the Today page is the one shell. The body is still built apart from the page. `public:today_sheet_partial` and its templates answer for one more release, for a map left open across the deploy, then go. `?panel=today` and a tapped alert open Avalanche. Below, the card is history.
 
 ## Decision
 

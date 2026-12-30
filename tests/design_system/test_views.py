@@ -232,16 +232,15 @@ class TestComponentLibraryPanel:
         assert 'id="map-line-key"' not in body
         assert 'id="map-line-key-strings-template"' not in body
 
-    def test_the_layers_switch_row_shows_the_your_season_tick(
+    def test_the_layers_switch_row_shows_your_season(
         self, htmx_staff_client: Client
     ) -> None:
-        """SNOW-1742: the switch row, on and off, and a tick with its hint."""
+        """SNOW-1742: the switch row, on and off, and its hint."""
         response = htmx_staff_client.get(_panel_url("map-layers-switch-row"))
 
         assert response.status_code == 200
         body = " ".join(response.content.decode().split())
         assert 'data-overlay-key="your_season"' in body
-        assert "basemap-menu-layer-row--tick" in body
         assert "GPX recordings for the selected day" in body
         assert 'aria-checked="true"' in body
         assert 'aria-checked="false"' in body

@@ -13,8 +13,7 @@
  * why-slow line (map_view_3d.js) and Test again. `/map/?probe=1` starts it
  * on load with Details open, and for that run only turns on Steep terrain
  * and SAC tours, the layers the SNOW-1448 budget was measured with,
- * turning them off again after. Conditions holds both off the map, so a
- * probe run in Conditions switches to Terrain and back again after.
+ * turning them off again after.
  *
  * THE RUN. window.pwaMapView.canTest() says whether it may run at all
  * (offline, a device the gate keeps out, a lost WebGL context, a route
@@ -53,8 +52,7 @@
  * as /map/3d/'s probe shared it; a few readable lines otherwise) and Test
  * again; Test again starts after its click is done, so MapSheet's
  * click-outside never sees the replaced button as a tap outside. The
- * result records the layers-menu switches that were on and drawn (not
- * held off by the mode, pwaMapModeState), from the keys the panel lists
+ * result records the layers-menu switches that were on, from the keys the panel lists
  * (apps/map/models.py MAP_3D_TEST_OVERLAYS).
  *
  * Every word is in the panel's markup or its strings <template>
@@ -293,10 +291,6 @@
     }
   };
 
-  /** A result's overlay key → map.js's overlayState key, where they differ. */
-  /** @type {Record<string, string>} */
-  const MODE_KEYS = { terrain: 'terrain_filter' };
-
   /** The budget's two layers' switches, as map.js publishes them. */
   const budgetLayers = () => [
     { key: 'terrain', bridge: win.pwaTerrainFilter },
@@ -311,26 +305,12 @@
   const switchOnBudgetLayers = () => {
     /** @type {Array<() => void>} */
     const undo = [];
-    // SNOW-1586: both draw with Conditions on or off (the map is always
-    // the terrain), so the probe leaves the Conditions switch alone.
     for (const { bridge } of budgetLayers()) {
       if (!bridge || typeof bridge.isEnabled !== 'function' || bridge.isEnabled()) continue;
       bridge.show();
       undo.push(() => bridge.hide());
     }
     return () => { for (const fn of undo.splice(0).reverse()) fn(); };
-  };
-
-  /**
-   * Whether the map mode holds an overlay off the map.
-   *
-   * @param {string} key An OVERLAY_KEYS key.
-   * @returns {boolean}
-   */
-  const heldOff = (key) => {
-    const state = win.pwaMapModeState;
-    if (!state || typeof state.isSuppressed !== 'function') return false;
-    return state.isSuppressed(MODE_KEYS[key] || key);
   };
 
   /** @returns {string[]} The known switches that are on, in the server's order. */
@@ -342,9 +322,7 @@
     for (const { key, bridge } of budgetLayers()) {
       if (bridge && typeof bridge.isEnabled === 'function' && bridge.isEnabled()) on.add(key);
     }
-    // What is drawn, not what is switched on: a switch the mode holds off
-    // draws nothing.
-    return OVERLAY_KEYS.filter((key) => on.has(key) && !heldOff(key));
+    return OVERLAY_KEYS.filter((key) => on.has(key));
   };
 
   /** End the run now going, if one is: no verdict, nothing to send. */

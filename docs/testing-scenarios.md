@@ -312,16 +312,16 @@ off to its guide ([why](decisions/a-first-launch-shows-what-snowdesk-does.md)).
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Clear `localStorage`, navigate to http://localhost:8000/map/ in a desktop browser and wait well past the colours painting | The map loads with nothing over it, and nothing opens by itself |
+| 1 | Clear `localStorage`, navigate to http://localhost:8000/map/ in a desktop browser and wait well past the colours painting | The intro does not open; the walkthrough of the menus does, once (Scenario P14k) |
 | 2 | Navigate to http://localhost:8000/map/?intro | The intro covers the screen: the Snowdesk mark, "Know your line before you leave." on a greyscale mountain, darker at the top, the first card, dots and "Get started". The address bar loses `?intro` |
 | 3 | Swipe (or scroll) the cards to the end | Eight cards in order — Avalanche bulletins, 7-day forecasts, Weather map (only with the `weather_page` flag on, or as staff; its picture moves, a still under reduced motion), Terrain, Routes, Alerts, Offline maps, Snowdesk & AI — and the dot follows the card in view |
 | 4 | Click "Get started", then reload the page | The intro closes on the map; after the reload it does not come back |
-| 5 | Click the "?" roundel in the bottom-left stack | A small "Help" menu opens: "Where to start", "Map tour", "Help pages". On a phone it is the inset card, a handle, "Help" and × (Scenario P14) |
-| 6 | Click "Where to start", then Avalanche bulletins' "Show me" (once a popular resort is pinned) | The intro opens on its first card; Show me turns help mode on and opens Martigny-Verbier's sheet with its parts numbered |
-| 7 | Click "Done", then "?", "Where to start", swipe to 7-day forecasts, "Show me" | The "Find a resort" walkthrough starts: search opens with its lead and the popular resorts (Scenario MS7b) |
-| 8 | Exit it, then "?", "Where to start", swipe to Routes, "Show me" (only once `set_example_route --commit` has run) | The example route opens with its walkthrough (Scenario MS7a) |
+| 5 | Click the "?" roundel in the bottom-left stack | A small "Help" menu opens: "Where to start", "Walkthrough", "Controls on the map", "Help pages". On a phone it is the inset card, a handle, "Help" and × (Scenario P14) |
+| 6 | Click "Where to start", then Avalanche bulletins' "Show me" (once a popular resort is pinned) | The intro opens on its first card; Show me opens Martigny-Verbier's sheet |
+| 7 | Click "?", "Where to start", swipe to 7-day forecasts, "Show me" | The "Find a resort" walkthrough starts: search opens with its lead and the popular resorts (Scenario MS7b) |
+| 8 | Exit it, then "?", "Where to start", swipe to Routes, "Show me" | The Routes panel opens |
 | 9 | On a phone, install the app, clear its storage and open it | The intro opens by itself; after Get started it does not open again. Opened from a shared route link (`?route_share=…`) it does not open at all |
-| 10 | Click "?", then "Map tour", then "Walkthrough" on the bar | Help mode names the controls; "Walkthrough" opens the coachmark tour on step 1 (Scenarios MS8, MS9) |
+| 10 | Click "?", then "Walkthrough" | The walkthrough of the menus opens on step 1 (Scenarios P14i, P14k) |
 
 ### Scenario MS7a: Explore the example route
 
@@ -332,7 +332,7 @@ Prerequisite: `uv run python manage.py set_example_route --commit`.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Open http://localhost:8000/map/, click "?", "Where to start", then "See an example route" | The map reloads on 10 April 2026 with Mont Fort – Col de la Chaux open and framed. The date row carries an "Example day" badge ("Example" on a phone). A dark bar under the route panel (on top of the sheet on a phone) reads "Example route · 1 of 4" and says the map was moved to 10 April 2026 and nothing is today's conditions |
+| 1 | Open http://localhost:8000/routes/example/ | The map opens on 10 April 2026 with Mont Fort – Col de la Chaux open and framed. The date row carries an "Example day" badge ("Example" on a phone). A dark bar under the route panel (on top of the sheet on a phone) reads "Example route · 1 of 4" and says the map was moved to 10 April 2026 and nothing is today's conditions |
 | 2 | Click "Got it", then drag along the profile across about a fifth of it | Step 2 names the route and asks for the drag; the dot follows on the map, and after a beat the bar moves to step 3 |
 | 3 | Zoom in on the route | The bar's meter fills; at zoom 14 the line changes to slope colours and the bar moves to step 4, a swatch key from "<30°" to "45°+" |
 | 4 | Close the route panel, then click Resume on the pill | Closing folds the bar into a pill under search, "Example route · paused", with Resume and Exit. Resume reopens the route and the bar comes back on step 4, the camera kept |
@@ -417,7 +417,7 @@ comes back to today.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | On a day with no bulletin, open http://localhost:8000/map/, click "?", "Where to start", then "Find my resort" | The map moves to 10 April 2026 with the "Example day" badge on the date. Search opens: a dark lead, "Find a resort · 1 of 3", says to type or pick, and that the map is on 10 April 2026; under it "Popular resorts" lists Verbier, Zermatt, Davos and St. Moritz, above any resorts and regions you have pinned |
+| 1 | On a day with no bulletin, open http://localhost:8000/map/, click "?", "Where to start", swipe to 7-day forecasts, then "Show me" | The map moves to 10 April 2026 with the "Example day" badge on the date. Search opens: a dark lead, "Find a resort · 1 of 3", says to type or pick, and that the map is on 10 April 2026; under it "Popular resorts" lists Verbier, Zermatt, Davos and St. Moritz, above any resorts and regions you have pinned |
 | 2 | Pick Verbier (or type any resort and pick it) | The map flies to the resort and its sheet opens. On a desktop a dark bar beside the sheet reads "Find a resort · 2 of 3": Verbier has no danger level of its own, it sits in the Martigny-Verbier region, tap it. The "Martigny-Verbier" row under "Avalanche bulletin" is ringed and scrolled into view. On a phone the sheet rises to full and the bar lies over its top |
 | 3 | Close the sheet, then click Resume on the pill | A pill reads "Find a resort · paused" with Resume and Exit; Resume reopens Verbier and the bar comes back on step 2 |
 | 4 | Tap the ringed region row | The region's sheet opens: "3 of 3" says how to read it (the danger level first, then each problem) with a Finish button. On a phone the bar sits along the foot of the map |
@@ -425,78 +425,21 @@ comes back to today.
 | 6 | Click "Finish" | The region sheet closes, the map returns to today with the toast "Back to today · <date>", and a card reads "Keep Verbier one tap away" with "Save Verbier", which saves it and turns to "Verbier is saved" (signed out too, on this device: SNOW-1760), "Try the example route" (once one is set) and "Done" |
 | 7 | On a day with a bulletin, repeat from step 1 | The map stays on today: no badge, no move, no toast at the end |
 
-### Scenario MS8: The tour reads the map in eleven steps, in screen order
+### Scenario MS10: Tilt the map into 3D
 
-> No reader reaches this since SNOW-1778: the walkthrough (P14i, P14k) and
-> each panel's "?" took its place. It goes with its code in SNOW-1779.
-
-**Goal**: Verify the tour explains the map and not only its buttons: eleven
-steps in four chapters (Read the map, Find, Move, Help), the second of
-which shows a real region, each ringed to its target's shape, following
-the screen rather than jumping across it, and every one pointing at
-something on screen in a browser, on a short screen and in the installed
-app (SNOW-1118, which replaced a walk of thirteen controls in DOM order;
-SNOW-1525; screen order and fitted rings on 18 Nov 2026).
-
-| Step | Action | Expected Result |
-|------|--------|-----------------|
-| 1 | On a phone-sized window with no region selected, click the "?" roundel, then "Map tour", then "Walkthrough" | The tour opens with no ring, its card across the foot of the screen: "Colour is the day's danger", with the five danger levels as numbered tiles. The progress bar reads Read the map · Find · Move · Help, with the first segment filled |
-| 2 | Click "Next" | A region near the middle of the map is selected and its sheet opens at mid height, ringed with the sheet's own rounded corners (no oval past its sides); the card ("Tap a region") sits above it, clear of it, and says Save, Download and Share are in the sheet's "…" menu. The tour stays open |
-| 3 | Click "Next" | The region sheet closes and the selection is dropped (the address bar loses its `#` region). The date control is ringed: "Choose the day" |
-| 4 | Click "Next" | "Search" rings the search control alone. The progress bar's current chapter is Find |
-| 5 | Click "Next" | "Saved" rings the column of five Saved roundels and lists Places, Routes, Trips, Observations and Downloads, each with its roundel's icon. Signed out, the copy ends "Sign in to keep them." |
-| 6 | Click "Next" | "Zoom and north" rings the zoom number and the compass, stacked together. The current chapter is Move |
-| 7 | Click "Next" three times | "Locate me", "Layers" and "3D" ring the right-hand stack from the top down; "3D" says that when it is greyed out a tap says why |
-| 7a | Click "Next" | SNOW-1597: "Full map" rings the full map roundel in the header |
-| 7b | Click "Next" | "Help is always here" rings the "?" roundel; its copy says to open Help, and names no button. The button reads "Done" |
-| 8 | Select a region yourself, then repeat steps 1–3 | Step 2 rings that region's sheet rather than choosing another, and on step 3 the region stays selected |
-| 9 | At desktop width, repeat steps 1–3 | Step 2 rings the region's sheet docked on the left under the search pill, or the search pill itself when no sheet opens |
-| 10 | In a window 600px high or less (a laptop with the browser shrunk, or a phone on its side), run the tour to "Saved" | The Saved column is folded behind its star, and the step unfolds the star's row of five and rings it. "Next" or "Back" folds the row again |
-| 11 | In the installed app on a phone, run the tour to the end | "Saved" rings the Saved tab and "Help is always here" the Help tab; no step is skipped and none rings an empty space |
-
-### Scenario MS9: Help mode names the controls and keys each sheet
-
-> No reader reaches this since SNOW-1778: the walkthrough (P14i, P14k) and
-> each panel's "?" took its place. It goes with its code in SNOW-1779.
-
-**Goal**: Verify the "?" roundel puts the map into help mode — every
-control named, a tap on one explaining it rather than using it — and that
-a sheet opened in help mode is numbered and keyed (SNOW-1119 — until then
-the "?" only replayed the tour).
-
-| Step | Action | Expected Result |
-|------|--------|-----------------|
-| 1 | On a phone-sized window, click the "?" roundel | The "?" turns dark. A bar reads "Tap anything to see what it does" with "Walkthrough" and "Done", and every control on screen carries its name in a dark pill beside it. Nothing else opens |
-| 2 | Tap the layers roundel | The layers menu does **not** open. The roundel is ringed, the other names dim, and a card says what layers are for, with "More in Help" and "Open layers" |
-| 3 | Click "More in Help" | `/help/` opens with the Layers topic already expanded and scrolled to |
-| 4 | Go back, enter help mode again, tap the layers roundel's *name*, then "Open layers" | Help mode ends and the layers menu opens |
-| 5 | Enter help mode and tap a region on the map | The tap goes through: the region sheet opens at half height, with numbered badges on its parts and a "What this shows" card keying each number. Badge 2 is on the "…" menu, and its row says Save, Download or Share. The bar steps aside |
-| 6 | Click "Got it", drag the sheet down to its peek, close it and tap another region | The key and badges go and the bar comes back. The new region's sheet opens at half with its key back; a sheet left at peek is raised to half as its key shows |
-| 7 | Repeat step 5 on a resort pin, a saved route, and a weather symbol | Each sheet gets its own key: the place sheet (no row about the week), the route rail (its last row starts "Zoom to route") and the weather sheet |
-| 8 | Press Escape three times with a card open over a keyed sheet | The card closes, then the key, then help mode |
-| 9 | Enter help mode and click "Walkthrough" | Help mode ends and the tour opens on step 1 |
-| 10 | At desktop width, enter help mode | No two names overlap; each sits beside its control, above or below it where the side is taken. No name is for a control you cannot see (no "Region", "Pin region" or "Save offline") |
-| 11 | At 1280×800, click the "?" roundel | The Help panel opens beside the "?", bottom-left, its "Help" title below the search pill. Shrink the window's height: the title stays below the pill and the rows scroll inside the panel |
-| 12 | In the installed app on a phone, tap the Help tab, then "Map tour" | The four tabs (Map, Today, Saved, Help) are named. Tapping one opens its card instead of its panel; the card's button opens it |
-
-### Scenario MS10: Tilt the map into 3D, in Terrain and in Conditions
-
-**Goal**: Verify /map/'s 3D view (SNOW-1449, behind the `map_3d` flag; since
-SNOW-1451 it no longer needs `map_modes`): the 3D | 2D switch lifts the map into relief on the
+**Goal**: Verify /map/'s 3D view (SNOW-1449, behind the `map_3d` flag): the 3D | 2D switch lifts the map into relief on the
 swisstopo winter map, the compass (always shown) turns with the map, a
 sheet stays open in 3D, and 2D brings the reader's own basemap back. SNOW-1452:
-Conditions in 3D, with the danger fill as a light wash, problem terrain on
+the day's layers in 3D, with the danger fill as a light wash, problem terrain on
 the slopes and the timelapse playing in 3D. SNOW-1456: the 3D test, judged
 on a real GPU by the watchdog's rule, and the staff probe on /map/.
 SNOW-1463: the watchdog asks before it drops to 2D (steps 24–26).
 Prerequisite for steps 1–9: sign in as `admin@snowdesk.dev` (a superuser,
-so in both `map_3d` and `map_modes`); choose IGN (FR) in the layers menu.
-Step 9a needs a second, non-superuser account with `map_3d` on for it and
-`map_modes` off.
+so in `map_3d`); choose IGN (FR) in the layers menu.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Open http://localhost:8000/map/?mode=terrain and zoom to Zermatt (z11+) | Under the layers roundel a 3D / 2D switch with 2D raised |
+| 1 | Open http://localhost:8000/map/ and zoom to Zermatt (z11+) | Under the layers roundel a 3D / 2D switch with 2D raised |
 | 2 | Zoom out to z8 and tap "3D" | Nothing tilts; a line reads "Zoom in to see 3D" |
 | 3 | Zoom back to z11 and tap "3D" | The map changes to swisstopo winter, tilts into relief with shading from the north-west, and a line reads "3D uses the swisstopo winter map; yours comes back in 2D." The switch now has 3D raised; the address bar has `view=3d` |
 | 4 | Turn the map with two fingers or a right-drag | The compass under the zoom roundel turns with the map, its needle pointing north; tapping it turns the map back to north and keeps the tilt |
@@ -505,14 +448,13 @@ Step 9a needs a second, non-superuser account with `map_3d` on for it and
 | 7 | Zoom out to z9 and keep scrolling out | The zoom stops, and one line reads "3D stops here. Switch to 2D to zoom out." |
 | 8 | Tap "2D" | The relief and the tilt go, the bearing stays, IGN (FR) comes back and `view=3d` leaves the address bar |
 | 9 | Tilt the flat map with two fingers (or ctrl-drag) | The map enters 3-D again |
-| 9a | SNOW-1451: signed in as a non-superuser with `map_3d` on and `map_modes` off, open http://localhost:8000/map/?view=3d at Verbier | The map tilts into relief in Conditions; there is no Terrain toggle, and the 3D \| 2D switch shows under the layers roundel. The nav's wordmark is the plain text wordmark and opens the flat `/map/` |
-| 10 | In 3D, switch to Conditions | The map stays in 3D with no line; the danger colour is a light wash with a stronger coloured edge, from z9, and the rock hachures show through it |
+| 10 | In 3D, look at the danger colours (Avalanche, Danger colours on) | The danger colour is a light wash with a stronger coloured edge, from z9, and the rock hachures show through it |
 | 11 | Turn on "Highlight problem terrain" and zoom to Saas-Fee (z12.6) | Problem terrain is painted in two purples on the slopes of the relief, over the danger wash, near and far |
 | 12 | Tap a region on the tilted map | Its sheet opens; weather symbols stand upright over the relief |
 | 13 | Step a day forward | The colours change, the map stays in 3D and the address bar keeps `view=3d` |
 | 14 | On a desktop, play the timelapse | It plays in 3D without stopping or going flat |
 | 15 | SNOW-1463: pan and zoom for a minute close in (z13–14) on a phone that passed the test, and on an iPad, including while the relief is still sharpening | It stays in 3D with no line: frames while tiles load are not timed, and a steady 30 fps is under the bar |
-| 16 | Reload a bare http://localhost:8000/map/ | It opens flat, in either stored mode |
+| 16 | Reload a bare http://localhost:8000/map/ | It opens flat |
 | 17 | SNOW-1453: with a Zermatt region downloaded on **swisstopo winter** (D1; its label reads "…of terrain and 3D data") and DevTools → Network → **Offline**, zoom to Zermatt and tap "3D"; then pan to Verbier | Inside the downloaded area the map tilts into relief offline. Past its edge one line reads "Back in 2D: offline, 3D works only in a downloaded area."; tapping "3D" there says "3D needs a connection or a downloaded area" |
 | 18 | SNOW-1453: a region downloaded on OpenFreeMap before SNOW-1615 and still on the device (its label reads "…of terrain data", with no 3D), offline, zoom into it | "3D" stays disabled with "3D needs a connection or a downloaded area": 3D draws on swisstopo winter, which that download does not hold. The Manage downloads sheet does not call the area Incomplete for it |
 | 19 | SNOW-1456: online, open the Help menu and choose "Test 3D on this device"; keep the phone still | A panel opens (on the left on a desktop) and ticks through "Loading the map", "Close up, over Saas-Fee" and "Zoomed out, over Valais" with seconds left; the map turns by itself. It ends on one of "3D runs smoothly on this phone", "3D may stutter when zoomed out" or "3D is too slow on this phone", and the map comes back to where it was, flat if it was flat |
@@ -1303,7 +1245,7 @@ browser, see P14j; on a wider screen, P14k.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Open the app on the map | The bar shows **Avalanche**, **Weather**, **Terrain**, **Routes** and **Saved**. "?" and (i) are on the map; there is no sun, no Conditions switch, and Layers holds only **Regions**, **Basemap**, **Places** and **Downloads**, and no Today in the avatar menu |
+| 1 | Open the app on the map | The bar shows **Avalanche**, **Weather**, **Terrain**, **Routes** and **Saved**. "?" and (i) are on the map; Layers holds only **Regions**, **Basemap** and **Downloads**, and there is no Today in the avatar menu |
 | 2 | Tap each tab in turn, then the last one again | Each card takes the last one's place at half the screen; a black bar marks the open tab; the last tap closes it |
 | 3 | In **Avalanche**, switch **Danger colours** off and on | The map's colours go and come back. The Avalanche icon is blue while any of its layers is drawn |
 | 4 | In **Avalanche**, tap **Display settings**, then its back arrow | A card titled "Display settings" with that layer's options; the arrow brings the panel back. In **Terrain**, the **‹ Terrain** pill does |
@@ -1485,7 +1427,7 @@ desktop as they do on a phone.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Open `/map/` in a window 1024px wide or more | A column on the left: the wordmark, Avalanche, Weather, Terrain, Routes, Saved, then Help, the network and your account. The date and search are at the top left of the map, the timeline at its foot. No Saved rail, sun, Conditions switch or footer |
+| 1 | Open `/map/` in a window 1024px wide or more | A column on the left: the wordmark, Avalanche, Weather, Terrain, Routes, Saved, then Help, the network and your account. The date and search are at the top left of the map, the timeline at its foot. No footer |
 | 2 | Tap a region, then each subject, then the last one again | Each panel takes the last one's place under the date; the region's sheet comes back and the map does not move |
 | 3 | In **Avalanche**, tap **Display settings**, then its back arrow | The settings stand where the panel stood; the arrow brings it back |
 | 4 | Press **Hide names** at the sidebar's foot, hover a subject, reload | It slides to 72px of icons and no icon moves up or down; the subject's name shows beside it, with "layers on" where it is blue; still folded after the reload |
@@ -1513,7 +1455,7 @@ installed. Do every step signed out, then signed in.
 | Step | Action | Expected Result |
 |------|--------|-----------------|
 | 1 | Open the map for the first time | The walkthrough of the menus, once. The five tabs stand above the browser's bar, with nothing under either |
-| 2 | Look round the map | No Saved rail, no sun, no Conditions switch and no footer. The header still says Snowdesk |
+| 2 | Look round the map | No footer. The header still says Snowdesk |
 | 3 | Tap each tab, drag its panel up and down, close it | As in the installed app (P14c). No tap opens the browser's bar instead |
 | 4 | Open a panel and press Back (Android) | The panel closes and the page stays |
 | 5 | Open `/help/` and scroll until the browser's bar folds, then tap **Weather** | The tabs stay at the foot of the screen, and the map opens with the Weather panel up |
@@ -1838,7 +1780,7 @@ hand on staging while the automated suites were green.
 | 3 | Pan just past the hatched edge | The basemap keeps drawing, **coarsely** — stretched z9 tiles. The hatch is the only honest edge. No error page, no spinner that never ends |
 | 4 | Zoom past z14, then out below z10 | Past z14 the stored tiles overzoom: larger, no new detail, never blank. Below z10 the shared base layer draws |
 | 5 | Switch to a basemap you did not download under | The region roundel is a **hollow ring** in the other basemap's colour, and the downloaded ground is drawn as an **outline** rather than a hatch (SNOW-857) — "downloaded, for a different map", not data loss (D5) |
-| 6 | SNOW-1453, with the `map_3d` and `map_modes` flags, and CH-4115 downloaded on **swisstopo winter** (a download on another basemap pins no elevation tiles): back inside it, tap "3D", then reload with `?view=3d` still offline | The map tilts into relief with no network: the region bucket holds elevation tiles at z7–13 (`/dem/` URLs) beside its basemap tiles. The reload opens in 3D once the downloaded areas are read; the 3D switch stays disabled until then. Pan out of the region and the map lays itself flat with one line |
+| 6 | SNOW-1453, with the `map_3d` flag, and CH-4115 downloaded on **swisstopo winter** (a download on another basemap pins no elevation tiles): back inside it, tap "3D", then reload with `?view=3d` still offline | The map tilts into relief with no network: the region bucket holds elevation tiles at z7–13 (`/dem/` URLs) beside its basemap tiles. The reload opens in 3D once the downloaded areas are read; the 3D switch stays disabled until then. Pan out of the region and the map lays itself flat with one line |
 
 #### Part E — the things that are not tiles
 

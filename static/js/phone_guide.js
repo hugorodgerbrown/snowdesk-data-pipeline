@@ -47,7 +47,7 @@
   const PENDING = 'data-map-tour-pending';
 
   const GUIDES = [
-    'map-help-overlay', 'map-help-mode', 'map-example-guide', 'map-example-pill',
+    'map-help-overlay', 'map-example-guide', 'map-example-pill',
     'map-example-finish', 'map-resort-guide-bar', 'map-resort-guide-pill',
     'map-resort-guide-finish',
   ];
@@ -96,7 +96,6 @@
   /** What the core decides from. */
   function reading() {
     return {
-      inGate: phoneTabs.inGate(),
       installed: phoneTabs.installed(),
       state: readState(),
       introSeen: introSeen(),
@@ -144,7 +143,7 @@
   }
 
   /**
-   * Open a card. Nothing outside the gate: the words are for a map with the five panels.
+   * Open a card.
    *
    * @param {PhoneGuideCard} card
    * @param {'auto'|'menu'} [trigger]
@@ -152,7 +151,7 @@
    */
   function open(card, trigger) {
     const template = document.getElementById('phone-guide-' + card + '-template');
-    if (!(template instanceof HTMLTemplateElement) || !phoneTabs.inGate()) return false;
+    if (!(template instanceof HTMLTemplateElement)) return false;
     if (controller.isOpen()) controller.close();
     sheet.replaceChildren(template.content.cloneNode(true));
     controller.open();
@@ -179,13 +178,12 @@
   }
 
   /**
-   * Ask map_help.js for the walkthrough. Nothing outside the gate.
+   * Ask map_help.js for the walkthrough.
    *
    * @param {'auto'|'replay'} trigger
    * @returns {boolean} Whether it opened.
    */
   function openTour(trigger) {
-    if (!phoneTabs.inGate()) return false;
     return !!window.pwaMapHelp?.open(trigger);
   }
 
@@ -219,11 +217,6 @@
   document.addEventListener('overlay:dismissed', function (event) {
     if (/** @type {CustomEvent} */ (event).detail?.overlay !== sheet) return;
     document.getElementById('map-help-toggle')?.focus({ preventScroll: true });
-  });
-
-  // These words are about a map with the five panels.
-  phoneTabs.onGateChange(function (/** @type {boolean} */ inGate) {
-    if (!inGate && controller.isOpen()) controller.close();
   });
 
   // A Show me hands over to a guide or a panel: the walkthrough waits for

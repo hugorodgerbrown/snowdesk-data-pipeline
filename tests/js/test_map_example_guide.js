@@ -436,23 +436,14 @@ describe('leaving', () => {
     expect($('map-example-finish').hidden).toBe(true);
   });
 
-  it('the finish card\'s "Upload" presses the list\'s +, or opens the phone\'s Routes panel', async () => {
-    const add = document.createElement('button');
-    add.id = 'route-add-btn';
-    add.addEventListener('click', () => { add.dataset.pressed = ''; });
-    document.body.appendChild(add);
+  it('the finish card\'s "Upload" opens the Routes panel', async () => {
     await load();
     const upload = $('map-example-finish').querySelector('[data-example-upload]');
     window.pwaPhoneTabs = { select: vi.fn() };
-    window.pwaPhoneTabsCore = { inGate: () => true, onPhone: () => true };
     upload.click();
     vi.advanceTimersByTime(1);
     expect(window.pwaPhoneTabs.select).toHaveBeenCalledWith('routes');
-    expect(add.dataset.pressed).toBeUndefined();
-    delete window.pwaPhoneTabsCore;
     delete window.pwaPhoneTabs;
-    upload.click();
-    expect(add.dataset.pressed).toBe('');
   });
 
   it('the finish card\'s "Find a resort" starts the resort walkthrough', async () => {

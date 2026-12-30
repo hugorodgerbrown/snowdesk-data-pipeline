@@ -10,7 +10,7 @@
  * sheet whose body never says it landed stands still for those 5s, which
  * is what a signed-out Saved did on staging (16 Nov 2026), so this file
  * opens each of the six card sheets — Saved's Places, Routes, Trips,
- * Observations and Downloads (SNOW-1518), and Today — the ways a reader
+ * Observations and Downloads (SNOW-1518) — the ways a reader
  * meets them: signed out, with an answer on its way, with an answer that
  * fails. Each has to let go
  * within a few frames of its body, and never warn that it hit the backstop.
@@ -130,10 +130,7 @@ afterEach(() => {
 
 describe('Saved › Places', () => {
   const surface = `
-    <button id="favourite-add-btn" data-saved-choice="places"
-            data-signin-url="/sign-in/"
-            data-favourite-places-url="/favourites/partials/places/"></button>
-    <div id="favourite-sheet" ${CARD}>${HANDLE}</div>
+    <div id="favourite-sheet" data-signin-url="/sign-in/" data-favourite-places-url="/favourites/partials/places/" ${CARD}>${HANDLE}</div>
     <template id="favourite-list-template">
       <div>
         <div data-favourites-rows><p>Loading your favourites…</p></div>
@@ -193,13 +190,7 @@ describe('Saved › Places', () => {
 
 describe('Saved › Routes', () => {
   const surface = (eligible) => `
-    <button id="route-add-btn" data-saved-choice="routes" data-routes-eligible="${eligible}"
-            data-routes-upload-eligible="false"
-            data-signin-url="/sign-in/"
-            data-route-create-url="/routes/partials/create/"
-            data-route-list-url="/routes/partials/list/?variant=map"
-            data-route-rename-url-template="/routes/partials/__UUID__/rename/"></button>
-    <div id="route-sheet" ${CARD}>${HANDLE}</div>
+    <div id="route-sheet" data-routes-eligible="${eligible}" data-routes-upload-eligible="false" data-signin-url="/sign-in/" data-route-create-url="/routes/partials/create/" data-route-list-url="/routes/partials/list/?variant=map" data-route-rename-url-template="/routes/partials/__UUID__/rename/" ${CARD}>${HANDLE}</div>
     <template id="route-list-template">
       <div>
         <div data-routes-rows><p>Loading your routes…</p></div>
@@ -301,11 +292,7 @@ describe('Saved › Downloads (SNOW-1518)', () => {
 
 describe('Saved › Observations', () => {
   const surface = (eligible) => `
-    <button id="report-btn" data-saved-choice="observations" data-report-eligible="${eligible}" data-report-unverified="false"
-            data-signin-url="/sign-in/"
-            data-report-list-url="/observations/partials/list/"
-            data-report-form-url="/partials/report/form/"></button>
-    <div id="report-sheet" ${CARD}>${HANDLE}</div>
+    <div id="report-sheet" data-report-eligible="${eligible}" data-report-unverified="false" data-signin-url="/sign-in/" data-report-list-url="/observations/partials/list/" data-report-form-url="/partials/report/form/" ${CARD}>${HANDLE}</div>
     <template id="report-list-template">
       <div>
         <div data-report-gate></div>
@@ -331,53 +318,6 @@ describe('Saved › Observations', () => {
     await frames();
     expect(sheet.style.height).toBe('332px');
     await answer('<ul><li>Whumpf at 2400m</li></ul>');
-    await frames();
-    expectLetGo(sheet);
-  });
-});
-
-describe('Today', () => {
-  const surface = `
-    <button id="map-today-panel-toggle" type="button" aria-expanded="false"><span data-today-dot hidden></span></button>
-    <div id="today-sheet" ${CARD}>${HANDLE}</div>
-    <div id="season-scrubber" data-today="2026-11-16"></div>
-    <template id="today-sheet-template">
-      <div data-today-rows data-today-url="/partials/today/">
-        <p data-today-loading data-sheet-loading>Loading today…</p>
-      </div>
-    </template>`;
-
-  /** @type {Array<{ resolve: Function, reject: Function }>} */
-  let asks;
-
-  beforeEach(() => {
-    asks = [];
-    globalThis.fetch = vi.fn(() => new Promise((resolve, reject) => asks.push({ resolve, reject })));
-  });
-
-  afterEach(() => {
-    delete globalThis.fetch;
-  });
-
-  it('holds while the cards are on their way and lets go when they land', async () => {
-    await boot(surface, ['today_seen.js', 'today_panel.js']);
-    const sheet = /** @type {HTMLElement} */ (document.getElementById('today-sheet'));
-    handOffFromAnotherCard();
-    window.pwaTodayPanel.open();
-    await frames();
-    expect(sheet.style.height).toBe('332px');
-    asks.shift().resolve(new Response('<div data-today-date="2026-11-16"><p>Cards</p></div>'));
-    await frames();
-    expectLetGo(sheet);
-  });
-
-  it('lets go when the cards fail to load', async () => {
-    await boot(surface, ['today_seen.js', 'today_panel.js']);
-    const sheet = /** @type {HTMLElement} */ (document.getElementById('today-sheet'));
-    handOffFromAnotherCard();
-    window.pwaTodayPanel.open();
-    await frames();
-    asks.shift().reject(new TypeError('offline'));
     await frames();
     expectLetGo(sheet);
   });

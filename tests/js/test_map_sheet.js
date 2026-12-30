@@ -267,18 +267,15 @@ describe('attach — click-outside', () => {
     expect(sheet.hasAttribute('hidden')).toBe(false);
   });
 
-  it('leaves the tab bar and the Saved tabs to their own scripts', () => {
+  it('leaves the tab bar to its own script', () => {
     // SNOW-1476, SNOW-1479: a tab opens or swaps panels itself; read as an
     // outside click, it would close the panel it was about to swap from.
     const { sheet, controller } = attachSheet();
     document.getElementById('outside').innerHTML = `
-      <button id="tab" type="button" data-app-tab="saved">Saved</button>
-      <fieldset data-saved-tabs><input id="chip" type="radio"></fieldset>`;
+      <button id="tab" type="button" data-app-tab="saved">Saved</button>`;
     controller.open();
 
     clickOn('tab');
-    expect(sheet.hasAttribute('hidden')).toBe(false);
-    clickOn('chip');
     expect(sheet.hasAttribute('hidden')).toBe(false);
   });
 
@@ -300,42 +297,6 @@ describe('attach — click-outside', () => {
     expect(sheet.hasAttribute('hidden')).toBe(true);
   });
 
-  /** Put the four Saved roundels on the page. */
-  function savedRoundels() {
-    document.getElementById('outside').innerHTML = `
-      <button id="favourite-add-btn" data-saved-choice="places" type="button"></button>
-      <button id="route-add-btn" data-saved-choice="routes" type="button"></button>
-      <button id="trips-btn" data-saved-choice="trips" type="button"></button>
-      <button id="report-btn" data-saved-choice="observations" type="button"></button>
-      <button id="map-custom-download-control" data-saved-choice="downloads" type="button"></button>
-      <button id="map-saved-star" type="button"></button>`;
-  }
-
-  it('leaves every Saved rail button to a Saved sheet (SNOW-1518, SNOW-1520)', () => {
-    // Each roundel opens or switches Saved itself (Trips over Places
-    // switches after its click), and the star only unfolds the row.
-    const { sheet, controller } = attachSheet({ triggerSelector: '#sheet-trigger', savedTab: true });
-    savedRoundels();
-    controller.open();
-
-    for (const id of [
-      'favourite-add-btn', 'route-add-btn', 'trips-btn', 'report-btn',
-      'map-custom-download-control', 'map-saved-star',
-    ]) {
-      clickOn(id);
-      expect(sheet.hasAttribute('hidden'), id).toBe(false);
-    }
-  });
-
-  it('closes on a Saved roundel when it is not a Saved sheet', () => {
-    const { sheet, controller } = attachSheet();
-    savedRoundels();
-    controller.open();
-
-    clickOn('map-custom-download-control');
-
-    expect(sheet.hasAttribute('hidden')).toBe(true);
-  });
 });
 
 describe('a toast with an action (SNOW-1536)', () => {

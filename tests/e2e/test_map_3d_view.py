@@ -30,12 +30,12 @@ _ZERMATT = '{"lng": 7.75, "lat": 46.02, "zoom": 11.5, "bearing": 0, "pitch": 0}'
 
 
 @pytest.mark.django_db(transaction=True)
-def test_tilt_the_terrain_map_into_3d(map_3d_page: Map3dPage) -> None:
+def test_tilt_the_map_into_3d(map_3d_page: Map3dPage) -> None:
     """3D lifts the relief and 2D lays it flat on the reader's basemap."""
     page = map_3d_page.page
     page.add_init_script(f"localStorage.setItem('snowdesk.map.viewport', '{_ZERMATT}')")
-    with override_flag("map_3d", active=True), override_flag("map_modes", active=True):
-        page.goto(f"{map_3d_page.live_server_url}/map/?mode=terrain")
+    with override_flag("map_3d", active=True):
+        page.goto(f"{map_3d_page.live_server_url}/map/")
         page.wait_for_function("() => window.pwaMapView && MAP && MAP.loaded()")
         page.click('#map-view-toggle [data-view-face="3d"]')
         page.wait_for_function("() => (MAP.getTerrain() || {}).source === 'map-3d-dem'")
@@ -61,17 +61,17 @@ _VERBIER = '{"lng": 7.10, "lat": 46.10, "zoom": 10.5, "bearing": 0, "pitch": 0}'
 
 
 @pytest.mark.django_db(transaction=True)
-def test_conditions_drapes_in_3d_and_a_tilted_tap_picks_the_region(
+def test_the_bulletin_drapes_in_3d_and_a_tilted_tap_picks_the_region(
     map_3d_page: Map3dPage, _load_test_data: None
 ) -> None:
-    """SNOW-1452: Conditions opens in 3-D, the fill drapes, and a real tap hits it.
+    """SNOW-1452: The bulletin opens in 3-D, the fill drapes, and a real tap hits it.
 
-    SNOW-1451: under map_3d alone, with no modes on the page, so the switch's
-    visibility (map.css keys it on :root[data-map-view]) is checked here too.
+    The 2D/3D switch's visibility (map.css keys it on :root[data-map-view])
+    is checked here too.
     """
     page = map_3d_page.page
     page.add_init_script(f"localStorage.setItem('snowdesk.map.viewport', '{_VERBIER}')")
-    with override_flag("map_3d", active=True), override_flag("map_modes", active=False):
+    with override_flag("map_3d", active=True):
         page.goto(f"{map_3d_page.live_server_url}/map/?view=3d")
         # Settling the tilted relief and the danger map together on CI's
         # software renderer can take longer than Playwright's 30 s default.
@@ -80,7 +80,6 @@ def test_conditions_drapes_in_3d_and_a_tilted_tap_picks_the_region(
             " && (MAP.getTerrain() || {}).source === 'map-3d-dem' && MAP.getPitch() > 30",
             timeout=60_000,
         )
-        assert page.evaluate("typeof window.pwaMapMode") == "undefined"
         expect(page.locator("#map-view-toggle")).to_be_visible()
         # The wash: one per-feature case, no zoom fade, drawn over the relief.
         page.wait_for_function(

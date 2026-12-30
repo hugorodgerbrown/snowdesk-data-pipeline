@@ -51,8 +51,8 @@ a switch of the same name below the bulletin that writes the same state. The
 name is Hugo's from the 23 Oct 2026 split, "Sync with map terrain" from
 SNOW-1377 and back since SNOW-1769; until the split it was the terrain
 filter's third colour, "By bulletin" (SNOW-1194). It is on by default, for
-every reader wherever the terrain tiles are, and without the `map_modes` flag
-gives way to Steep terrain while that is on.
+every reader wherever the terrain tiles are, and is drawn over Steep terrain
+while that is on.
 Switched on, every region's ground of 30° and over is painted on the device
 from the terrain filter's class tiles, by rules read from that region's
 bulletin for the day (`apps/ingest/normalise/problem_terrain.py`, the

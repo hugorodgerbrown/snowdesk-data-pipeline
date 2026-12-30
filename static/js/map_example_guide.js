@@ -37,7 +37,7 @@
  * LEAVING ALWAYS PUTS THE MAP BACK ON TODAY, AND SAYS SO. Exit (from the bar
  * or the pill) and Back to today all: drop the example from the session
  * (routes:share_dismiss — it stops being drawn and listed), close the rail,
- * commit today through 'snowdesk:scrub-to' as map_today.js does, and toast
+ * commit today through 'snowdesk:scrub-to', and toast
  * "Back to today · <date>". Back to today then shows the finish card.
  * *
  * Telemetry: map.example.opened, map.example.step_completed {step},
@@ -165,8 +165,7 @@
   };
 
   // A phone's sheet moves between detents with no event of its own, so the
-  // bar follows it frame by frame while it shows — help mode's approach to
-  // the same problem (map_help_mode.js).
+  // bar follows it frame by frame while it shows.
   let frame = 0;
   const follow = () => {
     cancelAnimationFrame(frame);
@@ -470,10 +469,9 @@
     else if (target.closest('[data-example-done]')) hideFinish();
     else if (target.closest('[data-example-upload]')) {
       hideFinish();
-      // SNOW-1756: with the phone's bar by subject, the Routes panel has it.
-      // After this click, or the panel would read it as one outside itself.
-      if (self.pwaPhoneTabsCore?.inGate()) window.setTimeout(() => window.pwaPhoneTabs?.select('routes'), 0);
-      else document.getElementById('route-add-btn')?.click();
+      // SNOW-1756: the Routes panel has the upload. After this click, or the
+      // panel would read it as one outside itself.
+      window.setTimeout(() => window.pwaPhoneTabs?.select('routes'), 0);
     } else if (target.closest('[data-example-resort]')) {
       hideFinish();
       // SNOW-1231: the resort walkthrough, as the welcome card starts it.

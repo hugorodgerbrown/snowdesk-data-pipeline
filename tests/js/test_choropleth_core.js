@@ -360,7 +360,7 @@ describe('the region colour stays, lighter closer in (SNOW-1375, SNOW-1769)', ()
     expect(out.features).toHaveLength(2);
     const [first, second] = out.features;
     expect(first.geometry).toEqual({ type: 'Point', coordinates: [7.2, 46.1] });
-    expect(first.properties).toMatchObject({ text: '3 · Martigny-Verbier', name: 'Martigny-Verbier', country: 'CH' });
+    expect(first.properties).toMatchObject({ text: '3 · Martigny-Verbier', country: 'CH' });
     // No rating painted: the name alone.
     expect(second.properties).toMatchObject({ text: 'Val de Bagnes' });
   });

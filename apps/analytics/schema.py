@@ -177,9 +177,8 @@ ALLOWED_EVENTS: frozenset[str] = frozenset(
         "map.intro.chosen",
         # SNOW-1230: first-run onboarding. `help_menu.chosen` is the "?"
         # menu's item (map_help_menu.js), `choice` one of welcome /
-        # help-mode / test-3d / pages (and demo until 18 Nov 2026), and
-        # tour / controls with the phone's bar by subject (SNOW-1771; panels
-        # / controls from SNOW-1756 until then). The
+        # tour / controls / test-3d / pages (demo until 18 Nov 2026, panels
+        # until SNOW-1771 and help-mode until SNOW-1779). The
         # `example.*` four are the example route walkthrough
         # (map_example_guide.js): opened,
         # each step done (`step`: intro / drag / zoom / colours), left by

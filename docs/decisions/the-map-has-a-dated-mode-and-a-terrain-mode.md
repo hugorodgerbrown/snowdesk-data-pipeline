@@ -1,11 +1,13 @@
 ---
 name: the-map-has-a-dated-mode-and-a-terrain-mode
 description: Conditions switch (SNOW-1586) is the map, not the data, so sheets are the same either way; ONLY_IN, SUPPRESSION.MAP_MODE; ?view=3d
-status: current
-last-reviewed: 2026-11-30
+status: historical
+last-reviewed: 2026-12-30
 ---
 
 # The map has a Dated mode and a Terrain mode
+
+> **Superseded by [phones-get-one-bar-by-subject](phones-get-one-bar-by-subject.md), and removed by SNOW-1779.** The map has one state: it draws the day, and each panel's switches say which of its layers. The Conditions switch, `map_mode_core.js`, `map_mode.js`, `ONLY_IN`, `SUPPRESSION.MAP_MODE`, `<html data-map-mode>`, `snowdesk.map.mode` and the `map_modes` flag are gone. An old `?mode=` link opens the map with every layer as the reader left it, and the parameter goes with the next day they choose. What stands: a sheet reads the map's day whatever the map draws, and the date row names each day by its weekday.
 
 **30 Nov 2026: the switch is the map, not the data.** Conditions changes
 only what the map draws. Every sheet (a region, a resort, a saved pin,

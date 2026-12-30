@@ -79,10 +79,6 @@ interface Window {
     isAbort(err: unknown): boolean;
     markPaused(sheetEl: HTMLElement | null, on: boolean): void;
   };
-  /** static/js/today_core.js — whether the map's "Today" control has anywhere to go (SNOW-1165). */
-  pwaTodayCore: {
-    canGoToToday(date: string | null | undefined, today: string | null | undefined): boolean;
-  };
   /** static/js/csrf_cookie.js — the CSRF token from the cookie the page names (SNOW-1541). */
   pwaCsrf: {
     token(): string;
@@ -194,7 +190,7 @@ interface Window {
   pwaPinnedRegions: { ids(): string[]; ready(): Promise<void> };
   /**
    * static/js/map_overlay_exclusivity.js — the map's one-overlay-at-a-time
-   * registry. Read by map_help_mode.js (SNOW-1119), which closes them all.
+   * registry.
    */
   pwaMapOverlays?: {
     register(name: string, handlers: { close(): void; isOpen?(): boolean; objectSheet?: boolean; roundelPanel?: boolean }): void;
@@ -408,10 +404,6 @@ interface Window {
   pwaNetworkMode: any;
   /** static/js/map_weather_detail.js — the weather sheet; open/close/point. */
   pwaWeatherDetail: any;
-  /** SNOW-1507: the map's Today card (static/js/today_panel.js). open()
-   *  moves the date row to the alert's day; followMap (the back pill)
-   *  keeps the map's day. */
-  pwaTodayPanel: { open(options?: { followMap?: boolean }): void; close(): void; isOpen(): boolean };
   /** SNOW-1507: static/js/today_seen.js — when this device last opened
    *  Today, and marking its alerts seen now. */
   pwaTodaySeen?: { KEY: string; read(): string; markSeen(): void };
@@ -471,10 +463,9 @@ interface Window {
   pwaCommunityReportsOverlay: any;
   /** static/js/map_downloads_manager.js — the downloads sheet's operations,
    *  for map_basemap_downloads.js, map_region_download.js and the frame
-   *  roundel (SNOW-1518: open and toggle go through Saved › Downloads). */
+   *  roundel (SNOW-1518: open goes through Saved › Downloads). */
   pwaDownloadsManager: {
     open(): void;
-    toggle(): void;
     refresh(): void;
     sync(areaId: string): Promise<void>;
     // SNOW-1583: the background sync's stage and counts, for a red row's bar.
@@ -488,7 +479,6 @@ interface Window {
     open(options?: { rise?: boolean }): void;
     close(): void;
     isOpen(): boolean;
-    toggle(): void;
     switchTo(choice: 'places' | 'routes' | 'trips' | 'observations' | 'downloads'): void;
     openAt(choice: 'places' | 'routes' | 'trips' | 'observations' | 'downloads'): void;
   };
@@ -597,28 +587,13 @@ interface Window {
   pwaPhoneGuideCore: any;
   /** static/js/intro_carousel.js — the intro's cards and dots, shared by the map's intro and the phone homepage: SETTLE_MS, snappedIndex, attach(root, options) (SNOW-1730). */
   pwaIntroCarousel: any;
-  /** static/js/map_mode_core.js — the Conditions (Dated) / Terrain mode's pure rules: ONLY_IN, readMode, withMode, withDate, modeOf, isSuppressed, suppressedIn, effective, problemTerrainShown (SNOW-1394, SNOW-1421). */
-  pwaMapModeCore: any;
-  /** static/js/map.js — the keys the map mode holds off the map, for the modules that draw their own layers: isSuppressed(key) / hold(key, active) (SNOW-1421). */
-  pwaMapModeState: { isSuppressed: (key: string) => boolean; hold: (key: string, active: boolean) => void };
-  /**
-   * static/js/map_mode.js — the Conditions switch (SNOW-1394, SNOW-1586).
-   * Absent off the map_modes flag. toConditionsToday() switches Conditions
-   * on, on today (SNOW-1422); the calendar's Today calls it.
-   */
-  pwaMapMode?: {
-    get: () => string;
-    set: (mode: string) => void;
-    isTerrain: () => boolean;
-    toConditionsToday: () => void;
-  };
-  /** static/js/map_view_core.js — the flat / 3D view's pure rules: VIEWS, MIN_ZOOM, BASEMAP_KEY, REASONS, readView, withView, covers, availability, deviceGate, basemapFor, bootCamera, readCamera (SNOW-1449, SNOW-1455; both modes since SNOW-1452; ?at= since SNOW-1450). */
+  /** static/js/map_view_core.js — the flat / 3D view's pure rules: VIEWS, MIN_ZOOM, BASEMAP_KEY, REASONS, readView, withView, covers, availability, deviceGate, basemapFor, bootCamera, readCamera (SNOW-1449, SNOW-1455; ?at= since SNOW-1450). */
   pwaMapViewCore: any;
   /** static/js/map_3d_terrain.js — MapLibre terrain on a map: registerDemProtocol, installTerrain, removeTerrain, hasTerrain, createPrefetcher (SNOW-1449). */
   pwaMap3dTerrain: any;
   /**
    * static/js/map_view_3d.js — /map/'s 3-D view (SNOW-1449). Absent outside
-   * the map_3d and map_modes flags. get() is the live view, `flat` or `3d`.
+   * the map_3d flag. get() is the live view, `flat` or `3d`.
    * SNOW-1456: the 3D test's hooks (static/js/map_3d_test.js) — canTest()
    * says whether it may run here, beginTest() enters 3-D with the watchdog
    * resting, endTest({verdict}) puts the view and camera back.

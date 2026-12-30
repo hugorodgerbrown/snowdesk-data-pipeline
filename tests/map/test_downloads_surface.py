@@ -2,8 +2,8 @@
 tests/map/test_downloads_surface.py — the map's downloads surface (SNOW-749).
 
 Covers ``apps.map.views._downloads_context`` and the one element its
-output reaches the page through: ``#map-custom-download-control``, the
-bottom-right roundel, which SNOW-749 makes the config carrier for BOTH
+output reaches the page through: ``#map-downloads-sheet``, which carries
+the config (SNOW-749; on the sheet since SNOW-1779) for BOTH
 download start controls and for the account sync.
 
 Three things are worth asserting here and nowhere else:
@@ -47,11 +47,11 @@ from apps.design_system._component_fixtures import DOWNLOADS_INVENTORY_VARIANTS
 from apps.map.views import _downloads_context
 from tests.factories import UserFactory
 
-# The roundel's opening tag, up to the first ``>``. Every attribute this
+# The sheet's opening tag, up to the first ``>``. Every attribute this
 # module asserts lives on that one element, so the assertions are scoped to
 # it rather than to the whole 200 KB page — an attribute that moved onto
-# some other control would otherwise still pass.
-_ROUNDEL_RE = re.compile(r'<button[^>]*id="map-custom-download-control"[^>]*>')
+# some other element would otherwise still pass.
+_SHEET_RE = re.compile(r'<div[^>]*id="map-downloads-sheet"[^>]*>')
 
 
 def _offline_links(html: str) -> list[str]:
@@ -72,12 +72,12 @@ def _offline_links(html: str) -> list[str]:
     return hooks
 
 
-def _roundel(client: Client) -> str:
-    """Render the homepage and return the downloads roundel's opening tag."""
+def _sheet_tag(client: Client) -> str:
+    """Render the homepage and return the downloads sheet's opening tag."""
     response = client.get(reverse("public:map"))
     assert response.status_code == 200
-    match = _ROUNDEL_RE.search(response.content.decode())
-    assert match is not None, "#map-custom-download-control is not on the page"
+    match = _SHEET_RE.search(response.content.decode())
+    assert match is not None, "#map-downloads-sheet is not on the page"
     return match.group(0)
 
 
@@ -160,18 +160,18 @@ class TestDownloadsContext:
 
 @pytest.mark.django_db
 class TestDownloadsRoundelAttributes:
-    """The roundel carries the wiring both start controls read off it."""
+    """The sheet carries the wiring both start controls read off it."""
 
     def test_it_carries_every_attribute_the_js_reads(self, client: Client) -> None:
         """Six attributes, one element.
 
         map_region_download.js, map_downloads_manager.js and
         downloads_sync.js all read their configuration from this element —
-        the region roundel's own button deliberately carries none of it, so
+        the region's own button deliberately carries none of it, so
         a missing attribute here disables the gate silently rather than
         loudly.
         """
-        tag = _roundel(client)
+        tag = _sheet_tag(client)
 
         for attribute in (
             "data-downloads-eligible",
@@ -181,18 +181,18 @@ class TestDownloadsRoundelAttributes:
             "data-download-rename-url-template",
             "data-download-forget-url-template",
         ):
-            assert attribute in tag, f"{attribute} missing from the roundel"
+            assert attribute in tag, f"{attribute} missing from the sheet"
 
     def test_an_anonymous_visitor_reads_as_ineligible(self, client: Client) -> None:
         """The signed-out state the sign-in CTA branches on."""
-        assert 'data-downloads-eligible="false"' in _roundel(client)
+        assert 'data-downloads-eligible="false"' in _sheet_tag(client)
 
     def test_a_signed_in_visitor_reads_as_eligible(self, client: Client) -> None:
         """And the signed-in state, which starts a real run."""
         user = UserFactory.create()
         client.force_login(user)
 
-        assert 'data-downloads-eligible="true"' in _roundel(client)
+        assert 'data-downloads-eligible="true"' in _sheet_tag(client)
 
     def test_it_carries_no_rollout_flag_attribute(self, client: Client) -> None:
         """``data-downloads-sync`` is gone, not rendered always-true.
@@ -202,12 +202,12 @@ class TestDownloadsRoundelAttributes:
         off state that three JS modules still branch on — dead weight that
         reads as a live control.
         """
-        assert "data-downloads-sync" not in _roundel(client)
+        assert "data-downloads-sync" not in _sheet_tag(client)
 
 
 @pytest.mark.django_db
 class TestDownloadsSheetCopy:
-    """SNOW-1137: the sheet's link, the roundel's name and the region toasts."""
+    """SNOW-1137: the sheet's link and name, and the region toasts."""
 
     def test_the_header_no_longer_links_to_the_offline_page(
         self, client: Client
@@ -339,7 +339,7 @@ class TestDownloadsSheetAnswersOffline:
         """The + frames an area; a region downloads from its own sheet.
 
         Hugo, 18 Nov 2026: "Download a region" and "Download an area" left
-        the foot, so the + beside the Saved tabs is the sheet's one add.
+        the foot, so the + in the header is the sheet's one add.
         """
         html = client.get(reverse("public:map")).content.decode()
         body = self._template(html, "map-downloads-body-template")
@@ -362,16 +362,12 @@ class TestDownloadsSheetAnswersOffline:
             "map_downloads_manager.js"
         )
 
-    def test_the_roundel_is_named_downloads(self, client: Client) -> None:
-        """The feature is "downloads"; the roundel says so without "offline".
-
-        SNOW-1520: it is the Saved rail's last roundel, named as its tab is.
-        """
-        tag = _roundel(client)
+    def test_the_sheet_is_named_downloads(self, client: Client) -> None:
+        """The feature is "downloads"; the sheet says so without "offline"."""
+        tag = _sheet_tag(client)
 
         assert 'aria-label="Downloads"' in tag
-        assert 'data-saved-choice="downloads"' in tag
-        assert "offline" not in tag.split(">")[0]
+        assert "offline" not in tag
 
     def test_a_region_run_has_its_own_quota_and_budget_toasts(
         self, client: Client
@@ -680,29 +676,25 @@ class TestDownloadsIsASavedTab:
         # The body still scrolls between a pinned header and foot.
         assert "flex flex-col overflow-hidden" in tag
 
-    def test_the_header_is_saved_with_downloads_checked(self, client: Client) -> None:
-        """The star, "Saved" and ×, then the five tabs with Downloads checked."""
+    def test_the_header_is_saved_downloads(self, client: Client) -> None:
+        """The title names the list (SNOW-1518), and nothing else does."""
         body = self._body(client.get(reverse("public:map")).content.decode())
 
-        assert re.search(r">\s*Saved\s*<", body)
+        assert re.search(r">\s*Saved – Downloads\s*<", body)
         assert "Saved items" not in body
-        values = re.findall(r'name="saved-tab"\s+value="(\w+)"', body)
-        assert values == ["places", "routes", "trips", "observations", "downloads"]
-        checked = re.findall(r'value="(\w+)"\s+class="peer sr-only"\s+checked', body)
-        assert checked == ["downloads"]
 
-    def test_the_menu_sits_beside_the_plus_in_the_tab_row(self, client: Client) -> None:
+    def test_the_menu_sits_beside_the_plus(self, client: Client) -> None:
         """Answer 1 (Hugo): the + frames a custom area, the "…" beside it."""
         body = self._body(client.get(reverse("public:map")).content.decode())
         row = body[body.index("data-saved-tab-row") :]
 
-        tabs_end = row.index("</fieldset>")
+        back = row.index("data-panel-back-slot")
         plus = re.search(r'<button[^>]*data-testid="saved-add-roundel"[^>]*>', row)
         assert plus is not None
         assert re.search(r"data-panel-add(?![-\w])", plus.group(0))
         menu = row.index('id="downloads-header-menu-trigger"')
-        assert tabs_end < plus.start() < menu
-        # The × is on the row above, beside "Saved", not in the tab row.
+        assert back < plus.start() < menu
+        # The × is on the row above, beside the title.
         assert 'data-action="dismiss"' not in row[:menu]
 
 

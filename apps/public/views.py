@@ -428,17 +428,15 @@ HOME_3D_CAMERA = (7.748, 46.012, 10.9, 72, 197)
 def _home_3d_url() -> str:
     """Build the map URL the homepage's 3D card opens (SNOW-1454).
 
-    ``mode=terrain`` opens the map with Conditions off for a reader in
-    ``map_modes`` (SNOW-1586: the terrain alone) and is ignored for everyone
-    else; ``at=`` leaves the address bar once the map
-    boots, so a copied link carries only ``mode`` and ``view``.
+    ``at=`` leaves the address bar once the map boots, so a copied link
+    carries only ``view``.
 
     Returns:
-        ``/map/?mode=terrain&view=3d&at=…`` framed on ``HOME_3D_CAMERA``.
+        ``/map/?view=3d&at=…`` framed on ``HOME_3D_CAMERA``.
 
     """
     at = ",".join(f"{value:g}" for value in HOME_3D_CAMERA)
-    return f"{reverse('public:map')}?mode=terrain&view=3d&at={at}"
+    return f"{reverse('public:map')}?view=3d&at={at}"
 
 
 # SNOW-1603: the weather point the homepage's forecast card opens on the

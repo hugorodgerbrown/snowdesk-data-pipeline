@@ -2,7 +2,7 @@
  * tests/js/test_today_seen.js — Vitest unit tests for static/js/today_seen.js.
  *
  * Opening Today marks this device's alerts seen: it writes now, as an ISO
- * string in UTC, under the key static/js/today_panel.js compares the newest
+ * string in UTC, under the key static/js/phone_tabs.js compares the newest
  * alert's time with, so an alert sent before the visit no longer lights the
  * dot, and one sent after does. Refused storage is harmless.
  *
@@ -48,7 +48,7 @@ describe('opening the Today page', () => {
     window.localStorage.setItem(KEY, '2026-11-14T08:00:00+00:00');
     await load();
     const seen = window.localStorage.getItem(KEY);
-    // today_panel.js shows the dot while newest > seen, as strings.
+    // phone_tabs.js shows the dot while newest > seen, as strings.
     expect('2026-11-15T16:59:59.999999+00:00' > seen).toBe(false);
     expect('2026-11-15T17:00:01+00:00' > seen).toBe(true);
   });

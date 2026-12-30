@@ -144,7 +144,7 @@ describe('#map-date-ribbon with no ?d=', () => {
 
     const ribbon = document.getElementById('map-date-ribbon');
     expect(ribbon.hidden).toBe(false);
-    expect(ribbon.textContent).toBe(`formatted:${TODAY}`);
+    expect(ribbon.textContent).toBe(`weekday:${TODAY}:${TODAY}`);
   });
 
   it('says "No date selected" when no day is knowable', async () => {
@@ -161,7 +161,6 @@ describe('#map-date-ribbon with no ?d=', () => {
   it('names today by its weekday and date with the Dated / Terrain toggle (15 Nov 2026)', async () => {
     // The row said "Today" on today until Hugo asked for the date itself.
     withScrubberToday(TODAY);
-    document.getElementById('map-date-ribbon').dataset.dateStyle = 'weekday';
 
     await loadRibbon('/');
 
@@ -170,7 +169,6 @@ describe('#map-date-ribbon with no ?d=', () => {
 
   it('names any other day the same way with the toggle', async () => {
     withScrubberToday(TODAY);
-    document.getElementById('map-date-ribbon').dataset.dateStyle = 'weekday';
 
     await loadRibbon(`/?d=${DATED}`);
 
@@ -181,7 +179,7 @@ describe('#map-date-ribbon with no ?d=', () => {
     await loadRibbon(`/?d=${DATED}`);
 
     expect(document.getElementById('map-date-ribbon').textContent)
-      .toBe(`formatted:${DATED}`);
+      .toBe(`weekday:${DATED}:undefined`);
   });
 
   it('lets ?d= win over today rather than blending the two', async () => {
@@ -193,7 +191,7 @@ describe('#map-date-ribbon with no ?d=', () => {
     await loadRibbon(`/?d=${DATED}`);
 
     expect(document.getElementById('map-date-ribbon').textContent)
-      .toBe(`formatted:${DATED}`);
+      .toBe(`weekday:${DATED}:${TODAY}`);
   });
 
   it('returns to the prompt when a commit unchooses the day', async () => {

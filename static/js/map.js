@@ -136,40 +136,9 @@
   // of the SAC/swisstopo winter routes, drawn from z10 inside Switzerland.
   // Gated with draw mode behind the route_drawing flag, whose guide it is.
   const SKI_ROUTES_ELIGIBLE = mapEl.dataset.skiRoutesEligible === 'true';
-  // SNOW-1394: the map's Conditions switch (on is ``dated``, off is
-  // ``terrain``), behind the map_modes flag. Read HERE, before a single
-  // layer is installed, so a page opened on ?mode=terrain paints its first
-  // frame without the Conditions layers rather than drawing them and then
-  // taking them away. Since SNOW-1586 Conditions on holds nothing: the map
-  // is always the terrain. Every install below
-  // asks ``modeSuppressed`` for its initial visibility, and so do
-  // ski_tours.js and rest_zones.js, through window.pwaMapModeState;
-  // map_mode.js drives the changes after boot through the setSuppressed
-  // hooks. Without the flag (or the core) nothing is held.
-  const MAP_MODE_CORE = self.pwaMapModeCore || null;
-  const MAP_MODES_ENABLED = mapEl.dataset.mapModesEnabled === 'true' && !!MAP_MODE_CORE;
-  /**
-   * The keys the mode is currently holding off the map: Conditions' own
-   * while it is off (pwaMapModeCore.ONLY_IN). A Set of ``overlayState`` keys (plus
-   * ``l3``), never a copy of any preference: what is drawn is the
-   * preference AND-ed with "not in here".
-   *
-   * @type {Set<string>}
-   */
-  const modeSuppressedKeys = new Set();
-  let bootMode = 'dated';
-  if (MAP_MODES_ENABLED) {
-    let storedMode = null;
-    try { storedMode = localStorage.getItem(MAP_MODE_CORE.STORAGE_KEY); } catch (_) { /* private mode */ }
-    // SNOW-1754: the phone's bar has no Conditions switch, so nothing may
-    // be held there. Asked here, so the first frame has the day's layers.
-    bootMode = MAP_MODE_CORE.readMode(location.search, storedMode, !!self.pwaPhoneTabsCore?.inGate());
-    for (const key of MAP_MODE_CORE.suppressedIn(bootMode)) modeSuppressedKeys.add(key);
-  }
-  // SNOW-1449: the view, flat or 3-D (map_view_core.js), beside the mode.
-  // Either mode can be drawn in 3-D (SNOW-1452), by map_view_3d.js for a reader in the
-  // map_3d flag (#map[data-map-view-enabled]), with or without map_modes since
-  // SNOW-1451: without it, the map's one dated view. Read here because
+  // SNOW-1449: the view, flat or 3-D (map_view_core.js), drawn by
+  // map_view_3d.js for a reader in the map_3d flag
+  // (#map[data-map-view-enabled]). Read here because
   // the view decides the boot basemap (swisstopo winter in 3-D) and the
   // boot camera (a flat boot is never tilted), both below; the coverage
   // half of the boot rule waits for the camera. Nothing about the view is
@@ -178,22 +147,6 @@
   const MAP_VIEW_CORE = self.pwaMapViewCore || null;
   const MAP_VIEW_ENABLED = !!MAP_VIEW_CORE && mapEl.dataset.mapViewEnabled === 'true';
   let bootView = MAP_VIEW_ENABLED ? MAP_VIEW_CORE.readView(location.search) : 'flat';
-  /**
-   * Whether the mode is holding an overlay off the map.
-   *
-   * @param {string} key An ``overlayState`` key, or ``l3``.
-   * @returns {boolean}
-   */
-  const modeSuppressed = (key) => modeSuppressedKeys.has(key);
-  /**
-   * Whether an overlay's layers should be visible: the reader has it on and
-   * the mode is not holding it off. Reads ``overlayState`` (declared below;
-   * only ever called after it is), never writes it.
-   *
-   * @param {string} key An ``overlayState`` key.
-   * @returns {boolean}
-   */
-  const overlayDrawn = (key) => !!overlayState[key] && !modeSuppressed(key);
   // SNOW-1294: SAC's summits and huts as search rows, read once on the
   // first focus of search. Emitted only for an eligible page: picking one
   // opens the ski-touring layer's tours list, which no other page has.
@@ -545,7 +498,7 @@
     weather: false,
     routes: false,
     // SNOW-1742: the reader's recordings on the date row's day ("Your
-    // season", in Conditions). On by default; seeded below.
+    // recordings"). On by default; seeded below.
     your_season: false,
     // SNOW-978: off by default. It paints whole tracts of ground rather
     // than discrete features — in its slope mode (SNOW-1073), a second
@@ -577,20 +530,6 @@
   // read out of localStorage.
   const BULLETINS_CORE = self.pwaLayerVisibilityCore;
   let bulletinsVisibility = BULLETINS_CORE.create(overlayState.bulletins);
-  /**
-   * A fresh Bulletins state for a preference, carrying Terrain mode's
-   * suppression when the mode is holding the bulletins off (SNOW-1394).
-   *
-   * @param {number} preference The stored step.
-   * @returns {object} A ``pwaLayerVisibilityCore`` state.
-   */
-  const createBulletinsVisibility = (preference) => {
-    const state = BULLETINS_CORE.create(preference);
-    return modeSuppressed('bulletins')
-      ? BULLETINS_CORE.suppress(state, BULLETINS_CORE.SUPPRESSION.MAP_MODE)
-      : state;
-  };
-  bulletinsVisibility = createBulletinsVisibility(overlayState.bulletins);
 
   // The downloaded-areas overlay's own state. Read by installRegionsLayers
   // (initial layout.visibility), refreshDownloadedOverlay, and
@@ -745,7 +684,7 @@
     // seedFromLegacy reads as "use DEFAULT_STEP".
     MAP_DEFAULTS.opacityStep,
   );
-  bulletinsVisibility = createBulletinsVisibility(overlayState.bulletins);
+  bulletinsVisibility = BULLETINS_CORE.create(overlayState.bulletins);
   // SNOW-414: the one overlay that defaults on.
   overlayState.favourites = readBoolStorage(OVERLAY_STORAGE_KEY.favourites, true);
 
@@ -818,12 +757,9 @@
       } else if (key === 'problem_terrain') {
         // SNOW-1377: the row says what is drawn — the bulletinTerrainShown()
         // rule, which is declared further down. SNOW-1769: nothing without
-        // the bulletin it highlights. Off the map_modes flag
-        // Steep terrain's colours replace the bulletin's slopes while it is
-        // drawn; behind it (SNOW-1586) the two draw together.
-        checked = overlayDrawn('problem_terrain')
-          && BULLETINS_CORE.isEffective(bulletinsVisibility)
-          && (MAP_MODES_ENABLED || !overlayDrawn('terrain_filter'));
+        // the bulletin it highlights.
+        checked = overlayState.problem_terrain
+          && BULLETINS_CORE.isEffective(bulletinsVisibility);
       } else {
         checked = overlayState[key];
       }
@@ -1905,7 +1841,7 @@
     // see its own docstring for the four-quadrant table, including why the
     // layer IS dropped when neither row is on.
     const fillLayout = BULLETINS_CORE.regionsFillLayout(
-      overlayDrawn('l4'), bulletinsVisibility,
+      overlayState.l4, bulletinsVisibility,
     );
     // The colours go under the basemap's names; the outlines and our own
     // labels below stay on top.
@@ -2000,7 +1936,7 @@
       type: 'line',
       source: 'regions',
       layout: {
-        visibility: overlayDrawn('l4') ? 'visible' : 'none',
+        visibility: overlayState.l4 ? 'visible' : 'none',
         'line-join': 'round',
         'line-cap': 'round',
       },
@@ -2033,7 +1969,7 @@
       source: 'regions',
       filter: ['==', ['get', 'covered'], false],
       layout: {
-        visibility: overlayDrawn('l4') ? 'visible' : 'none',
+        visibility: overlayState.l4 ? 'visible' : 'none',
         'line-join': 'round',
       },
       paint: {
@@ -2200,7 +2136,7 @@
       // SNOW-1375: from z10 the level label below carries the name.
       maxzoom: self.pwaChoroplethCore.LEVEL_LABEL_MIN_ZOOM,
       layout: {
-        visibility: overlayDrawn('l4') ? 'visible' : 'none',
+        visibility: overlayState.l4 ? 'visible' : 'none',
         'text-field': ['get', 'name'],
         'text-font': overlayTextFont,
         'text-size': 11,
@@ -2280,7 +2216,7 @@
         type: 'line',
         source: 'sub-regions',
         layout: {
-          visibility: overlayDrawn('l2') ? 'visible' : 'none',
+          visibility: overlayState.l2 ? 'visible' : 'none',
           // SNOW-105: rounded join/cap to hide the closing-vertex seam.
           'line-join': 'round',
           'line-cap': 'round',
@@ -2299,7 +2235,7 @@
         minzoom: 7,
         maxzoom: 8.5,
         layout: {
-          visibility: overlayDrawn('l2') ? 'visible' : 'none',
+          visibility: overlayState.l2 ? 'visible' : 'none',
           'text-field': ['get', 'name_en'],
           'text-font': overlayTextFont,
           'text-size': 12,
@@ -2321,7 +2257,7 @@
         type: 'line',
         source: 'major-regions',
         layout: {
-          visibility: overlayDrawn('l1') ? 'visible' : 'none',
+          visibility: overlayState.l1 ? 'visible' : 'none',
           // SNOW-105: rounded join/cap to hide the closing-vertex seam.
           'line-join': 'round',
           'line-cap': 'round',
@@ -2340,7 +2276,7 @@
         minzoom: 5,
         maxzoom: 7,
         layout: {
-          visibility: overlayDrawn('l1') ? 'visible' : 'none',
+          visibility: overlayState.l1 ? 'visible' : 'none',
           'text-field': ['get', 'name_en'],
           'text-font': overlayTextFont,
           'text-size': 14,
@@ -2491,16 +2427,11 @@
   let selectedResortSlug = null;
 
   /**
-   * Broadcast that one of the three roundel-owned overlays has changed
-   * whether it is drawn on the map.
-   *
-   * SNOW-658: the downloads, favourites and field-observation roundels each
-   * carry a visible "my overlay is on the map" state, and one signal drives
-   * all three (static/js/map_roundel_overlay_state.js) rather than three
-   * hand-rolled ones — three separate signals is how the roundels diverged
-   * in the first place. No detail: the listener re-reads all three bridges'
-   * ``isVisible()``, so this only has to say "something moved", and a
-   * fourth overlay needs no new event.
+   * Broadcast that one of the reader's overlays (downloads, favourites,
+   * field observations, routes) has changed whether it is drawn on the
+   * map. No detail: a listener re-reads the bridge it cares about, so this
+   * only has to say "something moved", and a new overlay needs no new
+   * event.
    *
    * Fired from every writer of any of the three, and — since SNOW-658's
    * review made ``isVisible()`` answer from paint rather than from the
@@ -3144,7 +3075,7 @@
   // is flat, and only the selected one draws its detail.
   //
   // SNOW-1742: two switches draw them. Routes draws the planned line and
-  // its casing, whatever the day; Your recordings (a tick in Conditions) draws
+  // its casing, whatever the day; Your recordings draws
   // the recorded line, its casing and its lift rides, of the date row's
   // day alone (`syncRecordedDay`). The lines are read and installed when
   // either is on, and neither switch ever writes the other's preference
@@ -3202,8 +3133,8 @@
     const defs = drawing.kindLineLayers({
       prefix: TRIP_LINES_SOURCE,
       source: TRIP_LINES_SOURCE,
-      plannedVisible: overlayDrawn('routes'),
-      recordedVisible: overlayDrawn('your_season'),
+      plannedVisible: overlayState.routes,
+      recordedVisible: overlayState.your_season,
     });
     for (const layer of defs) map.addLayer(layer, before);
     tripLineLayerDefs = defs.map((layer) => ({
@@ -3291,7 +3222,7 @@
 
   /**
    * The day whose recordings draw (SNOW-1742): the date row's, while
-   * Conditions is on and Your recordings is ticked; null otherwise
+   * Your recordings is ticked; null otherwise
    * (map_lines_core.js `recordedDay`).
    *
    * @returns {?string}
@@ -3300,7 +3231,6 @@
     const lines = self.pwaMapLinesCore;
     if (!lines || typeof lines.recordedDay !== 'function') return null;
     return lines.recordedDay({
-      dated: !modeSuppressed('your_season'),
       enabled: !!overlayState.your_season,
       date: displayedDateDeclared ? currentDisplayedDate : null,
     });
@@ -4772,11 +4702,10 @@
   const FRAME_PANEL_CLEARANCE = 24;
 
   /**
-   * Reserve the map's own controls in a fit's padding, in place: the date
-   * row where it is a band along the foot (a desktop's, with the scrubber)
-   * and the roundel column down the left. Measured, and only while shown:
-   * on a phone an open route sheet hides both, and its own top is
-   * reserved by paddingClearingRail.
+   * Reserve the date row in a fit's padding, in place, where it is a band
+   * along the foot (a desktop's, with the scrubber). Measured, and only
+   * while shown: on a phone an open route sheet hides it, and its own top
+   * is reserved by paddingClearingRail.
    *
    * @param {{top: number, right: number, bottom: number, left: number}} padding
    * @param {DOMRect} canvas The map container's box.
@@ -4792,10 +4721,6 @@
     const dateRow = shown(document.getElementById('map-date-row'));
     if (dateRow && dateRow.top > canvas.top + canvas.height / 2) {
       reserveFitEdge(padding, 'bottom', 'top', canvas.bottom - dateRow.top, canvas.height);
-    }
-    const column = shown(document.getElementById('map-saved-rail'));
-    if (column && column.left < canvas.left + canvas.width / 2) {
-      reserveFitEdge(padding, 'left', 'right', column.right - canvas.left, canvas.width);
     }
   };
 
@@ -5314,7 +5239,7 @@
         map.addImage(id, buildCommunityReportGlyphImageData(family, pixelRatio), { sdf: true, pixelRatio });
       }
     }
-    const visibility = overlayDrawn('community_reports') ? 'visible' : 'none';
+    const visibility = overlayState.community_reports ? 'visible' : 'none';
     // Every pin layer paints in the report's colour — blue for the
     // reader's own (SNOW-1480): a solid pin is filled with it under a white
     // mark, a recent ring is stroked with it round a mark drawn in it, and
@@ -5840,8 +5765,7 @@
   // forecast window, today onward — a past day has no symbol to draw, and
   // the layer used to go quiet without a word.
   window.pwaWeatherWindow = Object.freeze({
-    isOn: () => readBoolStorage(OVERLAY_STORAGE_KEY.weather, overlayState.weather)
-      && !modeSuppressed('weather'),
+    isOn: () => readBoolStorage(OVERLAY_STORAGE_KEY.weather, overlayState.weather),
     dates: () => (weatherGeojsonCache ? window.pwaWeatherCore.forecastWindowDates(weatherGeojsonCache) : []),
   });
 
@@ -5872,7 +5796,7 @@
       // also never reserves a collision box.
       filter: ['!=', ['get', 'icon'], ''],
       layout: {
-        visibility: overlayDrawn('weather') ? 'visible' : 'none',
+        visibility: overlayState.weather ? 'visible' : 'none',
         // TWO ROWS, and every part of both is inside `text-field`:
         //
         //     [WMO]  19°
@@ -6073,21 +5997,19 @@
   let terrainAvailability = null;
 
   /**
-   * Whether the filter's own raster draws: switched on, and not held by
-   * the mode (SNOW-1421; since SNOW-1586 no setting holds it).
+   * Whether the filter's own raster draws: switched on.
    *
    * @returns {boolean}
    */
-  const terrainFilterRasterShown = () => overlayDrawn('terrain_filter');
+  const terrainFilterRasterShown = () => !!overlayState.terrain_filter;
 
   /**
-   * Whether this page can sync: the phone's bar is drawn, and the bulletin's
-   * terrain can be read.
+   * Whether this page can sync: the bulletin's terrain can be read.
    *
    * @returns {boolean}
    */
   const terrainSyncOffered = () =>
-    BULLETIN_TERRAIN_ELIGIBLE && !!TERRAIN_SYNC_CORE && !!self.pwaPhoneTabsCore?.inGate();
+    BULLETIN_TERRAIN_ELIGIBLE && !!TERRAIN_SYNC_CORE;
 
   /**
    * Whether the bulletin sets the filter. A choice stored in the app holds
@@ -6153,8 +6075,7 @@
 
   /**
    * Keep the problem-terrain raster above Steep terrain's (SNOW-1586).
-   * Behind the map_modes flag the two draw together, and problem terrain,
-   * the day's subset of steep terrain, has to win where they overlap. Each
+   * The two draw together, and problem terrain, the day's subset of steep terrain, has to win where they overlap. Each
    * install places its own layer by its own ``beforeId`` (the filter under
    * ``regions-fill``, the slopes under ``regions-line``), which leaves them
    * in order whenever the regions are installed first; this puts the
@@ -6355,14 +6276,13 @@
     SKI_ROUTES_ELIGIBLE && readBoolStorage(OVERLAY_STORAGE_KEY[key], true);
 
   /**
-   * Show or hide each part's layers as its switch says, and hidden while
-   * the mode holds them (SNOW-1421; since SNOW-1586 no setting does).
+   * Show or hide each part's layers as its switch says.
    *
    * @returns {void}
    */
   const applySkiTouringVisibility = () => {
     for (const key of /** @type {const} */ (['ski_tours', 'ski_summits'])) {
-      const on = readSkiTouringPart(key) && !modeSuppressed(key);
+      const on = readSkiTouringPart(key);
       for (const id of OVERLAY_LAYERS[key]) {
         if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
       }
@@ -6579,8 +6499,8 @@
     });
 
     /**
-     * Repaint and say so after sync's state moved: its switch, the bar
-     * coming or going, or the day it paints by.
+     * Repaint and say so after sync's state moved: its switch, or the day
+     * it paints by.
      *
      * @returns {void}
      */
@@ -6589,8 +6509,6 @@
       refreshBulletinTerrainDay();
       announceTerrainFilter();
     };
-
-    self.pwaPhoneTabsCore?.onGateChange?.(applyTerrainSync);
 
     // The terrain filter's one owner of state. terrain_filter_sheet.js is
     // its only control and knows nothing about MapLibre; this owns the
@@ -6646,30 +6564,6 @@
         terrainSyncHere = terrainDayWatched ? bulletinAtCentre() : null;
         if (terrainDayWatched) refreshBulletinTerrainDay();
       },
-      /**
-       * SNOW-1421: hold or release the raster for the mode, without
-       * writing the reader's choice. Since SNOW-1586 map_mode.js only ever
-       * releases it: the map is always the terrain. isEnabled() stays that choice (the
-       * sheet and the menu row read it); what is drawn is it AND-ed with
-       * this.
-       *
-       * @param {string} reason A ``pwaLayerVisibilityCore.SUPPRESSION`` value.
-       * @param {boolean} active
-       */
-      setSuppressed(reason, active) {
-        if (reason !== BULLETINS_CORE.SUPPRESSION.MAP_MODE) return;
-        if (modeSuppressed('terrain_filter') === !!active) return;
-        setModeSuppressedKey('terrain_filter', !!active);
-        installTerrainFilterLayer();
-        syncTerrainFilterRaster();
-        // The bulletin's slopes give way only to a Steep terrain that is drawn.
-        if (BULLETIN_TERRAIN_ELIGIBLE) {
-          syncBulletinTerrain();
-          announceProblemTerrain();
-        }
-        document.dispatchEvent(new CustomEvent('snowdesk:overlay-visibility-changed'));
-        announceTerrainFilter();
-      },
     });
   }
 
@@ -6701,12 +6595,7 @@
   // menu row and the region sheet's switch both write one
   // state, overlayState.problem_terrain, so they cannot disagree.
   //
-  // SNOW-1377: Steep terrain takes precedence, off the map_modes flag.
-  // While the terrain filter is on, the reader's own colours replace the
-  // bulletin's slopes: this layer is not drawn, but its stored state is left
-  // alone, so turning the filter off brings the slopes back. Turning this
-  // layer on turns the filter off.
-  // SNOW-1586: behind the flag the two draw together, this one on top
+  // SNOW-1586: it and Steep terrain draw together, this one on top
   // (keepBulletinTerrainAboveFilter), because problem terrain is the day's
   // subset of steep terrain.
   //
@@ -6882,19 +6771,14 @@
 
   /**
    * Whether the layer should be drawn: its row switched on, the bulletin it
-   * highlights drawn (SNOW-1769), and Conditions on. Off the map_modes flag
-   * the terrain filter, while drawn, takes precedence (SNOW-1377). Behind the flag (SNOW-1586) it does not: the
-   * map is always the terrain, and problem terrain, the day's subset of
-   * steep terrain, draws over it (keepBulletinTerrainAboveFilter).
+   * highlights drawn (SNOW-1769). Steep terrain hides nothing: problem
+   * terrain, its subset for the day, draws over it (SNOW-1586,
+   * keepBulletinTerrainAboveFilter).
    *
    * @returns {boolean}
    */
   const bulletinTerrainShown = () =>
     PROBLEM_TERRAIN_ENABLED && !!overlayState.problem_terrain
-    && (MAP_MODES_ENABLED || !terrainFilterRasterShown())
-    // SNOW-1394: and Conditions off is not holding it. The stored choice is
-    // untouched either way (pwaMapModeCore.problemTerrainShown).
-    && !modeSuppressed('problem_terrain')
     && BULLETINS_CORE.isEffective(bulletinsVisibility);
 
   /**
@@ -7201,7 +7085,7 @@
   // Where a saved route crosses ground the SLABS model rates elevated or
   // high on the day shown, the line and its profile are marked
   // (route_risk_core.js). The day is the one above; the marks do not follow
-  // the "Highlight problem terrain" row, only Conditions, which holds the day.
+  // the "Highlight problem terrain" row.
   const ROUTE_RISK_SOURCE_ID = 'routes-risk';
   // The class per segment of each marked route, by uuid.
   let routeRiskClasses = new Map();
@@ -7218,7 +7102,7 @@
    * @returns {boolean}
    */
   const routeRiskShown = () =>
-    PROBLEM_TERRAIN_ENABLED && !modeSuppressed('problem_terrain')
+    PROBLEM_TERRAIN_ENABLED
     && ((routesGeojsonCache && routesGeojsonCache.features) || []).some(
       (f) => f && f.properties && f.properties.uuid && f.properties.slope,
     );
@@ -7395,12 +7279,6 @@
       if (!PROBLEM_TERRAIN_ENABLED) return;
       overlayState.problem_terrain = on;
       writeStorage(OVERLAY_STORAGE_KEY.problem_terrain, String(on));
-      // SNOW-1377: the reader asked for the bulletin's slopes, which the
-      // terrain filter would hide, so it goes off. Its settings are kept.
-      // SNOW-1421: not with the map_modes flag. There the two layers are in
-      // different modes, so this write would change a Terrain setting from
-      // Conditions, and Steep terrain is never drawn over the sync anyway.
-      if (on && overlayState.terrain_filter && !MAP_MODES_ENABLED) setTerrainFilterEnabled(false);
       syncBulletinTerrain();
       document.dispatchEvent(new CustomEvent('snowdesk:overlay-visibility-changed'));
       announceProblemTerrain();
@@ -7411,7 +7289,7 @@
     // region sheet's switch (SNOW-1377 took the Steep terrain sheet's out)
     // — and each reads it back from snowdesk:problem-terrain-changed, so
     // they cannot disagree. isEnabled() is what is DRAWN: false while the
-    // bulletin or Conditions is off, whatever the stored choice.
+    // bulletin is off, whatever the stored choice.
     window.pwaBulletinTerrain = Object.freeze({
       isEnabled: bulletinTerrainShown,
       /**
@@ -7434,21 +7312,6 @@
       setEnabled(on, regionId) {
         setProblemTerrainEnabled(on);
         if (on && regionId) zoomToBulletinTerrain(regionId);
-      },
-      /**
-       * SNOW-1394: hold or release the layer for Terrain mode, without
-       * writing the reader's choice — the bulletins' suppression shape.
-       *
-       * @param {string} reason A ``pwaLayerVisibilityCore.SUPPRESSION`` value.
-       * @param {boolean} active
-       */
-      setSuppressed(reason, active) {
-        if (reason !== BULLETINS_CORE.SUPPRESSION.MAP_MODE) return;
-        if (modeSuppressed('problem_terrain') === !!active) return;
-        setModeSuppressedKey('problem_terrain', !!active);
-        syncBulletinTerrain();
-        document.dispatchEvent(new CustomEvent('snowdesk:overlay-visibility-changed'));
-        announceProblemTerrain();
       },
       availability: () => terrainAvailability || currentTerrainAvailability(),
     });
@@ -7759,18 +7622,7 @@
       const composed = terms.length ? ['all', ...terms, countryFilter] : countryFilter;
       map.setFilter(layerId, composed);
     };
-    // SNOW-1394: in Terrain the fill is only the region tap's target and the
-    // level label carries the bare name — neither shows the day — so both
-    // follow the boundaries' basemap filter, not the providers'. A region
-    // whose boundary is drawn is then named and tappable whichever bulletin
-    // providers are switched on (docs/decisions/boundaries-follow-the-basemap.md).
-    const terrain = modeSuppressed('bulletins');
-    for (const layerId of BULLETIN_DATA_LAYER_IDS) {
-      // The edge band and the dots show the day, so they keep the providers'.
-      const followsBoundaries = terrain
-        && layerId !== 'regions-edge' && layerId !== 'regions-subgrade';
-      setComposed(layerId, followsBoundaries ? boundaryFilter : providerFilter);
-    }
+    for (const layerId of BULLETIN_DATA_LAYER_IDS) setComposed(layerId, providerFilter);
     for (const layerId of BOUNDARY_LAYER_IDS) setComposed(layerId, boundaryFilter);
     // regions-line-selected is intentionally absent from both lists above.
     // It has no filter — selection visibility is paint-driven via line-opacity
@@ -8760,9 +8612,6 @@
         stillEnabled = readBoolStorage(OVERLAY_STORAGE_KEY[gov], overlayState[gov]);
         overlayState[gov] = stillEnabled;
       }
-      // SNOW-1394: Terrain mode holds the dated overlays whatever their
-      // preference; the preference itself was re-read above, not written.
-      if (modeSuppressed(key) || modeSuppressed(gov)) stillEnabled = false;
       const visibility = stillEnabled ? 'visible' : 'none';
       for (const layerId of OVERLAY_LAYERS[key]) {
         if (map.getLayer(layerId)) {
@@ -8821,129 +8670,6 @@
     });
   });
 
-  // ==== SNOW-1394, SNOW-1421: each mode's suppression of the other's ====
-  //
-  // SUPPRESSION, NEVER PREFERENCE. A mode takes the other mode's own layers
-  // off the map without touching a single stored choice — no show(), no
-  // hide(), no writeStorage — so coming back brings each one back exactly
-  // as the reader had it. The pieces:
-  //
-  //   - ``modeSuppressedKeys`` (seeded at boot, before any install, from
-  //     ?mode= or the stored mode) says which keys are held;
-  //   - every install asks ``overlayDrawn`` for its initial visibility, and
-  //     the overlay-load handler AND-s its re-read preference with it, so a
-  //     lazy load or a basemap swap never paints a held layer;
-  //   - ``holdOverlayLayers`` runs on every
-  //     ``snowdesk:overlay-visibility-changed`` as a backstop, for a
-  //     control that paints a held overlay ("Find a route" switches the SAC
-  //     tours on from Conditions, recording the reader's choice; the mode
-  //     then holds them like any other);
-  //   - ``releaseOverlay`` brings a key back on its own load path, which
-  //     re-reads the preference and catches the layer up with the day;
-  //   - window.pwaMapModeState lets the two modules that draw their own
-  //     layers (ski_tours.js, rest_zones.js) read and set the held keys, so
-  //     their first install is already held (SNOW-1421).
-
-  /** The lazily installed keys a release reloads through overlay-load. */
-  const MODE_LAZY_KEYS = Object.freeze(['weather']);
-
-  /**
-   * The held keys the backstop leaves alone: rest_zones.js owns those
-   * layers and shows them while a route is drawn, in either mode (Hugo,
-   * 3 Nov 2026), which a blanket hide would undo.
-   */
-  const MODE_SELF_HELD_KEYS = Object.freeze(['rest_zones']);
-
-  /**
-   * Add or remove one key from Terrain's held set.
-   *
-   * @param {string} key
-   * @param {boolean} active
-   * @returns {void}
-   */
-  const setModeSuppressedKey = (key, active) => {
-    if (active) modeSuppressedKeys.add(key);
-    else modeSuppressedKeys.delete(key);
-  };
-
-  /**
-   * Hide every layer of a held overlay. Never shows anything.
-   *
-   * @param {string} key An ``OVERLAY_LAYERS`` key.
-   * @returns {void}
-   */
-  const holdOverlayLayers = (key) => {
-    for (const layerId of OVERLAY_LAYERS[key] || []) {
-      if (map.getLayer(layerId)) map.setLayoutProperty(layerId, 'visibility', 'none');
-    }
-  };
-
-  /**
-   * Bring a released overlay back as the reader left it. The preference is
-   * re-read from storage — the module's live source of truth for the
-   * picker's keys — and an overlay the reader had off stays off.
-   *
-   * @param {string} key
-   * @returns {void}
-   */
-  const releaseOverlay = (key) => {
-    if (modeSuppressed(key)) return;
-    const on = readBoolStorage(OVERLAY_STORAGE_KEY[key], overlayState[key]);
-    overlayState[key] = on;
-    if (!on) return;
-    if (MODE_LAZY_KEYS.includes(key)) {
-      document.dispatchEvent(new CustomEvent('snowdesk:overlay-load', { detail: { key } }));
-      return;
-    }
-    for (const layerId of OVERLAY_LAYERS[key] || []) {
-      if (map.getLayer(layerId)) map.setLayoutProperty(layerId, 'visibility', 'visible');
-    }
-  };
-
-  /**
-   * The weather and field-observation hooks: hold or release one overlay
-   * for the mode. Only ``SUPPRESSION.MAP_MODE`` is a reason it takes.
-   *
-   * @param {string} key ``weather`` or ``community_reports`` (SNOW-1586).
-   * @param {string} reason A ``pwaLayerVisibilityCore.SUPPRESSION`` value.
-   * @param {boolean} active Whether the reason is now in force.
-   * @returns {void}
-   */
-  const setOverlaySuppressed = (key, reason, active) => {
-    if (reason !== BULLETINS_CORE.SUPPRESSION.MAP_MODE) return;
-    if (modeSuppressed(key) === !!active) return;
-    setModeSuppressedKey(key, !!active);
-    if (active) holdOverlayLayers(key);
-    else releaseOverlay(key);
-    announceOverlayVisibility();
-  };
-
-  document.addEventListener('snowdesk:overlay-visibility-changed', () => {
-    for (const key of modeSuppressedKeys) {
-      if (!MODE_SELF_HELD_KEYS.includes(key)) holdOverlayLayers(key);
-    }
-  });
-
-  // SNOW-1421: the held set, for the modules outside this IIFE that draw
-  // their own layers. ski_tours.js and rest_zones.js load after map.js and
-  // read ``isSuppressed`` for each install, so a Conditions boot never
-  // paints a stored-on SAC layer; their setSuppressed hooks write through
-  // ``hold``. Only the MAP_MODE reason reaches here, so ``hold`` takes the
-  // key alone. Inert off the flag: nothing is ever held.
-  window.pwaMapModeState = Object.freeze({
-    /**
-     * @param {string} key An ``overlayState`` key.
-     * @returns {boolean} Whether the mode holds it off the map.
-     */
-    isSuppressed: (key) => modeSuppressed(key),
-    /**
-     * @param {string} key An ``overlayState`` key.
-     * @param {boolean} active Whether the mode now holds it.
-     * @returns {void}
-     */
-    hold: (key, active) => setModeSuppressedKey(key, !!active),
-  });
-
   // ==== SNOW-656: the Bulletins row ====
   //
   // Everything that can change what the choropleth and the bulletin boundary
@@ -8971,7 +8697,7 @@
    */
   const applyBulletinsVisibility = () => {
     const effective = BULLETINS_CORE.isEffective(bulletinsVisibility);
-    const fill = BULLETINS_CORE.regionsFillLayout(overlayDrawn('l4'), bulletinsVisibility);
+    const fill = BULLETINS_CORE.regionsFillLayout(overlayState.l4, bulletinsVisibility);
     if (map.getLayer('regions-fill')) {
       map.setLayoutProperty('regions-fill', 'visibility', fill.visibility);
       map.setPaintProperty('regions-fill', 'fill-opacity', regionFillOpacity(fill.opacity));
@@ -8987,10 +8713,6 @@
     // hides both (the fill stays installed at 0 so borders remain tappable;
     // these have nothing to tap).
     const closeZoomShown = fill.opacity > 0 ? 'visible' : 'none';
-    // Terrain mode (SNOW-1394) holds the level, but the regions are still
-    // drawn, so from z10 the same label layer carries the bare name. It
-    // follows the Micro regions row, as regions-label does below z10.
-    const namesOnly = modeSuppressed('bulletins') && overlayDrawn('l4');
     if (map.getLayer('regions-edge')) {
       const edgePaint = regionEdgePaint(fill.opacity);
       map.setLayoutProperty('regions-edge', 'visibility', closeZoomShown);
@@ -9003,12 +8725,7 @@
       }
     }
     if (map.getLayer('regions-level-label')) {
-      map.setLayoutProperty(
-        'regions-level-label', 'visibility', namesOnly ? 'visible' : closeZoomShown,
-      );
-      map.setLayoutProperty(
-        'regions-level-label', 'text-field', ['get', namesOnly ? 'name' : 'text'],
-      );
+      map.setLayoutProperty('regions-level-label', 'visibility', closeZoomShown);
     }
     if (map.getLayer('bulletin-groupings-line')) {
       map.setLayoutProperty(
@@ -9058,18 +8775,6 @@
     bulletinsVisibility = active
       ? BULLETINS_CORE.suppress(bulletinsVisibility, reason)
       : BULLETINS_CORE.unsuppress(bulletinsVisibility, reason);
-    // SNOW-1394: Terrain mode holds the bulletins and their grouping
-    // outline. The region boundaries stay: a region is fixed and exists
-    // beyond the day's bulletin (Hugo, 4 Nov 2026), so the tiers the reader
-    // chose stay drawn, and the fill stays installed at opacity 0 as the
-    // region tap's target. Resort-edit mode suppresses the colour alone.
-    if (reason === BULLETINS_CORE.SUPPRESSION.MAP_MODE) {
-      for (const key of ['bulletins', 'l3']) {
-        setModeSuppressedKey(key, active);
-      }
-      // The fill and the names change which filter they follow.
-      applyCountryFilters();
-    }
     applyBulletinsVisibility();
     // The boundary is per-date and lazily fetched, so coming back may need
     // the day now showing — the step control's own reasoning.
@@ -9091,14 +8796,6 @@
   window.pwaBulletinsLayer = Object.freeze({
     setSuppressed: setBulletinsSuppressed,
     isVisible: () => BULLETINS_CORE.isEffective(bulletinsVisibility),
-  });
-
-  // SNOW-1394: the weather symbols' suppression hook, the bulletins' shape.
-  // The stored preference is never written: what is drawn is that
-  // preference AND-ed with "not held by Terrain mode".
-  window.pwaWeatherLayer = Object.freeze({
-    setSuppressed: (reason, active) => setOverlaySuppressed('weather', reason, active),
-    isSuppressed: () => modeSuppressed('weather'),
   });
 
   // The Micro regions row owns ``regions-line``/``regions-label`` — the
@@ -10186,15 +9883,10 @@
   //
   // The two can legitimately disagree, and the case they disagree in is the
   // one that matters: enable favourites offline with nothing cached and the
-  // switch reads ON (the preference took) while the roundel's overlay state
-  // stays off (nothing was drawn). That is not a glitch to paper over — it is
-  // the only way the user can see that their request has not reached the
-  // map. A roundel announcing "shown" over a blank map would be the same
-  // defect class as a sync dot claiming a layer is cached when it isn't.
-  //
-  // So: status indicators (the roundel's data-overlay-shown and composed
-  // label) read isVisible(); controls that state what the user asked for
-  // (the layers-menu rows and the panel switches) read isEnabled().
+  // switch reads ON (the preference took) while nothing is drawn. So: what
+  // states the map (the key) reads isVisible(); controls that state what
+  // the user asked for (the layers-menu rows and the panel switches) read
+  // isEnabled().
 
   // SNOW-1318: the reader's pinned resorts, read-only, for the place
   // sheet's Save star. The sheet's body names nobody — one copy serves
@@ -10251,22 +9943,13 @@
     },
     isVisible: () => panelOverlayPainted('community_reports'),
     isEnabled: () => !!overlayState.community_reports,
-    // SNOW-1586: the observations are the day's, so Conditions off holds
-    // them — the weather's suppression shape. isEnabled() stays the
-    // reader's choice (the menu's tick and the reports panel's switch read
-    // it); the install asks overlayDrawn for its first visibility.
-    setSuppressed: (reason, active) => setOverlaySuppressed('community_reports', reason, active),
-    isSuppressed: () => modeSuppressed('community_reports'),
   });
 
   // SNOW-687: the fourth bridge, and the same shape as the three above —
   // ``showPanelOverlay``/``hidePanelOverlay`` needed no edit to take a new
   // key, since their only key-specific branch is the favourites
   // resort-exclusion recompute. Read by static/js/routes.js (the panel
-  // switch, via isEnabled) and by static/js/map_roundel_overlay_state.js
-  // (the roundel's overlay state, via isVisible) — see the block above for
-  // why those
-  // two are different questions.
+  // switch, via isEnabled) — see the block above for what isVisible answers.
   window.pwaRoutesOverlay = Object.freeze({
     show() {
       showPanelOverlay('routes');
@@ -10281,10 +9964,8 @@
   });
 
   // SNOW-1742: Your recordings, the reader's recordings on the date row's day,
-  // a tick in the layers menu's Conditions group. The observations' shape:
-  // show/hide write the reader's choice and nothing else (never Routes'),
-  // and Conditions off holds it through setSuppressed, never through the
-  // preference. Each re-applies the day's filter and the key.
+  // a switch in the Routes panel. The observations' shape: show/hide write
+  // the reader's choice and nothing else (never Routes'). Each re-applies the day's filter and the key.
   window.pwaYourSeasonLayer = Object.freeze({
     show() {
       if (!TRIP_LINES_URL) return;
@@ -10297,11 +9978,6 @@
     },
     isVisible: () => panelOverlayPainted('your_season'),
     isEnabled: () => !!overlayState.your_season,
-    setSuppressed: (reason, active) => {
-      setOverlaySuppressed('your_season', reason, active);
-      syncRecordedDay();
-    },
-    isSuppressed: () => modeSuppressed('your_season'),
   });
 
   // ==== SNOW-1077: the zoom-gated layers, for the zoom control ====
@@ -10329,10 +10005,8 @@
   //   rest_zones — FOEN's wildlife rest zones from REST_ZONES_MINZOOM
   //     (z10, SNOW-1384), on the same pages as ski_routes.
   //   problem_terrain — the bulletin's problem slopes from
-  //     TERRAIN_CORE.DRAW_MIN_ZOOM (z11), with Steep terrain (SNOW-1421: its
-  //     row moved to the menu's first level, so it carries the gate too).
-  //     Named only on a page that has the layer, behind the map_modes flag
-  //     that moved the row.
+  //     TERRAIN_CORE.DRAW_MIN_ZOOM (z11), with Steep terrain. Named only on
+  //     a page that has the layer.
   // rest_zones_core.js's MINZOOM, which loads after this file and so cannot
   // be read here; tests/js/test_map_rest_zone_tap.js holds the two equal.
   const REST_ZONES_MINZOOM = 10;
@@ -10341,7 +10015,7 @@
     ...(SKI_ROUTES_ELIGIBLE ? [Object.freeze({ key: 'ski_routes', zoom: SKI_TOURING_MINZOOM })] : []),
     ...(SKI_ROUTES_ELIGIBLE ? [Object.freeze({ key: 'rest_zones', zoom: REST_ZONES_MINZOOM })] : []),
     Object.freeze({ key: 'terrain_filter', zoom: TERRAIN_CORE ? TERRAIN_CORE.DRAW_MIN_ZOOM : 11 }),
-    ...(PROBLEM_TERRAIN_ENABLED && MAP_MODES_ENABLED && TERRAIN_CORE
+    ...(PROBLEM_TERRAIN_ENABLED && TERRAIN_CORE
       ? [Object.freeze({ key: 'problem_terrain', zoom: TERRAIN_CORE.DRAW_MIN_ZOOM })]
       : []),
     Object.freeze({ key: 'route_slopes', zoom: ROUTE_SLOPE_MINZOOM }),
@@ -11019,11 +10693,8 @@
   // SNOW-1742: the day's recordings, drawn for the day just committed —
   // a pick, ‹ ›, or each frame of ▶ (map_timelapse.js announces every
   // frame). Registered after the listener above, so the day is already
-  // the new one. A mode change re-applies them too.
+  // the new one.
   document.addEventListener('snowdesk:date-changed', () => {
-    syncRecordedDay();
-  });
-  document.addEventListener('snowdesk:map-mode-changed', () => {
     syncRecordedDay();
   });
 
@@ -11475,8 +11146,8 @@
       restoreOverlay('routes');
     }
 
-    // SNOW-1742: Your recordings, ticked by default, loads whether or not
-    // Routes is on. Held off the map (not unloaded) with Conditions off.
+    // SNOW-1742: Your recordings, on by default, loads whether or not
+    // Routes is on.
     if (TRIP_LINES_URL && overlayState.your_season) {
       restoreOverlay('your_season');
     }
@@ -11742,7 +11413,7 @@
       });
     });
 
-    // SNOW-1625: a region asked for by id — a region row, a Today card, a
+    // SNOW-1625: a region asked for by id — a region row, a
     // /map/#<region> link — is selected and framed once the map has it.
     // Only Switzerland's regions are drawn by the time the page's own boot
     // reads the hash; France's, Austria's and Italy's arrive a moment later,
@@ -11998,14 +11669,6 @@
       }));
     };
 
-    // The Conditions switch changes the map, not the sheets (Hugo, 30 Nov
-    // 2026: "the toggle is the map, not the data"). A region is tapped,
-    // searched, linked and kept selected the same way with Conditions on
-    // or off, and its sheet reads the map's day either way. SNOW-1422's
-    // Terrain rules (no region taps, a switch to Conditions on today
-    // before any other way in, entering Terrain dropping the selection)
-    // are gone.
-
     // Re-usable selection logic. Both the map click handler and the search
     // dropdown route through this so "make this region the active one" has
     // a single definition.
@@ -12072,38 +11735,6 @@
         },
       }));
     };
-
-    // SNOW-1118: the tour's "Tap a region" step shows a real region rather
-    // than describing one. map_help.js asks for it, and this answers: the
-    // region already selected (its sheet opened again), or else the one
-    // under the middle of the map, or failing that any region in view. The
-    // selection opens the region sheet on every width, as any selection
-    // does (map_region_sheet.js, SNOW-1173), and that sheet is what the
-    // step points at.
-    //
-    // Leaving the step releases it: a selection the tour made is dropped,
-    // so the visitor ends the tour on the map they started it on. One they
-    // made themselves is theirs, and stays.
-    let tourSelectedId = null;
-    document.addEventListener('snowdesk:map-help-show-region', () => {
-      if (selectedId !== null) {
-        window.pwaRegionSheet?.reopen?.();
-        return;
-      }
-      if (!map.getLayer('regions-fill')) return;
-      const canvas = map.getCanvas();
-      const middle = [canvas.clientWidth / 2, canvas.clientHeight / 2];
-      const hit =
-        map.queryRenderedFeatures(middle, { layers: ['regions-fill'] })[0] ||
-        map.queryRenderedFeatures({ layers: ['regions-fill'] })[0];
-      if (!hit || hit.id === undefined || !REGION_LOOKUP[hit.id]) return;
-      tourSelectedId = hit.id;
-      selectFeature(hit.id, { via: 'tour' });
-    });
-    document.addEventListener('snowdesk:map-help-release-region', () => {
-      if (tourSelectedId !== null && selectedId === tourSelectedId) deselectRegion();
-      tourSelectedId = null;
-    });
 
     // SNOW-445: favourite / community-observation / report-cluster markers sit
     // ON TOP of the region choropleth. MapLibre has no stopPropagation between
@@ -12685,7 +12316,7 @@
      *
      * The point comes from the server (``#map-weather-deep-link``, read by
      * ``pwaWeatherCore.readWeatherDeepLink``), not from the weather layer,
-     * which may not be loaded or may be off with Conditions (SNOW-1586).
+     * which may not be loaded or may be off.
      * The sheet opens directly even for a location on a resort pin: a link
      * names a weather point, and the tap's resort redirect is for a tap
      * that could mean either. An id the server did not resolve is silent.
@@ -14969,7 +14600,7 @@
     //
     // SNOW-1625: and framed, through ``openRegion``, which also holds a
     // region outside Switzerland until its country's regions arrive. The
-    // Today cards' "Open <place> on the map" is such a link.
+    // Today page's "Open <place> on the map" is such a link.
     const initialHashRegion = location.hash.slice(1);
     if (REGION_ID_RE.test(initialHashRegion)) {
       openRegion(initialHashRegion, { urlMode: 'mark' });

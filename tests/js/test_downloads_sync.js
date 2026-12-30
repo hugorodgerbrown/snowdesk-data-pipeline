@@ -27,7 +27,7 @@
  *     it.
  *
  * The module is a plain IIFE assigning a frozen global, and it reads its
- * configuration off ``#map-custom-download-control`` at CALL time rather
+ * configuration off ``#map-downloads-sheet`` at CALL time rather
  * than at parse time — which is what lets these tests re-point it between
  * cases without re-importing.
  */
@@ -46,7 +46,7 @@ const OTHER = 'u-2';
 /**
  * Render the config carrier and the page's CSRF input.
  *
- * ``#map-custom-download-control`` is the roundel every download surface
+ * ``#map-downloads-sheet`` is the sheet every download surface
  * reads its wiring off; the token comes from the sign-out form the nav
  * renders for a signed-in user, which is the same read
  * ``account_favourites.js`` makes.
@@ -61,13 +61,13 @@ function buildFixture(options) {
   setAccount(opts.account);
   document.body.innerHTML = `
     <form><input type="hidden" name="csrfmiddlewaretoken" value="${CSRF}"></form>
-    <button id="map-custom-download-control" data-saved-choice="downloads" type="button"
+    <div id="map-downloads-sheet"
             data-downloads-eligible="${opts.eligible}"
             data-signin-url="/accounts/sign-in/"
             data-download-sync-url="${SYNC_URL}"
             data-download-areas-url="${AREAS_URL}"
             data-download-rename-url-template="${RENAME_URL}"
-            data-download-forget-url-template="${FORGET_URL}"></button>`;
+            data-download-forget-url-template="${FORGET_URL}"></div>`;
 }
 
 /** Point the page's `pwa-user-id` meta tag at `id` (SNOW-1142). */

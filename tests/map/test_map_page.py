@@ -32,7 +32,6 @@ from waffle.testutils import override_flag
 
 from apps.bulletins.models import RegionDayRating
 from apps.map.views import LATEST_RUN_CACHE_KEY, cached_latest_run
-from apps.public.templatetags.components import saved_choices
 from apps.regions.models import MicroRegion
 from tests.factories import (
     AccountFactory,
@@ -132,14 +131,13 @@ def test_map_element_carries_no_season_end_attribute() -> None:
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("flag", [False, True])
-def test_map_page_has_no_resorts_switch(flag: bool) -> None:
+def test_map_page_has_no_resorts_switch() -> None:
     """
     SNOW-1504: resorts are not a map layer, so the Layers menu has no
-    Resorts switch, in either menu. The map still reads the resorts feed's
+    Resorts switch. The map still reads the resorts feed's
     address, for the saved resorts and the one asked for.
     """
-    content = _menu_as(flag=flag)
+    content = _menu_as()
     assert 'data-overlay-key="resorts"' not in content
     assert 'data-resorts-geojson-url="' in content
 
@@ -237,14 +235,6 @@ _ARROW_PATH = "M5 21h14"
 _MOUNTAIN_PATH = "m8 3 4 8 5-5 5 14H2z"
 _BINOCULARS_PATH = "M10 11h4"
 
-_SAVED_RAIL = (
-    ("places", "favourite-add-btn"),
-    ("routes", "route-add-btn"),
-    ("trips", "trips-btn"),
-    ("observations", "report-btn"),
-    ("downloads", "map-custom-download-control"),
-)
-
 
 @pytest.mark.django_db
 def test_the_control_column_is_the_map_capsule() -> None:
@@ -277,157 +267,55 @@ def test_the_control_column_is_the_map_capsule() -> None:
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("signed_in", [True, False])
-def test_the_saved_rail_is_five_roundels_in_the_tabs_order(signed_in: bool) -> None:
-    """SNOW-1520: one roundel per Saved tab, top to bottom in the tabs' order.
+def test_the_report_sheet_carries_what_a_new_observation_needs() -> None:
+    """SNOW-1578, SNOW-1779: the form's URL and the reader's eligibility.
 
-    Each carries its choice, starts unexpanded and controls its sheet; the
-    star that stands for them on a short viewport comes first. All five show
-    signed out (SNOW-1518), as all five tabs do.
-    """
-    client = Client()
-    if signed_in:
-        client.force_login(UserFactory.create())
-    content = client.get(reverse("public:map")).content.decode()
-
-    rail = _one(r'(<div[^>]*id="map-saved-rail"[^>]*>)', content, "the rail")
-    assert 'data-saved-mode="rail"' in rail
-    assert 'role="group"' in rail
-    assert re.search(r"aria-label=['\"]Saved['\"]", rail)
-
-    choices = re.findall(r'data-saved-choice="(\w+)"', content)
-    assert choices == [choice for choice, _ in _SAVED_RAIL]
-    for _choice, control in _SAVED_RAIL:
-        ancestors = _ancestor_ids(content, control)
-        assert "map-saved-row" in ancestors, (control, ancestors)
-        assert "map-saved-rail" in ancestors, (control, ancestors)
-    order = [content.index(f'id="{control}"') for _, control in _SAVED_RAIL]
-    assert order == sorted(order), "the rail's members are out of order"
-    assert content.index('id="map-saved-star"') < order[0]
-
-    # The tabs run in the same order, from the same list.
-    tabs = re.findall(r'name="saved-tab"\s+value="(\w+)"', content)
-    assert tabs[:5] == [choice for choice, _ in _SAVED_RAIL]
-
-    row = _one(r'(<div[^>]*id="map-saved-row"[^>]*>)', content, "the row")
-    assert "map-control-group" in row
-
-
-def _roundel(content: str, control: str) -> str:
-    """Return one rail roundel's button, open tag to close tag."""
-    match = re.search(
-        rf'<button\s+(?:type="button"\s+)?id="{control}".*?</button>', content, re.S
-    )
-    assert match, f"no {control} roundel"
-    return match.group(0)
-
-
-@pytest.mark.django_db
-def test_each_rail_roundel_wears_its_tab_glyph_and_name() -> None:
-    """SNOW-1520: the glyph and the name are the tab's.
-
-    SNOW-1521: Places is the pin and Trips the two people.
-    """
-    client = Client()
-    client.force_login(UserFactory.create())
-    content = client.get(reverse("public:map")).content.decode()
-    names = {
-        "favourite-add-btn": ("Places", _PIN_PATH, "favourite-sheet"),
-        "route-add-btn": ("Routes", None, "route-sheet"),
-        "trips-btn": ("Trips", _TRIP_PATH, "trips-sheet"),
-        "report-btn": ("Observations", None, "report-sheet"),
-        "map-custom-download-control": (
-            "Downloads",
-            "M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2",
-            "map-downloads-sheet",
-        ),
-    }
-    for control, (label, path, sheet) in names.items():
-        roundel = _roundel(content, control)
-        assert f'aria-label="{label}"' in roundel, control
-        assert 'aria-expanded="false"' in roundel, control
-        assert f'aria-controls="{sheet}"' in roundel, control
-        # All five behave alike, so they announce alike: none claims a popup.
-        opening = roundel[: roundel.index(">")]
-        assert "aria-haspopup" not in opening, control
-        assert roundel.count("<svg") == 1, control
-        if path:
-            assert path in roundel, control
-
-
-@pytest.mark.django_db
-def test_the_binoculars_carry_what_a_new_observation_needs() -> None:
-    """SNOW-1578: the binoculars start a new observation in one tap.
-
-    saved_panel.js still finds them by ``data-saved-choice``, they still
-    control the report sheet (which lights them while the form is open),
-    and they carry the form's URL and the reader's eligibility, which
-    report.js reads for the form and its gate. They name no trip: nothing
-    on the roundel ties an observation to one.
+    report.js reads them off the sheet for the form and its gate. They name
+    no trip: nothing on the sheet ties an observation to one.
     """
     user = UserFactory.create()
     AccountFactory.create(user=user, is_verified=True)
     client = Client()
     client.force_login(user)
     content = client.get(reverse("public:map")).content.decode()
-    roundel = _roundel(content, "report-btn")
-    opening = roundel[: roundel.index(">")]
+    sheet = _sheet_tag(content, "report-sheet")
 
-    assert 'data-saved-choice="observations"' in opening
-    assert 'aria-controls="report-sheet"' in opening
-    assert 'aria-expanded="false"' in opening
-    assert f'data-report-form-url="{reverse("observations:report_form")}"' in opening
-    assert 'data-report-eligible="true"' in opening
-    assert 'data-report-unverified="false"' in opening
-    assert "trip" not in opening
+    assert f'data-report-form-url="{reverse("observations:report_form")}"' in sheet
+    assert 'data-report-eligible="true"' in sheet
+    assert 'data-report-unverified="false"' in sheet
+    assert "trip" not in sheet
 
 
 @pytest.mark.django_db
-def test_the_star_is_labelled_saved_with_one_outline_glyph() -> None:
-    """SNOW-1520: the star stands for the rail; one outline, never filled."""
+def test_the_places_sheet_carries_the_favourites_configuration() -> None:
+    """favourites.js reads its URLs off #favourite-sheet (SNOW-1779)."""
     client = Client()
     client.force_login(UserFactory.create())
-    star = _roundel(
-        client.get(reverse("public:map")).content.decode(), "map-saved-star"
+    sheet = _sheet_tag(
+        client.get(reverse("public:map")).content.decode(), "favourite-sheet"
     )
-
-    assert re.search(r"aria-label=['\"]Saved['\"]", star)
-    assert 'aria-expanded="false"' in star
-    assert 'aria-controls="map-saved-row"' in star
-    assert star.count("<svg") == 1
-    assert 'class="map-saved-star"' in star
-    assert 'fill="currentColor"' not in star
-    assert "data-saved-choice" not in star
+    # Five lists, no one layer: no pins-list URL.
+    assert "data-favourite-list-url" not in sheet
+    assert f'data-favourite-places-url="{reverse("favourites:places")}"' in sheet
 
 
 @pytest.mark.django_db
-def test_the_places_roundel_carries_the_favourites_configuration() -> None:
-    """favourites.js reads its URLs off #favourite-add-btn, which is Places."""
-    client = Client()
-    client.force_login(UserFactory.create())
-    places = _roundel(
-        client.get(reverse("public:map")).content.decode(), "favourite-add-btn"
-    )
-    # Five lists, no one layer: no overlay state, and no pins-list URL.
-    assert "data-overlay-shown" not in places
-    assert "data-favourite-list-url" not in places
-    assert f'data-favourite-places-url="{reverse("favourites:places")}"' in places
-
-
-@pytest.mark.django_db
-def test_help_mode_names_the_star_saved() -> None:
-    """SNOW-1481: the help card says what Saved holds, in few words."""
+def test_the_saved_rail_and_its_star_are_gone() -> None:
+    """SNOW-1779: Saved is a tab; no roundel and no star stand for its lists."""
     content = Client().get(reverse("public:map")).content.decode()
-    card = re.search(r'<li\s+data-control="#map-saved-star".*?</li>', content, re.S)
-    assert card
-    assert re.search(r"data-label=['\"]Saved['\"]", card.group(0))
-    assert "Open Saved" in card.group(0)
-    # SNOW-1518: Downloads is Saved's fifth tab.
-    assert "places, routes, trips, observations and downloads" in card.group(0)
-    # SNOW-1520: each rail roundel has its own card, and the fold is gone.
-    for _choice, control in _SAVED_RAIL:
-        assert f'data-control="#{control}"' in content, control
-    assert 'data-control="#map-controls-toggle"' not in content
+    for gone in (
+        "map-saved-rail",
+        "map-saved-star",
+        "favourite-add-btn",
+        "route-add-btn",
+        "trips-btn",
+        "report-btn",
+        "map-custom-download-control",
+    ):
+        assert f'id="{gone}"' not in content, gone
+    assert 'name="saved-tab"' not in content
+    assert "saved_flyout" not in content
+    assert "map_roundel_overlay_state" not in content
 
 
 # SNOW-1518: the five Saved sheets, Downloads the fifth.
@@ -512,21 +400,13 @@ def _uncommented_css(*parts: str) -> str:
 
 
 # SNOW-1516: the panel roundels, each of which inverts while its panel is open.
-# SNOW-1520: Trips has its own in the Saved rail, and the rail's star inverts
-# while the row it opens is out. The zoom roundel inverts while its flyout is
+# The zoom roundel inverts while its flyout is
 # out (Hugo, 17 Nov 2026).
 PANEL_ROUNDEL_IDS = (
-    "favourite-add-btn",
-    "route-add-btn",
-    "trips-btn",
-    "report-btn",
-    "map-saved-star",
-    "map-custom-download-control",
     "basemap-toggle",
     "map-help-toggle",
     "map-legend-toggle",
     "map-zoom-toggle",
-    "map-today-panel-toggle",
 )
 
 
@@ -564,7 +444,7 @@ def _open_state_rules(css: str) -> list[str]:
         m.group(0)
         for m in re.finditer(r"[^{}]*\{[^}]*\}", css)
         if '[aria-expanded="true"]' in m.group(0).split("{")[0]
-        and "#favourite-add-btn" in m.group(0).split("{")[0]
+        and "#basemap-toggle" in m.group(0).split("{")[0]
     ]
 
 
@@ -575,8 +455,7 @@ def test_an_open_panel_inverts_its_roundel_in_tokens() -> None:
     The ink becomes the ground and the card colour the glyph, named through
     the theme's variables so a theme that moves them moves this; no hex. Every
     panel roundel is in it, and nothing keys it on ``aria-pressed`` (help mode
-    holds that on while guided sheets are open) or on the star's old filled
-    glyph.
+    holds that on while guided sheets are open).
     """
     css = _uncommented_css("static", "css", "map.css")
     rules = _open_state_rules(css)
@@ -593,8 +472,7 @@ def test_an_open_panel_inverts_its_roundel_in_tokens() -> None:
     for rule in rules:
         assert "#" not in rule.split("{", 1)[1], "a raw colour in the open-state block"
         assert "aria-pressed" not in rule
-    assert "map-saved-star--filled" not in css
-    assert ".map-today-panel-toggle[aria-expanded" not in css
+    assert "map-saved" not in css
 
 
 def _rule_body(css: str, selector: str) -> str:
@@ -605,59 +483,12 @@ def _rule_body(css: str, selector: str) -> str:
     raise AssertionError(f"no rule for {selector}")
 
 
-def test_the_saved_rail_is_a_left_column_under_the_top_row() -> None:
+def test_framing_a_custom_area_hides_the_controls() -> None:
     """
-    SNOW-1520: the rail hangs down the map's left side, on search's shelf.
+    The custom-area frame hides the map's controls (SNOW-1520).
 
-    The same top as a route panel and a selection sheet (the row's inset, its
-    lg height and the gap), at the left edge inset, over the canvas and level
-    with the right-hand column; its five are the right-hand column's own
-    capsule, so they match it. In flyout mode the star shows and the row is
-    folded until it is opened, as a row; in rail mode the star is hidden.
-    Beside it, a route's panel stands one roundel and a gap in from 640px,
-    and so do the phone's top banners.
-    """
-    css = _uncommented_css("static", "css", "map.css")
-    rail = _rule_body(css, ".map-saved-rail")
-    assert "top: calc(12px + var(--map-control-lg) + 8px)" in rail
-    assert "left: var(--map-edge-inset-left)" in rail
-    assert "position: absolute" in rail
-    assert "z-index: 4" in rail
-
-    star_hidden = _rule_body(
-        css, ".map-saved-rail[data-saved-mode='rail'] > .map-utility-pill--saved-star"
-    )
-    assert "display: none" in star_hidden
-    folded = _rule_body(
-        css, ".map-saved-rail[data-saved-mode='flyout'] > .map-saved-row"
-    )
-    assert "display: none" in folded
-    row = _rule_body(
-        css,
-        ".map-saved-rail[data-saved-mode='flyout'][data-saved-open] > .map-saved-row",
-    )
-    assert "flex-direction: row" in row
-    # From 640px a folded rail's star stands in the top row, beside search.
-    beside = _rule_body(css, ".map-saved-rail[data-saved-mode='flyout']")
-    assert "top: 12px;" in beside
-    assert "left: var(--map-saved-star-left," in beside
-
-    clear = "calc(var(--map-edge-inset-left) + var(--map-control-lg) + 8px)"
-    assert f"left: {clear}" in css.split(".route-rail {", 2)[2].split("}")[0]
-    banners = _rule_body(
-        css,
-        "#map-3d-notice,\n#offline-basemap-banner,\n#offmap-banner,\n#locate-failed-banner",
-    )
-    assert f"left: {clear}" in banners
-
-
-def test_framing_a_custom_area_hides_the_saved_rail() -> None:
-    """
-    SNOW-1520: the custom-area frame hides the Saved rail with the other controls.
-
-    The Downloads roundel that opens the frame now sits in the rail, so the
-    rail joins the list ``body.map-framing`` hides; left lit, its roundels
-    would sit inside the cutout looking like part of the area being chosen.
+    Left lit, they would sit inside the cutout looking like part of the area
+    being chosen.
     """
     css = _uncommented_css("static", "css", "map.css")
     hidden = _rule_body(
@@ -666,7 +497,6 @@ def test_framing_a_custom_area_hides_the_saved_rail() -> None:
         "body.map-framing #map-date-ribbon,\n"
         "body.map-framing #map-utility-cluster,\n"
         "body.map-framing #map-controls-br,\n"
-        "body.map-framing #map-saved-rail,\n"
         "body.map-framing #map-legend",
     )
     assert "display: none" in hidden
@@ -708,112 +538,18 @@ def test_the_done_roundel_whitens_the_glyph_it_shows() -> None:
 
 
 @pytest.mark.django_db
-def test_help_tour_reads_the_map_in_four_chapters() -> None:
-    """
-    SNOW-1118: steps in four chapters, about the map before its buttons.
-
-    The tour it replaced walked every control in the column in DOM order —
-    thirteen steps that never said what the colours mean or that a region
-    opens. Now it reads the map (the colours, a region, the day), then how
-    to move about it, then what is saved, then where help lives. The three
-    ways of moving share one step. The bulletin-fill roundel's step went
-    with the roundel — the layers step names the opacity row instead.
-
-    SNOW-1525: nine steps with the 3D switch drawn (map_3d, the kill switch
-    on for everyone). North and 3D keep a step each; the chapter "Yours"
-    is "Saved"; Saved and Help each fall through to their tab-bar tab in
-    the installed app.
-
-    18 Nov 2026: ten steps in the order the screen reads. Search and Saved
-    are "Find"; zoom shares north's step, the two stacked together; locate,
-    Layers and 3D follow the right-hand stack down.
-    """
+@pytest.mark.parametrize("signed_in", [True, False])
+def test_the_old_tour_and_help_mode_are_gone(signed_in: bool) -> None:
+    """SNOW-1779: the walkthrough is the one tour, and the "?" one menu."""
     client = Client()
-    with override_flag("map_3d", active=True):
-        content = client.get(reverse("public:map")).content.decode()
-
-    # Its own list: the walkthrough's (#map-help-steps-phone) has the same rows.
-    tour = content[content.index('<ul id="map-help-steps" hidden>') :]
-    tour = tour[: tour.index('id="map-help-steps-phone"')]
-    steps = re.findall(
-        r'<li\s+data-help-target="([^"]*)"\s+data-help-chapter="([a-z]+)"', tour
-    )
-    # 18 Nov 2026: the order the screen reads, "Find your way" split.
-    assert steps == [
-        ("", "read"),
-        ("#region-sheet | #search-pill", "read"),
-        ("#map-calendar-toggle", "read"),
-        ("#search-toggle", "find"),
-        # The column, the row the star opens on a short screen, the app's tab.
-        ("#map-saved-row | #map-saved-star | [data-app-tab='saved']", "find"),
-        # SNOW-1449: the compass, always shown, beside the zoom number.
-        ("#map-zoom-toggle, #map-compass", "move"),
-        ("#locate-toggle", "move"),
-        ("#basemap-toggle", "move"),
-        ("#map-view-toggle", "move"),
-        # SNOW-1597: full map, the header roundel, after the right-hand stack.
-        ("#map-full-toggle", "move"),
-        ("#map-help-toggle", "help"),
-    ]
-    chapters = re.findall(r'<li data-chapter="([a-z]+)">', content)
-    # The walkthrough's two come first (SNOW-1771).
-    assert chapters == ["panels", "controls", "read", "find", "move", "help"]
-    assert "#map-fill-toggle" not in content
-
-
-@pytest.mark.django_db
-@override_settings(SEASON_START_DATE=datetime.date(2025, 11, 1))
-@freeze_time("2026-02-17")
-def test_help_mode_names_only_controls_the_page_draws() -> None:
-    """
-    SNOW-1119: every control help mode names, and every sheet it keys, is
-    on the page.
-
-    Help mode finds each control by its selector and draws its name beside
-    it; a control renamed in the template would simply lose its name and
-    its card, with nothing failing. This holds the list to the page. The
-    region chip and its download control live in the season ribbon, which
-    renders only once the region has a rated day.
-
-    SNOW-1471: some named controls render only signed in or behind a flag
-    (the Terrain switch, the 3D switch, the header menus), so the controls
-    are checked across both renders in tests/map/test_map_help_mode.py;
-    this test holds the sheets.
-    """
-    region = MicroRegionFactory.create(region_id="CH-4115", name="Martigny Verbier")
-    _rated(region, datetime.date(2026, 2, 17))
-    client = Client()
+    if signed_in:
+        client.force_login(UserFactory.create())
     content = client.get(reverse("public:map")).content.decode()
-
-    assert 'id="map-help-mode"' in content
-    assert "js/map_help_mode.js" in content
-    selectors = re.findall(r'data-sheet="#([\w-]+)"', content)
-    assert len(selectors) == 4
-    missing = [s for s in selectors if f'id="{s}"' not in content]
-    assert missing == []
-
-
-@pytest.mark.django_db
-def test_help_mode_links_each_card_to_a_help_topic() -> None:
-    """
-    SNOW-1119: each card's "More in Help" lands on a topic that exists.
-
-    The cards and sheet guides link to ``/help/#<topic>``; the topic ids
-    are the ``anchor_id`` each collapsible panel on /help/ renders. Signed
-    in with map_modes on, for every card.
-    """
-    client = Client()
-    client.force_login(UserFactory.create())
-    with (
-        override_flag("map_modes", active=True),
-    ):
-        content = client.get(reverse("public:map")).content.decode()
-        help_page = client.get(reverse("public:help")).content.decode()
-
-    topics = set(re.findall(r'data-topic="([\w-]+)"', content))
-    assert topics
-    missing = [t for t in sorted(topics) if f'id="{t}"' not in help_page]
-    assert missing == []
+    for gone in ("map-help-steps", "map-help-mode", "map-help-controls"):
+        assert f'id="{gone}"' not in content, gone
+    assert "map_help_mode" not in content
+    assert "data-sheet-guide" not in content
+    assert 'data-help-menu="help-mode"' not in content
 
 
 @pytest.mark.django_db
@@ -920,27 +656,8 @@ def test_map_page_loads_the_shared_controls_css_before_map_css() -> None:
 
 
 @pytest.mark.django_db
-def test_the_date_control_has_a_today_half() -> None:
-    """SNOW-1165: "Today" follows the date control, rendered disabled.
-
-    A bare /map/ is today, so the server renders it disabled and
-    map_today.js enables it on any other day. Its core loads before it.
-    """
-    content = Client().get(reverse("public:map")).content.decode()
-    toggle = content.index('id="map-calendar-toggle"')
-    start = content.index('id="map-today-control"')
-    assert toggle < start
-    tag = content[content.rindex("<button", 0, start) : content.index(">", start)]
-    assert 'type="button"' in tag
-    assert "disabled" in tag
-    assert "aria-label='Back to today'" in tag
-    core = content.index("/static/js/today_core.js")
-    assert core < content.index("/static/js/map_today.js")
-
-
-@pytest.mark.django_db
 def test_the_date_control_has_day_steps_either_side() -> None:
-    """SNOW-1195: ‹ before the date control and › after it, before "Today".
+    """SNOW-1195: ‹ before the date control and › after it.
 
     map_day_nav.js binds both; its core loads before it.
     """
@@ -948,8 +665,7 @@ def test_the_date_control_has_day_steps_either_side() -> None:
     prev = content.index('id="map-day-prev"')
     toggle = content.index('id="map-calendar-toggle"')
     nxt = content.index('id="map-day-next"')
-    today = content.index('id="map-today-control"')
-    assert prev < toggle < nxt < today
+    assert prev < toggle < nxt
     assert "aria-label='Previous day'" in content
     assert "aria-label='Next day'" in content
     core = content.index("/static/js/day_nav_core.js")
@@ -957,61 +673,6 @@ def test_the_date_control_has_day_steps_either_side() -> None:
     assert content.index("/static/js/map_scrubber.js") < content.index(
         "/static/js/map_day_nav.js"
     )
-
-
-@pytest.mark.django_db
-def test_the_today_sun_follows_today_and_carries_the_alert_dot() -> None:
-    """SNOW-1366: the sun opens Today; it took the bell's place and its dot.
-
-    It follows "Today" in the date row, controls the Today sheet, and for
-    an account with alerts on names where the dot reads the alerts from.
-    The bell (SNOW-1333) and its card are gone.
-    """
-    account = AccountFactory.create(notify_when="NEW_BULLETIN")
-    client = Client()
-    client.force_login(account.user)
-    with override_flag("bulletin_alerts", active=True):
-        content = client.get(reverse("public:map")).content.decode()
-    start = content.index('id="map-today-panel-toggle"')
-    tag = content[content.rindex("<button", 0, start) : content.index(">", start)]
-    assert content.index('id="map-today-control"') < start
-    assert 'aria-controls="today-sheet"' in tag
-    assert "aria-label='Your places today'" in tag
-    assert 'data-alerts-url="/account/alerts/recent/"' in tag
-    assert "data-today-dot" in content
-    assert 'id="today-sheet"' in content
-    # SNOW-1507: the sun opens the Today card, the Today page's cards.
-    assert reverse("public:today_sheet_partial") in content
-    assert "/favourites/partials/today/" not in content
-    assert "/static/js/today_panel.js" in content
-    assert 'id="map-alerts"' not in content
-    assert "/static/js/map_alerts.js" not in content
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize("case", ["flag_off", "alerts_off"])
-def test_the_sun_has_no_alerts_to_read_without_alerts(case: str) -> None:
-    """SNOW-1366: signed in with alerts off (or the flag off), no dot to read."""
-    client = Client()
-    notify = "OFF" if case == "alerts_off" else "NEW_BULLETIN"
-    client.force_login(AccountFactory.create(notify_when=notify).user)
-    with override_flag("bulletin_alerts", active=case != "flag_off"):
-        content = client.get(reverse("public:map")).content.decode()
-    assert 'id="map-today-panel-toggle"' in content
-    assert "data-alerts-url" not in content
-
-
-@pytest.mark.django_db
-def test_no_today_sun_for_a_visitor() -> None:
-    """SNOW-1366: a visitor has followed nothing, so has no sun.
-
-    SNOW-1507: the Today card is there all the same, for the app's Today tab,
-    which shows a visitor the sign-in prompt.
-    """
-    content = Client().get(reverse("public:map")).content.decode()
-    assert 'id="map-today-panel-toggle"' not in content
-    assert 'id="today-sheet"' in content
-    assert "map-day-notes" not in content
 
 
 @pytest.mark.django_db
@@ -1422,7 +1083,7 @@ def _layers_page(content: str, slug: str) -> str:
         i
         for i in (
             content.find("data-layers-page=", start + 1),
-            content.find('id="map-saved-rail"', start),
+            content.find('id="map-legend"', start),
         )
         if i != -1
     ]
@@ -1431,29 +1092,24 @@ def _layers_page(content: str, slug: str) -> str:
 
 @pytest.mark.django_db
 def test_map_layer_menu_level_one_order() -> None:
-    """SNOW-1266: one row per layer, in two groups, in one fixed order.
+    """SNOW-1266: one row per layer, in one fixed order.
 
-    Hugo's design F (28 Oct 2026): "Reference data" — the layers Snowdesk draws
-    from the providers and its own reference data — then "Your data", what the
-    reader made. Within "Reference data" the dated layers come first and
-    together, since Terrain mode switches them off together (Hugo, 3 Nov
-    2026): bulletins, weather, boundaries; then resorts and the basemap. Each row is a switch; bulletins, boundaries and basemap
-    also open a page of options. SNOW-904's four collapsible sections
-    (Places, Conditions, Boundaries, Basemap) are asserted gone, because a
-    stale heading beside a new one is exactly the drift this pins.
+    The day's layers, then the boundaries and the basemap, then what the
+    reader made. SNOW-1779: the five panels switch most of them, so a reader
+    sees only Regions, Basemap and Downloads; the rest are in the page for
+    the switches to press, and stay in this order.
     """
     client = Client()
     content = client.get(reverse("public:map")).content.decode()
 
     main = _layers_page(content, "main")
     markers = [
-        ">Reference data<",
         'data-layers-open="bulletins"',
         'data-overlay-key="weather"',
-        'data-layers-open="boundaries"',
         'data-overlay-key="community_reports"',
+        'data-layers-open="boundaries"',
         'data-layers-open="basemap"',
-        ">Your data<",
+        ">User data<",
         'data-overlay-key="favourites"',
         'data-overlay-key="routes"',
         'data-overlay-key="downloads"',
@@ -1461,7 +1117,7 @@ def test_map_layer_menu_level_one_order() -> None:
     positions = [main.index(marker) for marker in markers]
     assert positions == sorted(positions), markers
     # Field reports are dated reference data with a level-one row of their
-    # own, after Boundaries (Hugo, 3 Nov 2026: "field observations are not
+    # own (Hugo, 3 Nov 2026: "field observations are not
     # part of bulletins"), so they left SNOW-1290's place on that page.
     assert 'data-overlay-key="community_reports"' not in _layers_page(
         content, "bulletins"
@@ -1478,9 +1134,8 @@ def test_map_layer_menu_level_one_order() -> None:
 
 @pytest.mark.django_db
 def test_map_layer_menu_ski_routes_row_follows_steep_terrain() -> None:
-    """SNOW-1267: with ``route_drawing`` on, the ski-touring row sits in
-    "Reference data" among the static layers: after Steep terrain, before
-    the Basemap (the order of 3 Nov 2026; SNOW-1504 took Resorts out).
+    """SNOW-1267: with ``route_drawing`` on, the ski-touring row sits before
+    Regions and the Basemap.
 
     The row rides on the drawing flag, which needs a signed-in user, so the
     level-one order test above (anonymous) never sees it.
@@ -1492,11 +1147,11 @@ def test_map_layer_menu_ski_routes_row_follows_steep_terrain() -> None:
 
     main = _layers_page(content, "main")
     markers = [
-        ">Reference data<",
-        'data-layers-open="boundaries"',
+        'data-overlay-key="weather"',
         'data-layer-master="ski_touring"',
+        'data-layers-open="boundaries"',
         'data-layers-open="basemap"',
-        ">Your data<",
+        ">User data<",
     ]
     positions = [main.index(marker) for marker in markers]
     assert positions == sorted(positions), markers
@@ -1641,8 +1296,9 @@ def test_layers_menu_marks_its_zoom_limited_rows() -> None:
 
     main = _layers_page(content, "main")
     # SNOW-1384: and Wildlife rest zones, on the drawing flag's pages.
-    assert main.count("data-zoom-gate=") == 3
+    assert main.count("data-zoom-gate=") == 4
     for key, label in (
+        ("problem_terrain", "Highlight problem terrain"),
         ("terrain_filter", "Steep terrain"),
         ("ski_routes", "SAC ski touring"),
         ("rest_zones", "Wildlife rest zones"),
@@ -1819,10 +1475,10 @@ def test_map_layer_menu_holds_every_user_data_row() -> None:
 
     for key in ("favourites", "community_reports", "routes", "downloads"):
         assert f'data-overlay-key="{key}"' in content, key
-    # The menu runs from its own opening tag to the chevron that follows it
-    # in the stack; no panel switch may render inside that span.
+    # The menu runs from its own opening tag to the key that follows the
+    # stack; no panel switch may render inside that span.
     menu_start = content.index('id="basemap-menu"')
-    menu_end = content.index('id="map-saved-rail"')
+    menu_end = content.index('id="map-legend"')
     for toggle_id in (
         "map-favourites-overlay-toggle",
         "map-community-reports-overlay-toggle",
@@ -1964,23 +1620,23 @@ class TestMapPageWindowFollowsTheData:
 
 
 # ---------------------------------------------------------------------------
-# SNOW-324: report_mode — floating Report button on the map
+# SNOW-324: the observations sheet on the map
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
-def test_report_button_shown_for_anonymous_with_signin_cta() -> None:
-    """Report button is shown for anonymous users (SNOW-333).
+def test_report_sheet_shown_for_anonymous_with_signin_cta() -> None:
+    """The observations sheet is there for anonymous users (SNOW-333).
 
-    Anonymous users see the button but are directed to sign in — report_eligible
+    Anonymous users see the panel but are directed to sign in — report_eligible
     is False and data-signin-url is populated so report.js renders a CTA instead
     of the geolocation flow.
     """
     client = Client()
     response = client.get(reverse("public:map"))
     content = response.content.decode()
-    # Button must be present so anonymous users can tap and see the sign-in CTA.
-    assert "report-btn" in content
+    # The sheet must be present so anonymous users see the sign-in CTA.
+    assert "report-sheet" in content
     # report_eligible must be false so JS branches to the CTA path.
     assert 'data-report-eligible="false"' in content
     # report_unverified must be false — anonymous users get the sign-in CTA, not
@@ -1991,21 +1647,20 @@ def test_report_button_shown_for_anonymous_with_signin_cta() -> None:
 
 
 @pytest.mark.django_db
-def test_report_button_shown_for_account() -> None:
-    """Report button and sheet are shown for a logged-in account."""
+def test_report_sheet_shown_for_account() -> None:
+    """The observations sheet is there for a logged-in account."""
     account = AccountFactory.create()
     client = Client()
     client.force_login(account.user)
     response = client.get(reverse("public:map"))
     content = response.content.decode()
-    assert "report-btn" in content
     assert "report-sheet" in content
     assert "report.js" in content
 
 
 @pytest.mark.django_db
 def test_report_eligible_true_for_verified_user() -> None:
-    """A verified user has report_eligible=True in the rendered button.
+    """A verified user has report_eligible=True on the sheet.
 
     Eligibility requires both authentication and a verified ``Account`` — the
     same gate the server enforces (SNOW-477) — so a bare authenticated user is
@@ -2017,7 +1672,7 @@ def test_report_eligible_true_for_verified_user() -> None:
     client.force_login(user)
     response = client.get(reverse("public:map"))
     content = response.content.decode()
-    assert "report-btn" in content
+    assert "report-sheet" in content
     assert 'data-report-eligible="true"' in content
     assert 'data-report-unverified="false"' in content
 
@@ -2057,7 +1712,7 @@ def test_report_unverified_for_authenticated_unverified_user() -> None:
     client.force_login(user)
     response = client.get(reverse("public:map"))
     content = response.content.decode()
-    assert "report-btn" in content
+    assert "report-sheet" in content
     assert 'data-report-eligible="false"' in content
     assert 'data-report-unverified="true"' in content
 
@@ -2098,6 +1753,8 @@ def test_every_map_control_carries_the_shared_hover_affordance(
     """
     client = Client()
     content = client.get(reverse("public:map")).content.decode()
+    # The day card draws its Download only on a day with ratings.
+    content += render_to_string("public/partials/_map_download_control.html")
 
     occurrences = [
         classes
@@ -2559,25 +2216,6 @@ def test_map_calendar_toggle_sits_on_the_bottom_row_beside_the_scrubber() -> Non
     assert content.index('id="map-calendar-toggle"') < content.index(
         'id="scrubber-skip-end"'
     )
-
-
-@pytest.mark.django_db
-def test_map_calendar_is_in_the_help_tour() -> None:
-    """The date control has its own step, in the "Read the map" chapter.
-
-    SNOW-1118: the map shows one day at a time, which is part of reading it,
-    so the step sits with the colours and the region rather than at the end
-    of a walk down the bottom-left stack (SNOW-794's order).
-    """
-    client = Client()
-    content = client.get(reverse("public:map")).content.decode()
-
-    step = re.search(
-        r'<li\s+data-help-target="#map-calendar-toggle"\s+data-help-chapter="([a-z]+)"',
-        content,
-    )
-    assert step is not None
-    assert step.group(1) == "read"
 
 
 @pytest.mark.django_db
@@ -3105,39 +2743,31 @@ def test_terrain_filter_sheet_renders_the_compact_controls() -> None:
 
 @pytest.mark.django_db
 @override_settings(TERRAIN_CLASS_TILE_URL=TERRAIN_CLASS_URL)
-def test_highlight_problem_terrain_is_on_the_bulletins_page() -> None:
-    """SNOW-1769: "Highlight problem terrain", a switch row under the bulletin.
+def test_highlight_problem_terrain_is_the_avalanche_panels_row() -> None:
+    """SNOW-1769: "Highlight problem terrain", the row its panel switch presses.
 
-    Hugo, 23 Oct: its own row, next to the bulletins it comes from; SNOW-1266
-    moved it onto the Avalanche bulletins options page; since 3 Nov 2026 it
-    sits under the providers and the opacity steps come last. SNOW-1377 drew it
-    as a switch track ("Sync with map terrain" until SNOW-1769); it renders
-    unchecked (map.js seeds it, on by default) for an anonymous reader, with
-    no second line (SNOW-1410: redundant on this page). It is not a level-one layer,
-    so it carries no data-layer-switch for the menu's count. Its key is its
-    own legend section, hidden until the layer is on.
+    On level one, unchecked (map.js seeds it, on by default) for an anonymous
+    reader, saying what it needs while the bulletin is off. Its key is its own
+    legend section, hidden until the layer is on.
     """
     content = _problem_terrain_map()
-    bulletins = _layers_page(content, "bulletins")
-    row = bulletins[bulletins.index('data-overlay-key="problem_terrain"') - 250 :]
+    main = _layers_page(content, "main")
+    row = main[main.index('data-overlay-key="problem_terrain"') - 250 :]
     row = row[: row.index("</button>")]
     assert 'role="menuitemcheckbox"' in row
     assert 'aria-checked="false"' in row
     assert "basemap-menu-layer-row" in row
     assert "group-aria-checked:bg-accent" in row
-    assert "data-layer-switch" not in row
+    assert "data-layer-switch" in row
     assert ">Highlight problem terrain<" in row
     # SNOW-1769: said in place by the picker while the bulletin is off.
     assert re.search(r"data-row-reason\s+hidden\s*>\s*Needs the bulletin\s*<", row)
     # The hidden reason is its only second line.
     assert row.count("basemap-menu-item-detail") == 1
     assert "Sync with map terrain" not in content
-    assert (
-        bulletins.index('data-overlay-key="country.albina"')
-        < bulletins.index('data-overlay-key="problem_terrain"')
-        < bulletins.index('id="map-bulletin-opacity"')
+    assert 'data-overlay-key="problem_terrain"' not in _layers_page(
+        content, "bulletins"
     )
-    assert 'data-overlay-key="problem_terrain"' not in _layers_page(content, "main")
 
     legend = content[content.index('data-testid="map-legend-problem-terrain"') :]
     legend = legend[: legend.index("</section>")]
@@ -3190,30 +2820,18 @@ def test_risk_slope_controls_render_with_the_40_m_tiles() -> None:
     assert 'data-risk-slope="radius"' in content
     assert 'data-risk-slope="point"' in content
     assert "Include ground under 30°" in content
-    # Off the map_modes flag problem terrain has no page of its own, so they
-    # follow its switch on the bulletins' page.
-    bulletins = _layers_page(content, "bulletins")
-    assert bulletins.index('data-overlay-key="problem_terrain"') < bulletins.index(
-        'data-risk-slope="radius"'
-    )
 
 
 @pytest.mark.django_db
 @override_settings(TERRAIN_MSA_TILE_URL=TERRAIN_MSA_URL)
-def test_risk_slope_controls_are_problem_terrains_own_page_behind_the_flag() -> None:
-    """Its level-one row gains an opener, and the bulletins' page loses them."""
-    content = _menu_as(flag=True)
-    main = _layers_page(content, "main")
-    row = main[main.index('data-zoom-gate="problem_terrain"') :]
-    row = row[: row.index("</li>")]
-    tick = _one(r'(<button[^>]*data-overlay-key="problem_terrain"[^>]*>)', row, "tick")
-    assert 'role="menuitemcheckbox"' in tick
-    assert "basemap-menu-item--overlay" in tick
-    assert "data-layer-switch" in tick
-    assert 'aria-label="Highlight problem terrain"' in tick
-    assert "data-layer-master" not in row
-    assert 'data-layers-open="problem_terrain"' in row
-    assert 'data-page-summary="problem_terrain"' in row
+def test_risk_slope_controls_are_on_problem_terrains_own_page() -> None:
+    """Avalanche's Display settings open it; the switch has no room for them."""
+    content = _menu_as()
+    bulletins = _layers_page(content, "bulletins")
+    assert 'data-layers-open="problem_terrain"' in bulletins
+    assert 'data-page-summary="problem_terrain"' in bulletins
+    assert "data-risk-slope" not in bulletins
+    assert 'data-layers-open="problem_terrain"' not in _layers_page(content, "main")
 
     page = _layers_page(content, "problem_terrain")
     assert 'class="basemap-menu-page-title">Highlight problem terrain<' in page
@@ -3409,8 +3027,8 @@ def test_terrain_filter_sheet_has_the_standard_panel_header() -> None:
 # both stacks whole.
 _SHEET_HIDES = {
     "peek": ("#map-legend-toggle",),
-    "half": ("#map-controls-br", "#map-legend", "#map-saved-rail"),
-    "full": ("#map-controls-br", "#map-legend", "#map-saved-rail"),
+    "half": ("#map-controls-br", "#map-legend"),
+    "full": ("#map-controls-br", "#map-legend"),
 }
 
 
@@ -3632,96 +3250,57 @@ def test_no_slopes_notice_without_the_terrain_tiles() -> None:
     assert 'id="map-slopes-notice"' not in content
 
 
-# ---------------------------------------------------------------------------
-# SNOW-1394: the Conditions switch (SNOW-1586; the Dated / Terrain toggle
-# until then), behind the map_modes flag
-# ---------------------------------------------------------------------------
-
-MAP_MODE_MARKERS = (
-    # A leading space, so data-testid="map-conditions-switch" is not counted.
-    ' id="map-conditions-switch"',
-    # The date row names every day with its weekday (15 Nov 2026).
-    'data-date-style="weekday"',
-    # The way back to today with the date row's "Today" gone (5 Nov 2026).
-    ' id="map-calendar-today"',
-    # Not map_mode.js: since SNOW-1412 it loads for everyone and returns
-    # early without #map-conditions-switch (test_map_script_order.py).
-)
-
-
-def _map_as(*, signed_in: bool, flag: bool) -> str:
-    """Render /map/ for a visitor or a signed-in user, with the flag set."""
+def _map_as(*, signed_in: bool) -> str:
+    """Render /map/ for a visitor or a signed-in user."""
     client = Client()
     if signed_in:
         client.force_login(UserFactory.create())
-    with override_flag("map_modes", active=flag):
-        return client.get(reverse("public:map")).content.decode()
+    return client.get(reverse("public:map")).content.decode()
+
+
+# What the five panels took the place of (SNOW-1779): the Saved rail, help
+# mode, the sun and its Today card, and the Conditions switch.
+REMOVED_CONTROLS = (
+    'id="map-saved-rail',
+    'id="map-help-mode',
+    'id="map-today-panel-toggle"',
+    'id="today-sheet"',
+    'id="map-today-control"',
+    'id="map-conditions-switch"',
+    "data-map-conditions",
+    "data-map-modes-enabled",
+    "data-phone-gate",
+    "js/map_mode.js",
+    "js/map_today.js",
+    "js/today_panel.js",
+)
 
 
 @pytest.mark.django_db
-def test_map_modes_toggle_renders_only_behind_the_flag() -> None:
-    """Signed in with the flag: the switch and the core, each once, with
-    the flag's data attribute on #map; the separate "Today" button goes,
-    and the date names every day with its weekday.
-    """
-    content = _map_as(signed_in=True, flag=True)
-    for marker in MAP_MODE_MARKERS:
-        assert content.count(marker) == 1, marker
-    assert 'data-map-modes-enabled="true"' in content
-    # The pure core loads for everyone; the flag decides whether it is read.
-    assert content.count("/static/js/map_mode_core.js") == 1
-    assert 'id="map-today-control"' not in content
-    # The Today panel's sun is a panel, not a map surface: it stays.
-    assert 'id="map-today-panel-toggle"' in content
-    # SNOW-1586: the Conditions switch sits right of the day steps.
-    assert content.index('id="map-day-next"') < content.index(
-        'id="map-conditions-switch"'
-    )
-    # The Terrain button and its strings went with the two-segment toggle.
-    assert 'id="map-mode-terrain"' not in content
-    assert 'id="map-mode-strings-template"' not in content
-
-
-@pytest.mark.django_db
-def test_the_conditions_switch_is_a_named_switch_drawn_with_the_track() -> None:
-    """SNOW-1586: a role="switch" button named "Conditions", rendered on (a
-    first visit's setting), drawn with the shared switch track, and with no
-    visible label: the aria-label names it (Hugo, 29 Nov 2026).
-    """
-    content = _map_as(signed_in=True, flag=True)
-    button = _one(
-        r'(<button[^>]*id="map-conditions-switch".*?</button>)', content, "switch"
-    )
-    tag = button[: button.index(">")]
-    assert 'role="switch"' in tag
-    assert 'aria-checked="true"' in tag
-    assert 'aria-label="Conditions"' in tag
-    assert "group" in tag
-    assert "group-aria-checked:bg-accent" in button
-    assert ">Conditions<" not in button
-
-
 @pytest.mark.parametrize("signed_in", [True, False])
-@pytest.mark.django_db
-def test_map_modes_toggle_is_absent_otherwise(signed_in: bool) -> None:
-    """Outside the flag, signed in or not, the date row is as it was before
-    the toggle.
-    """
-    flag = False
-    content = _map_as(signed_in=signed_in, flag=flag)
-    for marker in MAP_MODE_MARKERS:
+def test_the_controls_the_panels_replaced_are_gone(signed_in: bool) -> None:
+    """SNOW-1779: none of them is in the page, signed in or out."""
+    content = _map_as(signed_in=signed_in)
+    for marker in REMOVED_CONTROLS:
         assert marker not in content, marker
-    assert 'data-map-modes-enabled="false"' in content
-    assert 'id="map-today-control"' in content
 
 
 @pytest.mark.django_db
-def test_the_calendar_carries_today_in_its_footer_behind_the_flag() -> None:
-    """Behind map_modes the calendar card ends with a primary "Today",
+@pytest.mark.parametrize(
+    "query", ["panel=today", "mode=terrain", "mode=dated", "mode=terrain&view=3d"]
+)
+def test_an_old_link_still_opens_the_map(query: str) -> None:
+    """SNOW-1779: an alert's link and a link shared with a mode still work."""
+    assert Client().get(f"{reverse('public:map')}?{query}").status_code == 200
+
+
+@pytest.mark.django_db
+def test_the_calendar_carries_today_in_its_footer() -> None:
+    """The calendar card ends with a primary "Today",
     rendered disabled (a bare /map/ is today) for map_calendar.js to enable
-    on another day; the undo glyph is the date row's old one.
+    on another day.
     """
-    content = _map_as(signed_in=True, flag=True)
+    content = _map_as(signed_in=True)
     card = content[content.index('id="map-calendar"') :]
     card = card[: card.index('id="map-calendar-grid"') + 2000]
     start = card.index('id="map-calendar-today"')
@@ -3734,55 +3313,16 @@ def test_the_calendar_carries_today_in_its_footer_behind_the_flag() -> None:
     assert "Today" in button
 
 
-@pytest.mark.django_db
-def test_the_today_panel_has_no_map_elsewhere_notice() -> None:
-    """No "Map shows … / Show today" in the Today panel (Hugo, 8 Nov 2026):
-    a "Show today" on a panel, and a tab, named Today makes no sense.
-
-    SNOW-1507: nor a day switch of its own; the date row is the card's.
-    """
-    content = _map_as(signed_in=True, flag=True)
-    template = content[content.index('id="today-sheet-template"') :]
-    template = template[: template.index("</template>")]
-    assert "data-today-elsewhere" not in template
-    assert "data-today-show" not in template
-    assert "Show today" not in template
-    assert "today-switch" not in template
-    strings = content[content.index('id="today-strings-template"') :]
-    strings = strings[: strings.index("</template>")]
-    assert "showing-day" not in strings
-    assert "showing-terrain" not in strings
-
-
-@pytest.mark.django_db
-def test_the_today_loading_line_marks_itself_as_on_its_way() -> None:
-    """Today's loading line carries ``data-sheet-loading`` (16 Nov 2026).
-
-    Today fills its card by a plain fetch, which static/js/map_sheet.js
-    cannot see, so the line is how a card switch knows the cards are still
-    on their way: it holds the height it was handed until the line is
-    replaced. Without the mark it would let go to the loading line and grow
-    again when the cards landed.
-    """
-    content = _map_as(signed_in=True, flag=True)
-    template = content[content.index('id="today-sheet-template"') :]
-    template = template[: template.index("</template>")]
-    line = template[template.index("data-today-loading") :]
-    assert "data-sheet-loading" in line[: line.index(">")]
-
-
 # ---------------------------------------------------------------------------
-# SNOW-1586: the layers menu opens on the Conditions group, behind the
-# map_modes flag (SNOW-1421's tabs and per-mode blocks are gone)
+# The layers menu
 # ---------------------------------------------------------------------------
 
 
-def _menu_as(*, flag: bool) -> str:
+def _menu_as() -> str:
     """Render /map/ signed in, with the layers that need flags or tiles."""
     client = Client()
     client.force_login(UserFactory.create())
     with (
-        override_flag("map_modes", active=flag),
         override_flag("route_drawing", active=True),
         override_settings(TERRAIN_CLASS_TILE_URL=TERRAIN_CLASS_URL),
     ):
@@ -3817,125 +3357,18 @@ def _assert_layers_shared_header(header: str) -> None:
     assert "layers on" not in header
 
 
-def _conditions_group(main: str) -> str:
-    """The Conditions group on level one, from its marker to its list's end."""
-    start = main.index("data-map-conditions-group")
-    return main[start : main.index("</ul>", start)]
+@pytest.mark.django_db
+def test_layers_menu_header_is_the_shared_one() -> None:
+    """The shared "Layers" header alone (SNOW-1523)."""
+    _assert_layers_shared_header(_menu_header(_menu_as()))
 
 
 @pytest.mark.django_db
-def test_layers_menu_header_has_no_mode_tabs_behind_the_flag() -> None:
-    """The shared "Layers" header alone (SNOW-1523): no Conditions | Terrain
-    tabs under it, and no per-mode blocks below.
-    """
-    content = _menu_as(flag=True)
-    header = _menu_header(content)
-    _assert_layers_shared_header(header)
-    assert "data-map-mode-tab" not in content
-    assert "map-mode-tabs" not in content
-    assert "data-mode-only" not in content
-
-
-@pytest.mark.django_db
-def test_layers_menu_opens_on_the_conditions_group() -> None:
-    """Level one, flag on (SNOW-1586): the Conditions group (its switch,
-    then Avalanche danger, Problem terrain, Weather and Observations),
-    then Steep terrain, SAC ski touring, Wildlife rest zones, Regions and
-    Basemap, then "User data": Places, Routes, Downloads.
-    """
-    main = _layers_page(_menu_as(flag=True), "main")
-    markers = [
-        "data-map-conditions-group",
-        "data-map-conditions-switch",
-        'data-layer-master="bulletins"',
-        'data-overlay-key="problem_terrain"',
-        'data-overlay-key="weather"',
-        'data-overlay-key="community_reports"',
-        'data-overlay-key="terrain"',
-        'data-layer-master="ski_touring"',
-        'data-overlay-key="rest_zones"',
-        'data-layers-open="boundaries"',
-        'data-layers-open="basemap"',
-        ">User data<",
-        'data-overlay-key="favourites"',
-        'data-overlay-key="routes"',
-        'data-overlay-key="downloads"',
-    ]
-    positions = [main.index(marker) for marker in markers]
-    assert positions == sorted(positions), markers
-    assert ">Reference data<" not in main
-    assert ">Your data<" not in main
-    group = _conditions_group(main)
-    for own in (
-        'data-layer-master="bulletins"',
-        'data-overlay-key="problem_terrain"',
-        'data-overlay-key="weather"',
-        'data-overlay-key="community_reports"',
-    ):
-        assert own in group, own
-    for outside in (
-        'data-overlay-key="terrain"',
-        'data-overlay-key="rest_zones"',
-        'data-layers-open="boundaries"',
-        'data-overlay-key="favourites"',
-    ):
-        assert outside not in group, outside
-    # Observations moved out of User data: one row, in the group.
-    assert main.count('data-overlay-key="community_reports"') == 1
-
-
-@pytest.mark.django_db
-def test_conditions_group_header_is_its_switch_and_names_the_day() -> None:
-    """The group's header row: the calendar glyph, "Conditions", a slot for
-    the day map_mode.js fills, and the switch, a menuitemcheckbox on.
-    """
-    group = _conditions_group(_layers_page(_menu_as(flag=True), "main"))
-    button = _one(
-        r"(<button[^>]*data-map-conditions-switch.*?</button>)", group, "switch"
-    )
-    tag = button[: button.index(">")]
-    assert 'role="menuitemcheckbox"' in tag
-    assert 'aria-checked="true"' in tag
-    assert 'aria-label="Conditions"' in tag
-    assert "basemap-menu-item " not in tag  # the picker never binds it
-    assert render_to_string("includes/_icon_calendar.html", {"size": 18}) in button
-    assert ">Conditions<" in button
-    assert "data-map-conditions-day" in button
-    assert "group-aria-checked:bg-accent" in button
-
-
-@pytest.mark.django_db
-def test_conditions_group_rows_are_ticks() -> None:
-    """Each row in the group draws a tick box (``_switch_track.html``'s
-    ``tick``), not a track, and keeps its menuitemcheckbox and aria-checked.
-    """
-    group = _conditions_group(_layers_page(_menu_as(flag=True), "main"))
-    for hook in (
-        'data-layer-master="bulletins"',
-        'data-overlay-key="problem_terrain"',
-        'data-overlay-key="weather"',
-        'data-overlay-key="community_reports"',
-    ):
-        button = _one(rf"(<button[^>]*{hook}.*?</button>)", group, hook)
-        tag = button[: button.index(">")]
-        assert 'role="menuitemcheckbox"' in tag, hook
-        assert "aria-checked=" in tag, hook
-        assert "M5 12.5 9.5 17 19 7.5" in button, hook  # the tick
-        assert "group-aria-checked:translate-x-4.5" not in button, hook
-    # The bulletins keep their way to their options page.
-    assert 'data-layers-open="bulletins"' in group
-    # Outside the group, rows keep their switches.
-    main = _layers_page(_menu_as(flag=True), "main")
-    rest = main[main.index('data-overlay-key="terrain"') :]
-    assert "group-aria-checked:translate-x-4.5" in rest
-
-
-@pytest.mark.django_db
-def test_problem_terrain_is_a_first_level_row_behind_the_flag() -> None:
-    """The problem-terrain switch leaves the bulletins' page for a row of
+def test_problem_terrain_is_a_first_level_row() -> None:
+    """The problem-terrain switch has a row of
     its own, gated at z11, named "Highlight problem terrain" since SNOW-1769.
     """
-    content = _menu_as(flag=True)
+    content = _menu_as()
     main = _layers_page(content, "main")
     row = main[main.index('data-zoom-gate="problem_terrain"') :]
     row = row[: row.index("</li>")]
@@ -3950,9 +3383,9 @@ def test_problem_terrain_is_a_first_level_row_behind_the_flag() -> None:
 
 
 @pytest.mark.django_db
-def test_regions_is_named_regions_behind_the_flag() -> None:
+def test_regions_is_named_regions() -> None:
     """Boundaries is "Regions", on level one and on its page's header."""
-    content = _menu_as(flag=True)
+    content = _menu_as()
     main = _layers_page(content, "main")
     row = main[main.index('data-layers-open="boundaries"') :]
     assert ">Regions<" in row[: row.index("</li>")]
@@ -3961,106 +3394,21 @@ def test_regions_is_named_regions_behind_the_flag() -> None:
     assert ">Boundaries<" not in main + page
 
 
-@pytest.mark.django_db
-def test_layers_menu_is_unchanged_without_the_flag() -> None:
-    """Off the flag: the shared "Layers" header (SNOW-1523), one list in
-    the order of 3 Nov 2026, the problem-terrain switch on the bulletins'
-    page, no tabs and no mode blocks.
-    """
-    content = _menu_as(flag=False)
-    header = _menu_header(content)
-    _assert_layers_shared_header(header)
-    assert "data-map-mode-tab" not in content
-    assert "data-mode-only" not in content
-    main = _layers_page(content, "main")
-    markers = [
-        ">Reference data<",
-        'data-layers-open="bulletins"',
-        'data-overlay-key="weather"',
-        'data-layers-open="boundaries"',
-        'data-overlay-key="community_reports"',
-        'data-overlay-key="terrain"',
-        'data-layer-master="ski_touring"',
-        'data-overlay-key="rest_zones"',
-        'data-layers-open="basemap"',
-        ">Your data<",
-        'data-overlay-key="favourites"',
-    ]
-    positions = [main.index(marker) for marker in markers]
-    assert positions == sorted(positions), markers
-    assert 'data-overlay-key="problem_terrain"' not in main
-    bulletins = _layers_page(content, "bulletins")
-    assert 'data-overlay-key="problem_terrain"' in bulletins
-    assert ">Highlight problem terrain<" in bulletins
-    assert ">Boundaries<" in main
-
-
-def test_map_css_draws_conditions_off_under_the_mode() -> None:
-    """The stylesheet's alone (jsdom cannot compute it): with Conditions off
-    (``:root[data-map-mode="terrain"]``, which only the flag's page carries)
-    the date stepper stays but dims and takes no pointer, and the group
-    folds to its switch, its ticks and day hidden. The tabs' and mode
-    blocks' rules went with them (SNOW-1586).
-    """
-    css = _uncommented_css("static", "css", "map.css")
-    assert re.search(
-        r':root\[data-map-mode="terrain"\] \.map-day-step,\s*'
-        r':root\[data-map-mode="terrain"\] \.map-date-control\s*'
-        r"\{\s*pointer-events:\s*none;",
-        css,
-    ), "Conditions off must leave the date stepper unpressable"
-    assert re.search(
-        r':root\[data-map-mode="terrain"\] \.map-day-step > \*,\s*'
-        r':root\[data-map-mode="terrain"\] \.map-date-control > \*\s*'
-        r"\{\s*opacity:\s*0\.35;",
-        css,
-    ), "Conditions off must dim the date stepper"
-    assert "display: none" not in "".join(
-        re.findall(
-            r':root\[data-map-mode="terrain"\] \.map-(?:day-step|date-control)[^{]*\{([^}]*)\}',
-            css,
-        )
-    ), "the date stepper stays shown with Conditions off"
-    assert ".map-conditions-switch-label" not in css
-    assert re.search(
-        r':root\[data-map-mode="terrain"\] #season-scrubber\s*\{\s*display:\s*none;',
-        css,
-    )
-    assert re.search(
-        r':root\[data-map-mode="terrain"\] \.basemap-menu-conditions-items,\s*'
-        r':root\[data-map-mode="terrain"\] \[data-map-conditions-day\]\s*'
-        r"\{\s*display:\s*none;",
-        css,
-    )
-    for gone in (
-        "data-mode-only",
-        ".map-mode-tabs",
-        ".basemap-menu-mode-block",
-        ".map-mode-terrain",
-        "data-map-mode-disabled",
-    ):
-        assert gone not in css, gone
-
-
-def _flagged_map(*, map_3d: bool, map_modes: bool) -> str:
-    """Return /map/'s HTML for a signed-in reader with the two flags as given."""
+def _flagged_map(*, map_3d: bool) -> str:
+    """Return /map/'s HTML for a signed-in reader with the 3D flag as given."""
     client = Client()
     client.force_login(UserFactory.create())
-    with (
-        override_flag("map_3d", active=map_3d),
-        override_flag("map_modes", active=map_modes),
-    ):
+    with override_flag("map_3d", active=map_3d):
         return client.get(reverse("public:map")).content.decode()
 
 
 @pytest.mark.django_db
-def test_map_3d_alone_draws_the_3d_view() -> None:
-    """SNOW-1451: map_3d without map_modes gets 3D on the map's dated view.
+def test_the_flag_draws_the_3d_view() -> None:
+    """SNOW-1451: map_3d is the one flag 3D needs.
 
-    The switch, the 3D scripts, ``#map``'s flag and the test panel all render,
-    and the Conditions switch does not.
+    The switch, the 3D scripts, ``#map``'s flag and the test panel all render.
     """
-    content = _flagged_map(map_3d=True, map_modes=False)
+    content = _flagged_map(map_3d=True)
     assert 'id="map-view-toggle"' in content
     assert "js/map_view_3d.js" in content
     assert "js/map_3d_core.js" in content
@@ -4076,8 +3424,6 @@ def test_map_3d_alone_draws_the_3d_view() -> None:
     assert 'data-fly-verbier="/static/flyby/verbier-one-run.geojson"' in content
     assert 'data-map-view-enabled="true"' in content
     assert 'id="map-3d-test-sheet"' in content
-    assert 'id="map-conditions-switch"' not in content
-    assert 'data-map-modes-enabled="false"' in content
 
 
 @pytest.mark.django_db
@@ -4110,15 +3456,15 @@ def test_a_route_share_visitor_outside_the_flag_gets_no_3d_link() -> None:
 
 
 @pytest.mark.django_db
-def test_both_flags_turn_the_roundel_into_the_3d_view() -> None:
-    """SNOW-1449: in map_3d and map_modes the roundel tilts this map.
+def test_the_3d_roundel_tilts_this_map() -> None:
+    """SNOW-1449: in map_3d the roundel tilts this map.
 
     A ``<button id="map-view-toggle" aria-pressed>`` with both faces, its
-    strings, the basemap page's line and its tour step, and the view's
+    strings, the basemap page's line, and the view's
     scripts in place of the link's, with the terrain helper before the
     runner; ``#map`` says the view is on.
     """
-    content = _flagged_map(map_3d=True, map_modes=True)
+    content = _flagged_map(map_3d=True)
     assert 'id="map-view-toggle"' in content
     assert 'aria-pressed="false"' in content
     assert 'data-view-face="flat"' in content
@@ -4127,7 +3473,6 @@ def test_both_flags_turn_the_roundel_into_the_3d_view() -> None:
     assert "Back to 2D" not in content
     assert 'id="map-view-strings-template"' in content
     assert 'id="basemap-view-note"' in content
-    assert 'data-help-target="#map-view-toggle"' in content
     assert 'data-map-view-enabled="true"' in content
     core = content.index("js/map_3d_core.js")
     helper = content.index("js/map_3d_terrain.js")
@@ -4137,7 +3482,7 @@ def test_both_flags_turn_the_roundel_into_the_3d_view() -> None:
 @pytest.mark.django_db
 def test_the_3d_view_renders_its_fallback_strings() -> None:
     """SNOW-1455: the device, slow-frame and WebGL lines are in the strings template."""
-    content = _flagged_map(map_3d=True, map_modes=True)
+    content = _flagged_map(map_3d=True)
     template = content[content.index('id="map-view-strings-template"') :]
     template = template[: template.index("</template>")]
     for key, text in [
@@ -4153,7 +3498,7 @@ def test_the_3d_view_renders_its_fallback_strings() -> None:
 @pytest.mark.django_db
 def test_the_3d_view_renders_the_slow_prompt_strings() -> None:
     """SNOW-1463: the line and the two buttons the watchdog asks with."""
-    content = _flagged_map(map_3d=True, map_modes=True)
+    content = _flagged_map(map_3d=True)
     template = content[content.index('id="map-view-strings-template"') :]
     template = template[: template.index("</template>")]
     for key, text in [
@@ -4167,7 +3512,7 @@ def test_the_3d_view_renders_the_slow_prompt_strings() -> None:
 @pytest.mark.django_db
 def test_the_3d_test_panel_renders_the_skipped_figure() -> None:
     """SNOW-1463: each pass's Details say how long was skipped for tiles."""
-    content = _flagged_map(map_3d=True, map_modes=True)
+    content = _flagged_map(map_3d=True)
     assert content.count('data-figure="skipped"') == 2
     assert "%(s)s s skipped while tiles loaded" in content
 
@@ -4180,7 +3525,7 @@ def test_the_3d_test_renders_only_with_the_3d_view() -> None:
     carries where Send posts and the switches a result may record, and the
     why-slow line's link has its string.
     """
-    content = _flagged_map(map_3d=True, map_modes=True)
+    content = _flagged_map(map_3d=True)
     assert 'data-help-menu="test-3d"' in content
     assert "Test 3D on this device" in content
     assert 'id="map-3d-test-sheet"' in content
@@ -4195,15 +3540,14 @@ def test_the_3d_test_renders_only_with_the_3d_view() -> None:
     assert "Send this result to Snowdesk?" in content
     assert content.index("js/map_view_3d.js") < content.index("js/map_3d_test.js")
     assert "In Terrain, tap 3D" not in content
-    for flags in ({"map_3d": False, "map_modes": True},):
-        other = _flagged_map(**flags)
-        assert 'data-help-menu="test-3d"' not in other
-        assert 'id="map-3d-test-sheet"' not in other
-        assert 'id="map-3d-test-strings-template"' not in other
-        assert "js/map_3d_test.js" not in other
-        assert "js/map_3d_flight_core.js" not in other
-        assert "js/map_3d_flight.js" not in other
-        assert "js/map_3d_flight_play_core.js" not in other
+    other = _flagged_map(map_3d=False)
+    assert 'data-help-menu="test-3d"' not in other
+    assert 'id="map-3d-test-sheet"' not in other
+    assert 'id="map-3d-test-strings-template"' not in other
+    assert "js/map_3d_test.js" not in other
+    assert "js/map_3d_flight_core.js" not in other
+    assert "js/map_3d_flight.js" not in other
+    assert "js/map_3d_flight_play_core.js" not in other
 
 
 @pytest.mark.django_db
@@ -4213,7 +3557,7 @@ def test_the_3d_notice_renders_only_with_the_3d_view() -> None:
     Rendered for a reader with the 3D view, after map_view_3d.js, and absent
     without map_3d.
     """
-    content = _flagged_map(map_3d=True, map_modes=False)
+    content = _flagged_map(map_3d=True)
     banner = _one(r'(<div\s+id="map-3d-notice"[^>]*>)', content, "the 3D notice")
     assert "hidden" in banner
     assert 'data-overlay-hide="class"' in banner
@@ -4222,16 +3566,16 @@ def test_the_3d_notice_renders_only_with_the_3d_view() -> None:
         "It may be slow or draw oddly in places. Switch to 2D at any time." in content
     )
     assert content.index("js/map_view_3d.js") < content.index("js/map_3d_notice.js")
-    other = _flagged_map(map_3d=False, map_modes=True)
+    other = _flagged_map(map_3d=False)
     assert 'id="map-3d-notice"' not in other
     assert "3D is experimental" not in other
     assert "js/map_3d_notice.js" not in other
 
 
 @pytest.mark.django_db
-def test_map_modes_alone_has_no_3d_roundel() -> None:
-    """The modes without map_3d draw neither roundel nor the view's strings."""
-    content = _flagged_map(map_3d=False, map_modes=True)
+def test_no_3d_roundel_without_the_flag() -> None:
+    """Without map_3d, neither the roundel nor the view's strings."""
+    content = _flagged_map(map_3d=False)
     assert 'id="map-view-toggle"' not in content
     assert 'id="map-view-strings-template"' not in content
     assert 'data-map-view-enabled="false"' in content
@@ -4243,7 +3587,7 @@ def test_the_compass_renders_for_every_reader(signed_in: bool) -> None:
     """SNOW-1449: the compass is not behind the 3D flag.
 
     It renders shown, north-up or not, under the zoom roundel, with its
-    script, and the tour has a step for it.
+    script.
     """
     client = Client()
     if signed_in:
@@ -4257,15 +3601,13 @@ def test_the_compass_renders_for_every_reader(signed_in: bool) -> None:
     )
     assert "hidden" not in content[compass : content.index(">", compass)]
     assert "js/map_compass.js" in content
-    assert 'data-help-target="#map-zoom-toggle, #map-compass"' in content
 
 
 @pytest.mark.django_db
-def test_the_3d_view_css_shows_the_roundel_in_both_modes() -> None:
-    """SNOW-1452: hidden until map_view_3d.js sets the view, then shown in either.
+def test_the_3d_view_css_shows_the_roundel_with_the_view() -> None:
+    """SNOW-1452: hidden until map_view_3d.js sets the view, then shown.
 
-    SNOW-1451: keyed on :root[data-map-view], not the mode, so a reader
-    without map_modes (no map_mode.js) sees it too. SNOW-1543: the rules
+    SNOW-1543: the rules
     moved to map_view_controls.css, shared with the GPX Explorer.
     """
     css = (
@@ -4276,16 +3618,7 @@ def test_the_3d_view_css_shows_the_roundel_in_both_modes() -> None:
         r":root\[data-map-view\] \.map-utility-pill--view \{\s*display:\s*inline-flex;",
         css,
     )
-    assert ":root[data-map-mode] .map-utility-pill--view" not in css
-    assert 'data-map-mode="terrain"] .map-utility-pill--view' not in css
-
-
-@pytest.mark.django_db
-def test_the_3d_view_has_no_line_for_leaving_terrain() -> None:
-    """SNOW-1452: 3D is drawn in both modes, so no line says it is Terrain's."""
-    content = _flagged_map(map_3d=True, map_modes=True)
-    assert 'data-string="left-mode"' not in content
-    assert "3D is part of Terrain" not in content
+    assert "data-map-mode" not in css
 
 
 @pytest.mark.django_db
@@ -4300,7 +3633,6 @@ def test_the_3d_roundel_prefetches_from_the_dem_setting() -> None:
     client.force_login(UserFactory.create())
     with (
         override_flag("map_3d", active=True),
-        override_flag("map_modes", active=True),
         override_settings(MAP_3D_DEM_TILE_URL=dem),
     ):
         content = client.get(reverse("public:map")).content.decode()
@@ -4317,7 +3649,7 @@ def _string(content: str, key: str) -> str:
 @pytest.mark.django_db
 def test_the_3d_view_says_offline_3d_works_in_a_downloaded_area() -> None:
     """SNOW-1453: offline, 3D is drawn inside a downloaded area, and the lines say so."""
-    content = _flagged_map(map_3d=True, map_modes=True)
+    content = _flagged_map(map_3d=True)
     template = content[content.index('id="map-view-strings-template"') :]
     template = template[: template.index("</template>")]
     assert (
@@ -4337,8 +3669,8 @@ def test_the_download_label_names_3d_data_only_with_the_3d_view() -> None:
     the "-3d" label, which map_region_download.js uses only on the 3D
     basemap, where a download pins the elevation tiles.
     """
-    with_view = _flagged_map(map_3d=True, map_modes=True)
-    without = _flagged_map(map_3d=False, map_modes=True)
+    with_view = _flagged_map(map_3d=True)
+    without = _flagged_map(map_3d=False)
     for content in (with_view, without):
         assert _string(content, "download-idle-terrain").endswith(
             "plus up to %(terrain)s MB of terrain data"
@@ -4355,8 +3687,8 @@ def test_the_frame_terrain_line_names_3d_data_only_with_the_3d_view() -> None:
 
     Gated the same way as ``download-idle-terrain-3d``.
     """
-    with_view = _flagged_map(map_3d=True, map_modes=True)
-    without = _flagged_map(map_3d=False, map_modes=True)
+    with_view = _flagged_map(map_3d=True)
+    without = _flagged_map(map_3d=False)
     for content in (with_view, without):
         assert (
             _string(content, "frame-terrain-up-to")
@@ -4757,8 +4089,7 @@ def test_the_map_uses_one_name_per_content_type() -> None:
     """Places, Observations and Downloads read the same on every surface."""
     content = Client().get(reverse("public:map")).content.decode()
 
-    # The Observations roundel and its sheet.
-    assert _aria_label(_opening_tag(content, "report-btn")) == "Observations"
+    # The Observations sheet.
     assert _aria_label(_opening_tag(content, "report-sheet")) == "Observations"
     report_panel = _template_body(content, "report-list-template")
     assert 'aria-label="Add observation"' in report_panel
@@ -4775,7 +4106,7 @@ def test_the_map_uses_one_name_per_content_type() -> None:
     # The Downloads sheet: its name, its title and its one add action.
     assert _aria_label(_opening_tag(content, "map-downloads-sheet")) == "Downloads"
     downloads_panel = _template_body(content, "map-downloads-body-template")
-    assert re.search(r">\s*Downloads\s*<", downloads_panel)
+    assert re.search(r">\s*Saved – Downloads\s*<", downloads_panel)
     assert 'aria-label="Download an area"' in downloads_panel
     assert _aria_label(_opening_tag(content, "map-frame-overlay")) == "Download an area"
     assert "Your downloads" not in content
@@ -4795,15 +4126,13 @@ def test_the_map_uses_one_name_per_content_type() -> None:
 
 
 @pytest.mark.django_db
-def test_the_places_panel_header_shows_the_pin_under_the_saved_star() -> None:
-    """Places is the pin; the star above it is Saved's, the group's."""
+def test_the_places_panel_header_shows_the_saved_star() -> None:
+    """The star is Saved's, the group's; Places' pin is on Saved's own row."""
     client = Client()
     client.force_login(UserFactory.create())
     places_panel = _template_body(
         client.get(reverse("public:map")).content.decode(), "favourite-list-template"
     )
-    checked = places_panel[places_panel.index('value="places"') :]
-    assert _PIN_PATH in checked[: checked.index("</label>")]
     assert _STAR_POINTS in places_panel
     assert _MOUNTAIN_PATH not in places_panel
 
@@ -4851,7 +4180,7 @@ def test_steep_terrain_wears_the_slope() -> None:
     """The Steep terrain row draws the slope glyph, not a borrowed mountain
     (SNOW-1586 took the Terrain button and tab that also wore it).
     """
-    content = _menu_as(flag=True)
+    content = _menu_as()
     row = _one(r"(<button[^>]*data-terrain-filter-open.*?</button>)", content, "steep")
     assert _SLOPE_PATH in row
     assert _MOUNTAIN_PATH not in content
@@ -4860,7 +4189,7 @@ def test_steep_terrain_wears_the_slope() -> None:
 @pytest.mark.django_db
 def test_help_test_3d_shows_a_3d_text_mark() -> None:
     """Help's "Test 3D" leads with the 3D switch's own face, not a glyph."""
-    content = _flagged_map(map_3d=True, map_modes=False)
+    content = _flagged_map(map_3d=True)
     option = _one(
         r'(<button[^>]*data-help-menu="test-3d".*?</button>)', content, "test-3d"
     )
@@ -4870,18 +4199,6 @@ def test_help_test_3d_shows_a_3d_text_mark() -> None:
     assert mark.endswith(">3D</span>")
     assert 'aria-hidden="true"' in mark
     assert "<svg" not in option
-
-
-@pytest.mark.django_db
-def test_help_lists_places_with_the_pin_and_trips_with_the_people() -> None:
-    """Help's Saved step draws each list's own glyph."""
-    content = Client().get(reverse("public:map")).content.decode()
-    places = _one(
-        r'(<li data-help-names="#favourite-add-btn">.*?</li>)', content, "places"
-    )
-    trips = _one(r'(<li data-help-names="#trips-btn">.*?</li>)', content, "trips")
-    assert _PIN_PATH in places
-    assert _TRIP_PATH in trips
 
 
 @pytest.mark.django_db
@@ -4919,18 +4236,16 @@ def test_conditions_group_names_the_danger_tick() -> None:
     """The Conditions group's first tick reads "Avalanche bulletin"
     (SNOW-1769), what the highlight row under it says it needs.
     """
-    main = _layers_page(_menu_as(flag=True), "main")
+    main = _layers_page(_menu_as(), "main")
     assert "Avalanche bulletin" in main
     assert "Avalanche danger" not in main
 
 
-def test_open_layers_menu_lifts_its_column_over_the_saved_rail() -> None:
+def test_open_layers_menu_lifts_its_column() -> None:
     """SNOW-1586: the open layers menu is the top surface at every width.
 
-    ``.map-controls-br`` and ``.map-saved-rail`` share z-index 4 and the rail
-    comes later in the DOM, so on a phone the rail's roundels painted over
-    the menu's header (Hugo, 29 Nov 2026). The open menu lifts its column
-    above the rail, including the rail's own open level (``--z-popup`` + 1).
+    The open menu lifts its column to the popup level, so nothing else on
+    the map paints over its header (Hugo, 29 Nov 2026).
     """
     css = (Path(settings.BASE_DIR) / "static" / "css" / "map.css").read_text()
     rule = re.search(
@@ -5011,7 +4326,7 @@ def test_other_pages_have_no_full_map_roundels(page: str) -> None:
 def test_full_map_hides_every_map_control_and_keeps_the_header() -> None:
     """SNOW-1597: under html[data-full-map] the map's controls go.
 
-    The search pill, the Saved rail, both stacks (the date row and scrubber
+    The search pill, both stacks (the date row and scrubber
     are in the left one), the footer, the app's tab bar and the install
     cards; the header's Locate me shows, and its compass only while turned.
     On a phone a signed-out reader's Sign in goes so the row fits.
@@ -5023,7 +4338,6 @@ def test_full_map_hides_every_map_control_and_keeps_the_header() -> None:
             f"html[data-full-map] {s}"
             for s in (
                 "#map-utility-cluster",
-                "#map-saved-rail",
                 "#map-controls-br",
                 "#map-legend",
                 "body > footer",
@@ -5117,13 +4431,11 @@ def _your_season_row(content: str) -> str:
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("flag", [True, False])
-def test_your_season_follows_observations_with_its_hint(flag: bool) -> None:
+def test_your_season_follows_observations_with_its_hint() -> None:
     """A row after Observations, with "GPX recordings for the selected day" under its
-    name and a sync dot, rendered unticked for map.js to seed, whichever
-    menu the map_modes flag draws.
+    name and a sync dot, rendered off for map.js to seed.
     """
-    content = _map_as(signed_in=True, flag=flag)
+    content = _map_as(signed_in=True)
     main = _layers_page(content, "main")
 
     assert main.count('data-overlay-key="your_season"') == 1
@@ -5143,32 +4455,9 @@ def test_your_season_follows_observations_with_its_hint(flag: bool) -> None:
 
 
 @pytest.mark.django_db
-def test_your_season_is_a_tick_in_the_conditions_group() -> None:
-    """With map_modes, it is one of Conditions' ticks, like Observations."""
-    main = _layers_page(_map_as(signed_in=True, flag=True), "main")
-    row = _your_season_row(main)
-
-    assert "basemap-menu-layer-row--tick" in row
-    assert "basemap-menu-tick-slot" in row
-    group = main[main.index("data-map-conditions-group") :]
-    group = group[: group.index("</ul>")]
-    assert 'data-overlay-key="your_season"' in group
-
-
-@pytest.mark.django_db
-def test_your_season_is_a_switch_without_map_modes() -> None:
-    """The older menu: a switch beside Observations, no tick."""
-    row = _your_season_row(_layers_page(_map_as(signed_in=True, flag=False), "main"))
-
-    assert "basemap-menu-layer-row--tick" not in row
-    assert "basemap-menu-switch-slot" in row
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize("flag", [True, False])
-def test_a_visitor_gets_no_your_season_row(flag: bool) -> None:
+def test_a_visitor_gets_no_your_season_row() -> None:
     """Signed out there are no recordings, and the feed would answer 403."""
-    content = _map_as(signed_in=False, flag=flag)
+    content = _map_as(signed_in=False)
 
     assert 'data-overlay-key="your_season"' not in content
 
@@ -5189,7 +4478,6 @@ def _subject_map(
         client.force_login(UserFactory.create())
     url = "https://tiles.example/{z}/{x}/{y}.png" if terrain else ""
     with (
-        override_flag("map_modes", active=True),
         override_flag("route_drawing", active=drawing),
         override_settings(TERRAIN_CLASS_TILE_URL=url, TERRAIN_MSA_TILE_URL=url),
     ):
@@ -5318,11 +4606,17 @@ def test_the_routes_panel_and_its_list_know_each_other() -> None:
 @pytest.mark.django_db
 @pytest.mark.parametrize("signed_in", [True, False])
 def test_saved_opens_on_five_named_rows(signed_in: bool) -> None:
-    """In the tabs' order, under the places' switch, each naming a list."""
+    """One order, under the places' switch, each naming a list."""
     content = _subject_map(signed_in=signed_in)
     switch, *rows = _panel_rows(content, "saved")
     assert switch == "favourites"
-    assert rows == [f"saved-{choice['value']}" for choice in saved_choices()]
+    assert rows == [
+        "saved-places",
+        "saved-routes",
+        "saved-trips",
+        "saved-observations",
+        "saved-downloads",
+    ]
     for row in rows:
         assert f'data-panel-key="{row}:list"' in content, row
     assert 'data-panel-key="saved-panel:now"' in content
@@ -5559,19 +4853,20 @@ def test_the_guide_is_a_card_for_every_reader() -> None:
 
 
 @pytest.mark.django_db
-def test_the_help_menu_offers_the_cards_in_the_tours_place() -> None:
-    """With the five panels the "?" has the cards; elsewhere, the tour."""
+def test_the_help_menu_offers_the_walkthrough_and_the_controls() -> None:
+    """In that order, after "Where to start", for every reader."""
     with override_flag("map_3d", active=True):
         content = _subject_map()
     menu = content[content.index('id="map-help-menu"') :]
     items = re.findall(
         r'<li([^>]*)>\s*<(?:button|a)[^>]*data-help-menu="([\w-]+)"', menu, re.S
     )
-    gates = {key: re.findall(r'data-phone-gate="([\w-]+)"', li) for li, key in items}
-    assert gates["tour"] == gates["controls"] == ["in"]
-    assert gates["help-mode"] == ["out"]
-    assert gates["test-3d"] == ["not-phone"]
-    assert gates["welcome"] == gates["key"] == gates["pages"] == []
+    rows = {key: li for li, key in items}
+    assert "help-mode" not in rows
+    assert "data-wide-only" in rows["test-3d"]
+    assert "data-wide-only" not in "".join(
+        li for key, li in rows.items() if key != "test-3d"
+    )
     order = [key for _li, key in items]
     assert order.index("welcome") < order.index("tour") < order.index("controls")
     assert order.index("controls") < order.index("key") < order.index("pages")
@@ -5621,7 +4916,7 @@ def test_the_phone_walkthrough_has_eight_steps_in_order() -> None:
         [""] + ["show-panel"] * 3 + [""] * 4
     )
     chapters = re.findall(r'<li data-chapter="([a-z]+)">', content)
-    assert chapters == ["panels", "controls", "read", "find", "move", "help"]
+    assert chapters == ["panels", "controls", "help"]
     assert re.findall(
         r'data-help-chapter="([a-z]+)"', content.split("map-help-steps-phone")[1]
     ) == (["panels"] * 4 + ["controls"] * 3 + ["help"])
@@ -5692,44 +4987,48 @@ def test_display_settings_names_the_card_it_opens() -> None:
     assert 'data-panel-back="terrain-panel:now"' in template[:2000]
 
 
-@pytest.mark.django_db
-def test_layers_leaves_out_on_a_phone_what_a_panel_switches() -> None:
-    """One home for each switch (Hugo, 28 Dec 2026), with the row still there."""
-    html = _subject_map()
-    menu = html[html.index('id="basemap-menu"') : html.index('id="map-saved-rail"')]
-    gated = {}
-    for li in re.split(r"(?=<li\b)", menu):
+def _layers_rows(html: str) -> dict[str, bool]:
+    """Every level-one Layers row by its key, and whether a panel owns it."""
+    rows = {}
+    for li in re.split(r"(?=<li\b)", _layers_page(html, "main")):
         found = re.search(
             r'data-(?:overlay-key|layer-master|layers-open)="([\w-]+)"', li
         )
         if found:
-            gated[found.group(1)] = 'data-phone-gate="out"' in li.split(">", 1)[0]
-    for key in (
-        "terrain",
-        "ski_touring",
-        "ski_tours",
-        "ski_summits",
-        "rest_zones",
-        "routes",
-        "favourites",
-    ):
-        assert gated[key], key
-    for key in ("boundaries", "basemap", "downloads"):
-        assert not gated[key], key
+            rows[found.group(1)] = "data-panel-owned" in li.split(">", 1)[0]
+    return rows
 
 
 @pytest.mark.django_db
-def test_problem_terrain_options_are_in_avalanches_settings_on_a_phone() -> None:
-    """The Conditions group that leads to them is hidden there."""
-    with (
-        override_flag("map_modes", active=True),
-        override_settings(TERRAIN_MSA_TILE_URL=TERRAIN_MSA_URL),
-    ):
-        html = _subject_map()
+def test_every_panel_switch_has_a_layers_row_that_is_not_drawn() -> None:
+    """One home for each switch (Hugo, 28 Dec 2026), on every screen.
+
+    A panel's switch owns no setting: it presses its row in Layers, so the
+    row has to be in the page, and must not be a second place to press.
+    """
+    html = _subject_map()
+    rows = _layers_rows(html)
+    switches = set(re.findall(r'data-panel-switch="([\w-]+)"', html))
+    assert {"danger", "weather", "terrain", "routes", "your_season"} <= switches
+    # These two sit on Ski touring's own page, whose level-one row is owned.
+    touring = {"ski_tours", "ski_summits"}
+    assert switches - rows.keys() == {"danger", *touring}
+    for key in switches - touring:
+        assert rows[PANEL_MASTERS.get(key, key)], key
+    assert rows["ski_touring"]
+    for key in ("boundaries", "basemap", "downloads"):
+        assert not rows[key], key
+    css = _uncommented_css("static", "css", "map.css")
+    assert re.search(r"\[data-panel-owned\]\s*\{\s*display:\s*none;", css)
+
+
+@pytest.mark.django_db
+def test_problem_terrain_options_are_in_avalanches_settings() -> None:
+    """Drawn, since the row the switch presses is not."""
+    html = _subject_map()
     page = html[html.index('id="basemap-menu-page-bulletins"') :]
     page = page[: page.index('id="map-bulletin-opacity"')]
     row = re.search(
-        r'<li[^>]*data-phone-gate="in"[^>]*>\s*<button[^>]*data-layers-open="(\w+)"',
-        page,
+        r'<li([^>]*)>\s*<button[^>]*data-layers-open="problem_terrain"', page
     )
-    assert row and row.group(1) == "problem_terrain"
+    assert row and "data-panel-owned" not in row.group(1)

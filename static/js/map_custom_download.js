@@ -70,16 +70,9 @@
 // what keeps it translatable instead of frozen in whatever language was
 // active at download time.
 //
-// The roundel carries NO state derived from what is downloaded (SNOW-658).
-// It had two, in turn: "this one custom area is fully cached" (`_probeDone`,
-// deleted by SNOW-634) and then "the device holds at least one downloaded
-// area" (`_renderControl`, deleted here). It carries `data-overlay-shown`
-// instead — the same state, with the same meaning, as the favourites and
-// field-observation roundels: "the overlay my panel switches is on the map
-// right now" (static/js/map_roundel_overlay_state.js). Clicking it opens the
-// downloads sheet (public/partials/_map_downloads_sheet.html), and that sheet
-// is where "what have I downloaded" is answered — with a row list, per-area
-// swatches and a budget bar, rather than one bit on a roundel.
+// What has been downloaded is answered by the downloads sheet
+// (public/partials/_map_downloads_sheet.html): a row list, per-area
+// swatches and a budget bar.
 //
 // openFraming no longer re-centres the map on a saved area on open — with
 // several custom areas possibly on disk, picking one to jump to would be
@@ -133,7 +126,6 @@
 // IndexedDB once per framing session and once more when a run settles,
 // never per progress tick.
 (function mapCustomDownloadControlInit() {
-  const btn = document.getElementById('map-custom-download-control');
   const overlayEl = document.getElementById('map-frame-overlay');
   const frameAreaEl = document.getElementById('map-frame-area');
   const frameRectEl = document.getElementById('map-frame-rect');
@@ -153,7 +145,7 @@
   // "no banner", never a hard failure.
   const cancelBtn = document.getElementById('map-frame-cancel');
   const instructionEl = document.getElementById('map-frame-instruction');
-  if (!btn || !overlayEl || !frameAreaEl || !frameRectEl || !readoutEl || !confirmBtn || !cancelBtn) {
+  if (!overlayEl || !frameAreaEl || !frameRectEl || !readoutEl || !confirmBtn || !cancelBtn) {
     return;
   }
 
@@ -207,16 +199,9 @@
   // comment for why this replaces a `CUSTOM_AREA_ID` lookup there.
   let currentRunAreaId = null;
 
-  // SNOW-634: is-a-run-in-flight, replacing the six `btn.dataset.
-  // downloadState === 'busy'` reads this file used to have. The roundel
-  // stopped being a channel a run in flight could use when its state
-  // became storage-derived rather than run-driven, and carries no
-  // download state at all since SNOW-658.
-  // Mirrored onto `#map-frame-overlay` as `data-run-state` by `paintRun`,
-  // which IS visible for the run's whole life (`.map-framing` hides
-  // `#map-saved-rail`, the roundel's own container since SNOW-1520, for as
-  // long as the overlay is open — see this IIFE's own header comment) and is what an
-  // e2e test now reads to synchronise on a run in progress.
+  // SNOW-634: is a run in flight. Mirrored onto `#map-frame-overlay` as
+  // `data-run-state` by `paintRun`, which is visible for the run's whole
+  // life; an e2e test reads it to synchronise on a run in progress.
   let runState = 'idle';
 
   // The live bbox/blob for whatever the frame currently covers, while the
@@ -277,17 +262,7 @@
 
   /**
    * Drive a run: the map lock/unlock edges, the CTA's live "42% · 6.1 MB"
-   * readout, and the done/error CTA repaint. Renamed from `setState`
-   * (SNOW-634) — that function used to ALSO paint the roundel
-   * (data-download-state, the busy fill percentage, an aria-label/title
-   * drawn from a five-entry state map), but that channel was never
-   * visible: `.map-framing` hides the roundel's own container — the
-   * Saved rail, `#map-saved-rail`, since SNOW-1520 — for the overlay's
-   * entire open life (static/css/map.css),
-   * and since SNOW-632 a successful run leaves the overlay open, so
-   * 'busy'/'error' were painted onto an element nobody could see. SNOW-658
-   * removed the roundel's storage-derived successor state too, so nothing
-   * a run does reaches the roundel at all now.
+   * readout, and the done/error CTA repaint.
    *
    * Two things still only change on the busy transition EDGES — never on
    * a call that merely repeats the current state:
@@ -319,10 +294,7 @@
   function paintRun(state, pct, bytes) {
     const wasBusy = runState === 'busy';
     runState = state;
-    // SNOW-634: the run's own observable, now that the roundel is not —
-    // visible for the run's whole life (unlike #map-saved-rail), which
-    // is what an e2e test (or anything else needing to observe a run in
-    // flight) reads instead of the roundel.
+    // SNOW-634: the run's own observable, visible for its whole life.
     overlayEl.dataset.runState = state;
 
     // SNOW-632: lock/unlock exactly on the busy edges — every progress
@@ -389,29 +361,6 @@
       }
     }
   }
-
-  /*
-   * SNOW-658 deleted `_renderControl` (and the `coalesceRenders` wrapper
-   * around it, its boot call, and the `refresh` member of this file's own
-   * bridge). It read every downloaded area out of IndexedDB on boot, after
-   * every settled run and after every delete, to paint the roundel
-   * `data-download-state="idle"|"done"` — "this device holds at least one
-   * downloaded area" — plus a matching aria-label.
-   *
-   * That state went because the roundel now carries a DIFFERENT one, and a
-   * roundel may carry only one: `data-overlay-shown` (SNOW-658), which
-   * means the same thing here as on the favourites and observation
-   * roundels — "the overlay my panel switches is on the map right now".
-   * Two facts on one roundel, with no way to tell which you were reading,
-   * is the inconsistency this ticket exists to remove; the sheet this
-   * roundel opens already answers "what have I downloaded" properly, with
-   * a row list, per-area swatches and a budget bar.
-   *
-   * SNOW-645 had already taken the last PAINT off that state (three
-   * attempts at a fill, all reported as standing out among the glass
-   * roundels), leaving it driving only an aria-label — so this is the
-   * second half of a removal, not a new decision.
-   */
 
   /**
    * Pixel padding (top/right/bottom/left) that fits MAP.fitBounds() to
@@ -1580,10 +1529,11 @@
   let restoring = false;
 
   // SNOW-1136: the same sign-in gate map_region_download.js applies to
-  // "Download here" for a region, read off the same element (this
-  // control's own roundel — see that module's DOWNLOADS_CONFIG_EL note).
-  const NEEDS_SIGNIN = btn.dataset.downloadsEligible !== 'true';
-  const DOWNLOADS_SIGNIN_URL = btn.dataset.signinUrl || '';
+  // "Download here" for a region, read off the same element (the
+  // downloads sheet — see that module's DOWNLOADS_CONFIG_EL note).
+  const DOWNLOADS_CONFIG = document.getElementById('map-downloads-sheet')?.dataset ?? {};
+  const NEEDS_SIGNIN = DOWNLOADS_CONFIG.downloadsEligible === 'false';
+  const DOWNLOADS_SIGNIN_URL = DOWNLOADS_CONFIG.signinUrl || '';
 
   // How long a restore waits for the style to settle after fitting the map
   // to the area before running anyway — the runner itself refuses a run

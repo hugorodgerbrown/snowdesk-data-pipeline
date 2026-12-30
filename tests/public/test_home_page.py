@@ -136,17 +136,6 @@ class TestHomePageBasic:
         # Google truncates around 155 characters; keep the tag readable whole.
         assert len(description) <= 160
 
-    def test_map_help_overlay_opts_out_of_autostart(self) -> None:
-        """#map-help-overlay carries the no-autostart opt-out on /map/.
-
-        The tour opens there from help mode's "Walkthrough", never by itself over a
-        map not yet seen.
-        """
-        client = Client()
-        response = client.get(reverse("public:map"))
-        content = response.content.decode()
-        assert "data-map-help-no-autostart" in content
-
     def test_home_renders_offmap_banner(self) -> None:
         """The #offmap-banner element is present on / (moved from map.html in SNOW-344).
 
@@ -365,7 +354,6 @@ class TestHomePageReadoutData:
         # answers for this address.
         assert "data-region-pin-list-url" in content
         assert 'id="region-readout-action"' not in content
-        assert "map-download-control" in content
 
 
 @pytest.mark.django_db
@@ -581,17 +569,17 @@ class TestHomeEditMode:
 
 
 @pytest.mark.django_db
-class TestHomePageReportButtonParity:
-    """The field-report control is present on / (SNOW-330 / SNOW-344).
+class TestHomePageReportSheetParity:
+    """The observations sheet is present on / (SNOW-330 / SNOW-344).
 
     Guards against the report context not being propagated into home().
     """
 
-    def test_report_button_shown_for_anonymous(self) -> None:
-        """Homepage shows the report button for anonymous users (parity with /map/)."""
+    def test_report_sheet_shown_for_anonymous(self) -> None:
+        """The map carries the report sheet for anonymous users (parity with /map/)."""
         client = Client(SERVER_NAME="localhost")
         content = client.get(reverse("public:map")).content.decode()
-        assert "report-btn" in content
+        assert "report-sheet" in content
         assert 'data-report-eligible="false"' in content
         # Anonymous users are not "unverified" — they get the sign-in CTA, not
         # the "verify your email" prompt (SNOW-477).
@@ -600,8 +588,8 @@ class TestHomePageReportButtonParity:
         # sign-in CTA in place of the report form.
         assert "data-signin-url" in content
 
-    def test_report_button_eligible_for_verified_account(self) -> None:
-        """Homepage marks the button eligible for a logged-in, verified account.
+    def test_report_sheet_eligible_for_verified_account(self) -> None:
+        """The map marks the sheet eligible for a logged-in, verified account.
 
         Eligibility requires a verified ``Account`` (matching the server gate,
         SNOW-477).
@@ -610,14 +598,14 @@ class TestHomePageReportButtonParity:
         client = Client(SERVER_NAME="localhost")
         client.force_login(account.user)
         content = client.get(reverse("public:map")).content.decode()
-        assert "report-btn" in content
+        assert "report-sheet" in content
         assert 'data-report-eligible="true"' in content
         assert 'data-report-unverified="false"' in content
 
-    def test_report_button_unverified_for_unverified_account(self) -> None:
-        """Homepage marks the button unverified for a logged-in, unverified user.
+    def test_report_sheet_unverified_for_unverified_account(self) -> None:
+        """The map marks the sheet unverified for a logged-in, unverified user.
 
-        An account whose email is not verified is not eligible; the button
+        An account whose email is not verified is not eligible; the sheet
         carries ``data-report-unverified="true"`` so report.js shows the
         "verify your email" prompt (SNOW-477).
         """
@@ -625,7 +613,7 @@ class TestHomePageReportButtonParity:
         client = Client(SERVER_NAME="localhost")
         client.force_login(account.user)
         content = client.get(reverse("public:map")).content.decode()
-        assert "report-btn" in content
+        assert "report-sheet" in content
         assert 'data-report-eligible="false"' in content
         assert 'data-report-unverified="true"' in content
 
@@ -650,20 +638,20 @@ class TestHomePageFavouritesParity:
     def test_controls_are_the_same_for_a_guest(self) -> None:
         """SNOW-1760: a guest's places are on their device.
 
-        So the roundel, the layers-menu row and the switch are a reader's
+        So the sheet, the layers-menu row and the switch are a reader's
         with an account, and the page says who is reading, which is what
         sends every save and list to the device.
         """
         client = Client(SERVER_NAME="localhost")
         content = client.get(reverse("public:map")).content.decode()
-        assert "favourite-add-btn" in content
+        assert "favourite-sheet" in content
         assert 'data-overlay-key="favourites"' in content
         assert 'id="map-favourites-overlay-toggle"' in content
         assert f'data-favourites-url="{reverse("favourites:geojson")}"' in content
         assert 'data-on-device="true"' in content
 
     def test_add_control_and_overlay_eligible_for_account(self) -> None:
-        """A logged-in account sees the roundel, the layers-menu overlay row,
+        """A logged-in account gets the sheet, the layers-menu overlay row,
         the list endpoint the panel loads its rows from, and #map carries
         the per-user geojson URL.
         """
@@ -671,7 +659,7 @@ class TestHomePageFavouritesParity:
         client = Client(SERVER_NAME="localhost")
         client.force_login(account.user)
         content = client.get(reverse("public:map")).content.decode()
-        assert "favourite-add-btn" in content
+        assert "favourite-sheet" in content
         assert 'data-on-device="false"' in content
         # The layers-menu row (SNOW-904) and the panel's switch bound to it.
         assert 'data-overlay-key="favourites"' in content

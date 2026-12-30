@@ -38,13 +38,7 @@ const PLACES_URL = '/favourites/partials/places/';
 const UUID = '11111111-2222-3333-4444-555555555555';
 
 document.body.innerHTML = `
-  <button id="favourite-add-btn" data-saved-choice="places"
-          data-signin-url="/sign-in/"
-          data-favourite-create-url="/favourites/partials/create/"
-          data-favourite-places-url="${PLACES_URL}"
-          data-favourite-rename-url-template="/favourites/partials/__UUID__/rename/"
-          data-favourite-delete-url-template="/favourites/partials/__UUID__/delete/"></button>
-  <div id="favourite-sheet" hidden></div>
+  <div id="favourite-sheet" data-signin-url="/sign-in/" data-favourite-create-url="/favourites/partials/create/" data-favourite-places-url="${PLACES_URL}" data-favourite-rename-url-template="/favourites/partials/__UUID__/rename/" data-favourite-delete-url-template="/favourites/partials/__UUID__/delete/" hidden></div>
   <template id="favourite-list-template">
     <div>
       <div data-favourites-rows><p>Loading your favourites…</p></div>
@@ -69,7 +63,7 @@ globalThis.htmx = { ajax: vi.fn(() => Promise.resolve()), process: vi.fn() };
 await import('../../static/js/favourites.js');
 await import('../../static/js/saved_panel.js');
 
-const btn = document.getElementById('favourite-add-btn');
+const openPanel = () => window.pwaFavouritesSheet.open();
 const sheet = document.getElementById('favourite-sheet');
 
 /** Open the panel and put one renameable row inside it.
@@ -82,7 +76,7 @@ const sheet = document.getElementById('favourite-sheet');
  * @returns {HTMLElement} The row.
  */
 function openPanelWithRow() {
-  btn.click();
+  openPanel();
   const rows = sheet.querySelector('[data-favourites-rows]');
   rows.innerHTML = `
     <ul><li id="favourite-${UUID}" data-row-renameable>

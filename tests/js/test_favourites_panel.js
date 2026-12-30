@@ -57,13 +57,7 @@ import '../../static/js/map_sheet.js';
 const PLACES_URL = '/favourites/partials/places/';
 
 document.body.innerHTML = `
-  <button id="favourite-add-btn" data-saved-choice="places"
-          data-signin-url="/sign-in/"
-          data-favourite-create-url="/favourites/partials/create/"
-          data-favourite-places-url="${PLACES_URL}"
-          data-favourite-rename-url-template="/favourites/partials/__UUID__/rename/"
-          data-favourite-delete-url-template="/favourites/partials/__UUID__/delete/"></button>
-  <div id="favourite-sheet" hidden></div>
+  <div id="favourite-sheet" data-signin-url="/sign-in/" data-favourite-create-url="/favourites/partials/create/" data-favourite-places-url="${PLACES_URL}" data-favourite-rename-url-template="/favourites/partials/__UUID__/rename/" data-favourite-delete-url-template="/favourites/partials/__UUID__/delete/" hidden></div>
   <template id="favourite-list-template">
     <div>
       <button type="button" data-panel-add data-testid="saved-add-roundel">+</button>
@@ -91,7 +85,7 @@ globalThis.htmx = { ajax: vi.fn(() => Promise.resolve()), process: vi.fn() };
 await import('../../static/js/favourites.js');
 await import('../../static/js/saved_panel.js');
 
-const btn = document.getElementById('favourite-add-btn');
+const openPanel = () => window.pwaFavouritesSheet.open();
 const sheet = document.getElementById('favourite-sheet');
 
 /**
@@ -104,8 +98,8 @@ const sheet = document.getElementById('favourite-sheet');
  * @returns {void}
  */
 function reopen() {
-  btn.click();
-  btn.click();
+  window.pwaFavouritesSheet.close();
+  openPanel();
 }
 
 /** The rows container inside the currently-rendered panel body. */
@@ -137,7 +131,7 @@ afterEach(() => {
 
 describe('tapping the roundel opens the panel, not the create form', () => {
   it('opens the sheet on the list body', () => {
-    btn.click();
+    openPanel();
 
     expect(sheet.hidden).toBe(false);
     expect(rows()).not.toBeNull();
@@ -145,7 +139,7 @@ describe('tapping the roundel opens the panel, not the create form', () => {
   });
 
   it('loads the rows from favourites:places, into the rows container', () => {
-    btn.click();
+    openPanel();
 
     expect(globalThis.htmx.ajax).toHaveBeenCalledTimes(1);
     const [method, url, opts] = globalThis.htmx.ajax.mock.calls[0];
@@ -156,12 +150,12 @@ describe('tapping the roundel opens the panel, not the create form', () => {
   });
 
   it('does not arm the place-picker — nothing is being placed yet', () => {
-    btn.click();
+    openPanel();
     expect(window.PlacePicker.activate).not.toHaveBeenCalled();
   });
 
   it('re-clones the body on every open, so a stale row cannot survive', () => {
-    btn.click();
+    openPanel();
     rows().innerHTML = '<div id="stale-row"></div>';
 
     reopen();
@@ -186,7 +180,7 @@ describe('the add CTA, through the placing step (Hugo, 25 Nov 2026)', () => {
     const place = stubStep();
     const fixes = vi.fn();
     document.addEventListener('snowdesk:locate-request', fixes);
-    btn.click();
+    openPanel();
 
     sheet.querySelector('[data-panel-add]').click();
 
@@ -201,7 +195,7 @@ describe('the add CTA, through the placing step (Hugo, 25 Nov 2026)', () => {
 
   it("the step's Save pin opens the create form there, the pin still shown on it", () => {
     const place = stubStep();
-    btn.click();
+    openPanel();
     sheet.querySelector('[data-panel-add]').click();
 
     place.mock.calls[0][0].onPlaced(46.3, 7.4);
@@ -218,7 +212,7 @@ describe('the add CTA, through the placing step (Hugo, 25 Nov 2026)', () => {
   });
 
   it('with no placing step on the page, shows the form at the map centre', () => {
-    btn.click();
+    openPanel();
     sheet.querySelector('[data-panel-add]').click();
 
     const form = sheet.querySelector('#favourite-create-form');
@@ -230,7 +224,7 @@ describe('the add CTA, through the placing step (Hugo, 25 Nov 2026)', () => {
   });
 
   it('still works after a re-open, because the listener is on the sheet', () => {
-    btn.click();
+    openPanel();
     reopen();
 
     sheet.querySelector('[data-panel-add]').click();
@@ -250,7 +244,7 @@ describe('a list load that fails', () => {
   it.each(['htmx:responseError', 'htmx:sendError'])(
     'replaces the loading line with a failure line on %s',
     (eventName) => {
-      btn.click();
+      openPanel();
       const container = rows();
 
       document.dispatchEvent(
@@ -265,7 +259,7 @@ describe('a list load that fails', () => {
   );
 
   it('ignores a failure aimed at some other target', () => {
-    btn.click();
+    openPanel();
     const container = rows();
 
     document.dispatchEvent(
@@ -284,7 +278,7 @@ describe('removing a row from the panel', () => {
     // module handles it), but nothing else refetches the map's own pins
     // either — deleting from the panel used to leave the pin on the map
     // until a reload, while deleting from the pin popup did not.
-    btn.click();
+    openPanel();
     const container = rows();
     container.innerHTML =
       '<ul><li id="favourite-a1b2"><form data-row-remove><button></button></form></li></ul>';
@@ -311,7 +305,7 @@ describe('removing a row from the panel', () => {
     // favourites:places' empty state is server-side and only a fresh
     // response can carry it. Hugo, deleting the last row: it "doesn't show
     // until you refresh the page".
-    btn.click();
+    openPanel();
     const container = rows();
     container.innerHTML =
       '<ul><li id="favourite-a1b2"><form data-row-remove><button></button></form></li></ul>';
@@ -331,7 +325,7 @@ describe('removing a row from the panel', () => {
   });
 
   it('stays quiet for a request that came from outside the rows', () => {
-    btn.click();
+    openPanel();
 
     const changed = vi.fn();
     document.addEventListener('snowdesk:favourites-changed', changed);
@@ -360,7 +354,7 @@ describe('framing a favourite from its row', () => {
 
   /** Put one row carrying `target` into the open panel. */
   function renderRow(target) {
-    btn.click();
+    openPanel();
     rows().innerHTML = `
       <ul><li data-row-renameable>
         <button data-row-label data-row-focus="${target}">Mont Fort</button>

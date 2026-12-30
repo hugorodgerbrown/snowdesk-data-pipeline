@@ -20,9 +20,7 @@ import '../../static/js/route_draw_core.js';
 const DRAFT_KEY = 'snowdesk.route-draft';
 
 document.body.innerHTML = `
-  <button id="route-add-btn" data-saved-choice="routes" data-routes-eligible="true" data-routes-upload-eligible="true"
-          data-signin-url="/sign-in/" data-route-list-url="/routes/partials/list/?variant=map"></button>
-  <div id="route-sheet" hidden></div>
+  <div id="route-sheet" data-routes-eligible="true" data-routes-upload-eligible="true" data-signin-url="/sign-in/" data-route-list-url="/routes/partials/list/?variant=map" hidden></div>
   <template id="route-list-template">
     <div><ul data-routes-pending hidden></ul><div data-routes-rows></div></div>
   </template>
@@ -45,18 +43,15 @@ let queued = [];
 window.pwaMutationQueue = { list: vi.fn(async () => queued), discard: vi.fn(async () => true) };
 
 await import('../../static/js/routes.js');
-// SNOW-1520: the roundel's tap is Saved's (window.pwaSavedPanel.openAt).
-await import('../../static/js/saved_panel.js');
-
-const btn = document.getElementById('route-add-btn');
+const openPanel = () => window.pwaRoutesSheet.open();
 const sheet = document.getElementById('route-sheet');
 const core = self.pwaRouteDrawCore;
 const POINTS = [[7, 46], [7, 46.001]];
 
 async function openWith(key) {
   queued = [{ idempotency_key: key, status: 'failed', body: '{"name": "Mont Fort"}', last_status: 400 }];
-  if (!sheet.hidden) btn.click();
-  btn.click();
+  if (!sheet.hidden) window.pwaRoutesSheet.close();
+ openPanel();
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 

@@ -297,12 +297,10 @@ describe('a link to a region', () => {
 
   it('stays closed when a region chosen meanwhile is dismissed', async () => {
     const { map, record, releaseFrance } = await bootAt('/map/#FR-10');
-    // A region selected straight through selectFeature, as a tap is, then
-    // dismissed: the help tour's show-and-release does both. Its hit is
-    // the region under the middle of the map — Switzerland's, feature 0.
-    map.queryRenderedFeatures = () => [{ id: 0 }];
-    document.dispatchEvent(new CustomEvent('snowdesk:map-help-show-region'));
-    document.dispatchEvent(new CustomEvent('snowdesk:map-help-release-region'));
+    // A tap on Switzerland's region, feature 0, and a tap on it again.
+    map.queryRenderedFeatures = () => [{ id: 0, layer: { id: 'regions-fill' }, properties: {} }];
+    const tap = { point: { x: 1, y: 1 }, lngLat: { lng: 7.2, lat: 46 }, originalEvent: {} };
+    for (let i = 0; i < 2; i += 1) map.handlers.click.forEach((handler) => handler(tap));
     // The dismissal steps history back; let that land before France does.
     await new Promise((resolve) => setTimeout(resolve, 50));
     releaseFrance();

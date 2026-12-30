@@ -2,10 +2,12 @@
 name: a-3d-map-is-maplibre-terrain
 description: 3D map on MapLibre setTerrain: ?view=3d, ?at=, /map/3d/ redirect, route 3D links, 3D wash, fallbacks, offline DEM, Alpine gate, GPX Explorer
 status: current
-last-reviewed: 2026-12-03
+last-reviewed: 2026-12-30
 ---
 
 # A 3-D map is MapLibre's own terrain
+
+> Amended by SNOW-1779: the map has no modes and no `map_modes` flag, so 3D is one of two views of the one map. `?view=3d` is kept through a day change by `map_shared.js`'s `dayQuery`. Where modes, Conditions or Terrain are named below, read the map.
 
 **Decision.** SNOW-1438 (5 Nov 2026). The 3-D view of the map is MapLibre's
 built-in terrain: `map.setTerrain` on a `raster-dem` source, in the MapLibre

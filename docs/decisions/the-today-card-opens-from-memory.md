@@ -1,11 +1,13 @@
 ---
 name: the-today-card-opens-from-memory
 description: Why the Today card opens from memory and checks behind it (today_panel.js kept answers, warm ask; no service-worker cache, no ETag)
-status: current
-last-reviewed: 2026-12-01
+status: historical
+last-reviewed: 2026-12-30
 ---
 
 # The Today card opens from memory
+
+> **Removed with the Today card by SNOW-1779.** Avalanche lists the reader's regions, and the Today page has the cards. `today_panel.js` is gone.
 
 The map's Today card (`static/js/today_panel.js`, `/partials/today/`)
 opened empty, waited about a second for the server, then filled. The cards

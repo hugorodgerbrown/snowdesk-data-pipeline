@@ -18,7 +18,6 @@ const core = self.pwaSlopesNoticeCore;
 const base = {
   zoom: 12.4,
   slopesOn: true,
-  filterOn: false,
   country: 'CH',
   sheetOpen: false,
   overlayOpen: false,
@@ -67,9 +66,8 @@ describe('claim', () => {
     expect(core.claim({ ...base, zoom: 11 }, storage)).toBe(true);
   });
 
-  it('does not show with the layer off or Steep terrain on', () => {
+  it('does not show with the layer off', () => {
     expect(core.claim({ ...base, slopesOn: false }, storage)).toBe(false);
-    expect(core.claim({ ...base, filterOn: true }, storage)).toBe(false);
   });
 
   it('does not show outside the terrain countries', () => {

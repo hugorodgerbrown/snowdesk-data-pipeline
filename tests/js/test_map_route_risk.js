@@ -183,7 +183,6 @@ function stubMapLibre() {
 function buildFixture(msaUrl) {
   document.body.innerHTML = `
     <div id="map"
-         data-map-modes-enabled="false"
          data-regions-url="/api/regions.geojson"
          data-ratings-url="/api/ratings/"
          data-resorts-url="/api/resorts.json"
@@ -265,7 +264,7 @@ async function boot(stored = {}, msaUrl = '') {
   for (const name of [
     'basemap_download_core', 'search_core', 'choropleth_core', 'slope_classes_core',
     'terrain_coverage', 'terrain_filter_core', 'terrain_msa_core', 'slabs_core', 'bulletin_terrain_core',
-    'layer_visibility_core', 'map_mode_core', 'route_slope_core', 'route_legs_core',
+    'layer_visibility_core', 'route_slope_core', 'route_legs_core',
     'route_risk_core',
   ]) await import(`../../static/js/${name}.js`);
   loadMapBundle();
@@ -411,14 +410,5 @@ describe('a saved route\'s risk marks', () => {
     expect(asked).toEqual([DAY, NEXT_DAY]);
     expect(marks(map)).toEqual([]);
     expect(window.pwaRouteRisk.classesFor('r-1')).toEqual([]);
-  });
-
-  it('takes them off while Conditions is off, and puts them back', async () => {
-    const map = await boot();
-    const reason = self.pwaLayerVisibilityCore.SUPPRESSION.MAP_MODE;
-    window.pwaBulletinTerrain.setSuppressed(reason, true);
-    expect(marks(map)).toEqual([]);
-    window.pwaBulletinTerrain.setSuppressed(reason, false);
-    expect(marks(map)).toEqual(['high']);
   });
 });

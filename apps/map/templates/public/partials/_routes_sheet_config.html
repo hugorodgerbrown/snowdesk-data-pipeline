@@ -1,0 +1,10 @@
+{% comment %}
+public/partials/_routes_sheet_config.html — the attributes #route-sheet
+carries for static/js/routes.js (SNOW-1779): attributes alone, rendered inside
+the sheet's tag by includes/_overlay_sheet.html's ``config_template``.
+{% endcomment %}
+data-route-create-url="{{ route_create_url }}" data-route-list-url="{{ route_list_url }}"
+data-route-rename-url-template="{{ route_rename_url_template }}"
+data-trip-rename-url-template="{% url 'trips:rename' '00000000-0000-0000-0000-000000000000' %}"
+data-routes-eligible="{{ routes_eligible|yesno:'true,false' }}"
+data-routes-upload-eligible="{{ routes_upload_eligible|yesno:'true,false' }}"

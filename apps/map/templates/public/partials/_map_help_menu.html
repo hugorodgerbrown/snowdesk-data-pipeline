@@ -2,9 +2,8 @@
 {% comment %}
 public/partials/_map_help_menu.html — the "?" roundel's menu (SNOW-1230).
 
-The "?" turned on help mode (SNOW-1119). It now opens this small menu, so
-the welcome is always one press away for a returning visitor who wants to
-run it again:
+The "?" opens this small menu, so the welcome is always one press away for a
+returning visitor who wants to run it again:
 
   Where to start                the first-launch intro, what Snowdesk does
                                 (SNOW-1729; 'snowdesk:map-welcome-requested',
@@ -13,20 +12,9 @@ run it again:
                                 had replaced "Show me the panels" (18 Nov
                                 2026). First since 30 Nov 2026, when Hugo
                                 reordered and reworded the menu
-  Walkthrough                   the five subject panels only (SNOW-1756,
-  Controls on the map           SNOW-1775 beside the sidebar):
-                                the walkthrough of the menus (map_help.js's
-                                phone steps, window.pwaMapHelp; "One map,
-                                five panels" until SNOW-1771) and
-                                phone_guide.js's card, in the place of
-                                Map tour, which is not offered there, nor
-                                Test 3D on a phone. ``data-phone-gate`` says
-                                which side of the panels' gate a row is for
-                                (map.css)
-  Map tour                      help mode, as the "?" used to start it
-                                ('snowdesk:map-help-mode-requested',
-                                map_help_mode.js); "What is everything on
-                                the map?" until 30 Nov 2026
+  Walkthrough                   the walkthrough of the menus (map_help.js,
+                                window.pwaMapHelp; SNOW-1771)
+  Controls on the map           phone_guide.js's card (SNOW-1756)
   Test 3D on this device        the 3D test's panel
                                 ('snowdesk:map-3d-test-requested',
                                 map_3d_test.js; SNOW-1456), only for a
@@ -62,7 +50,7 @@ On the map the sidebar's Help opens this menu too (static/js/side_nav.js),
 and the footer the bar hides is replaced by the legal line under the list, also
 `app-only`.
 
-While help mode is on the "?" still ends it, as before. Built from the
+Built from the
 retired welcome card's pieces (.map-tour-offer, .map-tour-offer-option,
 kept for it and the slopes notice), in the same corner, because it is the
 same kind of surface: an offer, not a control. static/js/map_help_menu.js opens and closes it.
@@ -81,7 +69,7 @@ small "HELP" eyebrow and the corner × it replaced are gone.
 
 Included from public/partials/_map_embed.html inside #map, on the map page
 only (show_intro) — without the intro there is nothing for its
-first item to show, and the "?" keeps going straight to help mode.
+first item to show.
 {% endcomment %}
 <div
     id="map-help-menu"
@@ -108,10 +96,9 @@ first item to show, and the "?" keeps going straight to help mode.
                     </span>
                 </button>
             </li>
-            {# SNOW-1756: with the five panels. Each panel explains itself, so       #}
-            {# here the "?" says how to use the menus (SNOW-1771: the walkthrough), #}
-            {# and the controls no panel covers.                                   #}
-            <li data-phone-gate="in">
+            {# SNOW-1756: each panel explains itself, so here the "?" says how to   #}
+            {# use the menus (the walkthrough), and the controls no panel covers.  #}
+            <li>
                 <button type="button" class="map-tour-offer-option" data-help-menu="tour">
                     <span
                         class="map-tour-offer-option-icon"
@@ -125,7 +112,7 @@ first item to show, and the "?" keeps going straight to help mode.
                     </span>
                 </button>
             </li>
-            <li data-phone-gate="in">
+            <li>
                 <button type="button" class="map-tour-offer-option" data-help-menu="controls">
                     <span
                         class="map-tour-offer-option-icon"
@@ -134,18 +121,6 @@ first item to show, and the "?" keeps going straight to help mode.
                     <span class="map-tour-offer-option-text">
                         <span class="map-tour-offer-option-title">{% trans "Controls on the map" %}</span>
                         <span class="map-tour-offer-option-sub">{% trans "The date, search, layers and zoom." %}</span>
-                    </span>
-                </button>
-            </li>
-            <li data-phone-gate="out">
-                <button type="button" class="map-tour-offer-option" data-help-menu="help-mode">
-                    <span
-                        class="map-tour-offer-option-icon"
-                        aria-hidden="true"
-                    >{% include "includes/_icon_map.html" with size=20 %}</span>
-                    <span class="map-tour-offer-option-text">
-                        <span class="map-tour-offer-option-title">{% trans "Map tour" %}</span>
-                        <span class="map-tour-offer-option-sub">{% trans "Explore the map surface." %}</span>
                     </span>
                 </button>
             </li>
@@ -167,7 +142,7 @@ first item to show, and the "?" keeps going straight to help mode.
                 </button>
             </li>
             {% if map_3d_view %}
-                <li data-phone-gate="not-phone">
+                <li data-wide-only>
                     <button type="button" class="map-tour-offer-option" data-help-menu="test-3d">
                         {# SNOW-1521: a "3D" text mark, the 3D switch's own face #}
                         {# (#map-view-toggle), rather than a borrowed glyph.     #}

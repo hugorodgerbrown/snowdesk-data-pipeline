@@ -33,8 +33,7 @@
  *   - A trip's line at rest is filtered out while that trip is selected:
  *     its own `trip-route-*` layers draw it then.
  *   - SNOW-1742: a Recorded line, its casing and its lift rides draw only
- *     on their own day, and only with Conditions on and Your recordings
- *     ticked (`recordedDay`); Planned lines draw at rest whatever the day
+ *     on their own day, and only with Your recordings on (`recordedDay`); Planned lines draw at rest whatever the day
  *     (docs/decisions/recorded-days-show-on-their-own-day.md).
  *
  * ## Exports (frozen `self.pwaMapLinesCore`)
@@ -217,16 +216,14 @@
 
   /**
    * The day whose recordings the map draws (SNOW-1742): the date row's day,
-   * while Conditions is on and the Your recordings row is ticked; null
-   * otherwise, and while no day is known.
+   * while Your recordings is on; null otherwise, and while no day is known.
    *
-   * @param {{dated: boolean, enabled: boolean, date: ?string}} state
-   *   `dated` is Conditions on (or the map has no modes); `enabled` the
-   *   row's tick; `date` the date row's ISO day.
+   * @param {{enabled: boolean, date: ?string}} state
+   *   `enabled` is the switch; `date` the date row's ISO day.
    * @returns {?string}
    */
   function recordedDay(state) {
-    if (!state || !state.dated || !state.enabled) return null;
+    if (!state || !state.enabled) return null;
     return typeof state.date === 'string' && state.date ? state.date : null;
   }
 

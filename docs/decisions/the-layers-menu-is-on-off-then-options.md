@@ -7,6 +7,8 @@ last-reviewed: 2026-12-30
 
 # The layers menu is on/off first, options one level down
 
+> Amended by SNOW-1779: Layers draws Regions, Basemap and Downloads. Every other row is in the page for a panel's switch to press, marked `data-panel-owned`, which `map.css` never draws; an options page a panel's Display settings opens is drawn. The Conditions group and its ticks, the two flag states and the "Reference data" label are gone, so what is said of them below is history.
+
 > Amended by [one-navigation-laid-out-by-css](one-navigation-laid-out-by-css.md) (SNOW-1774): beside the sidebar Layers keeps only what no panel owns, as on a phone, and opens in a panel's place when that panel's Display settings opened it.
 
 **Decision.** The map's layers menu (`#basemap-menu`, SNOW-1266) has two
