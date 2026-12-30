@@ -33,7 +33,9 @@
     toggle?.setAttribute('aria-expanded', root.getAttribute(ATTR) === 'icons' ? 'false' : 'true');
   }
 
-  toggle.addEventListener('click', function () {
+  toggle.addEventListener('click', function (event) {
+    // An open panel closes on a click outside itself, and this is one.
+    event.stopPropagation();
     const next = root.getAttribute(ATTR) === 'icons' ? 'names' : 'icons';
     root.setAttribute(ATTR, next);
     render();

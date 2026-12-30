@@ -22,7 +22,8 @@
  *   onPhone()          they are, and the screen is a phone's
  *   installed()        this is the installed app, not a browser
  *   onGateChange(fn)   fn(inGate) whenever that changes
- *   onLeavePhone(fn)   fn() when the screen stops being a phone's
+ *   onPhoneWidth(fn)   fn(phone) when the screen starts or stops being a phone's
+ *   onLeavePhone(fn)   fn() when it stops
  *   sourceSelector(key) the Layers row behind one panel switch
  *   hintFor(key)       that layer's "zoom in" hint, wherever it stands
  *   askedTab(search)   the tab `?tab=` names, or null
@@ -112,15 +113,24 @@
   }
 
   /**
-   * Hear the screen stop being a phone's: turned on its side, or widened.
-   * By width, not by the panels, which stay in use beside the sidebar.
+   * Hear the screen become a phone's, or stop being one: turned on its side,
+   * or resized. By width, not by the panels, which stay in use beside the
+   * sidebar.
    *
+   * @param {(phone: boolean) => void} fn
+   * @returns {void}
+   */
+  function onPhoneWidth(fn) {
+    gateQuery()?.addEventListener?.('change', (event) => fn(event.matches));
+  }
+
+  /**
    * @param {() => void} fn
    * @returns {void}
    */
   function onLeavePhone(fn) {
-    gateQuery()?.addEventListener?.('change', function (event) {
-      if (!event.matches) fn();
+    onPhoneWidth(function (phone) {
+      if (!phone) fn();
     });
   }
 
@@ -167,6 +177,7 @@
     onPhone,
     installed,
     onGateChange,
+    onPhoneWidth,
     onLeavePhone,
     sourceSelector,
     hintFor,

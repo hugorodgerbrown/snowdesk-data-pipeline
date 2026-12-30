@@ -941,6 +941,22 @@ describe('back to what the panel covered (SNOW-1759)', () => {
     await tick();
     expect(shownObjects()).toEqual([]);
   });
+  it('listens for Back as an open panel comes to a phone\'s width, and stops as it leaves (SNOW-1774)', async () => {
+    await boot({ inGate: false, sideNav: true });
+    tab('avalanche').click();
+    await tick();
+    expect(watchers).toEqual([]);
+    const cross640 = (matches) => {
+      gate.matches = matches;
+      for (const fn of gate.listeners) fn({ matches });
+    };
+    cross640(true);
+    expect(watchers.map(({ live }) => live)).toEqual([true]);
+    cross640(false);
+    expect(watchers.map(({ live }) => live)).toEqual([false]);
+    expect(openSheets()).toEqual(['avalanche']);
+  });
+
   it('opens the same panels beside the sidebar, and leaves Back alone (SNOW-1774)', async () => {
     await boot({ inGate: false, sideNav: true });
     region.open();

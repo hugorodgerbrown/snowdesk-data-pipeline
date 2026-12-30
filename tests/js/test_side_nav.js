@@ -55,6 +55,15 @@ describe('the fold', () => {
     window.removeEventListener('resize', resized);
   });
 
+  it('is no tap outside, so an open panel stays open', async () => {
+    const outside = vi.fn();
+    document.addEventListener('click', outside);
+    await load();
+    $('side-nav-toggle').click();
+    expect(outside).not.toHaveBeenCalled();
+    document.removeEventListener('click', outside);
+  });
+
   it('starts as the head script left it', async () => {
     await load({ nav: 'icons' });
     expect($('side-nav-toggle').getAttribute('aria-expanded')).toBe('false');

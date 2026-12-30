@@ -498,6 +498,10 @@
     }
   }
 
+  // Back is a phone's (watchBack), and a panel can stay open from the bar to
+  // the sidebar, where the gate itself does not change.
+  phoneTabs.onPhoneWidth(paint);
+
   phoneTabs.onGateChange(function (/** @type {boolean} */ inGate) {
     // The back pills to these panels come and go with the bar
     // (map_panel_trail.js).
