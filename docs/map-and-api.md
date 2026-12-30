@@ -444,11 +444,14 @@ takes effect on the next visit, with no deploy. The targets are
 
 **`/scan` (SNOW-1710, SNOW-1773)** is the promo QR sticker's address, stuck up
 in bars in any resort and matched in any capitalisation
-(`public:scan_sticker`, `apps.public.views.scan_sticker`). Without the
-sticker's utm tags it is a never-cached 302 to
+(`public:scan_sticker`, `apps.public.views.scan_sticker`). It renders the
+scan page at once, cacheable for five minutes, its body kept rendered for
+ten. Without the sticker's utm tags an inline script in the head rewrites
+the address to
 `/scan/?utm_source=sticker&utm_medium=print&utm_campaign=stickers-2026`
-(`SCAN_STICKER_TARGET`), so fivebar counts every scan; with them it renders
-the scan page, cacheable for five minutes. The page shows one place on one
+(`SCAN_STICKER_TARGET`) before fivebar's tag reads it, so fivebar counts
+every scan; this replaced a 302 that cost a first visit a round trip (Hugo,
+30 Dec 2026). The tab's title names the place and the day shown. The page shows one place on one
 day, built by `apps/public/scan.py`: Verbier (`SCAN_DEFAULT_RESORT`), its
 region's danger tile and one bulletin line, then the snow card when the top
 point holds 5 cm or more this week, else the weather card; tomorrow once

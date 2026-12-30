@@ -90,7 +90,10 @@ class MapPicture:
     """A fixed picture of the terrain map around a resort, and where it is.
 
     Attributes:
-        src: The picture's static path.
+        src: The picture's static path, 1440 pixels wide.
+        smaller: Smaller copies as ``(static path, width)``, so a phone
+            downloads the one its screen needs (Hugo, 30 Dec 2026: "still
+            loads very slowly on first run").
         west: The picture's left edge, in degrees of longitude.
         south: Its bottom edge, in degrees of latitude.
         east: Its right edge.
@@ -103,6 +106,7 @@ class MapPicture:
     south: float
     east: float
     north: float
+    smaller: tuple[tuple[str, int], ...] = ()
 
 
 # The resorts with a map card. Each picture is a screenshot of the map in
@@ -115,6 +119,10 @@ SCAN_MAP_PICTURES: dict[str, MapPicture] = {
         south=46.06459,
         east=7.33654,
         north=46.11140,
+        smaller=(
+            ("img/scan/verbier-map-720.webp", 720),
+            ("img/scan/verbier-map-1080.webp", 1080),
+        ),
     ),
 }
 
@@ -714,7 +722,11 @@ def build_resort_scan(
         )
     picture = SCAN_MAP_PICTURES.get(resort.slug)
     map_picture = (
-        {"src": picture.src, "badges": _map_badges(points, picture)}
+        {
+            "src": picture.src,
+            "smaller": picture.smaller,
+            "badges": _map_badges(points, picture),
+        }
         if picture is not None
         else None
     )
