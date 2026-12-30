@@ -9498,7 +9498,7 @@ msgid ""
 "paste into a map app. The meeting point is never blank."
 msgstr ""
 
-msgid "Snowdesk · Know your line, stay avi-savvy."
+msgid "Snowdesk · Terrain. Conditions. Tours."
 msgstr ""
 
 msgid ""

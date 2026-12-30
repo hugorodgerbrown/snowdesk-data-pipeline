@@ -865,10 +865,10 @@ class TestPhoneHomepageIsTheIntro:
         assert "js/home_intro.js" in content
         assert "js/map_intro.js" not in content
 
-    def test_page_meta_is_unchanged(self, client: Client) -> None:
-        """Search results and share cards keep the homepage's title and description."""
+    def test_page_meta_carries_the_strapline(self, client: Client) -> None:
+        """Search results and share cards carry the strapline and the description."""
         content = client.get("/").content.decode()
-        assert "<title>Snowdesk · Know your line, stay avi-savvy.</title>" in content
+        assert "<title>Snowdesk · Terrain. Conditions. Tours.</title>" in content
         assert (
             "Avalanche bulletins, weather forecasts, and route analysis for the Alps."
             in content
