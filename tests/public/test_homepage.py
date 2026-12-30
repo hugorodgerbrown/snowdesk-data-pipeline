@@ -280,7 +280,7 @@ class TestHomepage3dBranding:
 
         assert 'data-testid="home-3d-card"' not in body
         assert "view=3d" not in body
-        assert "Stay avi-savvy" in body
+        assert ">Terrain. Conditions. Tours.</p>" in body
 
     @override_flag("map_3d", active=True)
     def test_anonymous_reader_sees_it_with_the_flag(self, client: Client) -> None:
