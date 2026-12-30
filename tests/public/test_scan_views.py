@@ -402,6 +402,18 @@ class TestScanLocal:
         assert "Your location is outside the mapped regions." in html
         assert 'data-action="scan-locate"' in html
 
+    def test_off_the_map_banner_is_as_wide_as_the_cards(self, client: Client) -> None:
+        """The banner fills the column, not the floating banner's own width."""
+        _verbier()
+
+        html = _local(client, lat="51.5", lon="-0.12").content.decode()
+        tag = html[html.index('id="scan-offmap"') :]
+        tag = tag[: tag.index(">")]
+
+        assert "w-full" in tag
+        assert "max-w-md" not in tag
+        assert "100vw" not in tag
+
 
 def test_map_weather_is_drawn_as_the_map_draws_it() -> None:
     """No boxed badge: the symbol, the temperature, the mark and the height."""
