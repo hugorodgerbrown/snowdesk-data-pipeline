@@ -5559,7 +5559,7 @@ def test_the_guide_is_a_card_and_ships_behind_the_flag() -> None:
 
 @pytest.mark.django_db
 def test_the_help_menu_offers_the_cards_in_the_tours_place() -> None:
-    """On a phone with the bar the "?" has the cards; elsewhere, the tours."""
+    """With the five panels the "?" has the cards; elsewhere, the tour."""
     with override_flag("map_3d", active=True):
         content = _subject_map()
         without = Client().get(reverse("public:map")).content.decode()
@@ -5568,8 +5568,9 @@ def test_the_help_menu_offers_the_cards_in_the_tours_place() -> None:
         r'<li([^>]*)>\s*<(?:button|a)[^>]*data-help-menu="([\w-]+)"', menu, re.S
     )
     gates = {key: re.findall(r'data-phone-gate="([\w-]+)"', li) for li, key in items}
-    assert gates["tour"] == gates["controls"] == ["phone"]
-    assert gates["help-mode"] == gates["test-3d"] == ["not-phone"]
+    assert gates["tour"] == gates["controls"] == ["in"]
+    assert gates["help-mode"] == ["out"]
+    assert gates["test-3d"] == ["not-phone"]
     assert gates["welcome"] == gates["key"] == gates["pages"] == []
     order = [key for _li, key in items]
     assert order.index("welcome") < order.index("tour") < order.index("controls")
@@ -5577,7 +5578,6 @@ def test_the_help_menu_offers_the_cards_in_the_tours_place() -> None:
     assert "Walkthrough" in menu
     assert "One map, five panels" not in content
     assert 'data-help-menu="tour"' not in without
-    assert 'data-phone-gate="phone"' not in without
 
 
 # ── The phone's walkthrough of the menus (SNOW-1771) ───────────────────────
@@ -5633,7 +5633,10 @@ def test_each_phone_step_targets_something_the_page_renders() -> None:
     """Every id and hook a step names is on the page, inside its panel."""
     content = _subject_map()
     steps = _phone_steps(content)
-    targets = " ".join(target for target, _action, _title in steps)
+    # The sidebar's own Help is one of three places that step can point at.
+    targets = " ".join(target for target, _action, _title in steps).replace(
+        "#side-nav-help | ", ""
+    )
     for element_id in re.findall(r"#([\w-]+)", targets):
         assert f'id="{element_id}"' in content, element_id
     assert "data-phone-tabbar-on-map" in content
@@ -5653,6 +5656,21 @@ def test_each_phone_step_targets_something_the_page_renders() -> None:
         r'data-help-hook="display">\s*<button[^>]*data-panel-lead="avalanche-settings"',
         display,
     )
+
+
+@pytest.mark.django_db
+def test_the_walkthrough_points_at_the_sidebar() -> None:
+    """SNOW-1775: the same steps and "?" rows with the desktop flag alone."""
+    with override_flag("desktop_tabs", active=True):
+        content = Client().get(reverse("public:map")).content.decode()
+    steps = _phone_steps(content)
+    assert len(steps) == 8
+    for element_id in re.findall(r"#([\w-]+)", " ".join(s[0] for s in steps)):
+        assert f'id="{element_id}"' in content, element_id
+    assert "data-phone-tabbar-on-map" in content
+    assert steps[-1][0].split(" | ")[0] == "#side-nav-help"
+    assert 'id="phone-guide-controls-template"' in content
+    assert 'data-help-menu="tour"' in content
 
 
 @pytest.mark.django_db

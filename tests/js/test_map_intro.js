@@ -395,7 +395,7 @@ describe('the phone\'s walkthrough after the intro (SNOW-1771)', () => {
    */
   async function loadWithGuide() {
     document.body.insertAdjacentHTML('beforeend', '<div id="phone-guide-sheet" hidden></div>');
-    window.pwaPhoneTabsCore = { inGate: () => true, onPhone: () => true, installed: () => true, onGateChange: () => {}, onLeavePhone: () => {} };
+    window.pwaPhoneTabsCore = { inGate: () => true, onPhone: () => true, installed: () => true, onGateChange: () => {} };
     window.MapSheet = { attach: () => ({ isOpen: () => false, open: () => {}, close: () => {} }) };
     window.pwaMapHelp = { open: vi.fn(() => true), isOpen: () => false };
     await loadModules();

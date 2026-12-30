@@ -642,9 +642,9 @@ describe('around the bar', () => {
   it('keeps a panel open from the bar to the sidebar and back (SNOW-1774)', async () => {
     await load({ sideNav: true });
     const said = vi.fn();
-    const left = vi.fn();
+    const width = vi.fn();
     window.pwaPhoneTabsCore.onGateChange(said);
-    window.pwaPhoneTabsCore.onLeavePhone(left);
+    window.pwaPhoneTabsCore.onPhoneWidth(width);
     tab('terrain').click();
     for (const matches of [false, true]) {
       gate.matches = matches;
@@ -652,7 +652,7 @@ describe('around the bar', () => {
     }
     expect(openSheets()).toEqual(['terrain']);
     expect(said).not.toHaveBeenCalled();
-    expect(left).toHaveBeenCalledOnce();
+    expect(width.mock.calls).toEqual([[false], [true]]);
   });
 
   it('is in the gate in a phone browser only where the page gives it a bar (SNOW-1768)', async () => {

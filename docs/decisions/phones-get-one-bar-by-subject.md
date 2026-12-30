@@ -123,7 +123,9 @@ with the flags off.
   panel that explains itself; the walkthrough of the menus takes the map
   tour's place. `data-phone-gate="in"` and `"out"` mark a row or a button
   for one side of the gate. The Help page gives the phone's way first in each
-  topic whose control moved (`help/_on_a_phone.html`).
+  topic whose control moved (`help/_on_a_phone.html`). Since SNOW-1775 the
+  sidebar on a wider screen gets the same walkthrough, card and Help
+  ([decision](one-navigation-laid-out-by-css.md)); Test 3D stays there.
 - **One home for each layer** (Hugo, 28 Dec 2026). A layer with a switch in a
   panel leaves the Layers list in the gate: steep terrain, SAC ski touring,
   the rest zones, routes and places, by `data-phone-gate="out"`. Layers keeps the

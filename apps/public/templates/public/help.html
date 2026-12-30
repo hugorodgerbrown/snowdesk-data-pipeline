@@ -34,7 +34,7 @@ of the same job: a control added to the map needs a step there and a
 section here, or it ships undocumented in both places, which is how
 Routes and Offline downloads came to have neither.
 {% endcomment %}
-{% load i18n components feedback_tags static %}
+{% load app_tabbar i18n components feedback_tags static %}
 
 {% block page_meta %}
     {% trans "Help" as page_name %}
@@ -153,8 +153,10 @@ Routes and Offline downloads came to have neither.
         {# SNOW-1394: the Conditions switch at the start of the date row   #}
         {# (SNOW-1586). Gated on the flag the switch is behind, and listed #}
         {# in docs_corpus.GATED_HELP_TOPICS so the public MCP docs tools   #}
-        {# wait for the rollout too.                                       #}
-        {% if map_modes_visible %}
+        {# wait for the rollout too. Not for a reader with the five panels #}
+        {# on every screen, whose map has no such switch (SNOW-1775).      #}
+        {% panels_on as panel_screens %}
+        {% if map_modes_visible and panel_screens != "all" %}
             {% translate "The Conditions switch" as t_map_modes %}
             {% include "includes/_collapsible_panel.html" with title=t_map_modes data_testid="help-topic-map-modes" anchor_id="help-topic-map-modes" body_template="public/help/_topic_map_modes.html" %}
         {% endif %}

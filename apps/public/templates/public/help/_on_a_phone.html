@@ -1,13 +1,16 @@
 {% load app_tabbar i18n %}
 {% comment %}
-public/help/_on_a_phone.html — where a Help topic's control is on a phone
-with the bar by subject, which moved it (SNOW-1756): in the app, or in a
-browser too for a reader whose browser draws the bar (SNOW-1768). Every topic says
+public/help/_on_a_phone.html — where a Help topic's control is on a screen
+with the five subject panels, which moved it: the app on a phone (SNOW-1756),
+a phone browser (SNOW-1768), a tablet or a desktop (SNOW-1775). Every topic says
 it in this one way, before the directions for the other screens.
 
-Renders nothing unless the page carries that bar (the phone_tabs flag), so a
-reader without it meets no word of it. The public MCP docs render a topic with
-no request, and so without it too.
+``{% panels_on %}`` says which screens those are for this reader. Where it is
+every screen, the direction needs no lead-in, and a topic leaves out its
+paragraph for the others.
+
+Renders nothing for a reader with no panels anywhere, who meets no word of
+them. The public MCP docs render a topic with no request, and so without it too.
 
 Parameters:
   text   (string) — the translated direction.
@@ -15,17 +18,18 @@ Parameters:
   other  (bool) — instead, the lead-in to the other screens' directions, for
          the start of their own paragraph. Takes neither of the above.
 {% endcomment %}
-{% phone_tabs_on as phone_tabs %}
-{% phone_tabs_browser_on as phone_tabs_browser %}
-{% if phone_tabs %}
-    {% if other %}
+{% panels_on as panel_screens %}
+{% if panel_screens and other %}
+    {% if panel_screens != "all" %}
         <strong
-        >{% if phone_tabs_browser %}{% trans "On a computer or a tablet." %}{% else %}{% trans "On a computer, a tablet or in a browser." %}{% endif %}</strong>
-    {% else %}
-        <p class="mb-3 rounded-sm bg-bg px-3 py-2 last:mb-0" data-help-on-a-phone data-testid="{{ testid }}">
-            <strong
-            >{% if phone_tabs_browser %}{% trans "On a phone." %}{% else %}{% trans "In the app on a phone." %}{% endif %}</strong>
-            {{ text }}
-        </p>
+        >{% if panel_screens == "app" %}{% trans "On a computer, a tablet or in a browser." %}{% elif panel_screens == "phone" %}{% trans "On a computer or a tablet." %}{% elif panel_screens == "wide" %}{% trans "On a phone." %}{% else %}{% trans "In a browser on a phone." %}{% endif %}</strong>
     {% endif %}
+{% elif panel_screens %}
+    <p class="mb-3 rounded-sm bg-bg px-3 py-2 last:mb-0" data-help-on-a-phone data-testid="{{ testid }}">
+        {% if panel_screens != "all" %}
+            <strong
+            >{% if panel_screens == "app" %}{% trans "In the app on a phone." %}{% elif panel_screens == "phone" %}{% trans "On a phone." %}{% elif panel_screens == "wide" %}{% trans "On a computer or a tablet." %}{% else %}{% trans "On a computer, a tablet or in the app on a phone." %}{% endif %}</strong>
+        {% endif %}
+        {{ text }}
+    </p>
 {% endif %}

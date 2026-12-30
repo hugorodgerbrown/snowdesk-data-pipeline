@@ -3260,7 +3260,9 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
     display: none;
   }
 
-  /* The "?" menu's legal line stands in for the footer, as in the app. */
+  /* The "?" menu's legal line stands in for the footer, as in the app, and
+     its Map key row is there too: the walkthrough says it is in Help. */
+  :root[data-side-nav] #map-help-menu li:has(> [data-help-menu="key"]),
   :root[data-side-nav] [data-testid="map-help-menu-legal"] {
     display: block !important;
   }

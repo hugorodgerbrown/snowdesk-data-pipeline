@@ -2132,7 +2132,8 @@ Optional context:
         </li>
     </ul>
     {% if subject_tabs_enabled %}
-        {# SNOW-1771: with the phone's bar by subject, map_help.js walks     #}
+        {# SNOW-1771: with the five panels, in a phone's bar or the sidebar  #}
+        {# (SNOW-1775, where Help is the sidebar's own), map_help.js walks    #}
         {# these instead (pwaPhoneTabsCore.inGate()): how to use the menus,   #}
         {# one control and one line a step. Steps 2 to 4 carry "show-panel", #}
         {# which opens the Avalanche panel as its tab does and keeps it open #}
@@ -2190,7 +2191,7 @@ Optional context:
                 <p data-help-body>{% trans "The base map, region outlines and your downloads." %}</p>
             </li>
             <li
-                data-help-target="#map-help-toggle | [data-app-tab='help']"
+                data-help-target="#side-nav-help | #map-help-toggle | [data-app-tab='help']"
                 data-help-chapter="help"
                 data-help-title='{% trans "Help" %}'
             >

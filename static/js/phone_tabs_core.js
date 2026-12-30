@@ -23,7 +23,6 @@
  *   installed()        this is the installed app, not a browser
  *   onGateChange(fn)   fn(inGate) whenever that changes
  *   onPhoneWidth(fn)   fn(phone) when the screen starts or stops being a phone's
- *   onLeavePhone(fn)   fn() when it stops
  *   sourceSelector(key) the Layers row behind one panel switch
  *   hintFor(key)       that layer's "zoom in" hint, wherever it stands
  *   askedTab(search)   the tab `?tab=` names, or null
@@ -125,16 +124,6 @@
   }
 
   /**
-   * @param {() => void} fn
-   * @returns {void}
-   */
-  function onLeavePhone(fn) {
-    onPhoneWidth(function (phone) {
-      if (!phone) fn();
-    });
-  }
-
-  /**
    * The Layers control that owns a panel switch's setting.
    *
    * @param {string} key The switch's `data-panel-switch`.
@@ -178,7 +167,6 @@
     installed,
     onGateChange,
     onPhoneWidth,
-    onLeavePhone,
     sourceSelector,
     hintFor,
     askedTab,

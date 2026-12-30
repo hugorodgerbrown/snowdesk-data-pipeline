@@ -1106,22 +1106,17 @@ class TestTheGateBySubject:
             assert f":root[data-subject-nav] {control}" in hidden
 
     def test_a_row_for_one_side_of_the_gate_is_hidden_on_the_other(self) -> None:
-        """``data-phone-gate``: "in"/"out" the panels, "phone"/"not-phone"."""
+        """``data-phone-gate``: "in"/"out" the panels, "not-phone" a wide screen."""
         hidden = self._hidden(self.map_source)
         assert ':root:not([data-subject-nav]) [data-phone-gate="in"]' in hidden
         assert ':root[data-subject-nav] [data-phone-gate="out"]' in hidden
-        assert ':root:not([data-subject-nav]) [data-phone-gate="phone"]' in hidden
-        for query, value in (
-            ("(min-width: 640px)", '[data-phone-gate="phone"]'),
-            (
-                "(max-width: 639.98px)",
-                ':root[data-subject-nav] [data-phone-gate="not-phone"]',
-            ),
-        ):
-            assert re.search(
-                re.escape(f"@media {query} {{\n    {value} {{") + r"\s*display: none;",
-                self.map_source,
-            ), value
+        value = ':root[data-subject-nav] [data-phone-gate="not-phone"]'
+        assert re.search(
+            re.escape(f"@media (max-width: 639.98px) {{\n    {value} {{")
+            + r"\s*display: none;",
+            self.map_source,
+        )
+        assert '[data-phone-gate="phone"]' not in self.map_source
 
     def test_the_script_and_the_stylesheets_share_one_gate(self) -> None:
         core = Path(settings.BASE_DIR, "static/js/phone_tabs_core.js").read_text()
@@ -1140,6 +1135,15 @@ class TestTheSidebar:
             override_flag("desktop_tabs", active=desktop),
         ):
             return client.get(reverse(f"public:{name}")).content.decode()
+
+    def test_its_help_menu_has_the_map_key(self) -> None:
+        """The walkthrough's last step says so (SNOW-1775)."""
+        css = Path(settings.BASE_DIR, "src/css/main.css").read_text()
+        assert re.search(
+            r':root\[data-side-nav\] #map-help-menu li:has\(> \[data-help-menu="key"\]\),'
+            r"[^{}]*\{\s*display: block !important;",
+            css,
+        )
 
     @pytest.mark.parametrize("phone", [False, True])
     @pytest.mark.parametrize("desktop", [False, True])

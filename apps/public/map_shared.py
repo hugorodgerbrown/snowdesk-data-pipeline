@@ -150,6 +150,31 @@ def subject_tabs_enabled(request: HttpRequest) -> bool:
     return phone_tabs_enabled(request) or desktop_tabs_enabled(request)
 
 
+def subject_panels_on(request: HttpRequest) -> str:
+    """Say on which screens this reader's map has the five panels (SNOW-1775).
+
+    For Help, which says where a control is on each kind of screen. The three
+    flags give six answers; ``apps/public/templates/public/help/_on_a_phone.html``
+    has the words for each.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        ``""`` none, ``"app"`` the installed app on a phone, ``"phone"``
+        every phone, ``"wide"`` tablets and desktops, ``"app-wide"`` those and
+        the app, ``"all"`` every screen.
+
+    """
+    if phone_tabs_in_browser(request):
+        phone = "phone"
+    else:
+        phone = "app" if phone_tabs_enabled(request) else ""
+    if not desktop_tabs_enabled(request):
+        return phone
+    return {"": "wide", "app": "app-wide", "phone": "all"}[phone]
+
+
 # Where ``map_3d_view_enabled`` keeps its answer on the request: /map/ asks
 # twice (the view, then the nav's tag), and a granted visitor's answer costs
 # queries.

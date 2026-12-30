@@ -30,6 +30,9 @@ behind the ``phone_tabs`` flag (SNOW-1754), which light nothing on load.
 ``{% desktop_tabs_on %}`` says whether this page has the sidebar (SNOW-1774):
 the map, behind the ``desktop_tabs`` flag.
 
+``{% panels_on as panel_screens %}`` says on which screens this reader has the five
+panels, for Help's directions (SNOW-1775).
+
 A tag and not a context processor, because the bar is the only reader and
 a processor would run for every template render, emails included.
 """
@@ -45,6 +48,7 @@ from apps.public.map_shared import (
     desktop_tabs_enabled,
     phone_tabs_enabled,
     phone_tabs_in_browser,
+    subject_panels_on,
 )
 
 logger = logging.getLogger(__name__)
@@ -145,3 +149,18 @@ def desktop_tabs_on(context: Any) -> bool:
         and app_tabbar_state(context)["on_map"]
         and desktop_tabs_enabled(request)
     )
+
+
+@register.simple_tag(takes_context=True)
+def panels_on(context: Any) -> str:
+    """Say on which screens this reader has the five panels (SNOW-1775).
+
+    Args:
+        context: The template context; its ``request`` is read.
+
+    Returns:
+        ``subject_panels_on``'s answer, and ``""`` without a request.
+
+    """
+    request = context.get("request")
+    return "" if request is None else subject_panels_on(request)

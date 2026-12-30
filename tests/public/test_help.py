@@ -1407,6 +1407,72 @@ class TestTerrainFilterHelpTopic:
         assert "In the app on a phone." not in content
         assert "a tablet or in a browser." not in content
 
+    @pytest.mark.parametrize(
+        ("app", "browser", "wide", "here", "elsewhere"),
+        [
+            (False, False, True, "On a computer or a tablet.", "On a phone."),
+            (False, True, True, "On a computer or a tablet.", "On a phone."),
+            (
+                True,
+                False,
+                True,
+                "On a computer, a tablet or in the app on a phone.",
+                "In a browser on a phone.",
+            ),
+            (True, True, False, "On a phone.", "On a computer or a tablet."),
+        ],
+    )
+    def test_a_direction_names_the_screens_with_the_panels(
+        self,
+        client: Client,
+        app: bool,
+        browser: bool,
+        wide: bool,
+        here: str,
+        elsewhere: str,
+    ) -> None:
+        """SNOW-1775: the panels first, then the paragraph for the rest."""
+        with (
+            override_flag("phone_tabs", active=app),
+            override_flag("phone_tabs_browser", active=browser),
+            override_flag("desktop_tabs", active=wide),
+        ):
+            content = client.get(reverse("public:help")).content.decode()
+        directions = re.findall(
+            r"data-help-on-a-phone[^>]*>\s*<strong\s*>([^<]+)</strong>", content
+        )
+        assert len(directions) == content.count("data-help-on-a-phone") > 10
+        assert set(directions) == {here}
+        controls = content[content.index('data-testid="help-map-controls"') :]
+        lead = re.search(r"<strong\s*>([^<]+)</strong>", controls)
+        assert lead is not None
+        assert lead.group(1) == elsewhere
+
+    def test_the_other_way_goes_once_every_screen_has_the_panels(
+        self, client: Client
+    ) -> None:
+        """SNOW-1775: no lead-in, no second paragraph, no Conditions topic."""
+        with (
+            override_flag("map_modes", active=True),
+            override_flag("phone_tabs", active=True),
+            override_flag("phone_tabs_browser", active=True),
+            override_flag("desktop_tabs", active=True),
+        ):
+            content = client.get(reverse("public:help")).content.decode()
+        assert content.count("data-help-on-a-phone") > 10
+        assert not re.search(r"data-help-on-a-phone[^>]*>\s*<strong", content)
+        for testid in (
+            "help-map-controls",
+            "help-favourites-today",
+            "help-observations-panel",
+            "help-slope-how-to",
+            "help-bulletin-terrain-switch",
+            "help-topic-map-modes",
+        ):
+            assert f'data-testid="{testid}"' not in content, testid
+        for words in ("On a phone.", "On a computer", "In a browser on a phone."):
+            assert words not in content, words
+
     def test_the_map_and_layers_topics_say_what_the_map_does(
         self, client: Client
     ) -> None:
