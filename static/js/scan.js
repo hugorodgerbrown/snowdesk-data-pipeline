@@ -76,7 +76,13 @@
         });
         // A failed request (offline, an error page) swaps nothing, so the
         // button is still on the page: say so rather than wait for ever.
+        // The tab names the place shown, so it follows the swapped body
+        // (Codex on PR 2149).
         const settled = () => {
+          const body = target.querySelector('[data-scan-title]');
+          if (body instanceof HTMLElement && body.dataset.scanTitle) {
+            document.title = body.dataset.scanTitle;
+          }
           if (button.isConnected) locationOff(button);
         };
         Promise.resolve(

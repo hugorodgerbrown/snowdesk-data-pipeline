@@ -27,7 +27,12 @@ Context:
             shows).
 {% endcomment %}
 {% if body %}
-    <div class="flex flex-col gap-3" data-testid="scan-body" data-scan-day="{{ body.day|date:'Y-m-d' }}">
+    <div
+        class="flex flex-col gap-3"
+        data-testid="scan-body"
+        data-scan-day="{{ body.day|date:'Y-m-d' }}"
+        data-scan-title="{{ body.title }} · {{ body.day|date:'D j M' }}"
+    >
         <div>
             <p class="font-mono text-meta uppercase tracking-widest text-text-3" data-testid="scan-eyebrow">
                 {{ body.eyebrow }}

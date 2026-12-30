@@ -50,9 +50,10 @@ class TestScanStickerUntagged:
 
         html = client.get(path).content.decode()
 
-        replace = html.index("history.replaceState(")
-        assert "/scan/?utm_source" in html[replace : replace + 200]
-        assert replace < html.index("fiveb.ar/js/tally.js")
+        meta = html.index('name="scan-tag-url"')
+        assert "/scan/?utm_source=sticker" in html[meta : meta + 200]
+        assert meta < html.index("history.replaceState(")
+        assert html.index("history.replaceState(") < html.index("fiveb.ar/js/tally.js")
 
 
 @pytest.mark.django_db

@@ -36,8 +36,9 @@ Context:
         {# An untagged visit (the QR code itself) is not redirected, which  #}
         {# cost a round trip: the sticker's tags go into the address here,  #}
         {# before fivebar's tag further down the head reads it (SNOW-1710). #}
+        <meta name="scan-tag-url" content="{{ tag_url }}">
         <script nonce="{{ request.csp_nonce }}">
-            history.replaceState(null, "", "{{ tag_url|escapejs }}");
+            history.replaceState(null, "", document.querySelector('meta[name="scan-tag-url"]').content);
         </script>
     {% endif %}
 {% endblock page_meta %}

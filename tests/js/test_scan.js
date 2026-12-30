@@ -121,6 +121,24 @@ describe('scan', () => {
     expect(button().disabled).toBe(false);
   });
 
+  it('titles the tab after the swapped place', async () => {
+    const geolocation = {
+      getCurrentPosition: vi.fn((ok) => ok({ coords: { latitude: 46, longitude: 7 } })),
+    };
+    await load(geolocation);
+    document.title = 'Verbier · Wed 30 Dec';
+    globalThis.htmx.ajax = vi.fn((_m, _u, { target }) => {
+      target.innerHTML = '<div data-scan-title="Zermatt · Wed 30 Dec"></div>';
+      return Promise.resolve();
+    });
+
+    button().click();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(document.title).toBe('Zermatt · Wed 30 Dec');
+  });
+
   it('says location is off when the request fails', async () => {
     const geolocation = {
       getCurrentPosition: vi.fn((ok) => ok({ coords: { latitude: 46, longitude: 7 } })),
