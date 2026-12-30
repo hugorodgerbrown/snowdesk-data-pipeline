@@ -146,3 +146,19 @@ describe('restore rejects anything malformed', () => {
     expect(core.restore(raw, LIMITS)).toBeNull();
   });
 });
+
+describe('tooWide', () => {
+  it('turns down a view more than one zoom level wider than the default frame', () => {
+    expect(core.tooWide(5.96, 7.79)).toBe(true);
+    expect(core.tooWide(6.7, 7.79)).toBe(true);
+  });
+
+  it('keeps the whole Alps, and anything closer', () => {
+    expect(core.tooWide(6.8, 7.79)).toBe(false);
+    expect(core.tooWide(11, 7.79)).toBe(false);
+  });
+
+  it('keeps the visitor\'s view when the frame is not known', () => {
+    expect(core.tooWide(5, undefined)).toBe(false);
+  });
+});

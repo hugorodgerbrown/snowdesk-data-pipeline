@@ -3237,10 +3237,13 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
    72px of icons, or 224px with names from 1024px unless the reader folded it
    (data-side-nav="icons", static/js/side_nav.js). A folded row's name is its
    tooltip: the same label, drawn beside it on hover and focus.
+   Folding changes the width and nothing else: every icon, the foot's
+   included, keeps its place (Hugo, 2026-12-30).
    docs/decisions/one-navigation-laid-out-by-css.md
    ——————————————————————————————————————————— */
 
 .side-nav-fold,
+.side-nav-label--roundel,
 #side-nav-help {
   display: none;
 }
@@ -3254,6 +3257,8 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
 
   :root[data-side-nav] body {
     padding-left: var(--side-nav-w);
+    /* The strip the column has still to slide over. */
+    background-color: var(--color-card);
   }
 
   :root[data-side-nav] body > footer[data-testid="site-footer"] {
@@ -3277,6 +3282,7 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
     background-color: var(--color-card);
     /* Over the sheets, which open beside it, for its tooltips and menus. */
     z-index: calc(var(--z-popup) + 2);
+    transition: width 180ms ease-out;
   }
 
   /* The first-visit intro covers the whole screen, this included. */
@@ -3384,8 +3390,18 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
   }
 
   /* Not over the panel it has just opened. */
-  :root[data-side-nav] :is(.app-tab, .side-nav-row):not([aria-expanded="true"]):is(:hover, :focus-visible) > .side-nav-label {
+  :root[data-side-nav] :is(.app-tab, .side-nav-row):not([aria-expanded="true"]):is(:hover, :focus-visible) > .side-nav-label,
+  :root[data-side-nav] #nav-controls > details:not([open]) > summary:is(:hover, :focus-visible) > .side-nav-label {
     opacity: 1;
+  }
+
+  :root[data-side-nav] .side-nav-label--roundel {
+    display: block;
+    font-weight: 500;
+  }
+
+  :root[data-side-nav] .side-nav-fold-hide {
+    display: none;
   }
 
   :root[data-side-nav] .app-tab-layers-on:not([hidden]) {
@@ -3420,7 +3436,10 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
 
   /* Signed out: the button is as wide as the column gives it. */
   :root[data-side-nav] #nav-sign-in {
+    display: flex;
+    align-items: center;
     justify-content: center;
+    height: 40px;
     padding-inline: 0;
     font-size: var(--text-caption);
     white-space: nowrap;
@@ -3464,16 +3483,7 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
   }
 
   :root[data-side-nav] .side-nav-fold {
-    display: inline-flex;
-    flex: 0 0 auto;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    height: 40px;
-    align-self: center;
-    border-radius: 999px;
-    color: var(--color-text-3);
-    cursor: pointer;
+    display: flex;
   }
 
   /* The chevron points where a press sends the edge. */
@@ -3485,10 +3495,12 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
     rotate: 90deg;
   }
 
-  :root[data-side-nav="names"] .side-nav-fold {
-    position: absolute;
-    top: calc(env(safe-area-inset-top, 0px) + 12px);
-    right: 8px;
+  :root[data-side-nav="names"] .side-nav-fold-hide {
+    display: inline;
+  }
+
+  :root[data-side-nav="names"] .side-nav-fold-show {
+    display: none;
   }
 
   :root[data-side-nav="names"] .nav-wordmark-words {
@@ -3505,6 +3517,17 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
     opacity: 1;
   }
 
+  /* A roundel's name stands beside the disc, on the rows' text edge. */
+  :root[data-side-nav="names"] .side-nav-label--roundel {
+    position: absolute;
+    left: 44px;
+    translate: 0 -50%;
+    color: var(--color-text-2);
+    font-size: var(--text-label);
+    pointer-events: auto;
+    cursor: pointer;
+  }
+
   :root[data-side-nav="names"] .app-tab-layers-on:not([hidden]) {
     position: absolute;
     width: 1px;
@@ -3513,19 +3536,14 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
   }
 
   :root[data-side-nav="names"] #nav-sign-in {
-    flex: 1 1 auto;
     padding-inline: 12px;
     font-size: var(--text-label);
   }
+}
 
-  /* The menus' buttons in one row under Help. */
-  :root[data-side-nav="names"] #nav-controls {
-    flex-flow: row wrap;
-    align-items: center;
-  }
-
-  :root[data-side-nav="names"] #side-nav-help {
-    flex: 1 0 100%;
+@media (prefers-reduced-motion: reduce) {
+  :root[data-side-nav] body > .site-nav {
+    transition: none;
   }
 }
 

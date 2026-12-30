@@ -21,7 +21,7 @@ async function load({ nav = 'names' } = {}) {
 beforeEach(() => {
   localStorage.clear();
   document.body.innerHTML = `
-    <button id="side-nav-toggle" aria-expanded="true"></button>
+    <nav class="site-nav"><button id="side-nav-toggle"></button></nav>
     <button id="side-nav-help" aria-expanded="false"></button>
     <div id="map"><button id="map-help-toggle" aria-expanded="false"></button></div>`;
   vi.stubGlobal('ResizeObserver', class {
@@ -39,18 +39,16 @@ afterEach(() => {
 });
 
 describe('the fold', () => {
-  it('folds to icons and back, says so, and is kept on this device', async () => {
+  it('folds to icons and back, and is kept on this device', async () => {
     await load();
     const resized = vi.fn();
     window.addEventListener('resize', resized);
     $('side-nav-toggle').click();
     expect(root.getAttribute('data-side-nav')).toBe('icons');
-    expect($('side-nav-toggle').getAttribute('aria-expanded')).toBe('false');
     expect(localStorage.getItem(KEY)).toBe('icons');
     expect(resized).toHaveBeenCalledOnce();
     $('side-nav-toggle').click();
     expect(root.getAttribute('data-side-nav')).toBe('names');
-    expect($('side-nav-toggle').getAttribute('aria-expanded')).toBe('true');
     expect(localStorage.getItem(KEY)).toBe('names');
     window.removeEventListener('resize', resized);
   });
@@ -64,9 +62,21 @@ describe('the fold', () => {
     document.removeEventListener('click', outside);
   });
 
-  it('starts as the head script left it', async () => {
+  it('unfolds a sidebar the head script left folded', async () => {
     await load({ nav: 'icons' });
-    expect($('side-nav-toggle').getAttribute('aria-expanded')).toBe('false');
+    $('side-nav-toggle').click();
+    expect(root.getAttribute('data-side-nav')).toBe('names');
+  });
+
+  it('has what stands beside it measure again once it has slid', async () => {
+    await load();
+    const resized = vi.fn();
+    window.addEventListener('resize', resized);
+    $('side-nav-toggle').dispatchEvent(new Event('transitionend', { bubbles: true }));
+    expect(resized).not.toHaveBeenCalled();
+    document.querySelector('.site-nav').dispatchEvent(new Event('transitionend'));
+    expect(resized).toHaveBeenCalledOnce();
+    window.removeEventListener('resize', resized);
   });
 
   it('still folds where nothing can be stored', async () => {

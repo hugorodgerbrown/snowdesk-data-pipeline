@@ -1493,11 +1493,11 @@ desktop as they do on a phone.
 | 1 | Open `/map/` in a window 1024px wide or more | A column on the left: the wordmark, Avalanche, Weather, Terrain, Routes, Saved, then Help, the network and your account. The date and search are at the top left of the map, the timeline at its foot. No Saved rail, sun, Conditions switch or footer |
 | 2 | Tap a region, then each subject, then the last one again | Each panel takes the last one's place under the date; the region's sheet comes back and the map does not move |
 | 3 | In **Avalanche**, tap **Display settings**, then its back arrow | The settings stand where the panel stood; the arrow brings it back |
-| 4 | Press the chevron beside the wordmark, hover a subject, reload | 72px of icons; its name shows beside it, with "layers on" where it is blue; still folded after the reload |
+| 4 | Press **Hide names** at the sidebar's foot, hover a subject, reload | It slides to 72px of icons and no icon moves up or down; the subject's name shows beside it, with "layers on" where it is blue; still folded after the reload |
 | 5 | Open a route, then **Terrain**, then **Terrain** again | The panel covers the route's card; the line stays on the map; the card comes back |
 | 6 | With a panel open, narrow the window under 640px and widen it again | The bar at the foot, or the roundels with the phone flags off; then the sidebar |
 | 7 | Press **Full map**, then again | The sidebar and every control go; both come back, folded or not as before |
-| 8 | Tab through the page from the top | Wordmark, chevron, the five subjects, Help, the header's menus, then the map's controls |
+| 8 | Tab through the page from the top | Wordmark, the five subjects, Hide names, Help, the header's menus, then the map's controls |
 | 9 | Turn a phone on its side | Icons only, every one reachable, scrolling if need be |
 | 10 | In a private window with the flag on for you, open `/map/`, close the first-visit pictures | The walkthrough: step 1 of 8 lights the five subjects, its card beside them. Steps 2 to 4 open Avalanche and stand beside it; the last lights **Help** in the sidebar |
 | 11 | Close it and reload; then **Help** → **Walkthrough** | It does not open by itself again; Help opens it from step 1. Help has **Controls on the map** and no Map tour |

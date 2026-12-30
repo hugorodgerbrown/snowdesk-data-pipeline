@@ -67,6 +67,7 @@ PANELS = frozenset(
 EXEMPT = {
     "map-help-toggle": "the '?' itself: in help mode a tap on it leaves help mode",
     # SNOW-1774: the same '?', pressed from the sidebar.
+    "side-nav-toggle": "folds the sidebar, not the map; its name says so",
     "side-nav-help": "presses the '?', which the sidebar hides",
     # SNOW-1624: shown only for a map that has not started, when help mode
     # (map JS) cannot run; the switch's always-on refresh adds no copy either.
