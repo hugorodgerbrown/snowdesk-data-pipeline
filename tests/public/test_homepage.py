@@ -279,7 +279,7 @@ class TestHomepage3dBranding:
 
         assert 'data-testid="home-3d-card"' not in body
         assert "view=3d" not in body
-        assert "Stay avi-savvy" in body
+        assert ">Terrain. Conditions. Tours.</p>" in body
 
     @override_flag("map_3d", active=True)
     def test_anonymous_reader_sees_it_with_the_flag(self, client: Client) -> None:
@@ -864,14 +864,14 @@ class TestPhoneHomepageIsTheIntro:
         assert "js/home_intro.js" in content
         assert "js/map_intro.js" not in content
 
-    def test_page_meta_is_unchanged(self, client: Client) -> None:
-        """Search results and share cards keep the homepage's title and description."""
+    def test_page_meta_carries_the_strapline(self, client: Client) -> None:
+        """Search results and share cards carry the strapline and the description."""
         content = client.get("/").content.decode()
-        assert "<title>Snowdesk · Know your line, stay avi-savvy.</title>" in content
+        assert "<title>Snowdesk · Terrain. Conditions. Tours.</title>" in content
         assert (
-            "Avalanche bulletins, weather forecasts, and route analysis for the Alps."
-            in content
-        )
+            "Know your line before you leave. Avalanche bulletins, weather forecasts, "
+            "and route analysis for the Alps. Create and share trip plans."
+        ) in content
 
     def test_no_new_query_but_the_weather_flag(self, client: Client) -> None:
         """The intro reads the cached example flags, and no popular resort."""
