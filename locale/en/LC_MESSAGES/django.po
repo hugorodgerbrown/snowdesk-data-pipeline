@@ -9498,12 +9498,12 @@ msgid ""
 "paste into a map app. The meeting point is never blank."
 msgstr ""
 
-msgid "Snowdesk · Know your line, stay avi-savvy."
+msgid "Snowdesk · Terrain. Conditions. Tours."
 msgstr ""
 
 msgid ""
-"Avalanche bulletins, weather forecasts, and route analysis for the Alps. "
-"Create and share trip plans."
+"Know your line before you leave. Avalanche bulletins, weather forecasts, and "
+"route analysis for the Alps. Create and share trip plans."
 msgstr ""
 
 msgid "Stay avi-savvy"
