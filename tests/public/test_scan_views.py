@@ -194,8 +194,26 @@ class TestScanPage:
             < html.index('data-testid="scan-map-card"')
             < html.index('data-testid="scan-danger-tile"')
         )
-        assert "verbier-map" in html
         assert "© swisstopo" in html
+
+    def test_map_card_waits_for_the_page(self, client: Client) -> None:
+        """No picture: the card holds the place and the map loads after the page."""
+        _verbier()
+
+        html = _page(client)
+        start = html.rindex("<a", 0, html.index('data-testid="scan-map-card"'))
+        card = html[start : html.index(">", start)]
+
+        assert "aspect-[720/298]" in card
+        assert "data-scan-map" in card
+        assert "ch.swisstopo.basemap-winter.vt/style.json" in card
+        assert "js/maplibre-gl.min.js" in card
+        assert "data-osm-style-url=" in card
+        assert "js/map_beyond_switzerland.js" in card
+        assert "data-contour-worker-url" not in card
+        assert '<script src="/static/js/maplibre-gl.min.js' not in html
+        assert "js/scan_map.js" in html
+        assert "img/scan/" not in html
 
     def test_body_is_built_once_then_read_back(
         self, client: Client, monkeypatch: pytest.MonkeyPatch

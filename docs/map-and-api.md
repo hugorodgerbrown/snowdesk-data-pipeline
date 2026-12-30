@@ -456,7 +456,12 @@ day, built by `apps/public/scan.py`: Verbier (`SCAN_DEFAULT_RESORT`), its
 region's danger tile and one bulletin line, then the snow card when the top
 point holds 5 cm or more this week, else the weather card; tomorrow once
 tomorrow's bulletin is out. "Open the map" goes to `/map/?resort=<slug>` (or
-`/map/#<region_id>`) with the same tags. "Show me local conditions" asks for
+`/map/#<region_id>`) with the same tags. Under the title, every place has
+a map card: the plain swisstopo winter map round the resort's pin (or the
+region's centre) with the day's sky and high at each forecast point, drawn
+in the phone by `static/js/scan_map.js` after the page's load event, so the
+text arrives first; the card keeps its shape meanwhile, so nothing moves
+(Hugo, 30 Dec 2026). It replaced a fixed picture that only Verbier had. "Show me local conditions" asks for
 the phone's position only on tap (`static/js/scan.js`) and swaps in
 `/partials/scan/local/?lat=&lon=` (`public:scan_local`, `require_htmx`,
 private and never stored; coordinates rounded to 0.01°): the nearest live

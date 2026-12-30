@@ -46,57 +46,59 @@ Context:
             {% trans "Your location is outside the mapped regions." as offmap_body %}
             {% include "includes/_overlay_banner.html" with variant="floating" static=True id="scan-offmap" icon="location-off" title=offmap_title title_id="scan-offmap-title" body=offmap_body %}
         {% endif %}
-        {% if body.map_picture %}
-            {# The map card, under the title (Hugo, 29 Dec 2026): the plain #}
-            {# terrain map, the day's sky and high just above each point.    #}
-            {# "Open the map" is the link for keyboards and screen readers;  #}
-            {# the picture is one more place to tap.                         #}
+        {% if body.map_card %}
+            {# The map card, under the title (Hugo, 29 Dec 2026): the plain     #}
+            {# winter map, the day's sky and high at each point. scan_map.js    #}
+            {# draws it once the page has loaded; until then the card keeps its #}
+            {# shape, so nothing below it moves (Hugo, 30 Dec 2026). "Open the  #}
+            {# map" is the link for keyboards and screen readers; the card is   #}
+            {# one more place to tap.                                           #}
             <a
                 href="{{ body.map_url }}"
-                class="relative block aspect-[720/298] overflow-hidden rounded-card border border-border"
+                class="relative block aspect-[720/298] overflow-hidden rounded-card border border-border bg-tag"
                 aria-hidden="true"
                 tabindex="-1"
                 data-testid="scan-map-card"
+                data-scan-map
+                data-latitude="{{ body.map_card.latitude|stringformat:'.5f' }}"
+                data-longitude="{{ body.map_card.longitude|stringformat:'.5f' }}"
+                data-zoom="{{ body.map_card.zoom|stringformat:'.1f' }}"
+                data-style-url="{{ body.map_card.style_url }}"
+                data-maplibre-js="{% static 'js/maplibre-gl.min.js' %}"
+                data-maplibre-css="{% static 'css/maplibre-gl.css' %}"
+                data-beyond-scripts="{% static 'js/swisstopo_extent.js' %} {% static 'js/beyond_switzerland_core.js' %} {% static 'js/osm_clip_core.js' %} {% static 'js/alpine_relief_core.js' %} {% static 'js/map_beyond_switzerland.js' %}"
+                {% include "explorer/partials/_beyond_switzerland_attrs.html" with osm_style_url=body.map_card.osm_style_url map_3d_dem_tile_url=body.map_card.dem_tile_url map_beyond_switzerland_contours=False %}
             >
-                {# Near the top of the page, so fetched first rather than lazily, #}
-                {# at the width the screen needs (Hugo, 30 Dec 2026).            #}
-                <img
-                    src="{% static body.map_picture.src %}"
-                    srcset="{% for path, width in body.map_picture.smaller %}{% static path %} {{ width }}w, {% endfor %}{% static body.map_picture.src %} 1440w"
-                    sizes="(min-width: 448px) 408px, calc(100vw - 40px)"
-                    alt=""
-                    class="block h-full w-full"
-                    width="720"
-                    height="298"
-                    fetchpriority="high"
-                >
-                {% for badge in body.map_picture.badges %}
+                <div class="pointer-events-none h-full w-full" data-scan-map-canvas></div>
+                {% for point in body.map_card.points %}
                     {# Drawn as the map draws a weather station, at 80% (Hugo): centred on its point. #}
                     <span
-                        class="map-weather-label absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
-                        style="left: {{ badge.left }}%; top: {{ badge.top }}%"
+                        class="map-weather-label invisible absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
+                        data-latitude="{{ point.latitude|stringformat:'.5f' }}"
+                        data-longitude="{{ point.longitude|stringformat:'.5f' }}"
                         data-testid="scan-map-badge"
                     >
                         <span class="flex items-end">
                             <img
-                                src="{% weather_icon_url badge.icon %}"
+                                src="{% weather_icon_url point.icon %}"
                                 alt=""
                                 class="size-[27px] {% weather_icon_class %}"
                                 width="27"
                                 height="27"
                             >
-                            <span class="map-weather-label__temp">&nbsp;{{ badge.temp_max_c }}°</span>
+                            <span class="map-weather-label__temp">&nbsp;{{ point.temp_max_c }}°</span>
                         </span>
-                        {% if badge.elevation_m %}
+                        {% if point.elevation_m %}
                             <span class="map-weather-label__height flex items-baseline gap-1">
                                 {% include "includes/_icon_elevation_mark.html" with size=7 %}
-                                {{ badge.elevation_m }}&nbsp;m
+                                {{ point.elevation_m }}&nbsp;m
                             </span>
                         {% endif %}
                     </span>
                 {% endfor %}
-                <span class="absolute right-1 bottom-1 rounded-sm bg-card/80 px-1 text-caption text-text-3"
-                >© swisstopo</span>
+                <span
+                    class="absolute right-1 bottom-1 rounded-sm bg-card/80 px-1 text-caption text-text-3"
+                >{{ body.map_card.credit }}</span>
             </a>
         {% endif %}
         {% card padding="p-4" %}

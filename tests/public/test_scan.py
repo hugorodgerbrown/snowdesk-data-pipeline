@@ -19,14 +19,12 @@ from django.utils import timezone
 
 from apps.bulletins.models import RegionDayRating
 from apps.public.scan import (
-    SCAN_MAP_PICTURES,
     SCAN_NEAR_KM,
     SCAN_SNOW_MIN_CM,
-    MapPicture,
     ScanBody,
     _danger_line,
     _first_sentence,
-    _map_badges,
+    _map_point,
     _stated_snow_cm,
     build_region_scan,
     build_resort_scan,
@@ -235,68 +233,93 @@ class TestBuildResortScan:
         assert body.eyebrow.startswith("Near you · ")
 
 
-class TestMapPicture:
-    """The map card: a picture for Verbier, live badges at its points."""
+class TestMapCard:
+    """The map card: every place, centred on it, a label at each point."""
 
-    def test_verbier_has_the_card(self) -> None:
-        """Verbier's body carries its picture and a badge per point on it."""
+    def test_resort_card(self) -> None:
+        """A resort centres on its pin and labels each forecast point."""
         resort = _resort([0.0] * 6)
-        assert resort.slug == "verbier"
-        picture = SCAN_MAP_PICTURES["verbier"]
-        for link in resort.resort_locations.select_related("location"):
-            link.location.latitude = (picture.north + picture.south) / 2
-            link.location.longitude = (picture.west + picture.east) / 2
-            link.location.save(update_fields=["latitude", "longitude"])
 
-        body = build_resort_scan(resort, timezone.now())
+        card = build_resort_scan(resort, timezone.now()).map_card
 
-        assert body.map_picture is not None
-        assert body.map_picture["src"] == "img/scan/verbier-map.webp"
-        assert [badge["temp_max_c"] for badge in body.map_picture["badges"]] == [3, 3]
+        assert card is not None
+        assert card["zoom"] == 10.6
+        assert card["osm_style_url"]
+        assert card["style_url"].endswith("ch.swisstopo.basemap-winter.vt/style.json")
+        assert [point["temp_max_c"] for point in card["points"]] == [3, 3]
+        assert [point["elevation_m"] for point in card["points"]] == [1500, 3292]
 
-    def test_other_resorts_have_none(self) -> None:
-        """A resort with no picture keeps the plain button."""
+    def test_any_resort_has_one(self) -> None:
+        """Not just Verbier: Zermatt gets a card too (Hugo, 30 Dec 2026)."""
         resort = _resort([0.0] * 6)
         resort.slug = "zermatt"
         resort.save(update_fields=["slug"])
 
-        assert build_resort_scan(resort, timezone.now()).map_picture is None
+        assert build_resort_scan(resort, timezone.now()).map_card is not None
 
+    def test_resort_points_cost_one_query(self, django_assert_num_queries: Any) -> None:
+        """The points' places are read in one query, however many points."""
+        from apps.public.scan import _resort_map_card
 
-class TestMapBadges:
-    """``_map_badges`` places each point by Mercator on the picture."""
-
-    PICTURE = MapPicture(src="x.webp", west=7.0, south=46.0, east=8.0, north=47.0)
-
-    @staticmethod
-    def _point(latitude: float, longitude: float, temp: float | None = 2.6) -> Any:
-        """Return a point whose row sits at a new place."""
-        location = LocationFactory.create(latitude=latitude, longitude=longitude)
-        row = SimpleNamespace(
-            location_id=location.pk, temperature_2m_max=temp, weather_code=0
-        )
-        return {"weather": row, "elevation_m": 2177}
-
-    def test_centre(self, django_assert_num_queries: Any) -> None:
-        """The middle longitude is 50 %; Mercator puts 46.5° a little low."""
-        points = [self._point(46.5, 7.5)]
-        with django_assert_num_queries(1):
-            (badge,) = _map_badges(points, self.PICTURE)
-        assert badge["left"] == "50.0"
-        assert 50.0 < float(badge["top"]) < 51.0
-        assert badge["temp_max_c"] == 3
-        assert badge["icon"].endswith(".svg")
-        assert badge["elevation_m"] == 2177
-
-    def test_off_the_picture_or_no_row(self) -> None:
-        """A point past the edge, with no row or no high gets no badge."""
-        points = [
-            self._point(46.5, 7.01),
-            self._point(46.9, 7.5),
-            self._point(46.5, 7.5, temp=None),
-            {"weather": None},
+        resort = _resort([0.0] * 6)
+        rows = [
+            SimpleNamespace(
+                location_id=LocationFactory.create().pk,
+                temperature_2m_max=1.0,
+                weather_code=0,
+            )
+            for _ in range(3)
         ]
-        assert _map_badges(points, self.PICTURE) == []
+        points = [{"weather": row, "elevation_m": 2000} for row in rows]
+
+        with django_assert_num_queries(1):
+            card = _resort_map_card(resort, points)
+
+        assert card is not None
+        assert len(card["points"]) == 3
+
+    def test_centred_on_the_place_and_its_points(self) -> None:
+        """The middle of the pin and every point, so a far top station shows."""
+        from apps.public.scan import _map_card
+
+        points = [
+            {"latitude": 46.08, "longitude": 7.32},
+            {"latitude": 46.10, "longitude": 7.25},
+        ]
+
+        card = _map_card((46.10, 7.22), points)
+
+        assert card is not None
+        assert card["latitude"] == pytest.approx(46.09)
+        assert card["longitude"] == pytest.approx(7.27)
+        assert _map_card(None, points) is None
+
+    def test_credit_follows_the_country(self) -> None:
+        """Past the border the ground is OpenStreetMap's, and says so."""
+        from apps.public.scan import _map_card
+
+        swiss = _map_card((46.1, 7.2), [], "CH-4115")
+        french = _map_card((45.9, 6.9), [], "FR-74")
+
+        assert swiss is not None and swiss["credit"] == "© swisstopo"
+        assert french is not None
+        assert french["credit"] == "© swisstopo © OpenStreetMap"
+
+    def test_point_needs_a_row_a_high_and_a_place(self) -> None:
+        """No row, no high or no place: no label."""
+        place = LocationFactory.create(latitude=46.1, longitude=7.2)
+        row: Any = SimpleNamespace(temperature_2m_max=2.6, weather_code=0)
+
+        label = _map_point(row, place, 2177)
+
+        assert label is not None
+        assert label["temp_max_c"] == 3
+        assert label["icon"].endswith(".svg")
+        assert (label["latitude"], label["longitude"]) == (46.1, 7.2)
+        assert _map_point(None, place, 2177) is None
+        assert _map_point(row, None, 2177) is None
+        no_high: Any = SimpleNamespace(temperature_2m_max=None, weather_code=0)
+        assert _map_point(no_high, place, 2177) is None
 
 
 _ALL = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
@@ -513,6 +536,10 @@ class TestBuildRegionScan:
         assert body.danger is not None
         assert body.map_url.endswith("#CH-4115")
         assert "utm_source=sticker" in body.map_url
+        assert body.map_card is not None
+        assert (body.map_card["latitude"], body.map_card["longitude"]) == (46.2, 7.3)
+        (point,) = body.map_card["points"]
+        assert (point["latitude"], point["longitude"]) == (46.2, 7.3)
 
     def test_light_snow_is_summed_before_rounding(self) -> None:
         """Seven days of 0.4 cm are about 3 cm, never "no snow"."""
