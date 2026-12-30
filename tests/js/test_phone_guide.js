@@ -47,12 +47,11 @@ let added;
 let watchers;
 let gate;
 
-/** @param {{ bar?: string|null, narrow?: boolean, sideNav?: boolean, url?: string, prepare?: () => void }} [options] */
+/** @param {{ bar?: string, narrow?: boolean, sideNav?: boolean, url?: string, prepare?: () => void }} [options] */
 async function load({ bar = 'installed', narrow = true, sideNav = false, url = '/map/', prepare } = {}) {
   window.history.replaceState(null, '', url);
   document.body.innerHTML = MARKUP;
-  document.documentElement.toggleAttribute('data-app-bar', bar !== null);
-  if (bar) document.documentElement.setAttribute('data-app-bar', bar);
+  document.documentElement.setAttribute('data-app-bar', bar);
   document.documentElement.toggleAttribute('data-side-nav', sideNav);
   placeSubjectNav(narrow);
   // The head script's own listener is the first.
@@ -103,7 +102,6 @@ beforeEach(() => {
     destroy() { this.live = false; }
   };
   localStorage.clear();
-  document.documentElement.setAttribute('data-phone-tabs', '');
   window.pwaTelemetry = { emit: vi.fn() };
   window.pwaPhoneTabs = { select: vi.fn() };
   window.pwaMapHelp = tourStub();
@@ -304,11 +302,6 @@ describe('a reader in a phone browser (SNOW-1768)', () => {
     expect(tours()).toEqual(['auto']);
   });
 
-  it('gets nothing where the browser has no bar', async () => {
-    await load({ bar: null });
-    expect(tours()).toEqual([]);
-    expect(localStorage.getItem(KEY)).toBeNull();
-  });
 });
 
 describe('a reader who knew the first bar', () => {
@@ -355,11 +348,11 @@ describe('a reader beside the sidebar (SNOW-1775)', () => {
     ['knew the desktop map as it was', () => localStorage.setItem(SEEN, '1')],
   ])('who %s gets the walkthrough, once', async (_label, arrive) => {
     arrive();
-    await load({ bar: null, narrow: false, sideNav: true });
+    await load({ bar: 'browser', narrow: false, sideNav: true });
     await settle();
     expect(tours()).toEqual(['auto']);
     expect(localStorage.getItem(KEY)).toBe('shown');
-    await load({ bar: null, narrow: false, sideNav: true });
+    await load({ bar: 'browser', narrow: false, sideNav: true });
     await settle();
     expect(tours()).toEqual(['auto']);
   });

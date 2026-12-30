@@ -6,7 +6,7 @@
  * The module against the Saved rail's five roundels and the five sheets,
  * with each sheet's controller stubbed — the sheets' own behaviour is
  * tested beside each one, and the tab bar's use of this module in
- * tests/js/test_app_tabbar.js. Pinned here:
+ * tests/js/test_phone_tabs.js. Pinned here:
  *   - each rail roundel opens Saved at its own tab (`openAt`, SNOW-1520),
  *     in place from another tab, and a tap on the inverted one closes it;
  *     the binoculars instead start a new observation

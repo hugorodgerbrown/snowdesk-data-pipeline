@@ -4,48 +4,33 @@ apps/public/templates/public/help/_topic_layers.html — "Layers" panel body.
 Content partial for the help page; included via the body_template
 parameter of includes/_collapsible_panel.html.
 
-Documents the layers menu (#basemap-menu in
-public/partials/_map_embed.html) row by row, in the order the menu
-renders them: "Reference data" (bulletins, weather, boundaries, resorts,
-steep terrain, basemap), then "Your data" (places, routes,
-observations, downloads). Three of those rows have a panel of their
-own on this page — Weather, Slope angle and Downloads — so they get a
-sentence and a pointer rather than a second copy of the detail.
+Every layer the map draws, by where its switch is: first the ones in a
+tab, in the tabs' order, then the layers menu's own rows (#basemap-menu in
+public/partials/_map_embed.html). Weather, Slope angle, Terrain filter and
+Downloads have a panel of their own on this page, so they get a sentence and
+a pointer rather than a second copy of the detail.
 
-SNOW-904 rewrote this topic when every layer moved into the menu.
-SNOW-1266 rewrote it again when the menu became one switch per layer, with
-options one level down; the paragraph that explained the collapsible
-headings (help-layers-sections) now explains the two kinds of row.
-
-SNOW-1742: Routes draws routes and planned trips; the reader's recordings
-are Your recordings', on their own day. Where that row is follows
-``map_modes_visible``, as the Conditions topic does.
+SNOW-1742: Your routes draws routes and planned trips; the reader's
+recordings are Your recordings', on their own day. SNOW-1778: a layer has one
+switch, in its tab, on every screen.
 {% endcomment %}
 {% load i18n %}
 <div class="text-sm leading-prose text-text-2">
     <p class="mb-3 last:mb-0">
         {% blocktrans trimmed %}
-            The stacked-squares button on the right of the map opens the layers menu &mdash; one list of everything the
-            map can draw, with a switch for each. A layer you switch on stays on the next time you open Snowdesk on this
-            device.
+            A layer is something the map draws over the ground. One you switch on stays on the next time you open
+            Snowdesk on this device.
         {% endblocktrans %}
     </p>
-    {% trans "Each layer has one switch, in the tab it belongs to: danger, problem terrain and observations in Avalanche, forecasts in Weather, steep terrain and wildlife rest zones in Terrain, SAC routes, summits and huts, your routes and your recordings in Routes, and your places in Saved. How a layer is drawn is under Display settings in the same tab. The layers menu has what belongs to no tab: the region outlines, the map underneath, and your downloads." as on_a_phone %}
-    {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-layers-phone" %}
-    <p class="mb-3 last:mb-0" data-testid="help-layers-sections">
-        {% blocktrans trimmed %}
-            The switch on the right of a row says whether that layer is drawn. A row with an arrow also has options: tap
-            its name to see them, and the back arrow to return. The line under a row's name says what its options are
-            set to.
-        {% endblocktrans %}
-    </p>
-    <h3 class="text-summary font-semibold text-text-1 mt-4 mb-2">{% trans "Reference data" %}</h3>
+    {% trans "Each layer has one switch, in the tab it belongs to: danger, problem terrain and observations in Avalanche, forecasts in Weather, steep terrain and wildlife rest zones in Terrain, SAC routes, summits and huts, your routes and your recordings in Routes, and your places in Saved. How a layer is drawn is under Display settings in the same tab. The stacked-squares button on the right of the map opens the layers menu, which has what belongs to no tab: the region outlines, the map underneath, and your downloads." as direction %}
+    {% include "public/help/_direction.html" with text=direction testid="help-layers-direction" %}
+    <h3 class="text-summary font-semibold text-text-1 mt-4 mb-2">{% trans "In the tabs" %}</h3>
     <p class="mb-3 last:mb-0" data-testid="help-layers-bulletins">
         {% blocktrans trimmed %}
-            Avalanche bulletin paints each region in its danger colour. Its options have one row per bulletin provider
-            &mdash; SLF (CH), Météo-France (FR) and ALBINA (AT, IT) &mdash; each covering the countries that provider
-            publishes for. Switching one off takes its bulletins off the map, which is the way to look at one country's
-            picture on its own. Switzerland is on to start with.
+            Avalanche bulletin paints each region in its danger colour. Display settings has one row per bulletin
+            provider &mdash; SLF (CH), Météo-France (FR) and ALBINA (AT, IT) &mdash; each covering the countries that
+            provider publishes for. Switching one off takes its bulletins off the map, which is the way to look at one
+            country's picture on its own. Switzerland is on to start with.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-layers-fill">
@@ -57,11 +42,53 @@ are Your recordings', on their own day. Where that row is follows
             bulletin, so it goes off and on with it, and the opacity setting does not change it.
         {% endblocktrans %}
     </p>
+    <p class="mb-3 last:mb-0" data-testid="help-layers-observations">
+        {% blocktrans trimmed %}
+            Observations draws what people have reported from the ground, fading as each report ages. It is public, so
+            it works whether or not you are signed in.
+        {% endblocktrans %}
+    </p>
     <p class="mb-3 last:mb-0" data-testid="help-layers-weather">
         {% blocktrans trimmed %}
-            Weather draws a condition symbol and the day's high temperature at every place Snowdesk holds, with the
-            height that reading is for beneath it. It follows the timeline like everything else on the map, and it has
-            rules of its own worth knowing about &mdash; read "Weather on the map" below.
+            Weather points draws a condition symbol and the day's high temperature at every place Snowdesk holds, with
+            the height that reading is for beneath it. It follows the timeline like everything else on the map, and it
+            has rules of its own worth knowing about &mdash; read "Weather on the map" below.
+        {% endblocktrans %}
+    </p>
+    <p class="mb-3 last:mb-0" data-testid="help-layers-terrain-filter">
+        {% blocktrans trimmed %}
+            Steep terrain highlights ground by aspect, slope range and, if you like, a band of elevation. You choose
+            them under Display settings. While it is on, its colours replace the bulletin's slopes; switch it off and
+            they come back. Read "Terrain filter" below for what it does not tell you.
+        {% endblocktrans %}
+    </p>
+    <p class="mb-3 last:mb-0" data-testid="help-layers-slope">
+        {% blocktrans trimmed %}
+            The same settings hold the slope layer, which shades the ground by steepness: choose &ldquo;By slope&rdquo;.
+            It is the layer with the most real limits on what it can tell you, so read "Slope angle" below before you
+            rely on a shading.
+        {% endblocktrans %}
+    </p>
+    <p class="mb-3 last:mb-0" data-testid="help-layers-ugc">
+        {% blocktrans trimmed %}
+            Your routes draws your routes and your planned trips, and Show places on map, in Saved, draws your saved
+            places. The list each belongs to has a "Show on the map" switch at its foot, which is the same setting. Your
+            recordings are not part of Your routes: they have their own switch, and each is drawn on its own day.
+        {% endblocktrans %}
+    </p>
+    {# SNOW-1742 #}
+    <p class="mb-3 last:mb-0" data-testid="help-layers-your-season">
+        {% blocktrans trimmed %}
+            Your recordings, in the Routes tab, draws what you recorded on the day the date row shows. It is on to start
+            with, needs an account, and works whether Your routes is on or off.
+        {% endblocktrans %}
+    </p>
+    <h3 class="text-summary font-semibold text-text-1 mt-4 mb-2">{% trans "In the layers menu" %}</h3>
+    <p class="mb-3 last:mb-0" data-testid="help-layers-sections">
+        {% blocktrans trimmed %}
+            The switch on the right of a row says whether that layer is drawn. A row with an arrow also has options: tap
+            its name to see them, and the back arrow to return. The line under a row's name says what its options are
+            set to.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-layers-boundaries">
@@ -80,20 +107,6 @@ are Your recordings', on their own day. Where that row is follows
             favourites.
         {% endblocktrans %}
     </p>
-    <p class="mb-3 last:mb-0" data-testid="help-layers-terrain-filter">
-        {% blocktrans trimmed %}
-            Steep terrain highlights ground by aspect, slope range and, if you like, a band of elevation. Tap its name
-            to open the panel where you choose them. While it is on, its colours replace the bulletin's slopes; switch
-            it off and they come back. Read "Terrain filter" below for what it does not tell you.
-        {% endblocktrans %}
-    </p>
-    <p class="mb-3 last:mb-0" data-testid="help-layers-slope">
-        {% blocktrans trimmed %}
-            The same panel holds the slope layer, which shades the ground by steepness: choose &ldquo;By slope&rdquo;.
-            It is the layer with the most real limits on what it can tell you, so read "Slope angle" below before you
-            rely on a shading.
-        {% endblocktrans %}
-    </p>
     <p class="mb-3 last:mb-0" data-testid="help-layers-basemaps">
         {% blocktrans trimmed %}
             Basemap is the map underneath everything else, and the one row with no switch: there is always one, and you
@@ -102,36 +115,6 @@ are Your recordings', on their own day. Where that row is follows
             detail for their own country and are blank outside it, so switching to one is a choice to look closely at
             one place.
         {% endblocktrans %}
-    </p>
-    <h3 class="text-summary font-semibold text-text-1 mt-4 mb-2">{% trans "Your data" %}</h3>
-    <p class="mb-3 last:mb-0" data-testid="help-layers-ugc">
-        {% blocktrans trimmed %}
-            Places draws your own saved places, and Routes draws your routes and your planned trips. Routes needs an
-            account: tapping it while you are signed out offers you the way in rather than switching on a layer with
-            nothing in it. Each panel has its own "Show on the map" switch, which is the same setting as the switch
-            here. Your recordings are not part of Routes: they have their own switch, and each is drawn on its own day.
-        {% endblocktrans %}
-    </p>
-    <p class="mb-3 last:mb-0" data-testid="help-layers-observations">
-        {% blocktrans trimmed %}
-            Observations draws what people have reported from the ground, fading as each report ages. It is public, so
-            it works whether or not you are signed in.
-        {% endblocktrans %}
-    </p>
-    {# SNOW-1742 #}
-    <p class="mb-3 last:mb-0" data-testid="help-layers-your-season">
-        {% if map_modes_visible %}
-            {% blocktrans trimmed %}
-                Your recordings, in Conditions under Observations, draws what you recorded on the day the date row
-                shows, and none while Conditions is off. It is ticked to start with, needs an account, and works whether
-                Routes is on or off.
-            {% endblocktrans %}
-        {% else %}
-            {% blocktrans trimmed %}
-                Your recordings, under Observations, draws what you recorded on the day the date row shows. It is ticked
-                to start with, needs an account, and works whether Routes is on or off.
-            {% endblocktrans %}
-        {% endif %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-layers-downloads">
         {% blocktrans trimmed %}

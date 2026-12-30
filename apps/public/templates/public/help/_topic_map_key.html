@@ -15,7 +15,7 @@ are token utilities (bg-eaws-*, bg-slope-*, bg-rest-*), not the card's
 
 SNOW-1742: planned trips and routes are on the map while Routes is on; a
 recorded day only on its own day, through Your recordings, and the key names
-the day's figures. The Conditions wording follows ``map_modes_visible``.
+the day's figures.
 {% endcomment %}
 {% load i18n %}
 <div class="text-sm leading-prose text-text-2">
@@ -26,8 +26,8 @@ the day's figures. The Conditions wording follows ``map_modes_visible``.
             map can show, and who the data is from.
         {% endblocktrans %}
     </p>
-    {% trans "The (i) is at the bottom left of the map. The “?” menu opens the key too." as on_a_phone %}
-    {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-map-key-phone" %}
+    {% trans "The (i) is at the bottom left of the map. The “?” menu opens the key too." as direction %}
+    {% include "public/help/_direction.html" with text=direction testid="help-map-key-direction" %}
     <h3 class="mb-1 font-medium text-text-1">{% trans "Danger level" %}</h3>
     <p class="mb-1" data-testid="help-map-key-danger">
         {% blocktrans trimmed %}
@@ -132,18 +132,10 @@ the day's figures. The Conditions wording follows ``map_modes_visible``.
         {% endblocktrans %}
     </p>
     <p class="mb-3" data-testid="help-map-key-your-season">
-        {% if map_modes_visible %}
-            {% blocktrans trimmed %}
-                With Conditions on, while the day the map shows has a recording, the key beside the (i) button reads
-                Your recordings with that day, its distance and its descent, added together on a day you recorded more
-                than once.
-            {% endblocktrans %}
-        {% else %}
-            {% blocktrans trimmed %}
-                While the day the map shows has a recording, the key beside the (i) button reads Your recordings with
-                that day, its distance and its descent, added together on a day you recorded more than once.
-            {% endblocktrans %}
-        {% endif %}
+        {% blocktrans trimmed %}
+            While the day the map shows has a recording, the key beside the (i) button reads Your recordings with that
+            day, its distance and its descent, added together on a day you recorded more than once.
+        {% endblocktrans %}
     </p>
     <p class="mb-3" data-testid="help-map-key-routes">
         {% blocktrans trimmed %}

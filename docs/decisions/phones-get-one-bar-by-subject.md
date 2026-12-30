@@ -1,30 +1,26 @@
 ---
 name: phones-get-one-bar-by-subject
-description: Phone bar by subject (Avalanche, Weather, Terrain, Routes, Saved), phone_tabs, phone_tabs_browser, data-app-bar, ?tab=
+description: Phone bar by subject (Avalanche, Weather, Terrain, Routes, Saved), one bar in the app and browsers, data-app-bar, ?tab=
 status: current
 last-reviewed: 2026-12-30
 ---
 
 # Phones get one bar, by subject
 
-> Amended by [one-navigation-laid-out-by-css](one-navigation-laid-out-by-css.md) (SNOW-1774, `desktop_tabs`): on the map from 640px the same bar and panels are a sidebar. The gate is `<html data-subject-nav>`, so "inside the gate" below means wherever the panels are in use, and what is about the bar itself asks `onPhone()`. This reverses "tablets and desktops are unchanged" and "Every screen at once" under Rejected.
+> Amended by SNOW-1778: the bar is every phone's, with no flag. `phone_tabs`, `phone_tabs_browser` and `desktop_tabs` are gone, and so is the installed app's first bar. Below, "the first bar" is history.
 
-**Decision.** Behind the `phone_tabs` flag, the installed app on a phone
-(the gate of
-[`the-installed-phone-app-has-a-tab-bar.md`](the-installed-phone-app-has-a-tab-bar.md),
-unchanged) has five tabs named after what they are about: **Avalanche ·
-Weather · Terrain · Routes · Saved** (SNOW-1748, SNOW-1754; Hugo, 27 Dec
-2026). There is one map, and each tab opens a panel over it. A phone browser
-draws the same bar, signed in or not, where `phone_tabs_browser` is on as
-well (SNOW-1768). Tablets and desktops are unchanged, and so is everything
-with the flags off.
+> Amended by [one-navigation-laid-out-by-css](one-navigation-laid-out-by-css.md) (SNOW-1774): on the map from 640px the same bar and panels are a sidebar. The gate is `<html data-subject-nav>`, so "inside the gate" below means wherever the panels are in use, and what is about the bar itself asks `onPhone()`. This reverses "tablets and desktops are unchanged" and "Every screen at once" under Rejected.
 
-- **The gate is a width and an attribute.** `<html data-app-bar>` says who
-  gets a bar, `installed` or `browser`, and `(max-width: 639.98px)` says
-  where. `display-mode` is a media feature and a flag is not, so no one query
-  can ask for either; a short script in `base.html`'s head settles it before
-  the first paint. The first bar stands on it too, and only the installed app
-  ever gets that one.
+**Decision.** A phone has five tabs named after what they are about:
+**Avalanche · Weather · Terrain · Routes · Saved** (SNOW-1748, SNOW-1754;
+Hugo, 27 Dec 2026). There is one map, and each tab opens a panel over it. A
+phone browser draws the same bar as the installed app, signed in or not
+(SNOW-1768).
+
+- **The gate is a width and an attribute.** `<html data-app-bar>` says which
+  bar this is, `installed` or `browser`, and `(max-width: 639.98px)` says
+  where it is drawn. A short script in `base.html`'s head settles it before
+  the first paint.
 - **A browser is not the installed app.** It keeps the Snowdesk name in the
   header and "Install the app" in its menus (`.installed-hidden`), where
   `.app-hidden` is what the bar replaces in both. The sticky header and
@@ -34,8 +30,8 @@ with the flags off.
 - **The bar costs a phone browser no map.** It stands where the footer was:
   on 28 Dec 2026 the map was 436 px tall with it and 435 without on a small
   iPhone (375 × 553), 542 and 541 on an iPhone 15 (393 × 659). The browser's
-  own bars folding under a real thumb cannot be tested here, so the flag
-  opens to everyone after scenario P14j on staging.
+  own bars folding under a real thumb cannot be tested here, so
+  scenario P14j is for a real phone.
 
 - **A panel holds what the map can show for its subject.** Avalanche has
   the danger colours, problem terrain and observations; Weather its layer;
@@ -122,8 +118,8 @@ with the flags off.
   offered there, since they describe controls the bar replaced or name a
   panel that explains itself; the walkthrough of the menus takes the map
   tour's place. `data-phone-gate="in"` and `"out"` mark a row or a button
-  for one side of the gate. The Help page gives the phone's way first in each
-  topic whose control moved (`help/_on_a_phone.html`). Since SNOW-1775 the
+  for one side of the gate. The Help page gives the way in through the panels in each
+  topic (`help/_direction.html`). Since SNOW-1775 the
   sidebar on a wider screen gets the same walkthrough, card and Help
   ([decision](one-navigation-laid-out-by-css.md)); Test 3D stays there.
 - **One home for each layer** (Hugo, 28 Dec 2026). A layer with a switch in a
@@ -200,11 +196,11 @@ settings in one place, under a word people already use.
 
 **Consequences.**
 
-- The flag is read on every page that draws the bar: three uncached lookups
-  while it is for superusers, one once it is for everyone. It is a rollout
-  flag, removed with the first bar once the new one has held.
-- `map.tab.tapped` counts both bars; `bar` is `app` or `subject`, so the
-  two can be compared.
+- There is no switch: turning the bar off is a revert and a release. The
+  three rollout flags were removed two days after the bar was opened to
+  everyone on staging (Hugo, 30 Dec 2026, SNOW-1778).
+- `map.tab.tapped` keeps `bar`, always `subject` now, so its counts still
+  compare with the first bar's `app`.
 - The gate is written twice, in `phone_tabs_core.js` and in the
   stylesheets. `tests/public/test_app_tabbar.py`
   holds them together.

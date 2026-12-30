@@ -7167,7 +7167,7 @@ body.map-framing #map-legend {
    the map key open beside their roundels.
 
    A first open rises (`data-tab-open`, set by saved_panel.js for the star
-   and the app's Saved tab, and by app_tabbar.js for the "?" menu). A Saved
+   and the Saved tab, and by phone_tabs.js for the subject panels). A Saved
    tab switch is not marked: only the content changes, at the same height. */
 @media (max-width: 639.98px) {
     /* THE ONE TOP EVERY MAP SHEET STOPS UNDER (Hugo, 15 Nov 2026: "Three
@@ -7324,9 +7324,9 @@ body.map-framing #map-legend {
     }
 }
 
-/* —— The installed phone app's tab bar, on the map (SNOW-1476) ————————
-   src/css/main.css draws the bar and pads the body by --app-tabbar-h where
-   <html data-app-bar> gives a phone one; this is the map's half of that one block.
+/* —— The bar by subject, on the map (SNOW-1754) ————————————————————————
+   src/css/main.css draws the bar at a phone's foot and pads the body by
+   --app-tabbar-h; this is the map's half of that one block.
 
    - The body's padding ends #map above the bar, so the controls placed
      inside #map clear it with no offset of their own: the bottom row sits
@@ -7335,20 +7335,12 @@ body.map-framing #map-legend {
      floating panels through --map-edge-inset-bottom, the phone detent
      sheets (region, place, weather, route) through their own bottom and
      max-height.
-   - The roundels the bar replaces go: the sun (the Today tab opens the
-     same Today card), the Saved rail (SNOW-1520; the Saved tab opens the
-     same Saved, Downloads among its tabs),
-     and the "?" and (i) roundels: the Help tab opens the "?" menu, which
-     gains a Map key item for the (i) card.
-   - The bar by subject (SNOW-1754, <html data-phone-tabs>) replaces the
-     Saved rail and, since its Avalanche tab lists the reader's regions
-     (SNOW-1751), the sun. It has no tab for Help or the key, so those two
-     roundels stay.
+   - It has no tab for Help or the key, so the "?" and (i) roundels stay.
    - The Today card, the five Saved sheets, the "?" menu and the map key
      its Map key item opens are the phone card on every phone (SNOW-1486,
      "One sheet design on a phone", SNOW-1507, "The Today card", above,
      and SNOW-1517), which the bottom inset lifts above the bar.
-   Nothing here applies to a phone without the bar, or to a wider screen. */
+   Nothing here applies to a wider screen. */
 /* WHAT THE FIVE PANELS REPLACE, ON ANY SCREEN (SNOW-1774). <html
    data-subject-nav> says the panels are in use now, on a phone with the bar
    by subject or beside the sidebar (base.html's head script). No width is
@@ -7396,9 +7388,7 @@ body.map-framing #map-legend {
     }
 
     :where([data-app-bar]) #map-saved-rail,
-    :where([data-app-bar]) #map-today-panel-toggle,
-    :root:not([data-phone-tabs]):where([data-app-bar]) #map-help-toggle,
-    :root:not([data-phone-tabs]):where([data-app-bar]) #map-legend-toggle {
+    :where([data-app-bar]) #map-today-panel-toggle {
         display: none;
     }
 

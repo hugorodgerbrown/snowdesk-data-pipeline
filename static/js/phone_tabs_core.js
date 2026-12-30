@@ -4,7 +4,7 @@
  * in use, and what their tabs mean (SNOW-1754).
  *
  * THE GATE IS ONE ATTRIBUTE, <html data-subject-nav> (SNOW-1774). The panels
- * are in use on a phone that has the bar by subject, and on the map from
+ * are in use on a phone, which has the bar by subject, and on the map from
  * 640px with the sidebar, which is the same bar stood on end. base.html's
  * head script works that out, before the first paint and whenever the width
  * crosses GATE; the stylesheets and inGate() only read it. onPhone() is for

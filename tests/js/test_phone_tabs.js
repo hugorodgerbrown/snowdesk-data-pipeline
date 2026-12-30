@@ -104,15 +104,13 @@ let region;
 /**
  * Load fresh copies of the modules.
  *
- * @param {{url?: string, inGate?: boolean, flag?: boolean, bar?: string|null, sideNav?: boolean}} [options]
+ * @param {{url?: string, inGate?: boolean, bar?: string, sideNav?: boolean}} [options]
  *   `inGate`: the screen is a phone's; `bar`: what base.html's head script set;
  *   `sideNav`: the map has its sidebar from 640px.
  */
-async function load({ url = '/map/', inGate = true, flag = true, bar = 'installed', sideNav = false } = {}) {
+async function load({ url = '/map/', inGate = true, bar = 'installed', sideNav = false } = {}) {
   window.history.replaceState(null, '', url);
-  document.documentElement.toggleAttribute('data-phone-tabs', flag);
-  document.documentElement.toggleAttribute('data-app-bar', bar !== null);
-  if (bar) document.documentElement.setAttribute('data-app-bar', bar);
+  document.documentElement.setAttribute('data-app-bar', bar);
   document.documentElement.toggleAttribute('data-side-nav', sideNav);
   placeSubjectNav(inGate);
   // The head script's own listener is the first.
@@ -619,12 +617,10 @@ describe('around the bar', () => {
     expect(said).toHaveBeenCalledTimes(2);
   });
 
-  it('is in the gate only with the flag and the screen together', async () => {
+  it('is in the gate on every phone, and nowhere wider without a sidebar', async () => {
     await load();
     expect(window.pwaPhoneTabsCore.inGate()).toBe(true);
     await load({ inGate: false });
-    expect(window.pwaPhoneTabsCore.inGate()).toBe(false);
-    await load({ flag: false });
     expect(window.pwaPhoneTabsCore.inGate()).toBe(false);
   });
 
@@ -634,9 +630,6 @@ describe('around the bar', () => {
     expect([core().inGate(), core().onPhone()]).toEqual([true, false]);
     await load({ sideNav: true });
     expect([core().inGate(), core().onPhone()]).toEqual([true, true]);
-    // The desktop flag alone gives a phone nothing.
-    await load({ flag: false, sideNav: true });
-    expect([core().inGate(), core().onPhone()]).toEqual([false, false]);
   });
 
   it('keeps a panel open from the bar to the sidebar and back (SNOW-1774)', async () => {
@@ -655,14 +648,12 @@ describe('around the bar', () => {
     expect(width.mock.calls).toEqual([[false], [true]]);
   });
 
-  it('is in the gate in a phone browser only where the page gives it a bar (SNOW-1768)', async () => {
-    await load({ bar: null });
-    expect(window.pwaPhoneTabsCore.inGate()).toBe(false);
-    expect(window.pwaPhoneTabsCore.installed()).toBe(false);
+  it('is in the gate in a phone browser as in the app, and tells the two apart (SNOW-1768)', async () => {
     await load({ bar: 'browser' });
     expect(window.pwaPhoneTabsCore.inGate()).toBe(true);
     expect(window.pwaPhoneTabsCore.installed()).toBe(false);
     await load({ bar: 'installed' });
+    expect(window.pwaPhoneTabsCore.inGate()).toBe(true);
     expect(window.pwaPhoneTabsCore.installed()).toBe(true);
   });
 });

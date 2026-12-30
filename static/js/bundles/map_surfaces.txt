@@ -321,7 +321,7 @@ trips_panel.js
 # routes.js, trips_panel.js, report.js and, since SNOW-1518,
 # map_downloads_manager.js), opened by the Saved rail's roundels (SNOW-1520)
 # and the app's Saved tab (window.pwaSavedPanel). After those five, whose
-# controllers it reads when used, and before app_tabbar.js, which calls it.
+# controllers it reads when used, and before phone_tabs.js, which calls it.
 saved_panel.js
 
 # SNOW-1520: the Saved rail folds behind one star on a viewport 600px high
@@ -330,15 +330,10 @@ saved_panel.js
 # is open. After map_overlay_exclusivity.js, which it registers with.
 saved_flyout.js
 
-# SNOW-1476: the installed phone app's tab bar. Last, because it drives the
-# panels every module above attaches (today_panel.js, saved_panel.js),
-# Saved › Downloads among them.
-app_tabbar.js
-# SNOW-1754: the phone's bar by subject, behind the phone_tabs flag. The
-# core says where the bar is drawn; map.js and map_mode.js read it too, so
-# it is here, in the bundle that runs first. phone_tabs.js drives the same
-# panels as app_tabbar.js, so it stands beside it. Each does nothing on a
-# page that carries the other's bar.
+# SNOW-1754: the bar by subject, on every page's phone and, from 640px, in
+# the map's sidebar. The core says whether the panels are in use; map.js and
+# map_mode.js read it too, so it is here, in the bundle that runs first.
+# phone_tabs.js is after every module above, whose panels it drives.
 phone_tabs_core.js
 # SNOW-1750, SNOW-1751: the Weather and Avalanche panels' bodies, for the
 # map's day, and what only Weather does. Before phone_tabs.js, which opens

@@ -159,7 +159,6 @@ from .map_shared import (
     beyond_switzerland_context,
     intro_cards,
     map_3d_view_enabled,
-    map_modes_enabled,
     offline_audit_context,
 )
 from .scan import (
@@ -1174,8 +1173,7 @@ def help_page(request: HttpRequest) -> HttpResponse:
     the two gated topics; every other section renders for everyone
     (SNOW-724; SNOW-1377 took the problem-terrain topic's flag off with
     the layer's). A reader is never shown documentation for a feature their
-    own pages do not have. ``map_modes_visible`` (SNOW-1394) is the third
-    gated topic, the Conditions switch, read from ``map_modes_enabled``.
+    own pages do not have.
     ``install_on_android`` opens the install topic's steps on Android for
     an Android User-Agent, and on iPhone & iPad for everyone else.
 
@@ -1194,8 +1192,6 @@ def help_page(request: HttpRequest) -> HttpResponse:
     context: dict[str, Any] = {
         "sync_log_visible": waffle.flag_is_active(request, "sync_log"),
         "what3words_visible": waffle.flag_is_active(request, "what3words"),
-        # SNOW-1394: the map-modes topic, with the toggle it describes.
-        "map_modes_visible": map_modes_enabled(request),
         # The install topic opens on the reader's own platform.
         "install_on_android": "Android" in request.headers.get("User-Agent", ""),
     }

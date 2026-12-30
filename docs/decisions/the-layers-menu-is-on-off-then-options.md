@@ -7,7 +7,7 @@ last-reviewed: 2026-12-30
 
 # The layers menu is on/off first, options one level down
 
-> Amended by [one-navigation-laid-out-by-css](one-navigation-laid-out-by-css.md) (SNOW-1774, `desktop_tabs`): beside the sidebar Layers keeps only what no panel owns, as on a phone, and opens in a panel's place when that panel's Display settings opened it.
+> Amended by [one-navigation-laid-out-by-css](one-navigation-laid-out-by-css.md) (SNOW-1774): beside the sidebar Layers keeps only what no panel owns, as on a phone, and opens in a panel's place when that panel's Display settings opened it.
 
 **Decision.** The map's layers menu (`#basemap-menu`, SNOW-1266) has two
 levels. Level one has one row per layer, in two groups:
@@ -183,7 +183,7 @@ terrain-first mockups, Hugo, 29 Nov 2026):
 
 Off the flag the menu is unchanged.
 
-On a phone in the bar by subject (`phone_tabs`, SNOW-1754) the group is
+On a phone in the bar by subject (SNOW-1754) the group is
 hidden, because Avalanche and Weather hold its layers. The rows stay in the
 page: the panels' switches press them, and `window.pwaLayersMenu.openAt()`
 opens the menu at one layer's options, with its back arrow leading to the

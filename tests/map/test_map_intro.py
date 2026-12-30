@@ -199,10 +199,10 @@ class TestShowMe:
         card = _card(_intro(_map_html()), "bulletins")
         assert 'data-intro-show-me="region"' in card
 
-    def test_routes_has_no_show_me_without_an_example(self) -> None:
-        """No example route set, no link."""
+    def test_routes_links_to_no_example_until_one_is_set(self) -> None:
+        """No example route set, no link: the panel's Show me alone."""
         card = _card(_intro(_map_html()), "routes")
-        assert "data-intro-show-me" not in card
+        assert re.findall(r'data-intro-show-me="(\w+)"', card) == ["routes"]
 
     def test_routes_links_to_the_example_once_set(self) -> None:
         """While an example route is set, Routes' Show me links to it."""
@@ -221,15 +221,12 @@ class TestShowMe:
         """SNOW-1756: each side of the bar's gate has its own Show me."""
         if has_example:
             RouteShareFactory.create(example=True)
-        with override_flag("phone_tabs", active=True):
-            card = _card(_intro(_map_html()), "routes")
+        card = _card(_intro(_map_html()), "routes")
         shown = re.findall(
             r'data-intro-show-me="(\w+)"\s+data-phone-gate="(\w+)"', card
         )
         assert ("routes", "in") in shown
         assert (("example", "out") in shown) is has_example
-        without = _card(_intro(_map_html()), "routes")
-        assert 'data-intro-show-me="routes"' not in without
 
     @pytest.mark.parametrize(
         "key", ["weather-map", "terrain", "alerts", "offline", "ai"]

@@ -46,10 +46,6 @@ Context:
   example_route_url   — app mode: the example route's URL, for the Routes
                         card's Show me.
   mode                — optional: "page" for the phone homepage.
-  subject_tabs_enabled  — app mode: the page carries the phone's bar by subject,
-                        where the Routes card's Show me opens the Routes
-                        panel and not the example (``data-phone-gate``,
-                        map.css; SNOW-1756).
   static              — optional: render it shown and in the page's flow,
                         for the component library.
 {% endcomment %}
@@ -187,8 +183,8 @@ Context:
                                 {% trans "Show me" %}
                             </button>
                         {% endif %}
-                        {# SNOW-1756: with the bar by subject, the Routes panel. #}
-                        {% if mode != "page" and card.key == "routes" and subject_tabs_enabled %}
+                        {# SNOW-1756: beside the five panels, the Routes panel. #}
+                        {% if mode != "page" and card.key == "routes" %}
                             <button
                                 type="button"
                                 class="map-intro-show-me text-sm font-medium text-text-1"

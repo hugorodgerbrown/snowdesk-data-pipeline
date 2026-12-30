@@ -301,8 +301,7 @@
 
   /**
    * Whether a control can take focus: on the page, not `hidden` and not
-   * `display: none` (the installed phone app hides the (i) and "?"
-   * roundels with the latter).
+   * `display: none`.
    *
    * @param {Element|null} el
    * @returns {el is HTMLElement}
@@ -314,8 +313,7 @@
 
   /**
    * Close the card from its own × and hand focus back to what opened it:
-   * the (i) roundel, or where the installed app hides that, the "?" roundel
-   * or the tab bar's Help tab, whose menu's Map key item opened it.
+   * the (i) roundel, or the "?" roundel where that is not drawn.
    *
    * @returns {void}
    */
@@ -324,7 +322,6 @@
     const back = [
       toggle,
       document.getElementById('map-help-toggle'),
-      document.querySelector('[data-app-tab="help"]'),
     ].find(focusable);
     if (back) back.focus();
   }
@@ -386,8 +383,7 @@
     }
   });
 
-  // The installed phone app hides the (i) roundel; its Help tab's menu opens
-  // the card instead (the "Map key" item, static/js/map_help_menu.js).
+  // The "?" menu's "Map key" item opens the card too (map_help_menu.js).
   window.pwaMapLegend = Object.freeze({
     open() {
       if (isExpanded()) return;

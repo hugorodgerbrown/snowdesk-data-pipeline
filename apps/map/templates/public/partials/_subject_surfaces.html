@@ -1,14 +1,13 @@
 {% load i18n %}
 {% comment %}
-public/partials/_subject_surfaces.html — the phone's five subject panels:
+public/partials/_subject_surfaces.html — the five subject panels:
 Avalanche, Weather, Terrain, Routes and Saved (SNOW-1754). Saved is a switch
 for the places on the map, then five rows (SNOW-1752), each opening one of the
 Saved sheets every screen has.
 
-Rendered by map.html while the phone_tabs flag is on. The bar's tabs open
-them (static/js/phone_tabs.js), and the bar is drawn only on a phone, in the
-installed app and, with phone_tabs_browser, in a browser (SNOW-1768), so
-nothing opens them anywhere else.
+Rendered by map.html for every reader. The tabs open them
+(static/js/phone_tabs.js): the bar at a phone's foot and, from 640px, the
+sidebar (SNOW-1774).
 
 Each is a card on Saved's contract (includes/_overlay_sheet.html): peek,
 half and full, opening at half. Its body is a <template>, cloned in as it

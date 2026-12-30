@@ -5,7 +5,7 @@ Read docs/client-side-tests.md before adding anything here: the suite
 is capped, and bin/e2e-lint enforces the cap.
 
 Here for what jsdom cannot answer (SNOW-1597): that MapLibre's real canvas
-grows into the room the hidden controls and footer leave, that a real turn
+grows into the room the hidden controls and tabs leave, that a real turn
 of the map draws the header's compass and its press brings the map back to
 north, that the choice survives a reload before the first paint, and
 (SNOW-1605) that the corner credits show on entry and at the reload, and
@@ -39,7 +39,7 @@ def test_full_map_on_a_phone_signed_out(live_server: LiveServer, page: Page) -> 
         "#map-utility-cluster",
         "#map-controls-br",
         "#map-legend",
-        "body > footer",
+        "#phone-tabbar",
     )
     for hidden in (*controls, "#nav-sign-in"):
         expect(page.locator(hidden)).to_be_hidden()
@@ -97,7 +97,7 @@ def test_full_map_on_a_desktop_keeps_the_avatar(
     page.goto(f"{favourites_page.live_server_url}/map/")
     page.wait_for_function("() => window.pwaMapFullMap")
     page.locator("#map-full-toggle").click()
-    expect(page.locator("#map-saved-rail")).to_be_hidden()
+    expect(page.locator("#phone-tabbar")).to_be_hidden()
     expect(page.locator("#map-full-locate")).to_be_visible()
     expect(page.locator("#subscriber-menu-toggle")).to_be_visible()
     expect(page.locator("#network-indicator-toggle")).to_be_visible()

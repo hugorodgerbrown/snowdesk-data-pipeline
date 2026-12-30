@@ -9,21 +9,20 @@ legend and the sheet carry the key and a link here. SNOW-1109 made the menu
 row a checkbox with an adjust button beside it, and renamed the modes "One
 tint" and "By slope".
 {% endcomment %}
-{% load app_tabbar i18n %}
+{% load i18n %}
 <div class="text-sm leading-prose text-text-2">
     <p class="mb-3 last:mb-0" data-testid="help-terrain-filter-what">
         {% blocktrans trimmed %}
             The terrain filter highlights ground by the three things a bulletin uses to say where the danger is: the
             aspect a slope faces, how steep it is, and how high it is. Choose any of the eight aspects, a slope range
             from 30 degrees upward, and if you like a band of elevation, and the map tints the ground that matches in
-            blue. Ground that does not match is left as it is. The layers menu&rsquo;s &ldquo;Steep terrain&rdquo; row
-            has a switch that turns it on and off; tapping its name opens the settings as a panel, and turns the filter
-            on if it is off. While it is on, that row and the map&rsquo;s legend say what it is set to.
+            blue. Ground that does not match is left as it is. While it is on, the map&rsquo;s legend says what it is
+            set to.
         {% endblocktrans %}
     </p>
     {# SNOW-1073: the sheet's second mode is the map's slope layer. #}
-    {% trans "Switch on Steep terrain in the Terrain tab. Display settings, in the same tab, sets the slope angle, aspect, elevation and colour." as on_a_phone %}
-    {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-terrain-filter-phone" %}
+    {% trans "Switch on Steep terrain in the Terrain tab. Display settings, in the same tab, sets the slope angle, aspect, elevation and colour." as direction %}
+    {% include "public/help/_direction.html" with text=direction testid="help-terrain-filter-direction" %}
     <p class="mb-3 last:mb-0" data-testid="help-terrain-filter-modes">
         {% blocktrans trimmed %}
             The panel has two ways to colour what matches. &ldquo;One tint&rdquo; tints it blue; &ldquo;By slope&rdquo;
@@ -34,8 +33,8 @@ tint" and "By slope".
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-terrain-filter-zoom">
         {% blocktrans trimmed %}
-            The filter shows from zoom level 11, roughly two valleys across the screen; zoom out further and its row in
-            the layers menu asks you to zoom in.
+            The filter shows from zoom level 11, roughly two valleys across the screen; zoom out further and its switch
+            asks you to zoom in.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-terrain-filter-hatched">
@@ -45,20 +44,17 @@ tint" and "By slope".
             ground, such as a lake, faces no direction and never matches.
         {% endblocktrans %}
     </p>
-    {# SNOW-1749: in the Terrain panel, so for a reader who has it on any screen. #}
-    {% panels_on as panel_screens %}
-    {% if panel_screens %}
-        <p class="mb-3 last:mb-0" id="help-terrain-filter-sync" data-testid="help-terrain-filter-sync">
-            {% blocktrans trimmed %}
-                <strong>Sync with bulletin</strong>, in the Terrain tab, lets the bulletin set the aspects and heights
-                for you. Each region then follows its own bulletin for the day on the map, on ground of 30 degrees and
-                over, and your own settings come back when you switch it off. Steep ground is hatched where there is no
-                bulletin that day, or where the bulletin describes it in words the map cannot place. Clear ground is
-                ground the bulletin does not name, which does not make it safe. Problem terrain, in the Avalanche tab,
-                is a layer of its own: it marks the slopes the day's bulletin points to, over the danger colour.
-            {% endblocktrans %}
-        </p>
-    {% endif %}
+    {# SNOW-1749: in the Terrain panel. #}
+    <p class="mb-3 last:mb-0" id="help-terrain-filter-sync" data-testid="help-terrain-filter-sync">
+        {% blocktrans trimmed %}
+            <strong>Sync with bulletin</strong>, in the Terrain tab, lets the bulletin set the aspects and heights for
+            you. Each region then follows its own bulletin for the day on the map, on ground of 30 degrees and over, and
+            your own settings come back when you switch it off. Steep ground is hatched where there is no bulletin that
+            day, or where the bulletin describes it in words the map cannot place. Clear ground is ground the bulletin
+            does not name, which does not make it safe. Problem terrain, in the Avalanche tab, is a layer of its own: it
+            marks the slopes the day's bulletin points to, over the danger colour.
+        {% endblocktrans %}
+    </p>
     <h3 class="text-summary font-semibold text-text-1 mt-4 mb-2">{% trans "What it cannot tell you" %}</h3>
     <p class="mb-3 last:mb-0" data-testid="help-terrain-filter-terrain-only">
         {% blocktrans trimmed %}

@@ -4,30 +4,25 @@ apps/public/templates/public/help/_topic_favourites.html — "Places" panel body
 Content partial for the help page (SNOW-456); included via the
 body_template parameter of includes/_collapsible_panel.html.
 
-Rewritten to describe the panel the star roundel opens (SNOW-658) rather
-than the pin-placement flow it used to start directly. SNOW-904 took the
-panel's "Display on the map" switch away; the two-capsule control column
-gave it back as "Show on the map", bound to the layers menu's Favourites
-row, so either control draws them. SNOW-1366 added the Today paragraph.
-SNOW-1481: the star opens Saved on Places, with + to add a pin, rather than
-a panel of pins alone.
+SNOW-1481: the list is Saved's, with + to add a pin. SNOW-1752: Saved opens
+on its switch and five rows, on every screen since SNOW-1778.
 {% endcomment %}
-{% load app_tabbar i18n %}
-{% panels_on as panel_screens %}
+{% load i18n %}
 <div class="text-sm leading-prose text-text-2">
     <p class="mb-3 last:mb-0">
         {% blocktrans trimmed %}
             Places let you pin specific spots &mdash; a trailhead, a car park, a favourite line &mdash; directly on the
-            map. Tap Places, the pin at the top of the roundels on the left of the map: it opens Saved on Places. Tap +
-            to add a pin, then tap Place pin to drop it in the middle of the map. Move the map under the pin to set it
-            exactly, with one hand, then tap Save pin to name it; the map still moves under the pin while you do.
+            map. Tap Places in the Saved tab, then + to add a pin, then tap Place pin to drop it in the middle of the
+            map. Move the map under the pin to set it exactly, with one hand, then tap Save pin to name it; the map
+            still moves under the pin while you do.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-favourites-panel">
         {% blocktrans trimmed %}
             Places lists the regions and resorts you follow, with the pins you dropped in each. Saved also holds your
-            routes, trips, observations and the areas downloaded to this device, one tab each. The "Show on the map"
-            switch at the foot draws or hides your saved resorts and pins, as the Places row in the layers menu does.
+            routes, trips, observations and the areas downloaded to this device, one row each. "Show places on map", at
+            the top of the tab, draws or hides your saved resorts and pins. The "Show on the map" switch at the foot of
+            the list is the same setting.
         {% endblocktrans %}
     </p>
     {# SNOW-1760 #}
@@ -38,28 +33,17 @@ a panel of pins alone.
             every device you use shows them, and lets you turn on alerts.
         {% endblocktrans %}
     </p>
-    {# SNOW-1752: the phone app's Saved tab, behind phone_tabs. #}
-    {% trans "The Saved tab opens on a switch, which shows or hides your places on the map, and five rows: Places, Routes, Trips, Observations and Downloads. Tap one to open its list, where + adds to it. The button at the top of a list goes back to the five rows, or to the panel you came from." as on_a_phone %}
-    {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-saved-tab" %}
+    {# SNOW-1752 #}
+    {% trans "The Saved tab opens on a switch, which shows or hides your places on the map, and five rows: Places, Routes, Trips, Observations and Downloads. Tap one to open its list, where + adds to it. The button at the top of a list goes back to the five rows, or to the panel you came from." as direction %}
+    {% include "public/help/_direction.html" with text=direction testid="help-saved-tab" %}
     <p class="mb-3 last:mb-0" data-testid="help-favourites-resorts">
         {% blocktrans trimmed %}
             To pin a resort, open it and press the star in its header. A pinned resort turns blue on the map, and search
             lists it under "Pinned resorts" before you type anything, beside the regions you have pinned.
         {% endblocktrans %}
     </p>
-    {% trans "The Avalanche tab lists each region you follow, or that a resort you follow is in, with the danger on the map’s day. The Weather tab lists your places with their forecast. A red dot on Avalanche means a new alert." as on_a_phone %}
-    {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-favourites-today-phone" %}
-    {% if panel_screens != "all" %}
-        <p class="mb-3 last:mb-0" data-testid="help-favourites-today">
-            {% include "public/help/_on_a_phone.html" with other=True %}
-            {% blocktrans trimmed %}
-                The sun next to "Today" above the map opens Today: each region you have pinned, and each region a pinned
-                resort is in, with today's avalanche danger and how it moved since yesterday, and your resorts listed
-                under their region with today's weather. Tap a row to open that place. A red dot on the sun means a new
-                alert.
-            {% endblocktrans %}
-        </p>
-    {% endif %}
+    {% trans "The Avalanche tab lists each region you follow, or that a resort you follow is in, with the danger on the map’s day. The Weather tab lists your places with their forecast. A red dot on Avalanche means a new alert." as direction %}
+    {% include "public/help/_direction.html" with text=direction testid="help-favourites-today-direction" %}
     <p class="mb-3 last:mb-0" data-testid="help-favourites-private">
         {% blocktrans trimmed %}
             Places are private: they are yours alone and are never shown to other users. A pin dropped with no

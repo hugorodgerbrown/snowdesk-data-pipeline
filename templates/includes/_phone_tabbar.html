@@ -2,15 +2,13 @@
 templates/includes/_phone_tabbar.html — the phone's bottom bar, by subject
 (SNOW-1754).
 
-Avalanche, Weather, Terrain, Routes, Saved. Rendered by public/base.html in
-place of includes/_app_tabbar.html while the phone_tabs flag is on, and
-drawn where that one is: the installed app on a phone, by the same block in
-src/css/main.css, and a phone browser too with phone_tabs_browser (SNOW-1768;
-docs/decisions/phones-get-one-bar-by-subject.md).
+Avalanche, Weather, Terrain, Routes, Saved. Rendered in the header by
+includes/nav.html on every page, for every reader, and fixed to the foot of a
+phone's screen by src/css/main.css, in the installed app and in a browser
+(docs/decisions/phones-get-one-bar-by-subject.md).
 
-FROM 640px, ON THE MAP, it is the sidebar's list (SNOW-1774, behind the
-desktop_tabs flag): the same element, stood on end by src/css/main.css in
-the header that carries it (includes/nav.html).
+FROM 640px, ON THE MAP, it is the sidebar's list (SNOW-1774): the same
+element, stood on end by src/css/main.css in the header that carries it.
 
 There is no Map tab. The map never leaves, and a tab opens a panel over it.
 
@@ -30,16 +28,15 @@ panel open. `?panel=routes` was already taken: it means Saved, Routes. No
 tab is lit there, since the page is none of them, and no blue is shown,
 since there is no map for a layer to be on.
 
-`data-app-tabbar` and `data-app-tab` are the first bar's own marks, kept so
-that everything which steps round "the app's bar" (map_sheet.js's tap
-outside, full map in map.css, help mode) steps round this one too.
+`data-app-tabbar` and `data-app-tab` are what everything that steps round the
+bar reads: map_sheet.js's tap outside, full map in map.css, help mode.
 
 Parameters (passed via {% include … with … %}):
   preview (bool, optional) — draw the bar whatever the display mode, for
             the component library.
 {% endcomment %}
 {% load i18n app_tabbar %}
-{% app_tabbar_state as tabbar %}
+{% map_page as on_map %}
 {% trans "Avalanche" as tab_avalanche %}
 {% trans "Weather" as tab_weather %}
 {% trans "Terrain" as tab_terrain %}
@@ -52,12 +49,12 @@ Parameters (passed via {% include … with … %}):
     aria-label='{% trans "App" %}'
     data-app-tabbar
     data-phone-tabbar
-    {% if tabbar.on_map %}data-phone-tabbar-on-map{% endif %}
+    {% if on_map %}data-phone-tabbar-on-map{% endif %}
     data-testid="phone-tabbar"
 >
-    {% include "includes/_phone_tab.html" with tab="avalanche" label=tab_avalanche icon="danger" on_map=tabbar.on_map only %}
-    {% include "includes/_phone_tab.html" with tab="weather" label=tab_weather icon="cloud" on_map=tabbar.on_map only %}
-    {% include "includes/_phone_tab.html" with tab="terrain" label=tab_terrain icon="slope" on_map=tabbar.on_map only %}
-    {% include "includes/_phone_tab.html" with tab="routes" label=tab_routes icon="route" on_map=tabbar.on_map only %}
-    {% include "includes/_phone_tab.html" with tab="saved" label=tab_saved icon="favourite" on_map=tabbar.on_map only %}
+    {% include "includes/_phone_tab.html" with tab="avalanche" label=tab_avalanche icon="danger" on_map=on_map only %}
+    {% include "includes/_phone_tab.html" with tab="weather" label=tab_weather icon="cloud" on_map=on_map only %}
+    {% include "includes/_phone_tab.html" with tab="terrain" label=tab_terrain icon="slope" on_map=on_map only %}
+    {% include "includes/_phone_tab.html" with tab="routes" label=tab_routes icon="route" on_map=on_map only %}
+    {% include "includes/_phone_tab.html" with tab="saved" label=tab_saved icon="favourite" on_map=on_map only %}
 </div>

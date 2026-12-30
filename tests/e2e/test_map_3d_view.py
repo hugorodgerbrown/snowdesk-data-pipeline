@@ -43,10 +43,10 @@ def test_tilt_the_terrain_map_into_3d(map_3d_page: Map3dPage) -> None:
         assert page.evaluate("MAP.getStyle().name") == "e2e-swisstopo-winter"
         page.evaluate("MAP.rotateTo(40, { duration: 0 })")
         expect(page.locator("#map-compass")).to_be_visible()
-        page.click("#map-today-panel-toggle")
-        expect(page.locator("#today-sheet")).to_be_visible()
+        page.click("#phone-tab-weather")
+        expect(page.locator("#subject-weather-sheet")).to_be_visible()
         page.wait_for_timeout(500)
-        expect(page.locator("#today-sheet")).to_be_visible()
+        expect(page.locator("#subject-weather-sheet")).to_be_visible()
         page.click('#map-view-toggle [data-view-face="flat"]')
         # getStyle() is undefined while the new style loads, so guard it.
         page.wait_for_function(

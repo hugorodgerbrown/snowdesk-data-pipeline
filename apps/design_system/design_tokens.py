@@ -42,7 +42,6 @@ from django.conf import settings
 from apps.design_system._component_fixtures import (
     ACCOUNT_MENU_ITEMS_VARIANTS,
     ANOTHER_DAY_STRIP_VARIANTS,
-    APP_TABBAR_VARIANTS,
     ASPECT_ELEVATION_VARIANTS,
     ASPECT_WHEEL_VARIANTS,
     ASSISTANT_EXCHANGE_VARIANTS,
@@ -2311,33 +2310,15 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         panel_layout="stack",
     ),
     FoundationCategory(
-        slug="app-tabbar",
-        label="App tab bar",
-        description=(
-            "The installed phone app's bottom tab bar (SNOW-1476): Map, "
-            "Today, Saved, Help. Today links to the Today page and carries "
-            "the alert dot. Drawn only in standalone display mode under "
-            "640px, where it replaces the footer; the avatar menu stays in "
-            "the header. On the "
-            "map Map, Saved and Help are buttons that open tab panels over "
-            "it; elsewhere they link to /map/?panel=…. Previewed here "
-            "outside that mode."
-        ),
-        kind="components",
-        partial="includes/_app_tabbar.html",
-        variants=APP_TABBAR_VARIANTS,
-        panel_layout="stack",
-    ),
-    FoundationCategory(
         slug="phone-tabbar",
         label="Phone tab bar",
         description=(
-            "The phone's bottom bar by subject (SNOW-1754), behind the "
-            "phone_tabs flag: Avalanche, Weather, Terrain, Routes, Saved. It "
-            "takes the App tab bar's place and is drawn where that is. On the "
+            "The phone's bottom bar by subject (SNOW-1754): Avalanche, "
+            "Weather, Terrain, Routes, Saved, in the installed app and in a "
+            "browser, on every page. On the "
             "map the tabs are buttons that open panels over it; elsewhere "
             "they link to /map/?tab=…. From 640px on the map it is the "
-            "sidebar's list (SNOW-1774, desktop_tabs): the same element, laid "
+            "sidebar's list (SNOW-1774): the same element, laid "
             "out by <html data-side-nav>, so the map is where to see it."
         ),
         kind="components",

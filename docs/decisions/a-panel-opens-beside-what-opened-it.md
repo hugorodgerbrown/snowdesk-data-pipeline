@@ -7,7 +7,7 @@ last-reviewed: 2026-12-30
 
 # A panel opens beside what opened it
 
-> Amended by [one-navigation-laid-out-by-css](one-navigation-laid-out-by-css.md) (SNOW-1774, `desktop_tabs`): beside the sidebar there is no Saved rail, so panels, Saved and object sheets share one left edge under the date and search, and a panel's Display settings opens there too.
+> Amended by [one-navigation-laid-out-by-css](one-navigation-laid-out-by-css.md) (SNOW-1774): beside the sidebar there is no Saved rail, so panels, Saved and object sheets share one left edge under the date and search, and a panel's Display settings opens there too.
 
 **Decision.** On a desktop (640px and up) a map panel opens on the side of
 the thing that opened it.

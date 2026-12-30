@@ -53,39 +53,28 @@ extra_js        : scripts loaded at end of <body>. Used by
 {% endcomment %}
 {% load app_tabbar device_routes_tags device_saves_tags i18n og_tags pwa_splash static %}
 <!DOCTYPE html>
-{# SNOW-1754: which bar a phone gets, for the stylesheets and             #}
-{# phone_tabs_core.js as well as the include below. "browser" is the bar  #}
-{# by subject in a phone browser too (SNOW-1768).                         #}
-{% phone_tabs_on as phone_tabs %}
-{% phone_tabs_browser_on as phone_tabs_browser %}
-{# SNOW-1774: the map's sidebar on a wide screen, folded or not by        #}
+{# SNOW-1774: the map has a sidebar on a wide screen, folded or not by    #}
 {# map.html's head script.                                                #}
-{% desktop_tabs_on as desktop_tabs %}
+{% map_page as on_map %}
 <html
     lang="{{ LANGUAGE_CODE }}"
-    {% if phone_tabs_browser %}data-phone-tabs="browser"{% elif phone_tabs %}data-phone-tabs{% endif %}
-    {% if desktop_tabs %}data-side-nav="names"{% endif %}
+    {% if on_map %}data-side-nav="names"{% endif %}
 >
     <head>
         <meta charset="UTF-8">
-        {# SNOW-1768: whether this reader gets a bar on a phone, before the    #}
-        {# first paint. display-mode is a media feature and a flag is not, so  #}
-        {# no one query can ask for either; the stylesheets and                #}
-        {# phone_tabs_core.js read this attribute with the width.              #}
+        {# SNOW-1768: whether this is the installed app or a browser, before    #}
+        {# the first paint, for the stylesheets and phone_tabs_core.js.        #}
         {#                                                                     #}
         {# SNOW-1774: data-subject-nav says the five subject panels are in use #}
-        {# NOW: a phone with its bar, or a wide screen with the sidebar. Set   #}
-        {# here alone, on load and as the width crosses 640px. What the panels #}
-        {# replace is keyed on it, with no width of its own.                   #}
+        {# NOW: on a phone, which has the bar, or beside the map's sidebar.    #}
+        {# Set here alone, on load and as the width crosses 640px. What the    #}
+        {# panels replace is keyed on it, with no width of its own.            #}
         <script nonce="{{ request.csp_nonce }}">
             (function(root) {
-                if (window.matchMedia("(display-mode: standalone)").matches) root.dataset.appBar = "installed";
-                else if (root.dataset.phoneTabs === "browser") root.dataset.appBar = "browser";
+                root.dataset.appBar = window.matchMedia("(display-mode: standalone)").matches ? "installed" : "browser";
                 var narrow = window.matchMedia("(max-width: 639.98px)");
                 function place() {
-                    root.toggleAttribute("data-subject-nav", narrow.matches
-                        ? "phoneTabs" in root.dataset && "appBar" in root.dataset
-                        : "sideNav" in root.dataset);
+                    root.toggleAttribute("data-subject-nav", narrow.matches || "sideNav" in root.dataset);
                 }
                 place();
                 narrow.addEventListener("change", place);
@@ -295,13 +284,6 @@ extra_js        : scripts loaded at end of <body>. Used by
             {# scripts load with the other PWA scripts below.                 #}
             {% include "includes/_debug_log_panel.html" %}
         {% endif %}
-        {# SNOW-1476: the installed phone app's tab bar. Outside the       #}
-        {# site_footer block so a page that moves its footer keeps the bar; #}
-        {# drawn only in that app (the standalone block in main.css). The   #}
-        {# bar by subject takes its place, and is in includes/nav.html.     #}
-        {% if not phone_tabs %}
-            {% include "includes/_app_tabbar.html" %}
-        {% endif %}
         {# SNOW-79 follow-up: SW-update banner. Hidden by default; revealed by   #}
         {# sw_register.js when a new service worker has installed and the page  #}
         {# is still controlled by the old one, and by pwa_version_check.js on   #}
@@ -370,10 +352,9 @@ extra_js        : scripts loaded at end of <body>. Used by
         {# below use optional chaining (window.pwaTelemetry?.emit) so    #}
         {# the load order is defensive rather than strict.                #}
         <script src="{% static 'js/telemetry.js' %}" defer></script>
-        {# SNOW-1758: counts taps on the app's tab bar, included above, as #}
+        {# SNOW-1758: counts taps on the bar by subject (includes/nav.html), as #}
         {# `map.tab.tapped`. On the map it is in the map_surfaces bundle.  #}
-        {% app_tabbar_state as tabbar %}
-        {% if not tabbar.on_map %}<script src="{% static 'js/app_tab_taps.js' %}" defer></script>{% endif %}
+        {% if not on_map %}<script src="{% static 'js/app_tab_taps.js' %}" defer></script>{% endif %}
         {# SNOW-1760: a guest's saves, on their device: the addresses and   #}
         {# words, the rules, then window.pwaSavedPlaces, which every save   #}
         {# control goes through. After db.js. Signed in, it moves what is   #}
@@ -385,7 +366,7 @@ extra_js        : scripts loaded at end of <body>. Used by
         {# forget_account.js is window.pwaForgetAccount, which              #}
         {# mutation_queue.js calls when the account has changed: before it. #}
         {# On the map they are all in the map_surfaces bundle.              #}
-        {% if not tabbar.on_map %}
+        {% if not on_map %}
             <script src="{% static 'js/device_store.js' %}" defer></script>
             <script src="{% static 'js/device_saves_core.js' %}" defer></script>
             <script src="{% static 'js/device_saves.js' %}" defer></script>

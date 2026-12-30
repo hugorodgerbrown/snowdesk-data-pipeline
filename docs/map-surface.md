@@ -138,15 +138,17 @@ opens, closes and coexists (AGENTS.md, design-system rule 6).
 | **Form panel** | field report, New pin, terrain filter | a call to action | docked panel, no detents, no drag-to-close; in a Saved sheet the card as tall as the form | its own buttons, its × |
 | **Flyout / card** | layers menu, zoom flyout, calendar, legend card, help coachmark, slopes notice (SNOW-1378, shown by the map once per device at z11 over the bulletin's slopes; closes on a map tap too) | its toggle | anchored card | a click away, another overlay |
 
-In the installed app on a phone Saved and the Today card (SNOW-1507,
-[`today-is-one-body-in-two-shells`](decisions/today-is-one-body-in-two-shells.md))
-are **tab panels** instead (SNOW-1476): the bottom tab bar opens them,
-`static/js/app_tabbar.js` lights the tab whose panel is open, and the
-control column is hidden
-([`the-installed-phone-app-has-a-tab-bar`](decisions/the-installed-phone-app-has-a-tab-bar.md)).
-Saved, Today and the "?" menu are the same inset card there as in a phone
-browser, above the bar; Today stands from under the date row (SNOW-1486,
+The five **subject panels** (Avalanche, Weather, Terrain, Routes, Saved) are
+opened by their tabs, not by a roundel: the bar at the foot of a phone, the
+sidebar from 640px. `static/js/phone_tabs.js` opens them and lights the tab
+([`phones-get-one-bar-by-subject`](decisions/phones-get-one-bar-by-subject.md),
+[`one-navigation-laid-out-by-css`](decisions/one-navigation-laid-out-by-css.md)).
+On a phone they are the same inset card as Saved's lists and the "?" menu,
+above the bar (SNOW-1486,
 [`one-sheet-design-on-a-phone`](decisions/one-sheet-design-on-a-phone.md)).
+The Saved rail below, the Today roundel and the Conditions switch are hidden
+wherever the tabs are, which since SNOW-1778 is every screen; SNOW-1779
+removes them.
 
 Help mode (SNOW-1119, the "?" roundel) is none of these: it is a layer
 over the whole map that names the controls and keys whichever object sheet

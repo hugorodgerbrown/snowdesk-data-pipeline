@@ -3026,18 +3026,16 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
 }
 
 /* ———————————————————————————————————————————
-   THE INSTALLED PHONE APP'S TAB BAR (SNOW-1476)
-   includes/_app_tabbar.html renders on every page; it is drawn only below
-   the `sm` breakpoint where <html data-app-bar> says who gets a bar: the
-   installed app, and a phone browser for the bar by subject (SNOW-1768;
-   base.html's head script sets it). There it takes over from the footer. The
-   header's avatar menu (or Sign in) stays, as on every screen. `:where()`
-   keeps the attribute out of the specificity. Nothing here applies to any
-   other browser, a tablet or a desktop: every rule that
-   shows the bar or hides what it replaces sits inside the one block
-   below, which tests/public/test_app_tabbar.py holds to. The map page's
-   half — its controls and sheets — is in static/css/map.css.
-   docs/decisions/the-installed-phone-app-has-a-tab-bar.md
+   THE BAR BY SUBJECT, ON A PHONE (SNOW-1754)
+   includes/_phone_tabbar.html is in every page's header; here it is fixed to
+   a phone's foot, in the installed app and in a browser. <html data-app-bar>
+   says which of the two this is (base.html's head script). `:where()` keeps
+   the attribute out of the specificity. Every rule that draws the bar, or
+   hides what it replaces, sits inside the one block below, which
+   tests/public/test_app_tabbar.py holds to; from 640px the map stands it on
+   end as the sidebar, further down. The map page's half, its controls and
+   sheets, is in static/css/map.css.
+   docs/decisions/phones-get-one-bar-by-subject.md
    ——————————————————————————————————————————— */
 
 .app-tabbar {
@@ -3073,25 +3071,7 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
   -webkit-tap-highlight-color: transparent;
 }
 
-.app-tab[aria-current="page"] {
-  color: var(--color-text-1);
-}
-
-/* The lit tab's mark: a short bar on the top edge, over its glyph. */
-.app-tab[aria-current="page"]::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 50%;
-  width: 32px;
-  height: 3px;
-  margin-left: -16px;
-  border-radius: 0 0 3px 3px;
-  background: var(--color-text-1);
-}
-
-/* The bar by subject (SNOW-1754, includes/_phone_tabbar.html). Its two
-   marks are independent: the short black bar and full-strength name while
+/* A tab's two marks are independent: the short black bar and full-strength name while
    the tab's panel is open, blue strokes while a switch in the panel is on. */
 .app-tab[aria-expanded="true"] {
   color: var(--color-text-1);
@@ -3119,8 +3099,8 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
   border-radius: var(--radius-sm);
 }
 
-/* The alert dot on the Today tab (Saved's while Today was out of the bar,
-   SNOW-1479), mirrored from the sun roundel's (static/js/app_tabbar.js). */
+/* The alert dot on the Avalanche tab, mirrored from the sun roundel's
+   (static/js/phone_tabs.js). */
 .app-tab-dot {
   position: absolute;
   top: 8px;
@@ -3179,21 +3159,13 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
     z-index: 9;
   }
 
-  /* The map carries the bar by subject for its sidebar alone where only that
-     flag is on; the installed app's first bar is the phone's then. */
-  :root:not([data-phone-tabs]) [data-phone-tabbar] {
-    display: none !important;
-  }
-
   :where([data-app-bar]) body {
     padding-bottom: var(--app-tabbar-h);
   }
 
-  /* The first bar replaces the footer everywhere. The bar by subject has no
-     Help tab, so off the map the footer keeps its Help and legal links
-     (SNOW-1754); on the map, and under the phone homepage's intro, there is
+  /* The bar has no Help tab, so off the map the footer keeps its Help and
+     legal links; on the map, and under the phone homepage's intro, there is
      no room under the page for one. */
-  :root:not([data-phone-tabs]):where([data-app-bar]) body > footer[data-testid="site-footer"],
   :where([data-app-bar]) body.map-fullscreen > footer[data-testid="site-footer"],
   :where([data-app-bar]) body.home-intro-page > footer[data-testid="site-footer"] {
     display: none;
@@ -3212,8 +3184,8 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
   /* The reverse of `.app-only` (SNOW-1479): what the app does without. A
      Saved tab's title, context line, section label, × and foot add button,
      which its tabs and + roundel replace, and two rows of the avatar menu:
-     Trips, which is a Saved tab there, and Today, which has the first bar's
-     Today tab, or the second's Avalanche (SNOW-1751). */
+     Trips, which is a Saved row there, and Today, which is the Avalanche tab
+     (SNOW-1751). */
   :where([data-app-bar]) .app-hidden {
     display: none !important;
   }

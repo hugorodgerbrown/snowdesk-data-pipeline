@@ -427,6 +427,9 @@ comes back to today.
 
 ### Scenario MS8: The tour reads the map in eleven steps, in screen order
 
+> No reader reaches this since SNOW-1778: the walkthrough (P14i, P14k) and
+> each panel's "?" took its place. It goes with its code in SNOW-1779.
+
 **Goal**: Verify the tour explains the map and not only its buttons: eleven
 steps in four chapters (Read the map, Find, Move, Help), the second of
 which shows a real region, each ringed to its target's shape, following
@@ -452,6 +455,9 @@ SNOW-1525; screen order and fitted rings on 18 Nov 2026).
 | 11 | In the installed app on a phone, run the tour to the end | "Saved" rings the Saved tab and "Help is always here" the Help tab; no step is skipped and none rings an empty space |
 
 ### Scenario MS9: Help mode names the controls and keys each sheet
+
+> No reader reaches this since SNOW-1778: the walkthrough (P14i, P14k) and
+> each panel's "?" took its place. It goes with its code in SNOW-1779.
 
 **Goal**: Verify the "?" roundel puts the map into help mode — every
 control named, a tap on one explaining it rather than using it — and that
@@ -1247,53 +1253,44 @@ sources, each by a TileJSON document.
 
 ---
 
-### Scenario P14: The installed app's tab bar and Saved (SNOW-1476, SNOW-1479)
+### Scenario P14: Saved's lists (SNOW-1476, SNOW-1479)
 
-> Manual for the app: no browser here runs in standalone display mode, so
-> the gate is asserted from the stylesheets in
-> [tests/public/test_app_tabbar.py](../tests/public/test_app_tabbar.py) and
-> the tabs' behaviour in
-> [tests/js/test_app_tabbar.js](../tests/js/test_app_tabbar.js). The phone
-> card (SNOW-1486) is the same in a phone browser, which
-> [tests/e2e/test_favourites.py](../tests/e2e/test_favourites.py) walks at
-> 390×844.
+> The five subjects' own scenarios are P14c to P14k. What each list holds is
+> asserted in [tests/map/test_ugc_panels.py](../tests/map/test_ugc_panels.py),
+> the way in and back in
+> [tests/js/test_phone_tabs.js](../tests/js/test_phone_tabs.js). The phone
+> card (SNOW-1486) is walked at 390×844 by
+> [tests/e2e/test_favourites.py](../tests/e2e/test_favourites.py).
 
-**Goal**: Verify the bar is Map · Today · Saved · Help, and that Saved's five tabs
-and each tab's + do what they say.
+**Goal**: Verify each of Saved's lists and its + do what they say.
 
-**Preconditions**: A phone with the app installed to the home screen,
-signed in, with a pinned region, a pinned resort, a dropped pin (one outside
-every region), a recorded route, a trip you organise and one you only
+**Preconditions**: Signed in, on a phone (installed or in a browser) and then
+on a desktop, with a pinned region, a pinned resort, a dropped pin (one
+outside every region), a recorded route, a trip you organise and one you only
 joined, and one observation.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Open the app on the map | The bar shows **Map**, **Today**, **Saved** and **Help** |
-| 1a | Tap **Today** | A card rises over the map, from under the date row to the bar, titled **Today** with a ×, showing the Today page's cards; the map does not reload and the date row moves to the alert's day (today, or tomorrow once a followed place has it). Tap **Saved** and then **Help**: each takes the card's place in place. Move the date row: the cards change to that day. Tap **Map**: the card closes and the date row stays where it was (SNOW-1507) |
-| 2 | Tap **Saved** | Saved opens on **Places** at half the screen, an inset card with 12px either side. The header is a grab handle, then the star, **Saved** and ×, then the five icon tabs (Places, Routes, Trips, Observations, Downloads) with a + right beside them; no subtitle or section label. Only the selected tab shows its name |
-| 2a | Drag the handle up, switch tab, then drag it down | It rises to just under the date row and the next tab opens there too; dragged down from half it closes |
+| 1 | Open **Saved** and tap **Places** | The list opens where the panel stood, with the star, its name and × on one row, **‹ Saved** and a + under it. No icon tabs. On a phone it is an inset card with 12px either side, at half the screen or less |
+| 2a | On a phone, drag the handle up, then down | It rises to just under the date row; dragged down from half it closes |
 | 3 | Read Places | Every region is listed by name with no danger tile; the saved resort sits under its region with no weather; the dropped pin shows its height; the pin outside every region sits under **Elsewhere**. A region listed only because of a resort has no "…" (SNOW-1508) |
 | 3a | Scrub the map to tomorrow, then tap a region in Places | Its sheet opens and the map stays on tomorrow |
 | 4 | Tap the + on Places | **New pin** opens, only as tall as its field and Save, so the map and the pin stay in view. There is no Cancel; × cancels. Its handle does not drag |
-| 5 | Tap the **Routes** tab, then its + | The list is headed **Routes**, and the Find / Create / Upload menu opens. No route row shows a time; a route you shared says **Shared** |
+| 5 | Go back with **‹ Saved**, tap **Routes**, then its + | The list is headed **Routes**, and the Find / Create / Upload menu opens. No route row shows a time; a route you shared says **Shared** |
 | 5a | Choose Upload and pick a .gpx with times | Saved stays open on **Trip saved!**, with the trip's name in a field under it ("Verbier · Fri 13 Mar", not focused), **Open trip**, **Add to** for each trip you already have that day with no recorded line, and **Close**; no **Save to my routes**, since the trip's line is already under Recorded in the Routes list (SNOW-1568, SNOW-1738). Type a new name and press Enter: the Trips list shows it. Escape puts the old name back and Saved stays open; after Add to the field shows the joined trip's name (SNOW-1734) |
-| 5b | Tap the **Routes** tab's + again, choose Upload and pick a .gpx without times | Saved stays open on **Route saved!**, with the route's name in a field under it and **Close**. Change the name and tap away: the Routes list and the map's line show the new name (SNOW-1734) |
-| 6 | Tap the **Trips** tab | **Coming up**, soonest first, then **Earlier**; every row reads "Trip · <date>" (SNOW-1568). Every row's "…" leads with **View on the map** (SNOW-1570). Your own trip's row has a "…" with View on the map, Add observation, Add trip notes, Upload GPX, Share, Rename and Delete, a future one included; the joined plan's row a "…" of View on the map and Add observation, and a joined recorded trip's a "…" of View on the map, Add observation and Plan a trip (Hugo, 2026-11-26). Your recorded trip's "…" has neither **Save to my routes** nor **Route saved** (SNOW-1738) |
+| 5b | Tap the + on **Routes** again, choose Upload and pick a .gpx without times | Saved stays open on **Route saved!**, with the route's name in a field under it and **Close**. Change the name and tap away: the Routes list and the map's line show the new name (SNOW-1734) |
+| 6 | Open **Trips** | **Coming up**, soonest first, then **Earlier**; every row reads "Trip · <date>" (SNOW-1568). Every row's "…" leads with **View on the map** (SNOW-1570). Your own trip's row has a "…" with View on the map, Add observation, Add trip notes, Upload GPX, Share, Rename and Delete, a future one included; the joined plan's row a "…" of View on the map and Add observation, and a joined recorded trip's a "…" of View on the map, Add observation and Plan a trip (Hugo, 2026-11-26). Your recorded trip's "…" has neither **Save to my routes** nor **Route saved** (SNOW-1738) |
 | 6a | Tap a trip's name, then come back to the map, reopen Trips and choose **View on the map** in the joined trip's "…", then in your own trip's | The name opens the trip's own page (SNOW-1570). Each View on the map closes Saved, the map draws that trip's line framed clear of the search pill and the panel, and the trip's panel opens; the page does not reload, the address stays on the map, and the second trip replaces the first. The date row moves to each trip's day, and closing the panel takes an unsaved trip's line off and puts the date row back on the day it showed before the first trip (SNOW-1579). The panel's "…" has **Open the trip** under Zoom to route, which opens the trip's page; every trip's panel has **Add observation**, and your own trip's has Add or Edit trip notes beside it, whatever its day. A middle-click or a long-press "open in new tab" on View on the map opens `/map/?trip=<uuid>`, an arrival that opens the same panel on the trip's day |
 | 6b | Open the trip the .gpx with times made in step 5a, then a plan's page | SNOW-1571: the trip's page shows GPX Explorer's review of its line: the day header with lifts, climbs and descents, the map with its legs and the meeting point's pin, the leg strip, the profile and the timeline with **Play** and **Skip stops**. A tap on a leg on the map, the profile or the timeline selects it on all three. Under it sit **Download GPX** and **View on the map**; there is no Start again and no leg "…". A plan's page, and a trip whose line has no times, show the line and profile as before |
 | 7 | Rename your trip from its "…", then Delete it and confirm | The new name shows at once; after Delete the row goes and the list re-reads |
 | 8 | Tap the + on Trips | A menu headed **Plan a trip from** lists your routes; each opens the trip form for that route |
-| 9 | Tap the **Observations** tab | The observation's row has a "…" holding Delete alone; the + starts a report |
+| 9 | Open **Observations** | The observation's row has a "…" holding Delete alone; the + starts a report |
 | 10 | On Places, Routes and Observations, find **Show on the map** | The switch is there on each |
-| 11 | Open the avatar menu | Settings and Sign out show; **Today** and **Trips** do not |
-| 12 | Open `/map/?panel=today` (the Today tab's link from any other page) | The map opens with the Today card open, **Today** lit, and the URL loses `panel` |
-| 13 | With a new alert waiting | The alert dot shows on the **Today** tab; opening the Today card clears it. With the app open on the map, tapping the alert's notification brings the app forward with the Today card open |
-| 13a | Tap **Help** | The "?" menu is the same card, a handle, **Help** and ×, as tall as its rows and never past the date row. A drag down its handle closes it |
-| 14 | Open the same pages in a phone browser (not installed), with `phone_tabs_browser` off for you | No bar: the roundels and the avatar menu's Today and Trips are as before, and the star opens Saved (P14b) |
+| 11 | Go offline and open **Places** | It says your places couldn't be loaded; no cached pins show |
 
-### Scenario P14c: The bar by subject (SNOW-1754, behind `phone_tabs`)
+### Scenario P14c: The bar by subject (SNOW-1754)
 
-> Manual for the app, as P14 is. The gate is asserted in
+> Manual for the app: no browser here runs in standalone display mode. The gate is asserted in
 > [tests/public/test_app_tabbar.py](../tests/public/test_app_tabbar.py), the
 > panels' rows in [tests/map/test_map_page.py](../tests/map/test_map_page.py)
 > and the behaviour in
@@ -1301,8 +1298,8 @@ joined, and one observation.
 
 **Goal**: Verify each tab opens its own panel and each switch draws its layer.
 
-**Preconditions**: A phone with the app installed, signed in, the flag on
-for you. In a phone browser, see P14j.
+**Preconditions**: A phone with the app installed, signed in. In a phone
+browser, see P14j; on a wider screen, P14k.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
@@ -1321,9 +1318,9 @@ for you. In a phone browser, see P14j.
 | 13 | In airplane mode, open a panel and tap **?** | The help is there. **Read more in Help** opens the page if it was opened before |
 | 14 | Turn on Reduce Motion and tap **?** | The sides swap with no turn |
 
-### Scenario P14d: The Weather panel (SNOW-1750, behind `phone_tabs`)
+### Scenario P14d: The Weather panel (SNOW-1750)
 
-> Manual for the app, as P14 is. What the panel says is asserted in
+> Manual for the app: no browser here runs in standalone display mode. What the panel says is asserted in
 > [tests/map/test_weather_panel.py](../tests/map/test_weather_panel.py), and
 > loading, the reveals and the ways out in
 > [tests/js/test_subject_panel_body.js](../tests/js/test_subject_panel_body.js)
@@ -1346,9 +1343,9 @@ pin.
 | 7 | Move the date row past the forecast | "There is no Alpine forecast for this day" with **Go to today**, which moves the date row back |
 | 8 | Remove every followed place and open the panel | **Across the Alps** is open, and a line says how to follow a place |
 
-### Scenario P14e: The Avalanche panel and an alert (SNOW-1751, behind `phone_tabs`)
+### Scenario P14e: The Avalanche panel and an alert (SNOW-1751)
 
-> Manual for the app, as P14 is. What the panel says is asserted in
+> Manual for the app: no browser here runs in standalone display mode. What the panel says is asserted in
 > [tests/public/test_avalanche_panel.py](../tests/public/test_avalanche_panel.py),
 > loading and an alert's day in
 > [tests/js/test_subject_panel_body.js](../tests/js/test_subject_panel_body.js),
@@ -1373,11 +1370,11 @@ through resorts, and bulletin alerts on.
 | 6 | With the app open on the map on another day, tap a bulletin alert | The Avalanche panel opens scrolled to **Your regions** and the date row moves to today. The red dot on the tab goes |
 | 7 | Close the app and tap an alert | The map opens with the Avalanche panel up on today |
 | 8 | On today, once tomorrow's bulletin is out, tap **Tomorrow's bulletin is out** | The date row and the rows move to tomorrow |
-| 9 | Tap an alert on a tablet or in a phone's browser | The Today page opens, as before |
+| 9 | Tap an alert on a tablet or a desktop | The Today page opens |
 
-### Scenario P14f: The Terrain panel and Sync with bulletin (SNOW-1749, behind `phone_tabs`)
+### Scenario P14f: The Terrain panel and Sync with bulletin (SNOW-1749)
 
-> Manual for the app, as P14 is. The rows are asserted in
+> Manual for the app: no browser here runs in standalone display mode. The rows are asserted in
 > [tests/map/test_map_page.py](../tests/map/test_map_page.py), what is painted in
 > [tests/js/test_terrain_sync_core.js](../tests/js/test_terrain_sync_core.js) and
 > [tests/js/test_map_terrain_sync.js](../tests/js/test_map_terrain_sync.js), and
@@ -1398,11 +1395,10 @@ over Swiss mountains.
 | 5 | Pan to a region with no bulletin | Its steep ground is hatched and the row says "no bulletin here" in place of the day |
 | 6 | Switch **Sync with bulletin** off | Display settings and the map go back to your own settings |
 | 7 | Tap **Display settings** and pick **By slope**, with sync on and off | With sync on, the colour is there and the filters are not. Steep terrain is shaded by its slope classes, and stays off if it was off |
-| 8 | Open the site in the phone's browser with sync left on | The map shows your own filter, and Layers has no sync |
 
-### Scenario P14g: The Routes panel (SNOW-1753, behind `phone_tabs`)
+### Scenario P14g: The Routes panel (SNOW-1753)
 
-> Manual for the app, as P14 is. The rows are asserted in
+> Manual for the app: no browser here runs in standalone display mode. The rows are asserted in
 > [tests/map/test_map_page.py](../tests/map/test_map_page.py), the upload in
 > [tests/js/test_routes_panel.js](../tests/js/test_routes_panel.js) and the way
 > back in [tests/js/test_map_panel_trail.js](../tests/js/test_map_panel_trail.js).
@@ -1423,9 +1419,9 @@ that has none.
 | 7 | Tap **Draw a route** | The panel closes and drawing starts |
 | 8 | Sign out and tap **Routes** | No **Your recordings** and no **Upload GPX**; **Draw a route** still starts drawing |
 
-### Scenario P14h: Saved's five rows (SNOW-1752, behind `phone_tabs`)
+### Scenario P14h: Saved's five rows (SNOW-1752)
 
-> Manual for the app, as P14 is. The rows are asserted in
+> Manual for the app: no browser here runs in standalone display mode. The rows are asserted in
 > [tests/map/test_map_page.py](../tests/map/test_map_page.py), the tab in
 > [tests/js/test_phone_tabs.js](../tests/js/test_phone_tabs.js) and the way back
 > in [tests/js/test_map_panel_trail.js](../tests/js/test_map_panel_trail.js).
@@ -1442,11 +1438,10 @@ that has none.
 | 4 | Tap **Routes**, then **Saved routes** | The same list as Saved's, with **‹ Routes** |
 | 5 | Tap **Saved** with a list open | Saved closes; tapped again, it opens on the rows |
 | 6 | Sign out and open **Trips** and **Observations** | Each says why it needs an account and offers **Sign in** |
-| 7 | Open the site in the phone's browser and open Saved | The five icon tabs are there, and no pill |
 
-### Scenario P14i: How to use the map (SNOW-1756, SNOW-1771, behind `phone_tabs`)
+### Scenario P14i: How to use the map (SNOW-1756, SNOW-1771)
 
-> Manual for the app, as P14 is. The walkthrough's steps, the card and the
+> Manual for the app: no browser here runs in standalone display mode. The walkthrough's steps, the card and the
 > "?" menu are asserted in
 > [tests/map/test_map_page.py](../tests/map/test_map_page.py), when the
 > walkthrough opens in
@@ -1472,10 +1467,10 @@ browser has its own first visit (P14j).
 | 8 | Tap **Controls on the map**, then press Back (Android) | The date, search, Layers, where you are and zoom; Back closes it |
 | 9 | **?** → **Where to start**, then **Get started** | The pictures, then the walkthrough |
 | 10 | **?** → **Where to start**, then **Show me** on Routes | The Routes panel opens, and no walkthrough |
-| 11 | On a device that had the first bar and has seen the pictures, open the app | The walkthrough, once |
+| 11 | On a device that has seen the pictures but not the walkthrough, open the app | The walkthrough, once |
 | 12 | In airplane mode, open the walkthrough and the card from **?** | They are there |
 
-### Scenario P14k: The map's sidebar (SNOW-1774, SNOW-1775, behind `desktop_tabs`)
+### Scenario P14k: The map's sidebar (SNOW-1774, SNOW-1775)
 
 > The markup and flags are asserted in
 > [tests/public/test_app_tabbar.py](../tests/public/test_app_tabbar.py), the
@@ -1486,7 +1481,7 @@ browser has its own first visit (P14j).
 **Goal**: Verify the five subjects work beside the map on a tablet and a
 desktop as they do on a phone.
 
-**Preconditions**: `desktop_tabs` on for you.
+**Preconditions**: None.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
@@ -1495,28 +1490,25 @@ desktop as they do on a phone.
 | 3 | In **Avalanche**, tap **Display settings**, then its back arrow | The settings stand where the panel stood; the arrow brings it back |
 | 4 | Press **Hide names** at the sidebar's foot, hover a subject, reload | It slides to 72px of icons and no icon moves up or down; the subject's name shows beside it, with "layers on" where it is blue; still folded after the reload |
 | 5 | Open a route, then **Terrain**, then **Terrain** again | The panel covers the route's card; the line stays on the map; the card comes back |
-| 6 | With a panel open, narrow the window under 640px and widen it again | The bar at the foot, or the roundels with the phone flags off; then the sidebar |
+| 6 | With a panel open, narrow the window under 640px and widen it again | The bar at the foot; then the sidebar |
 | 7 | Press **Full map**, then again | The sidebar and every control go; both come back, folded or not as before |
 | 8 | Tab through the page from the top | Wordmark, the five subjects, Hide names, Help, the header's menus, then the map's controls |
 | 9 | Turn a phone on its side | Icons only, every one reachable, scrolling if need be |
-| 10 | In a private window with the flag on for you, open `/map/`, close the first-visit pictures | The walkthrough: step 1 of 8 lights the five subjects, its card beside them. Steps 2 to 4 open Avalanche and stand beside it; the last lights **Help** in the sidebar |
+| 10 | In a private window, open `/map/`, close the first-visit pictures | The walkthrough: step 1 of 8 lights the five subjects, its card beside them. Steps 2 to 4 open Avalanche and stand beside it; the last lights **Help** in the sidebar |
 | 11 | Close it and reload; then **Help** → **Walkthrough** | It does not open by itself again; Help opens it from step 1. Help has **Controls on the map** and no Map tour |
-| 12 | On step 1, narrow the window under 640px (phone flags on) | The same step, now over the bar |
-| 13 | Open `/help/`, **The map** | The five subjects first, for the screens that have them; the old way after, for those that do not |
+| 12 | On step 1, narrow the window under 640px | The same step, now over the bar |
+| 13 | Open `/help/`, **The map** | The five subjects, and one way to do each thing: no "On a phone" and no "On a wider screen" |
 
-### Scenario P14j: The bar in a phone browser (SNOW-1768, behind `phone_tabs_browser`)
+### Scenario P14j: The bar in a phone browser (SNOW-1768)
 
 > Manual, on a real phone: a desktop browser's phone view has no bars of its
 > own to fold. Who gets the bar is asserted in
 > [tests/public/test_app_tabbar.py](../tests/public/test_app_tabbar.py).
 
-**Goal**: Verify the five tabs work beside the browser's own bars, before the
-flag opens to everyone.
+**Goal**: Verify the five tabs work beside the browser's own bars.
 
 **Preconditions**: Safari on an iPhone, then Chrome on an Android phone. Not
-installed. `phone_tabs` and `phone_tabs_browser` on for you; to try it signed
-out on staging, set both to everyone there. Do every step signed out, then
-signed in.
+installed. Do every step signed out, then signed in.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
@@ -1528,35 +1520,6 @@ signed in.
 | 6 | Tap search and type | The keyboard covers the tabs or lifts them; the field and its results stay in view |
 | 7 | Turn the phone on its side | Wider than 640 px: no bar, and the controls of a tablet |
 | 8 | Signed in, open the avatar menu, then "?" | **Install the app** is in both |
-
-### Scenario P14b: Saved from the star, in a browser (SNOW-1481)
-
-> Manual: the docking is layout, asserted from the stylesheet and the
-> rendered sheets in
-> [tests/public/test_app_tabbar.py](../tests/public/test_app_tabbar.py) and
-> [tests/map/test_ugc_panels.py](../tests/map/test_ugc_panels.py); the star
-> and the remembered tab in
-> [tests/js/test_saved_panel.js](../tests/js/test_saved_panel.js). The phone
-> card's heights and insets in a browser are walked by
-> [tests/e2e/test_favourites.py](../tests/e2e/test_favourites.py).
-
-**Goal**: Verify the star opens the app's Saved panel on a desktop and in a
-phone browser, and the binoculars start a new observation (SNOW-1578).
-
-**Preconditions**: Signed in, not installed, with a pin, a route and an
-observation. A desktop browser and a phone browser.
-
-| Step | Action | Expected Result |
-|------|--------|-----------------|
-| 1 | On a desktop, tap the star | Saved opens on **Places**, docked left under search; the header is the five tabs, a + and the ×. The star inverts (dark ground, light outline star) |
-| 2 | Tap the **Routes** tab, close Saved, tap the star again | Saved reopens on **Routes**; the Routes roundel inverts, not the star. Nothing is inverted while Saved is shut |
-| 3 | Tap the star while Saved is open | Saved closes |
-| 4 | In a phone browser, tap the star | Saved opens as the app's card (P14 steps 2–4): at half, up to the date row by its handle, closed by a drag down or ×. At half it may sit over part of the right-hand roundels |
-| 4a | In a phone browser, tap the "?" roundel | The "?" menu is the same card as in the app (P14 step 13a) |
-| 5 | With Saved open on Places, tap the binoculars; tap **Place pin**, then **Add observation**; tap the binoculars again | Saved closes and the map clears to **Place pin**, with no location asked for and no route or trip asked for. The pin drops at the middle of the map, and the new-observation form opens there; the binoculars invert, not the star. The second tap closes the form |
-| 5a | Open Saved and tap the **Observations** tab | It lists your observation; its + starts a new one through Place pin |
-| 6 | Go offline and open Saved on Places | It says your places couldn't be loaded; no cached pins show |
-| 7 | Signed out, tap the star | Saved opens on Places with the sign-in prompt |
 
 ## Offline Downloads (map coverage)
 

@@ -54,9 +54,7 @@ everyday map: it shows on its own day, through the Your recordings row
 two live pictures, the row and the key, from
 apps.public.component_previews (``your_season_row``, ``your_season_key``),
 each `inert` and `aria-hidden` and guarded on its context, which the MCP
-docs corpus renders this body without. Where the row is, and the
-Conditions switch, follow ``map_modes_visible``, as the Conditions topic
-does.
+docs corpus renders this body without.
 
 A RECORDING AND A LINE (SNOW-1743). A recording is the raw day; a line is
 what you keep. Save as line in Edit recording adds any run of neighbouring
@@ -213,19 +211,19 @@ such a link is live.
     >
         {% include "public/help/illustrations/_panel.html" %}
     </div>
-    {# SNOW-1753: the phone app's Routes tab, behind phone_tabs. #}
-    {% trans "The Routes tab holds all of this. Its switches put the SAC ski touring routes, the SAC summits and huts, your own routes and your recordings on the map. Under them, Saved routes opens your list, Draw a route starts a line, and Upload GPX adds a file. After an upload the map shows the new line, and the card says which switch it is under." as on_a_phone %}
-    {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-routes-tab" %}
+    {# SNOW-1753 #}
+    {% trans "The Routes tab holds all of this. Its switches put the SAC ski touring routes, the SAC summits and huts, your own routes and your recordings on the map. Under them, Saved routes opens your list, Draw a route starts a line, and Upload GPX adds a file. After an upload the map shows the new line, and the card says which switch it is under." as direction %}
+    {% include "public/help/_direction.html" with text=direction testid="help-routes-tab" %}
     <p class="mb-3 last:mb-0" data-testid="help-routes-panel">
         {% blocktrans trimmed %}
             The Routes panel lists every line you have under Planned, Recorded and Other: your trips, then your routes.
             Each row starts with a sample of its line and gives its distance and climb. Pressing a row opens its line on
             the map; a recorded day opens on its own day. The button at the end of a route&apos;s row opens the things
             you can do with it &mdash; plan a trip, share its line (a recording has none: save a part of it as a line
-            and share that), rename it or remove it. The "Show on the map" switch at the foot of the panel, or the
-            Routes row in the layers menu &mdash; one setting, two places &mdash; draws your planned trips and your
-            routes as lines. It is on until you turn it off. Your recordings are not drawn with them: each shows on its
-            own day, as Recordings below explains.
+            and share that), rename it or remove it. "Your routes" in the Routes tab, or the "Show on the map" switch at
+            the foot of the list &mdash; one setting, two places &mdash; draws your planned trips and your routes as
+            lines. It is on until you turn it off. Your recordings are not drawn with them: each shows on its own day,
+            as Recordings below explains.
         {% endblocktrans %}
     </p>
     {# SNOW-1742: a recording shows on its own day, through Your recordings. #}
@@ -240,22 +238,12 @@ such a link is live.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-routes-your-season">
-        {% if map_modes_visible %}
-            {% blocktrans trimmed %}
-                The map shows a recording only on its own day, with the calendar on. Switch Conditions on, and the Your
-                recordings row in Layers &rsaquo; Conditions, under Observations, draws your recordings from the day the
-                date row shows. Change the day with &lsaquo; &rsaquo;, the calendar or &#9654; and the recording changes
-                with it; a day you did not record draws none. It is ticked to start with, and the map remembers if you
-                untick it.
-            {% endblocktrans %}
-        {% else %}
-            {% blocktrans trimmed %}
-                The map shows a recording only on its own day. The Your recordings row in the layers menu, under
-                Observations, draws your recordings from the day the date row shows. Change the day with &lsaquo;
-                &rsaquo;, the calendar or &#9654; and the recording changes with it; a day you did not record draws
-                none. It is ticked to start with, and the map remembers if you untick it.
-            {% endblocktrans %}
-        {% endif %}
+        {% blocktrans trimmed %}
+            The map shows a recording only on its own day. Your recordings, in the Routes tab, draws your recordings
+            from the day the date row shows. Change the day with &lsaquo; &rsaquo;, the calendar or &#9654; and the
+            recording changes with it; a day you did not record draws none. It is on to start with, and the map
+            remembers if you switch it off.
+        {% endblocktrans %}
     </p>
     {% if your_season_row %}
         <div

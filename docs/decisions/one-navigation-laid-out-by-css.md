@@ -1,22 +1,21 @@
 ---
 name: one-navigation-laid-out-by-css
-description: Map sidebar on tablets and desktops (desktop_tabs, data-side-nav, data-subject-nav, side_nav.js), one bar element at every width
+description: Map sidebar on tablets and desktops (map_page, data-side-nav, data-subject-nav, side_nav.js), one bar element at every width
 status: current
 last-reviewed: 2026-12-30
 ---
 
 # One navigation, laid out by CSS
 
-**Decision.** Behind the `desktop_tabs` flag, the map from 640px has the
-phone's five subjects as a sidebar: Avalanche, Weather, Terrain, Routes,
+**Decision.** The map from 640px has the phone's five subjects as a sidebar: Avalanche, Weather, Terrain, Routes,
 Saved, then Help and the header's own menus (SNOW-1774). It is the phone's bar
 and the phone's panels: the same elements, the same scripts, the same switches.
 Hugo, 30 Dec 2026: "ensure we are reusing code as much as possible - ideally
 it's the same on all viewports, with CSS managing the layout."
 
 - **One attribute says the panels are in use.** `<html data-subject-nav>` is
-  there on a phone whose reader has the bar by subject, and from 640px where
-  `<html data-side-nav>` is. `base.html`'s head script sets it before the first
+  there on every phone, and from 640px where `<html data-side-nav>` is, which
+  is the map (`{% map_page %}`). `base.html`'s head script sets it before the first
   paint and as the width crosses 640px. `pwaPhoneTabsCore.inGate()` reads it,
   and so does every CSS rule about what the panels replace (the Saved rail,
   the sun, the Conditions switch, the Layers rows a panel owns). Those rules
@@ -30,10 +29,10 @@ it's the same on all viewports, with CSS managing the layout."
   from the bar to the sidebar. Its card stands beside the sidebar or the panel
   where there is room. The map tour and help mode are for a map without the
   panels.
-- **Help names the screens** (SNOW-1775). `{% panels_on %}` says where this
-  reader has the panels, and `help/_on_a_phone.html` puts that way first and
-  the other screens' after it. Once every screen has them there is one way and
-  no lead-in, and the Conditions topic goes with the switch it describes.
+- **Help gives one way** (`help/_direction.html`). While the flags lasted it
+  gave two, with a lead-in for each kind of screen (SNOW-1775); every screen
+  has the panels since SNOW-1778, and the Conditions topic went with the
+  switch it described.
 - **One element.** `_phone_tabbar.html` stands in the header, between the
   wordmark and the controls. A phone fixes it to the foot of the screen. On
   the map from 640px the header is the column and the tabs are rows in it, so
@@ -64,12 +63,8 @@ turned on, and every change to a panel had to be thought through twice.
 
 **Consequences.**
 
-- With `desktop_tabs` alone, `/map/` carries both bars: the first app bar for
-  installed phones, the subject bar for the sidebar. Each is drawn only where
-  its attribute says.
 - The names `phone_tabs*.js`, `_phone_tab*.html` and `data-phone-gate` are
-  older than this. They are not renamed, so that the two flags can come and go
-  without a rename in between. `data-phone-gate="in"` and `"out"` mean the
+  older than this. `data-phone-gate="in"` and `"out"` mean the
   panels are in use or not; `"not-phone"` is the "?" menu's 3D test, which a
   phone with the bar leaves out.
 

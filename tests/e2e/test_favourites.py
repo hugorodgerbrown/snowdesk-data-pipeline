@@ -17,7 +17,7 @@ Chromium CDP session; Playwright's touchscreen only taps).
 The add flow drops the pin with Place pin and opens the form from the
 bar's Save pin, the pin still shown (Hugo, 25 Nov 2026).
 
-Scenario: P14, P14b, 12c, 12d
+Scenario: P14, 12c, 12d
 """
 
 from __future__ import annotations
@@ -65,6 +65,13 @@ _AUTHORITATIVE_PIN_JS = """() => {
 # A phone in a browser: the card's heights are fractions of this one.
 _PHONE = ViewportSize(width=390, height=844)
 _INSET = 12
+
+
+def _open_saved_places(page: Page) -> None:
+    """Open Saved › Places: the Saved tab, then the Places row."""
+    page.click("#phone-tab-saved")
+    page.click('#subject-saved-sheet [data-panel-open="saved-places"]')
+    page.wait_for_selector("#favourite-sheet:not([hidden])")
 
 
 def _card_box(page: Page, selector: str, height: float | None = None) -> Any:
@@ -116,7 +123,7 @@ def test_signed_in_add_flow_creates_favourite(
     _navigate_home(page, favourites_page.live_server_url)
 
     # Saved › Places' +, Place pin (the pin drops), then Save pin: the form.
-    page.click("#favourite-add-btn")
+    _open_saved_places(page)
     page.locator("[data-panel-add]:visible").click()
     page.click('#map-hold-bar [data-action="place-pin"]')
     page.click('#map-hold-bar [data-action="place-confirm"]:visible')
@@ -161,7 +168,7 @@ def test_phone_sheets_are_one_card(favourites_page: FavouritesPage) -> None:
     assert row is not None
     full = _PHONE["height"] - _INSET - (row["y"] + row["height"])
 
-    page.click("#favourite-add-btn")
+    _open_saved_places(page)
     # Half fits the content, up to half the screen: a short Saved list
     # stops where it ends.
     at_half = _card_box(page, "#favourite-sheet")
@@ -181,7 +188,7 @@ def test_phone_sheets_are_one_card(favourites_page: FavouritesPage) -> None:
     page.click("#map-help-menu [data-action=help-menu-close]")
     page.wait_for_selector("#map-help-menu", state="hidden")
 
-    page.click("#favourite-add-btn")
+    _open_saved_places(page)
     page.locator("[data-panel-add]:visible").click()
     page.click('#map-hold-bar [data-action="place-pin"]')
     page.click('#map-hold-bar [data-action="place-confirm"]:visible')
