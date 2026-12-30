@@ -88,10 +88,10 @@ def test_full_map_credits_fold_at_a_drag(live_server: LiveServer, page: Page) ->
 
 
 @pytest.mark.django_db(transaction=True)
-def test_full_map_on_a_desktop_keeps_the_avatar(
+def test_full_map_on_a_desktop_takes_the_sidebar(
     favourites_page: FavouritesPage,
 ) -> None:
-    """Signed in on a desktop, full map keeps the account menu in the header."""
+    """Full map hides the sidebar, account menu and all, and gives it back (SNOW-1774)."""
     page = favourites_page.page
     page.set_viewport_size({"width": 1280, "height": 800})
     page.goto(f"{favourites_page.live_server_url}/map/")
@@ -99,5 +99,7 @@ def test_full_map_on_a_desktop_keeps_the_avatar(
     page.locator("#map-full-toggle").click()
     expect(page.locator("#phone-tabbar")).to_be_hidden()
     expect(page.locator("#map-full-locate")).to_be_visible()
-    expect(page.locator("#subscriber-menu-toggle")).to_be_visible()
-    expect(page.locator("#network-indicator-toggle")).to_be_visible()
+    expect(page.locator("#subscriber-menu-toggle")).to_be_hidden()
+    page.locator("#map-full-toggle").click()
+    for shown in ("#phone-tabbar", "#side-nav-help", "#subscriber-menu-toggle"):
+        expect(page.locator(shown)).to_be_visible()

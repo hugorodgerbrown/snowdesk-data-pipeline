@@ -184,7 +184,8 @@ def test_phone_sheets_are_one_card(favourites_page: FavouritesPage) -> None:
 
     page.click("#map-help-toggle")
     help_card = _card_box(page, "#map-help-menu > .map-tour-offer-card")
-    assert help_card["height"] < half
+    # As tall as its rows, which with the walkthrough's two pass half.
+    assert help_card["height"] <= full
     page.click("#map-help-menu [data-action=help-menu-close]")
     page.wait_for_selector("#map-help-menu", state="hidden")
 
