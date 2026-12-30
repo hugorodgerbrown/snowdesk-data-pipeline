@@ -244,6 +244,7 @@ class TestMapCard:
 
         assert card is not None
         assert card["zoom"] == 10.6
+        assert card["osm_style_url"]
         assert card["style_url"].endswith("ch.swisstopo.basemap-winter.vt/style.json")
         assert [point["temp_max_c"] for point in card["points"]] == [3, 3]
         assert [point["elevation_m"] for point in card["points"]] == [1500, 3292]
@@ -292,6 +293,17 @@ class TestMapCard:
         assert card["latitude"] == pytest.approx(46.09)
         assert card["longitude"] == pytest.approx(7.27)
         assert _map_card(None, points) is None
+
+    def test_credit_follows_the_country(self) -> None:
+        """Past the border the ground is OpenStreetMap's, and says so."""
+        from apps.public.scan import _map_card
+
+        swiss = _map_card((46.1, 7.2), [], "CH-4115")
+        french = _map_card((45.9, 6.9), [], "FR-74")
+
+        assert swiss is not None and swiss["credit"] == "© swisstopo"
+        assert french is not None
+        assert french["credit"] == "© swisstopo © OpenStreetMap"
 
     def test_point_needs_a_row_a_high_and_a_place(self) -> None:
         """No row, no high or no place: no label."""

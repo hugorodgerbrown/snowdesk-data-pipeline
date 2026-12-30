@@ -123,7 +123,9 @@ def _map_point(
 
 
 def _map_card(
-    centre: tuple[float, float] | None, points: list[dict[str, Any]]
+    centre: tuple[float, float] | None,
+    points: list[dict[str, Any]],
+    region_id: str = "",
 ) -> dict[str, Any] | None:
     """Return the map card's context, or None for a place with no centre.
 
@@ -132,9 +134,13 @@ def _map_card(
             the middle of it and its points.
         points: ``_map_point`` labels; the script leaves out any that fall
             off the card.
+        region_id: The place's avalanche region, whose country says whose
+            map data the card shows.
 
     Returns:
-        ``latitude``, ``longitude``, ``zoom``, ``style_url`` and ``points``.
+        ``latitude``, ``longitude``, ``zoom``, ``style_url``, the
+        beyond-Switzerland URLs (``osm_style_url``, ``dem_tile_url``) and
+        ``points``.
 
     """
     if centre is None:
@@ -149,6 +155,17 @@ def _map_card(
         "longitude": (min(longitudes) + max(longitudes)) / 2,
         "zoom": SCAN_MAP_ZOOM,
         "style_url": settings.BASEMAP_STYLES["swisstopo_winter"],
+        # The winter style past the Swiss border, as on /map/ and the resort
+        # page's map (``beyond_switzerland_context``); without it a place in
+        # France, Austria or Italy sits on a blank card. No contour lines:
+        # their switch is per request and the body is cached for everyone.
+        "osm_style_url": settings.OPENFREEMAP_STYLE_URL,
+        # Past the border the ground is OpenStreetMap's, which asks for
+        # credit wherever it is shown.
+        "credit": "© swisstopo"
+        if region_id.startswith("CH-")
+        else "© swisstopo © OpenStreetMap",
+        "dem_tile_url": settings.MAP_3D_DEM_TILE_URL,
         "points": points,
     }
 
@@ -181,7 +198,9 @@ def _resort_map_card(
         if point["weather"] is not None
     ]
     return _map_card(
-        resort.pin_coordinates, [label for label in labels if label is not None]
+        resort.pin_coordinates,
+        [label for label in labels if label is not None],
+        resort.region.region_id if resort.region is not None else "",
     )
 
 
@@ -777,7 +796,7 @@ def _region_map_card(
         if nearest is not None
         else None
     )
-    return _map_card(centre, [label] if label is not None else [])
+    return _map_card(centre, [label] if label is not None else [], region.region_id)
 
 
 def default_resort() -> Resort | None:

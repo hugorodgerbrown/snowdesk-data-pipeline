@@ -66,6 +66,8 @@ Context:
                 data-style-url="{{ body.map_card.style_url }}"
                 data-maplibre-js="{% static 'js/maplibre-gl.min.js' %}"
                 data-maplibre-css="{% static 'css/maplibre-gl.css' %}"
+                data-beyond-scripts="{% static 'js/swisstopo_extent.js' %} {% static 'js/beyond_switzerland_core.js' %} {% static 'js/osm_clip_core.js' %} {% static 'js/alpine_relief_core.js' %} {% static 'js/map_beyond_switzerland.js' %}"
+                {% include "explorer/partials/_beyond_switzerland_attrs.html" with osm_style_url=body.map_card.osm_style_url map_3d_dem_tile_url=body.map_card.dem_tile_url map_beyond_switzerland_contours=False %}
             >
                 <div class="pointer-events-none h-full w-full" data-scan-map-canvas></div>
                 {% for point in body.map_card.points %}
@@ -94,8 +96,9 @@ Context:
                         {% endif %}
                     </span>
                 {% endfor %}
-                <span class="absolute right-1 bottom-1 rounded-sm bg-card/80 px-1 text-caption text-text-3"
-                >© swisstopo</span>
+                <span
+                    class="absolute right-1 bottom-1 rounded-sm bg-card/80 px-1 text-caption text-text-3"
+                >{{ body.map_card.credit }}</span>
             </a>
         {% endif %}
         {% card padding="p-4" %}

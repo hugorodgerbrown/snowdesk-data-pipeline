@@ -7243,6 +7243,9 @@ _SCAN_MAP_CARD: dict[str, Any] = {
         "https://vectortiles.geo.admin.ch/styles/"
         "ch.swisstopo.basemap-winter.vt/style.json"
     ),
+    "osm_style_url": "https://tiles.openfreemap.org/styles/liberty",
+    "dem_tile_url": "",
+    "credit": "© swisstopo",
     "points": [
         {
             "icon": "partly_cloudy-day.svg",

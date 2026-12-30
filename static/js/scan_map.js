@@ -17,10 +17,16 @@
  * A browser that cannot draw the map (no WebGL, the script blocked) keeps
  * the placeholder; "Open the map" under the card still works.
  *
+ * Past the Swiss border the winter style draws nothing of its own, so the
+ * card also loads map_beyond_switzerland.js and attaches it, as the resort
+ * page's map does; the card carries its data-* URLs.
+ *
  * Markup contract:
  *   [data-scan-map]              the card: data-latitude, data-longitude,
  *                                data-zoom, data-style-url, data-maplibre-js,
- *                                data-maplibre-css
+ *                                data-maplibre-css,
+ *                                data-beyond-scripts and the beyond-
+ *                                Switzerland URLs
  *   [data-scan-map-canvas]       the box MapLibre draws into
  *   .map-weather-label[data-latitude][data-longitude]
  *                                a label, hidden (.invisible) until placed
@@ -36,6 +42,38 @@
 
   /** @type {Promise<void> | null} */
   let library = null;
+
+  /**
+   * Add one script and settle when it has run.
+   *
+   * @param {string} src
+   * @returns {Promise<void>}
+   */
+  function addScript(src) {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = src;
+      script.async = false;
+      script.addEventListener('load', () => resolve());
+      script.addEventListener('error', () => reject(new Error(src)));
+      document.head.appendChild(script);
+    });
+  }
+
+  /**
+   * Load the winter style's coverage past the Swiss border
+   * (map_beyond_switzerland.js and the four files it reads), in order. A
+   * failure leaves the Swiss map alone.
+   *
+   * @param {HTMLElement} card
+   * @returns {Promise<void>}
+   */
+  function loadBeyond(card) {
+    const sources = (card.dataset.beyondScripts || '').split(' ').filter(Boolean);
+    return sources
+      .reduce((chain, src) => chain.then(() => addScript(src)), Promise.resolve())
+      .catch(() => {});
+  }
 
   /**
    * Load MapLibre and its stylesheet once.
@@ -54,12 +92,9 @@
       sheet.rel = 'stylesheet';
       sheet.href = card.dataset.maplibreCss || '';
       document.head.appendChild(sheet);
-      const script = document.createElement('script');
-      script.src = card.dataset.maplibreJs || '';
-      script.async = true;
-      script.addEventListener('load', () => resolve());
-      script.addEventListener('error', () => reject(new Error('maplibre')));
-      document.head.appendChild(script);
+      addScript(card.dataset.maplibreJs || '')
+        .then(() => loadBeyond(card))
+        .then(resolve, reject);
     });
     return library;
   }
@@ -111,10 +146,17 @@
           attributionControl: false,
           fadeDuration: 0,
         });
+        // Past the Swiss border the winter style needs OpenStreetMap's
+        // ground spliced in, as on /map/ and the resort page's map.
+        if (typeof self.pwaBeyondSwitzerlandAttach === 'function') {
+          self.pwaBeyondSwitzerlandAttach(map, card);
+        }
         map.once('load', () => {
           placeLabels(card, map);
           card.dataset.scanMapDrawn = 'drawn';
         });
+        // A turned phone or a wider window resizes the map; the labels follow.
+        map.on('resize', () => placeLabels(card, map));
       })
       .catch(() => {
         // The placeholder stays; "Open the map" is under the card.

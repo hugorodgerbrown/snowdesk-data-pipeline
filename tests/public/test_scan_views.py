@@ -208,9 +208,12 @@ class TestScanPage:
         assert "data-scan-map" in card
         assert "ch.swisstopo.basemap-winter.vt/style.json" in card
         assert "js/maplibre-gl.min.js" in card
+        assert "data-osm-style-url=" in card
+        assert "js/map_beyond_switzerland.js" in card
+        assert "data-contour-worker-url" not in card
         assert '<script src="/static/js/maplibre-gl.min.js' not in html
         assert "js/scan_map.js" in html
-        assert ".webp" not in html
+        assert "img/scan/" not in html
 
     def test_body_is_built_once_then_read_back(
         self, client: Client, monkeypatch: pytest.MonkeyPatch
