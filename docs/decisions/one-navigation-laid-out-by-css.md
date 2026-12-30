@@ -22,8 +22,18 @@ it's the same on all viewports, with CSS managing the layout."
   the sun, the Conditions switch, the Layers rows a panel owns). Those rules
   name no width. A media query says only where a thing stands.
 - **`onPhone()` is the narrower question**: the panels are in use and the
-  screen is a phone's. Ask it only for what is about the bar itself: the
-  walkthrough, Android's Back, sending `/today/` on to the map.
+  screen is a phone's. Ask it only for what is about a phone: Android's Back,
+  sending `/today/` on to the map.
+- **One walkthrough** (SNOW-1775). The phone's eight steps, from the same list,
+  with the sidebar as the first one's target. It opens by itself once per
+  device, for a reader who knew the desktop map as it was too, and stays open
+  from the bar to the sidebar. Its card stands beside the sidebar or the panel
+  where there is room. The map tour and help mode are for a map without the
+  panels.
+- **Help names the screens** (SNOW-1775). `{% panels_on %}` says where this
+  reader has the panels, and `help/_on_a_phone.html` puts that way first and
+  the other screens' after it. Once every screen has them there is one way and
+  no lead-in, and the Conditions topic goes with the switch it describes.
 - **One element.** `_phone_tabbar.html` stands in the header, between the
   wordmark and the controls. A phone fixes it to the foot of the screen. On
   the map from 640px the header is the column and the tabs are rows in it, so
@@ -56,10 +66,8 @@ turned on, and every change to a panel had to be thought through twice.
 - The names `phone_tabs*.js`, `_phone_tab*.html` and `data-phone-gate` are
   older than this. They are not renamed, so that the two flags can come and go
   without a rename in between. `data-phone-gate="in"` and `"out"` mean the
-  panels are in use or not; `"phone"` and `"not-phone"` are for a phone's own
-  rows of the "?" menu.
-- The map tour and help mode on a desktop still describe the old controls, so
-  the flag stays on superusers until SNOW-1775.
+  panels are in use or not; `"not-phone"` is the "?" menu's 3D test, which a
+  phone with the bar leaves out.
 
 **Rejected.**
 

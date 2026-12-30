@@ -1,7 +1,8 @@
 // @ts-check
 /*
- * static/js/phone_guide.js — how to use the map with the phone's bar by
- * subject (SNOW-1756, SNOW-1771).
+ * static/js/phone_guide.js — how to use the map with the five subject
+ * panels, in a phone's bar (SNOW-1756, SNOW-1771) or the sidebar on a wider
+ * screen (SNOW-1775).
  *
  *   - THE WALKTHROUGH OF THE MENUS is static/js/map_help.js's tour, on its
  *     phone step list. This module decides when it opens by itself and asks
@@ -95,7 +96,7 @@
   /** What the core decides from. */
   function reading() {
     return {
-      inGate: phoneTabs.onPhone(),
+      inGate: phoneTabs.inGate(),
       installed: phoneTabs.installed(),
       state: readState(),
       introSeen: introSeen(),
@@ -143,7 +144,7 @@
   }
 
   /**
-   * Open a card. Nothing outside the gate: the words are about the bar.
+   * Open a card. Nothing outside the gate: the words are for a map with the five panels.
    *
    * @param {PhoneGuideCard} card
    * @param {'auto'|'menu'} [trigger]
@@ -151,7 +152,7 @@
    */
   function open(card, trigger) {
     const template = document.getElementById('phone-guide-' + card + '-template');
-    if (!(template instanceof HTMLTemplateElement) || !phoneTabs.onPhone()) return false;
+    if (!(template instanceof HTMLTemplateElement) || !phoneTabs.inGate()) return false;
     if (controller.isOpen()) controller.close();
     sheet.replaceChildren(template.content.cloneNode(true));
     controller.open();
@@ -184,7 +185,7 @@
    * @returns {boolean} Whether it opened.
    */
   function openTour(trigger) {
-    if (!phoneTabs.onPhone()) return false;
+    if (!phoneTabs.inGate()) return false;
     return !!window.pwaMapHelp?.open(trigger);
   }
 
@@ -220,9 +221,9 @@
     document.getElementById('map-help-toggle')?.focus({ preventScroll: true });
   });
 
-  // These words are about the bar.
-  phoneTabs.onLeavePhone(function () {
-    if (controller.isOpen()) controller.close();
+  // These words are about a map with the five panels.
+  phoneTabs.onGateChange(function (/** @type {boolean} */ inGate) {
+    if (!inGate && controller.isOpen()) controller.close();
   });
 
   // A Show me hands over to a guide or a panel: the walkthrough waits for

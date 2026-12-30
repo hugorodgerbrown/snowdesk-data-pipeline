@@ -45,18 +45,17 @@ tint" and "By slope".
             ground, such as a lake, faces no direction and never matches.
         {% endblocktrans %}
     </p>
-    {# SNOW-1749: the phone app's Terrain panel, behind phone_tabs. #}
-    {% phone_tabs_on as phone_tabs %}
-    {% if phone_tabs %}
+    {# SNOW-1749: in the Terrain panel, so for a reader who has it on any screen. #}
+    {% panels_on as panel_screens %}
+    {% if panel_screens %}
         <p class="mb-3 last:mb-0" id="help-terrain-filter-sync" data-testid="help-terrain-filter-sync">
             {% blocktrans trimmed %}
-                <strong>Sync with bulletin</strong>, in the phone&rsquo;s Terrain tab, lets the bulletin set the aspects
-                and heights for you. Each region then follows its own bulletin for the day on the map, on ground of 30
-                degrees and over, and your own settings come back when you switch it off. Steep ground is hatched where
-                there is no bulletin that day, or where the bulletin describes it in words the map cannot place. Clear
-                ground is ground the bulletin does not name, which does not make it safe. Problem terrain, in the
-                Avalanche tab, is a layer of its own: it marks the slopes the day's bulletin points to, over the danger
-                colour.
+                <strong>Sync with bulletin</strong>, in the Terrain tab, lets the bulletin set the aspects and heights
+                for you. Each region then follows its own bulletin for the day on the map, on ground of 30 degrees and
+                over, and your own settings come back when you switch it off. Steep ground is hatched where there is no
+                bulletin that day, or where the bulletin describes it in words the map cannot place. Clear ground is
+                ground the bulletin does not name, which does not make it safe. Problem terrain, in the Avalanche tab,
+                is a layer of its own: it marks the slopes the day's bulletin points to, over the danger colour.
             {% endblocktrans %}
         </p>
     {% endif %}

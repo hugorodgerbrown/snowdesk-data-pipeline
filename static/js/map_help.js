@@ -63,7 +63,8 @@
  *     Nothing in the map walkthrough depends on another overlay staying
  *     open: every step points at map chrome. The phone's walkthrough opens
  *     its own panel (below), and ignores the registry's close as it does.
- *   - SNOW-1771: WITH THE PHONE'S BAR BY SUBJECT (pwaPhoneTabsCore.inGate())
+ *   - SNOW-1771: WITH THE FIVE SUBJECT PANELS (pwaPhoneTabsCore.inGate();
+ *     a phone's bar, or the sidebar on a wider screen, SNOW-1775)
  *     the steps come from #map-help-steps-phone instead: a walkthrough of
  *     the menus — the tabs, a panel's switches, its "?", Display settings,
  *     the date, search, Layers and Help. Its "show-panel" action opens the
@@ -241,13 +242,14 @@
   };
 
   /**
-   * The step list this screen walks: the phone's walkthrough of the menus
-   * with its bar by subject (SNOW-1771), the map tour everywhere else.
+   * The step list this screen walks: the walkthrough of the menus where the
+   * five panels are in use, in a phone's bar (SNOW-1771) or the sidebar
+   * (SNOW-1775), and the map tour everywhere else.
    *
    * @returns {Element}
    */
   const activeList = () => (
-    phoneStepsList && self.pwaPhoneTabsCore?.onPhone() ? phoneStepsList : stepsList
+    phoneStepsList && self.pwaPhoneTabsCore?.inGate() ? phoneStepsList : stepsList
   );
 
   /**
@@ -435,7 +437,12 @@
     };
 
     let side = 'bottom';
-    if (fits.top) side = 'top';
+    // SNOW-1775: on a wide screen the walkthrough's card stands beside the
+    // sidebar or the panel, not over what it is about. On a phone there is
+    // no room there.
+    const beside = phoneTour && targetEl.closest('[data-phone-tabbar], #side-nav-help, [data-overlay]');
+    if (beside && fits.right) side = 'right';
+    else if (fits.top) side = 'top';
     else if (fits.bottom) side = 'bottom';
     else if (fits.left) side = 'left';
     else if (fits.right) side = 'right';
@@ -856,10 +863,11 @@
     }).observe(shownPanelSheet, { attributes: true, attributeFilter: ['hidden'] });
   }
 
-  // SNOW-1771: the phone's walkthrough is about the bar; turned or widened
-  // out of it, the bar and the panel are gone, so the tour goes too.
-  self.pwaPhoneTabsCore?.onLeavePhone?.(() => {
-    if (phoneTour && isOpen()) close(false);
+  // SNOW-1771: the walkthrough is about the five panels; turned or widened
+  // out of them, it goes too. From the bar to the sidebar they stay, and the
+  // resize below places the step again (SNOW-1775).
+  self.pwaPhoneTabsCore?.onGateChange?.((inGate) => {
+    if (!inGate && phoneTour && isOpen()) close(false);
   });
 
   // SNOW-1117: help mode's tour button (map_help_mode.js) asks for the tour

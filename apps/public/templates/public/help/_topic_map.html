@@ -16,7 +16,8 @@ The ``help-map-favourites`` / ``-community`` / ``-report`` test ids are
 kept on those pointers: SNOW-456's acceptance criteria asserted this
 panel names all three, and it still does.
 {% endcomment %}
-{% load i18n %}
+{% load app_tabbar i18n %}
+{% panels_on as panel_screens %}
 <div class="text-sm leading-prose text-text-2">
     <p class="mb-3 last:mb-0">
         {% blocktrans trimmed %}
@@ -31,18 +32,20 @@ panel names all three, and it still does.
             on where you are, if you let your browser share your position.
         {% endblocktrans %}
     </p>
-    {% trans "The five tabs along the bottom each open a panel over the one map: Avalanche, Weather, Terrain, Routes and Saved. A tab is blue while one of its layers is on the map, and the “?” in a panel turns it over to say how it works. The date, search, layers, the crosshair, the zoom and the 3D switch stay on the map, and the “?” there says what each one does." as on_a_phone %}
+    {% trans "The five tabs, Avalanche, Weather, Terrain, Routes and Saved, each open a panel over the one map. A tab is blue while one of its layers is on the map, and the “?” in a panel turns it over to say how it works. The date, search, layers, the crosshair, the zoom and the 3D switch stay on the map, and the “?” there says what each one does." as on_a_phone %}
     {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-map-phone" %}
-    <p class="mb-3 last:mb-0" data-testid="help-map-controls">
-        {% include "public/help/_on_a_phone.html" with other=True %}
-        {% blocktrans trimmed %}
-            The buttons down the right-hand side are the map's own: the crosshair, the layers button, which chooses what
-            the map draws and how strongly the danger colours show, and, where it is offered, a switch to a 3D view. The
-            roundels down the left open what you have saved, one each: your places, routes, trips, observations and
-            downloads; on a short screen they fold behind one star. The "?" in the bottom-left corner explains every
-            button and replays a short tour.
-        {% endblocktrans %}
-    </p>
+    {% if panel_screens != "all" %}
+        <p class="mb-3 last:mb-0" data-testid="help-map-controls">
+            {% include "public/help/_on_a_phone.html" with other=True %}
+            {% blocktrans trimmed %}
+                The buttons down the right-hand side are the map's own: the crosshair, the layers button, which chooses
+                what the map draws and how strongly the danger colours show, and, where it is offered, a switch to a 3D
+                view. The roundels down the left open what you have saved, one each: your places, routes, trips,
+                observations and downloads; on a short screen they fold behind one star. The "?" in the bottom-left
+                corner explains every button and replays a short tour.
+            {% endblocktrans %}
+        </p>
+    {% endif %}
     <p class="mb-3 last:mb-0" data-testid="help-map-legend">
         {% blocktrans trimmed %}
             The (i) button in the bottom-left corner opens the legend: the danger scale, what each kind of pin means,

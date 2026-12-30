@@ -7378,18 +7378,8 @@ body.map-framing #map-legend {
     margin-left: auto;
 }
 
-/* What is about the bar and not the panels: a phone's own rows of the "?"
-   menu, until the tours describe the sidebar too (SNOW-1775). */
-:root:not([data-subject-nav]) [data-phone-gate="phone"] {
-    display: none;
-}
-
-@media (min-width: 640px) {
-    [data-phone-gate="phone"] {
-        display: none;
-    }
-}
-
+/* A row for a wider screen only, whatever it navigates with: the 3D test in
+   the "?" menu. */
 @media (max-width: 639.98px) {
     :root[data-subject-nav] [data-phone-gate="not-phone"] {
         display: none;

@@ -1475,7 +1475,7 @@ browser has its own first visit (P14j).
 | 11 | On a device that had the first bar and has seen the pictures, open the app | The walkthrough, once |
 | 12 | In airplane mode, open the walkthrough and the card from **?** | They are there |
 
-### Scenario P14k: The map's sidebar (SNOW-1774, behind `desktop_tabs`)
+### Scenario P14k: The map's sidebar (SNOW-1774, SNOW-1775, behind `desktop_tabs`)
 
 > The markup and flags are asserted in
 > [tests/public/test_app_tabbar.py](../tests/public/test_app_tabbar.py), the
@@ -1499,6 +1499,10 @@ desktop as they do on a phone.
 | 7 | Press **Full map**, then again | The sidebar and every control go; both come back, folded or not as before |
 | 8 | Tab through the page from the top | Wordmark, chevron, the five subjects, Help, the header's menus, then the map's controls |
 | 9 | Turn a phone on its side | Icons only, every one reachable, scrolling if need be |
+| 10 | In a private window with the flag on for you, open `/map/`, close the first-visit pictures | The walkthrough: step 1 of 8 lights the five subjects, its card beside them. Steps 2 to 4 open Avalanche and stand beside it; the last lights **Help** in the sidebar |
+| 11 | Close it and reload; then **Help** → **Walkthrough** | It does not open by itself again; Help opens it from step 1. Help has **Controls on the map** and no Map tour |
+| 12 | On step 1, narrow the window under 640px (phone flags on) | The same step, now over the bar |
+| 13 | Open `/help/`, **The map** | The five subjects first, for the screens that have them; the old way after, for those that do not |
 
 ### Scenario P14j: The bar in a phone browser (SNOW-1768, behind `phone_tabs_browser`)
 

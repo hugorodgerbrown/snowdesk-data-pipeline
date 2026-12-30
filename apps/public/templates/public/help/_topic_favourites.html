@@ -12,7 +12,8 @@ row, so either control draws them. SNOW-1366 added the Today paragraph.
 SNOW-1481: the star opens Saved on Places, with + to add a pin, rather than
 a panel of pins alone.
 {% endcomment %}
-{% load i18n %}
+{% load app_tabbar i18n %}
+{% panels_on as panel_screens %}
 <div class="text-sm leading-prose text-text-2">
     <p class="mb-3 last:mb-0">
         {% blocktrans trimmed %}
@@ -48,14 +49,17 @@ a panel of pins alone.
     </p>
     {% trans "The Avalanche tab lists each region you follow, or that a resort you follow is in, with the danger on the map’s day. The Weather tab lists your places with their forecast. A red dot on Avalanche means a new alert." as on_a_phone %}
     {% include "public/help/_on_a_phone.html" with text=on_a_phone testid="help-favourites-today-phone" %}
-    <p class="mb-3 last:mb-0" data-testid="help-favourites-today">
-        {% include "public/help/_on_a_phone.html" with other=True %}
-        {% blocktrans trimmed %}
-            The sun next to "Today" above the map opens Today: each region you have pinned, and each region a pinned
-            resort is in, with today's avalanche danger and how it moved since yesterday, and your resorts listed under
-            their region with today's weather. Tap a row to open that place. A red dot on the sun means a new alert.
-        {% endblocktrans %}
-    </p>
+    {% if panel_screens != "all" %}
+        <p class="mb-3 last:mb-0" data-testid="help-favourites-today">
+            {% include "public/help/_on_a_phone.html" with other=True %}
+            {% blocktrans trimmed %}
+                The sun next to "Today" above the map opens Today: each region you have pinned, and each region a pinned
+                resort is in, with today's avalanche danger and how it moved since yesterday, and your resorts listed
+                under their region with today's weather. Tap a row to open that place. A red dot on the sun means a new
+                alert.
+            {% endblocktrans %}
+        </p>
+    {% endif %}
     <p class="mb-3 last:mb-0" data-testid="help-favourites-private">
         {% blocktrans trimmed %}
             Places are private: they are yours alone and are never shown to other users. A pin dropped with no

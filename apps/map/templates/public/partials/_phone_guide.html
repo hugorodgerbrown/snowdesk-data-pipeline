@@ -1,7 +1,7 @@
 {% load i18n %}
 {% comment %}
-public/partials/_phone_guide.html — how to use the map with the phone's bar
-by subject (SNOW-1756): one card.
+public/partials/_phone_guide.html — how to use the map with the five subject
+panels, on a phone (SNOW-1756) or beside the sidebar (SNOW-1775): one card.
 
   controls  the controls on the map that no panel covers, in the style of a
             panel's back. From the "?".
@@ -12,7 +12,7 @@ bar has changed": what opens by itself now is the walkthrough of the menus
 static/js/phone_guide.js asks for.
 
 static/js/phone_guide.js fills the sheet from the template and opens it.
-Included by map.html behind the phone_tabs flag, so the words are in the map
+Included by map.html with the panels (subject_tabs_enabled), so the words are in the map
 page and read offline.
 
 Context: ``map_3d_view`` — whether this reader has the 2D and 3D switch.
@@ -38,7 +38,7 @@ Context: ``map_3d_view`` — whether this reader has the 2D and 3D switch.
         {% trans "Centres the map on you, if you let the app use your location." as text %}
         {% include "includes/_panel_help_entry.html" with icon="locate" label=name text=text covers="locate" only %}
         {% trans "Zoom" as name %}
-        {% trans "Pinch, or tap the number for buttons and a scale. Some layers only show once you are close enough, and the scale marks where." as text %}
+        {% trans "Pinch or scroll, or tap the number for buttons and a scale. Some layers only show once you are close enough, and the scale marks where." as text %}
         {% include "includes/_panel_help_entry.html" with icon="plus" label=name text=text covers="zoom" only %}
         {% if map_3d_view %}
             {% trans "2D and 3D" as name %}

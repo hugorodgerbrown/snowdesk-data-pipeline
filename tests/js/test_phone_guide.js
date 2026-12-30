@@ -47,12 +47,13 @@ let added;
 let watchers;
 let gate;
 
-/** @param {{ bar?: string|null, narrow?: boolean, url?: string, prepare?: () => void }} [options] */
-async function load({ bar = 'installed', narrow = true, url = '/map/', prepare } = {}) {
+/** @param {{ bar?: string|null, narrow?: boolean, sideNav?: boolean, url?: string, prepare?: () => void }} [options] */
+async function load({ bar = 'installed', narrow = true, sideNav = false, url = '/map/', prepare } = {}) {
   window.history.replaceState(null, '', url);
   document.body.innerHTML = MARKUP;
   document.documentElement.toggleAttribute('data-app-bar', bar !== null);
   if (bar) document.documentElement.setAttribute('data-app-bar', bar);
+  document.documentElement.toggleAttribute('data-side-nav', sideNav);
   placeSubjectNav(narrow);
   // The head script's own listener is the first.
   const heard = [({ matches }) => placeSubjectNav(matches)];
@@ -345,6 +346,30 @@ describe('a reader who knew the first bar', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('no'); });
     await load();
     expect(tours()).toEqual([]);
+  });
+});
+
+describe('a reader beside the sidebar (SNOW-1775)', () => {
+  it.each([
+    ['came straight to the map', () => {}],
+    ['knew the desktop map as it was', () => localStorage.setItem(SEEN, '1')],
+  ])('who %s gets the walkthrough, once', async (_label, arrive) => {
+    arrive();
+    await load({ bar: null, narrow: false, sideNav: true });
+    await settle();
+    expect(tours()).toEqual(['auto']);
+    expect(localStorage.getItem(KEY)).toBe('shown');
+    await load({ bar: null, narrow: false, sideNav: true });
+    await settle();
+    expect(tours()).toEqual(['auto']);
+  });
+
+  it('keeps the controls card open from the sidebar to the bar', async () => {
+    await load({ narrow: false, sideNav: true });
+    expect(window.pwaPhoneGuide.open('controls', 'menu')).toBe(true);
+    gate.matches = true;
+    gate.changed({ matches: true });
+    expect(shown()).toBe('controls');
   });
 });
 

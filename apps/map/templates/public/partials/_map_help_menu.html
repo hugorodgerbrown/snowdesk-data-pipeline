@@ -13,14 +13,16 @@ run it again:
                                 had replaced "Show me the panels" (18 Nov
                                 2026). First since 30 Nov 2026, when Hugo
                                 reordered and reworded the menu
-  Walkthrough                   the phone's bar by subject only (SNOW-1756):
-  Controls on the map           the walkthrough of the menus (map_help.js's
+  Walkthrough                   the five subject panels only (SNOW-1756,
+  Controls on the map           SNOW-1775 beside the sidebar):
+                                the walkthrough of the menus (map_help.js's
                                 phone steps, window.pwaMapHelp; "One map,
                                 five panels" until SNOW-1771) and
                                 phone_guide.js's card, in the place of
-                                Map tour and Test 3D, which are not offered
-                                there. ``data-phone-gate`` says which side of
-                                the bar's gate a row is for (map.css)
+                                Map tour, which is not offered there, nor
+                                Test 3D on a phone. ``data-phone-gate`` says
+                                which side of the panels' gate a row is for
+                                (map.css)
   Map tour                      help mode, as the "?" used to start it
                                 ('snowdesk:map-help-mode-requested',
                                 map_help_mode.js); "What is everything on
@@ -106,11 +108,11 @@ first item to show, and the "?" keeps going straight to help mode.
                     </span>
                 </button>
             </li>
-            {# SNOW-1756: the phone's bar by subject. Each panel explains itself, so #}
+            {# SNOW-1756: with the five panels. Each panel explains itself, so       #}
             {# here the "?" says how to use the menus (SNOW-1771: the walkthrough), #}
             {# and the controls no panel covers.                                   #}
             {% if subject_tabs_enabled %}
-                <li data-phone-gate="phone">
+                <li data-phone-gate="in">
                     <button type="button" class="map-tour-offer-option" data-help-menu="tour">
                         <span
                             class="map-tour-offer-option-icon"
@@ -124,7 +126,7 @@ first item to show, and the "?" keeps going straight to help mode.
                         </span>
                     </button>
                 </li>
-                <li data-phone-gate="phone">
+                <li data-phone-gate="in">
                     <button type="button" class="map-tour-offer-option" data-help-menu="controls">
                         <span
                             class="map-tour-offer-option-icon"
@@ -139,7 +141,7 @@ first item to show, and the "?" keeps going straight to help mode.
                     </button>
                 </li>
             {% endif %}
-            <li data-phone-gate="not-phone">
+            <li data-phone-gate="out">
                 <button type="button" class="map-tour-offer-option" data-help-menu="help-mode">
                     <span
                         class="map-tour-offer-option-icon"
