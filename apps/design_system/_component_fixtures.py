@@ -7233,31 +7233,37 @@ _SCAN_WEATHER = {
 }
 
 
-# Verbier's map card: its picture, and today's badges at the village,
-# Ruinettes and Mont Fort, placed as ``apps.public.scan._map_badges`` does.
-_SCAN_MAP_PICTURE: dict[str, Any] = {
-    "src": "img/scan/verbier-map.webp",
-    "badges": [
+# Verbier's map card: centred on the resort, today's labels at the village,
+# Ruinettes and Mont Fort, as ``apps.public.scan._resort_map_card`` builds it.
+_SCAN_MAP_CARD: dict[str, Any] = {
+    "latitude": 46.08810,
+    "longitude": 7.27358,
+    "zoom": 10.6,
+    "style_url": (
+        "https://vectortiles.geo.admin.ch/styles/"
+        "ch.swisstopo.basemap-winter.vt/style.json"
+    ),
+    "points": [
         {
             "icon": "partly_cloudy-day.svg",
             "temp_max_c": 3,
             "elevation_m": 1494,
-            "left": "33.8",
-            "top": "32.7",
+            "latitude": 46.0961,
+            "longitude": 7.2286,
         },
         {
             "icon": "clear-day.svg",
             "temp_max_c": 1,
             "elevation_m": 2177,
-            "left": "49.2",
-            "top": "43.0",
+            "latitude": 46.09129,
+            "longitude": 7.25373,
         },
         {
             "icon": "clear-day.svg",
             "temp_max_c": -6,
             "elevation_m": 3292,
-            "left": "89.0",
-            "top": "66.9",
+            "latitude": 46.08009,
+            "longitude": 7.31855,
         },
     ],
 }
@@ -7291,7 +7297,7 @@ SCAN_BODY_VARIANTS: tuple[dict[str, Any], ...] = (
             "body": _scan_body(
                 snow=_SCAN_SNOW,
                 weather={**_SCAN_WEATHER, "snow_cm": None},
-                map_picture=_SCAN_MAP_PICTURE,
+                map_card=_SCAN_MAP_CARD,
             ),
             "show_locate": True,
         },
