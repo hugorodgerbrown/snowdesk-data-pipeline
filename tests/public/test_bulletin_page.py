@@ -410,6 +410,13 @@ class TestTemplateName:
 # ---------------------------------------------------------------------------
 
 
+def _first_group(pattern: str, content: str) -> str:
+    """Return the first group of ``pattern`` in ``content``, failing if absent."""
+    match = re.search(pattern, content, re.S)
+    assert match is not None, pattern
+    return match.group(1)
+
+
 @pytest.mark.django_db
 class TestSearchWording:
     """The title and the H1 say "avalanche forecast" beside the region name."""
@@ -419,7 +426,7 @@ class TestSearchWording:
     ) -> None:
         """Another day's title reads "<name> avalanche forecast, <day>"."""
         content = client.get(_url("ch-4115", "valais", "2026-03-15")).content.decode()
-        title = re.search(r"<title>(.*?)</title>", content, re.S).group(1)
+        title = _first_group(r"<title>(.*?)</title>", content)
         assert title == "Valais avalanche forecast, 15 March 2026 · Snowdesk"
 
     def test_today_title_says_today(self, client: Client, region: MicroRegion) -> None:
@@ -428,7 +435,7 @@ class TestSearchWording:
             "public:bulletin", kwargs={"region_id": "ch-4115", "slug": "valais"}
         )
         content = client.get(url).content.decode()
-        title = re.search(r"<title>(.*?)</title>", content, re.S).group(1)
+        title = _first_group(r"<title>(.*?)</title>", content)
         assert title == "Valais avalanche forecast today · Snowdesk"
 
     def test_heading_says_avalanche_forecast(
@@ -436,9 +443,9 @@ class TestSearchWording:
     ) -> None:
         """The H1 is "<name> avalanche forecast"."""
         content = client.get(_url("ch-4115", "valais", "2026-03-15")).content.decode()
-        heading = re.search(
-            r'data-testid="bulletin-header-region"\s*>(.*?)</h1>', content, re.S
-        ).group(1)
+        heading = _first_group(
+            r'data-testid="bulletin-header-region"\s*>(.*?)</h1>', content
+        )
         assert " ".join(heading.split()) == "Valais avalanche forecast"
 
 
