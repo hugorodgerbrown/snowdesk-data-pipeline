@@ -406,6 +406,50 @@ class TestTemplateName:
 
 
 # ---------------------------------------------------------------------------
+# Test: title and heading carry the words people search for
+# ---------------------------------------------------------------------------
+
+
+def _first_group(pattern: str, content: str) -> str:
+    """Return the first group of ``pattern`` in ``content``, failing if absent."""
+    match = re.search(pattern, content, re.S)
+    assert match is not None, pattern
+    return match.group(1)
+
+
+@pytest.mark.django_db
+class TestSearchWording:
+    """The title and the H1 say "avalanche forecast" beside the region name."""
+
+    def test_dated_title_names_the_day(
+        self, client: Client, simple_bulletin: Bulletin, region: MicroRegion
+    ) -> None:
+        """Another day's title reads "<name> avalanche forecast, <day>"."""
+        content = client.get(_url("ch-4115", "valais", "2026-03-15")).content.decode()
+        title = _first_group(r"<title>(.*?)</title>", content)
+        assert title == "Valais avalanche forecast, 15 March 2026 · Snowdesk"
+
+    def test_today_title_says_today(self, client: Client, region: MicroRegion) -> None:
+        """Today's page, at the bare URL, reads "<name> avalanche forecast today"."""
+        url = reverse(
+            "public:bulletin", kwargs={"region_id": "ch-4115", "slug": "valais"}
+        )
+        content = client.get(url).content.decode()
+        title = _first_group(r"<title>(.*?)</title>", content)
+        assert title == "Valais avalanche forecast today · Snowdesk"
+
+    def test_heading_says_avalanche_forecast(
+        self, client: Client, simple_bulletin: Bulletin, region: MicroRegion
+    ) -> None:
+        """The H1 is "<name> avalanche forecast"."""
+        content = client.get(_url("ch-4115", "valais", "2026-03-15")).content.decode()
+        heading = _first_group(
+            r'data-testid="bulletin-header-region"\s*>(.*?)</h1>', content
+        )
+        assert " ".join(heading.split()) == "Valais avalanche forecast"
+
+
+# ---------------------------------------------------------------------------
 # Test: rating blocks count matches traits
 # ---------------------------------------------------------------------------
 

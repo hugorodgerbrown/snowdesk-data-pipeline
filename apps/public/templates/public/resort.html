@@ -133,11 +133,11 @@ keys by ``bulletin_panels.build_resort_body``, documented in
 {% block page_meta %}
     {% if forecast_points %}
         {% blocktrans with name=resort.name trimmed asvar page_title %}
-            {{ name }} conditions — weather & avalanche bulletin · Snowdesk
+            {{ name }} avalanche forecast, snow & weather · Snowdesk
         {% endblocktrans %}
     {% else %}
         {% blocktrans with name=resort.name trimmed asvar page_title %}
-            {{ name }} resort & avalanche bulletin · Snowdesk
+            {{ name }} avalanche forecast · Snowdesk
         {% endblocktrans %}
     {% endif %}
     {# SNOW-1164: another day's page is reached from the map, never from    #}
