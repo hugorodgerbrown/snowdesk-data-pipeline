@@ -21,7 +21,7 @@ region, it is text, and it is a different provider — see
 ``docs/weather-surfaces.md``.
 
 Context:
-  region_name    — display name for the ``<h1>``; the ``<h1>`` and its
+  region_name    — display name for the ``<h1>``, which reads "<name> avalanche forecast"; the ``<h1>`` and its
                    wrapping row are omitted entirely when falsy.
   subregion_name — optional eyebrow line above the ``<h1>``.
   page_date      — date rendered in the meta strip.
@@ -74,7 +74,7 @@ Context:
                     class="text-2xl font-bold leading-tight tracking-tight text-balance text-text-1"
                     data-testid="bulletin-header-region"
                 >
-                    {{ region_name }}
+                    {% blocktrans with name=region_name trimmed %}{{ name }} avalanche forecast{% endblocktrans %}
                 </h1>
             </div>
         {% endif %}

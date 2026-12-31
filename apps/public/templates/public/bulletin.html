@@ -56,18 +56,21 @@ reachable via the SNOW-81 deep-link in the masthead.
 {# becomes correct again.                                                   #}
 {% block page_meta %}
     {% firstof page_date|date:"j F Y" as page_day %}
+    {# The title names the region beside the words people search for, #}
+    {# "avalanche forecast", as the resort page's does (SNOW-1122).      #}
     {% if is_today %}
-        {% blocktrans with name=region_name trimmed asvar page_title %}{{ name }} · Today · Snowdesk{% endblocktrans %}
-    {% else %}
-        {% blocktrans with name=region_name day=page_day trimmed asvar page_title %}{{ name }} · {{ day }} ·
+        {% blocktrans with name=region_name trimmed asvar page_title %}{{ name }} avalanche forecast today ·
             Snowdesk{% endblocktrans %}
+    {% else %}
+        {% blocktrans with name=region_name day=page_day trimmed asvar page_title %}{{ name }} avalanche forecast,
+            {{ day }} · Snowdesk{% endblocktrans %}
     {% endif %}
     {% if page_day %}
-        {% blocktrans with name=region_name day=page_day trimmed asvar generic_description %}Avalanche bulletin for
+        {% blocktrans with name=region_name day=page_day trimmed asvar generic_description %}Avalanche forecast for
             {{ name }},
             {{ day }}.{% endblocktrans %}
     {% else %}
-        {% blocktrans with name=region_name trimmed asvar generic_description %}Avalanche bulletin for
+        {% blocktrans with name=region_name trimmed asvar generic_description %}Avalanche forecast for
             {{ name }}.{% endblocktrans %}
     {% endif %}
     {% firstof og_description generic_description as page_description %}

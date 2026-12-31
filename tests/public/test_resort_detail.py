@@ -1242,7 +1242,7 @@ class TestResortSearchTerms:
 
         title = _page_title(content)
         assert title.startswith(
-            "Adelboden conditions — weather & avalanche bulletin · Snowdesk"
+            "Adelboden avalanche forecast, snow & weather · Snowdesk"
         )
 
     def test_title_without_locations_does_not_promise_weather(self) -> None:
@@ -1252,7 +1252,7 @@ class TestResortSearchTerms:
         content = Client().get(resort.get_absolute_url()).content.decode()
 
         title = _page_title(content)
-        assert title.startswith("Adelboden resort & avalanche bulletin · Snowdesk")
+        assert title.startswith("Adelboden avalanche forecast · Snowdesk")
         assert "weather" not in title
 
     def test_description_makes_no_danger_claim(self) -> None:
