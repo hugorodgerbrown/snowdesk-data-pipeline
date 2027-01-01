@@ -33,7 +33,14 @@ Snowdesk fetches a forecast only at points it curates
 | An SLF snow station's point (`SnowStation.location`, SNOW-1726) | `link_snow_station_locations` | yes, as SLF names it | the station |
 
 A curated resort's pin and links are fetched; a listed resort's only once a
-reader opens it (SNOW-1628). A listed place is never fetched: it borrows
+reader opens it (SNOW-1628).
+
+**Which points a Swiss resort has** (SNOW-1786): the resort point (its pin,
+or for Thyon, Silvaplana and Sils-Maria the curated `BASE` village), a Top
+where a lift top sits 500 m or more above it, and a Mid where a lift
+station in 2,000–3,000 m sits 300 m or more from both. 43 resorts have
+three, 82 two and 64 one; Verbier and Mürren keep the points they had
+([rule](decisions/resort-weather-points-are-spaced-by-vertical.md)). A listed place is never fetched: it borrows
 the nearest forecast.
 
 **SLF's snow stations are our Swiss weather points**

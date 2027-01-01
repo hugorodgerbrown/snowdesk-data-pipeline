@@ -714,13 +714,15 @@ uv run python manage.py export_supported_area --output /tmp/area.geojson
 editorial columns (operator, website, the `why_it_matters` line, the map
 `tier`, elevations, lift/run counts, piste length, season dates, `notes`),
 the coordinate pair, and that coordinate's provenance. `import_resorts`
-reconciles the database against it in three modes, all on by default:
+reconciles the database against it in three modes, all on by default, and
+a fourth that runs only when named:
 
 | Mode | Effect |
 |------|--------|
 | `add` | Create a resort for a sheet row whose `uuid` the DB lacks. |
 | `update` | Overwrite the editorial fields of rows that do match. |
 | `retire` | Retire, re-reason or restore each matching row to its `status` (SNOW-1404). |
+| `pins` | Place the pin of a live resort the DB has none for, and move one more than 50 m from the sheet's, through `set_resort_pin` (SNOW-1786). Never in a bare run. |
 
 **Nothing is deleted** (SNOW-1404). `status` is blank for a live resort or
 a `Resort.RetiredReason` — `NOT_A_SKI_RESORT`, `DUPLICATE`, `CLOSED`,
@@ -738,6 +740,17 @@ written again, so a resort re-pinned in the map editor cannot be dragged
 back to whatever the sheet said. A row carrying a coordinate but no
 `geocode_source` is stamped `IMPORT` and `needs_review` — the cautious
 default for a coordinate somebody typed in rather than placed on a map.
+
+**`--mode pins` is the deliberate exception** (SNOW-1786). It moves a pin
+only when named, and only to a coordinate committed to the sheet after
+review, such as SNOW-1786's 31 missing and 8 misplaced Swiss pins. It
+writes the pin through `set_resort_pin` (a resort's own `Location` is moved
+in place, keeping its weather history), stamps the row's three provenance
+columns, and re-keys the resort to the avalanche region its new pin falls
+in. It never clears a pin. Run it only on a sheet that mirrors the
+target's pins (`dump_resorts_sheet`), or it drags an editor's re-pin back;
+its dry run lists every pin it would place or move (`-v2`). Tallies
+`pins_set` and `pins_moved`.
 A row that would need creating without a `region` is reported as an error
 rather than guessed at. The `canton` follows the region's country
 (`validate_canton`, SNOW-1509): a Swiss region needs one, and a region in
