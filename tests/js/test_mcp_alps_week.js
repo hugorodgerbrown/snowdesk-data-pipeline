@@ -7,8 +7,9 @@
  * that path covers: the handshake and the opening day; one circle per row of
  * the shown day, at its projected point, in its band's colour, a ring where it
  * rains, and the view fitted to the bounds; the dot key; the snow-by-day grid;
- * a day tap; past and alert marking; the Open link; and a refused or failed
- * dots call, a refused week and a week with no run.
+ * a day tap; past and alert marking; the Open link; a refused or failed
+ * dots call, a refused week and a week with no run; and a message from
+ * anyone but the host, ignored.
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -243,8 +244,10 @@ describe('the SVG map', () => {
 
   it('keys every band label, with Dry and Rain', async () => {
     await open();
-    const labels = [...$('dot-key').querySelectorAll('li')].map((li) => li.textContent);
+    const labels = [...$('dot-key').querySelectorAll('li:not(.caption)')].map((li) => li.textContent);
     expect(labels).toEqual(['Dry', ...DOTS.key.map((entry) => entry.label), 'Rain']);
+    // Captioned as the page's key is: new snow, at 2,000–2,500 m.
+    expect($('dot-key').querySelector('li.caption').textContent).toBe('New snow, cm · 2,000–2,500 m');
     expect($('dot-key').hidden).toBe(false);
   });
 
@@ -364,7 +367,34 @@ describe('when the dots do not come', () => {
     expect($('title').textContent).toBe('Weather forecast, 1–7 Jan');
     expect($('grid').querySelectorAll('tr')).toHaveLength(3);
     expect($('status').textContent).toContain('Host refused the call');
+    // No empty key pill over the map.
+    expect($('dot-key').hidden).toBe(true);
     expect(app.errors).toEqual([]);
+  });
+});
+
+describe('messages from anyone but the host', () => {
+  it('ignores a message whose source is not the parent', async () => {
+    app = loadMcpApp(VIEW, { tools: { get_alps_week_dots: () => ({ structuredContent: DOTS }) } });
+    await app.settle();
+    // A tool result from another frame: right shape, wrong sender.
+    const stranger = new app.window.MessageEvent('message', {
+      data: {
+        jsonrpc: '2.0',
+        method: 'ui/notifications/tool-result',
+        params: { content: [], isError: false, structuredContent: WEEK },
+      },
+    });
+    Object.defineProperty(stranger, 'source', { value: app.window });
+    app.window.dispatchEvent(stranger);
+    await app.settle();
+    expect($('heading').textContent).toBe('Loading…');
+    expect(app.document.querySelectorAll('.day')).toHaveLength(0);
+    expect(app.toolCalls).toEqual([]);
+    // The same message from the host is read.
+    app.toolResult({ structuredContent: WEEK });
+    await app.settle();
+    expect($('heading').textContent).toBe('Fri 1 · Snow from the west: 9–30 cm in the Northern Alps');
   });
 });
 
