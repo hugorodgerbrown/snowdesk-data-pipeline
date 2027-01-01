@@ -32,6 +32,7 @@ from apps.mcp_server.tools import ToolError
 from apps.regions.models import MicroRegion
 from apps.routes.models import Route, SkiTour
 from apps.trips.models import Trip, TripParticipant
+from apps.trips.services import exposure as exposure_service
 from tests.factories import (
     BulletinFactory,
     LocationFactory,
@@ -226,10 +227,15 @@ class TestFindTripOptions:
     def test_lists_tours_near_the_place_with_everything_an_option_needs(
         self, skier: User, tours: dict[str, SkiTour]
     ) -> None:
-        """Danger per region, exposure, forecast, ascent and time, nearest first."""
+        """Danger per region, exposure, forecast, ascent and time.
+
+        With no limits the order is least problem terrain, then nearest
+        (SNOW-1793): Mont Gelée, nearest but all its steep ground in the
+        day's problem aspects, comes last.
+        """
         result = _find(skier)
-        assert _names(result) == ["Mont Gelée", "Pierre Avoi", "Col de Mille"]
-        first = result["options"][0]
+        assert _names(result) == ["Pierre Avoi", "Col de Mille", "Mont Gelée"]
+        first = next(o for o in result["options"] if o["name"] == "Mont Gelée")
         assert first["kind"] == "sac_tour"
         assert first["option_id"] == str(tours["north"].source_uuid)
         assert first["danger"] == [
@@ -245,14 +251,19 @@ class TestFindTripOptions:
         assert first["exposure"]["peak_rating"] == 3
         assert first["ascent_m"] == 1500
         assert first["time"] == "5 h"
+        assert first["descent_only"] is False
         assert first["forecast"]["point"] == "Verbier"
+        assert first["forecast"]["point_elevation_m"] == 1520
         assert first["url"] == "https://sac.example/Mont Gelée"
-        assert result["options"][1]["exposure"]["described_m"] == 0
-        assert result["options"][2]["exposure"]["steep_m"] == 0
-        assert result["changes"] == "No limits set: nearest first."
+        assert result["options"][0]["exposure"]["described_m"] == 0
+        assert result["options"][1]["exposure"]["steep_m"] == 0
+        assert result["changes"] == ("Ordered by least problem terrain, then nearest.")
         assert "another day" in result["next_question"]
         assert result["summary"].startswith("3 option(s) near ")
-        assert "1. Mont Gelée — danger 3 · 100% of" in result["summary"]
+        assert "3. Mont Gelée — danger 3 · 100% of" in result["summary"]
+        assert "↑1,500 m · 5 h · forecast at Verbier, 1,520 m" in first["line"]
+        assert "Breaks your limit" not in result["summary"]
+        assert "Moved down" not in result["summary"]
 
     def test_the_skiers_own_routes_are_included_and_nobody_elses(
         self, skier: User, tours: dict[str, SkiTour]
@@ -313,58 +324,143 @@ class TestFindTripOptions:
         assert "no steep-ground data" in option["line"]
 
     @pytest.mark.parametrize(
-        ("limit", "order", "moved"),
+        ("limit", "breaker", "broken"),
         [
             (
                 {"max_ascent_m": 1200},
-                ["Pierre Avoi", "Col de Mille", "Mont Gelée"],
-                "Mont Gelée (ascent 1,500 m, over 1,200 m)",
+                "Mont Gelée",
+                "climbs 1,500 m, 300 m over your 1,200 m",
             ),
             (
-                {"max_hours": 3.5},
-                ["Pierre Avoi", "Mont Gelée", "Col de Mille"],
-                "Col de Mille (time 4 h, over 3 h 30)",
+                {"max_hours": 4.5},
+                "Mont Gelée",
+                "takes 5 h, 30 min over your 4 h 30",
             ),
             (
                 {"avoid_aspects": ["nw", "N", "NE"]},
-                ["Pierre Avoi", "Col de Mille", "Mont Gelée"],
-                "Mont Gelée (334 m of steep ground facing N, NE, NW)",
+                "Mont Gelée",
+                "334 m of steep ground faces N",
             ),
         ],
     )
-    def test_each_limit_reorders_and_never_drops(
+    def test_each_limit_says_which_and_by_how_much_and_never_drops(
         self,
         skier: User,
         tours: dict[str, SkiTour],
         limit: dict[str, Any],
-        order: list[str],
-        moved: str,
+        breaker: str,
+        broken: str,
     ) -> None:
-        """The options breaking a limit move down; every option stays."""
+        """An option breaking a limit goes last, naming the limit and the excess."""
         result = _find(skier, **limit)
-        assert _names(result) == order
-        assert result["changes"].startswith("Moved down: ")
-        assert moved in result["changes"]
-        assert result["changes"].endswith("Nothing was dropped.")
+        assert _names(result)[-1] == breaker
+        assert len(result["options"]) == 3
+        last = result["options"][-1]
+        assert last["over_limits"] == [broken]
+        assert last["line"].endswith(f". Breaks your limit: {broken}")
+        assert all(not o["over_limits"] for o in result["options"][:-1])
+        assert result["changes"].startswith("Ordered by your limits (")
+        assert result["changes"].endswith(
+            "first, then least problem terrain, then nearest. "
+            "1 option breaks a limit; none was dropped."
+        )
+        assert "Moved down" not in result["changes"]
         assert [o["rank"] for o in result["options"]] == [1, 2, 3]
+
+    def test_the_aspect_limit_names_only_the_aspects_faced(
+        self, skier: User, tours: dict[str, SkiTour]
+    ) -> None:
+        """Steep ground facing N only: NE and NW are asked about, not named."""
+        result = _find(skier, avoid_aspects=["NE", "N", "NW"])
+        last = result["options"][-1]
+        assert last["over_limits"] == ["334 m of steep ground faces N"]
+
+    def test_two_limits_broken_are_both_named(
+        self, skier: User, tours: dict[str, SkiTour]
+    ) -> None:
+        """Breaking the ascent and the time: both, in the plural."""
+        result = _find(skier, max_ascent_m=1200, max_hours=4.5)
+        last = result["options"][-1]
+        assert last["name"] == "Mont Gelée"
+        assert last["line"].endswith(
+            ". Breaks your limits: climbs 1,500 m, 300 m over your 1,200 m; "
+            "takes 5 h, 30 min over your 4 h 30"
+        )
+
+    def test_limits_then_least_problem_terrain_then_distance(
+        self, skier: User, tours: dict[str, SkiTour]
+    ) -> None:
+        """Both breakers follow the keepers, and among them least exposure leads.
+
+        Mont Gelée (5 h, 100% problem terrain) and Col de Mille (4 h, no
+        steep ground) both break 3 h 30; Col de Mille's lower share puts it
+        first although it is further away.
+        """
+        result = _find(skier, max_hours=3.5)
+        assert _names(result) == ["Pierre Avoi", "Col de Mille", "Mont Gelée"]
+        assert "2 options break a limit" in result["changes"]
         assert result["next_question"].startswith("Book Pierre Avoi?")
 
-    def test_limits_every_option_meets_leave_the_order(
+    def test_limits_every_option_meets_say_so(
         self, skier: User, tours: dict[str, SkiTour]
     ) -> None:
-        """Nothing breaks the limit: the order and the changes line say so."""
+        """Nothing breaks the limit: the changes line says so and the order."""
         result = _find(skier, max_ascent_m=3000)
-        assert _names(result) == ["Mont Gelée", "Pierre Avoi", "Col de Mille"]
-        assert "the order is unchanged" in result["changes"]
+        assert _names(result) == ["Pierre Avoi", "Col de Mille", "Mont Gelée"]
+        assert result["changes"] == (
+            "All keep to your limits (ascent under 3,000 m). "
+            "Ordered by least problem terrain, then nearest."
+        )
 
-    def test_over_a_limit_and_already_last_is_not_moved_down(
+    def test_unknown_exposure_follows_known_exposure(
         self, skier: User, tours: dict[str, SkiTour]
     ) -> None:
-        """The last option breaking a limit stays last, and is named."""
-        result = _find(skier, max_hours=4.5, max_ascent_m=1000)
-        assert _names(result)[-1] == "Mont Gelée"
-        result = _find(skier, avoid_aspects=["S"], place=None, region_id="CH-4115")
-        assert "Pierre Avoi" in result["changes"]
+        """A route with no terrain record sorts after every measured option."""
+        RouteFactory.create(
+            user=skier,
+            name="Unsampled",
+            points=[[7.231, 46.1, 1600.0], [7.232, 46.11, 2400.0]],
+            bounds=[7.231, 46.1, 7.232, 46.11],
+        )
+        result = _find(skier)
+        assert _names(result) == [
+            "Pierre Avoi",
+            "Col de Mille",
+            "Mont Gelée",
+            "Unsampled",
+        ]
+
+    def test_a_downhill_only_route_says_descent(
+        self, skier: User, tours: dict[str, SkiTour]
+    ) -> None:
+        """A route that only goes down gives its descent, not ↑0 m."""
+        RouteFactory.create(
+            user=skier,
+            name="Rock Garden",
+            points=[[7.231, 46.1, 2400.0], [7.232, 46.11, 1600.0]],
+            bounds=[7.231, 46.1, 7.232, 46.11],
+            ascent_m=0.0,
+            descent_m=800.0,
+        )
+        RouteFactory.create(
+            user=skier,
+            name="Up and down",
+            points=[[7.233, 46.1, 1600.0], [7.234, 46.11, 2400.0]],
+            bounds=[7.233, 46.1, 7.234, 46.11],
+            ascent_m=800.0,
+            descent_m=800.0,
+        )
+        result = _find(skier)
+        by_name = {o["name"]: o for o in result["options"]}
+        down = by_name["Rock Garden"]
+        assert down["descent_only"] is True
+        assert down["descent_m"] == 800
+        assert "descent 800 m" in down["line"]
+        assert "↑" not in down["line"]
+        both = by_name["Up and down"]
+        assert both["descent_only"] is False
+        assert "↑800 m" in both["line"]
+        assert "descent" not in both["line"]
 
     def test_saturday_then_sunday_recomputes_and_reports(
         self, skier: User, region: MicroRegion, tours: dict[str, SkiTour]
@@ -373,14 +469,18 @@ class TestFindTripOptions:
         _rate(region, SUNDAY, RegionDayRating.Rating.MODERATE, ["S"])
         saturday = _find(skier)
         sunday = _find(skier, date=SUNDAY.isoformat(), previous_date="2026-03-14")
-        assert saturday["options"][0]["danger"][0]["level"] == "3"
-        assert sunday["options"][0]["danger"][0]["level"] == "2"
-        assert sunday["options"][0]["exposure"]["described_m"] == 0
-        assert sunday["options"][1]["exposure"]["described_m"] == 334
+        sat = {o["name"]: o for o in saturday["options"]}
+        sun = {o["name"]: o for o in sunday["options"]}
+        assert sat["Mont Gelée"]["danger"][0]["level"] == "3"
+        assert sun["Mont Gelée"]["danger"][0]["level"] == "2"
+        assert sun["Mont Gelée"]["exposure"]["described_m"] == 0
+        assert sun["Pierre Avoi"]["exposure"]["described_m"] == 334
+        # Sunday's problem terrain faces south: Pierre Avoi drops to last.
+        assert _names(sunday) == ["Mont Gelée", "Col de Mille", "Pierre Avoi"]
         assert sunday["date"] == "2026-03-15"
-        assert "Since Sat 14 Mar: Mont Gelée: danger 3 → 2" in sunday["changes"]
+        assert "Mont Gelée: danger 3 → 2" in sunday["changes"]
         assert "problem terrain 0 m → 334 m" in sunday["changes"]
-        assert saturday["options"][0]["forecast"] != sunday["options"][0]["forecast"]
+        assert sat["Mont Gelée"]["forecast"] != sun["Mont Gelée"]["forecast"]
 
     def test_the_query_count_does_not_grow_with_the_options(
         self, skier: User, django_assert_max_num_queries: Any
@@ -421,10 +521,52 @@ class TestFindTripOptions:
     ) -> None:
         """A day no bulletin covers: no level, and exposure says so."""
         result = _find(skier, date="2026-03-20")
-        first = result["options"][0]
+        # Col de Mille has no steep ground, so its exposure is known; the
+        # two steep tours' is not, and they follow it, nearest first.
+        assert _names(result) == ["Col de Mille", "Mont Gelée", "Pierre Avoi"]
+        first = result["options"][1]
         assert first["danger"][0]["label"] == "Not rated for this day"
         assert "no bulletin rates this day yet" in first["exposure"]["sentence"]
         assert first["forecast"] is None
+
+    def test_the_forecast_comes_from_a_point_at_tour_height(
+        self, skier: User, tours: dict[str, SkiTour]
+    ) -> None:
+        """A point at 2,000–3,000 m within 10 km beats the nearer village point."""
+        mont_fort = LocationFactory.create(
+            name="Mont Fort", latitude=46.13, longitude=7.28, elevation_m=2750.0
+        )
+        ResortLocationFactory.create(location=mont_fort)
+        WeatherFactory.create(
+            location=mont_fort,
+            observed_on=TODAY,
+            wind_speed_10m_max=18.0,
+            wind_gusts_10m_max=70.0,
+        )
+        following_days(mont_fort, TODAY, [5, 0, 30, 2])
+
+        result = _find(skier)
+
+        for option in result["options"]:
+            assert option["forecast"]["point"] == "Mont Fort"
+            assert option["forecast"]["point_elevation_m"] == 2750
+            assert "forecast at Mont Fort, 2,750 m" in option["line"]
+            assert "wind_gust_kmh" in option["forecast"]
+
+    def test_a_point_at_tour_height_too_far_away_is_passed_over(
+        self, skier: User, tours: dict[str, SkiTour]
+    ) -> None:
+        """Beyond 10 km the in-band point loses to the nearest point."""
+        far = LocationFactory.create(
+            name="Far Peak", latitude=46.30, longitude=7.23, elevation_m=2500.0
+        )
+        ResortLocationFactory.create(location=far)
+        WeatherFactory.create(location=far, observed_on=TODAY)
+        following_days(far, TODAY, [5, 0, 30, 2])
+
+        result = _find(skier)
+
+        assert {o["forecast"]["point"] for o in result["options"]} == {"Verbier"}
 
     def test_nothing_near_the_place(self, skier: User) -> None:
         """No candidates: an empty list and a question to try elsewhere."""
@@ -787,6 +929,29 @@ def test_a_record_walked_the_other_way_is_not_the_lines() -> None:
     tour = SkiTourFactory.create(slope_samples=record)
     assert trip_tools._held_record(tour, reverse=False) is None
     assert trip_tools._held_record(tour, reverse=True) == record
+
+
+class TestExposureKnown:
+    """``_exposure_known`` — which options sort on their share (SNOW-1793)."""
+
+    @pytest.mark.parametrize(
+        ("measured", "known"),
+        [
+            pytest.param(None, False, id="no-record"),
+            pytest.param({"steep_m": 100.0, "unrated_m": 100.0}, False, id="unrated"),
+            pytest.param({"steep_m": 100.0, "unrated_m": 40.0}, True, id="rated"),
+            pytest.param({"unknown_m": 50.0}, False, id="gentle-with-gaps"),
+            pytest.param({}, True, id="gentle"),
+        ],
+    )
+    def test_each_case(self, measured: dict[str, float] | None, known: bool) -> None:
+        """Unknown: no record, all steep ground unrated, or gentle with gaps."""
+        value: Any = (
+            exposure_service.NoExposure(exposure_service.NOT_SAMPLED)
+            if measured is None
+            else exposure_service.TrackExposure(**measured)
+        )
+        assert trip_tools._exposure_known(value) is known
 
 
 class TestExposurePhrase:

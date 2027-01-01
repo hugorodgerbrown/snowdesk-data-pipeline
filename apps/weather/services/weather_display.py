@@ -445,6 +445,9 @@ class ForecastPanelDay(TypedDict):
     freezing_level_height: float | None
     wind_speed_max: float | None  # Daily max sustained wind at 10m, km/h.
     wind_bearing: float | None  # Dominant direction at 10m, degrees FROM.
+    # SNOW-1793: the day's strongest gust at 10m, km/h, as stored. The MCP's
+    # tour forecast reports it; the panel templates do not read it.
+    wind_gusts_max: float | None
     # SNOW-1105: the weather sheet states the chance of precipitation, and
     # on a forward day it reads this column rather than a row of its own.
     precipitation_probability_max: int | None
@@ -531,6 +534,7 @@ def _row_day_context(weather: Weather) -> ForecastPanelDay:
         freezing_level_height=weather.freezing_level_height,
         wind_speed_max=weather.wind_speed_10m_max,
         wind_bearing=weather.wind_direction_10m_dominant,
+        wind_gusts_max=weather.wind_gusts_10m_max,
         precipitation_probability_max=weather.precipitation_probability_max,
         # Same rule as WeatherDisplay: the wall-clock time AT THE LOCATION,
         # in each day's own offset (local_zone), not the lead day's.
