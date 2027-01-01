@@ -1628,7 +1628,7 @@ def _resort_forecast_points(
 
     SNOW-1510: an uncurated resort has a Base point only, and with no row
     of its own the Base borrows the nearest fetched point's week
-    (``_borrowed_base``); the point's height, link and short id are then
+    (``borrowed_base``); the point's height, link and short id are then
     the lender's, and ``source`` names it.
 
     Args:
@@ -1650,7 +1650,7 @@ def _resort_forecast_points(
         Empty when no role has a location.
 
     """
-    by_role = _resort_points_by_role(resort)
+    by_role = resort_points_by_role(resort)
     if not by_role:
         return []
     # SNOW-1636: the one query reads the two days before today too: the
@@ -1670,7 +1670,7 @@ def _resort_forecast_points(
     )
     source = None
     if not resort.curated:
-        source = _borrowed_base(by_role, week_by_location, today, past_by_location)
+        source = borrowed_base(by_role, week_by_location, today, past_by_location)
     points: list[dict[str, Any]] = []
     for role, label in _RESORT_FORECAST_ROLES:
         location = by_role.get(role)
@@ -1714,13 +1714,16 @@ def _resort_forecast_points(
     return points
 
 
-def _resort_points_by_role(resort: Resort) -> dict[str, Location]:
+def resort_points_by_role(resort: Resort) -> dict[str, Location]:
     """Return a resort's forecast point for each role it has one for.
 
     The primary link first within a role, then by name; the pin stands in
     for Base when no link has that role. SNOW-1510: an uncurated resort has
     no Mid or Top — its links are not fetched, and a borrowed Mid would
     only be the Base's lender again.
+
+    Public since SNOW-1794: the public MCP server's forecast tools
+    (``apps.mcp_server.weather_tools``) read a resort's points through it.
 
     Args:
         resort: The resort, with ``location`` loaded.
@@ -1747,7 +1750,7 @@ def resort_own_points(resort: Resort) -> list[Location]:
     """Return the points that are a resort's own weather (SNOW-1628).
 
     The Base its page and sheet show — the primary BASE link, else the pin,
-    as ``_resort_points_by_role`` chooses it — and the pin, which names the
+    as ``resort_points_by_role`` chooses it — and the pin, which names the
     resort's symbol on the map. Deduplicated, in that order. The views pass
     these to ``request_resort_weather`` when a reader opens a listed resort.
 
@@ -1759,7 +1762,7 @@ def resort_own_points(resort: Resort) -> list[Location]:
 
     """
     points: list[Location] = []
-    base = _resort_points_by_role(resort).get(ResortLocation.ROLE.BASE)
+    base = resort_points_by_role(resort).get(ResortLocation.ROLE.BASE)
     for point in (base, resort.location):
         if point is not None and all(point.pk != seen.pk for seen in points):
             points.append(point)
@@ -1788,7 +1791,7 @@ def _split_week(
             week_by_location[row.location_id].append(row)
 
 
-def _borrowed_base(
+def borrowed_base(
     by_role: dict[str, Location],
     week_by_location: dict[int, list[Weather]],
     today: datetime.date,
@@ -1802,6 +1805,9 @@ def _borrowed_base(
     (``apps.weather.services.nearest``). A Base with a row of its own today
     — one a curated resort also reaches, or fetched before the resort was
     listed — reads that instead.
+
+    Public since SNOW-1794: the public MCP server's forecast tools borrow
+    through it too, for a listed place as for an uncurated resort.
 
     The lender's week is added to ``week_by_location`` in one more query,
     which reads its two days before today too (SNOW-1636); those rows go

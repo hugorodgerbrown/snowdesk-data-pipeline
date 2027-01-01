@@ -178,6 +178,10 @@ class ToolSpec:
     #: A call on a token without it is refused before the handler runs,
     #: so a read-only connection stays possible (SNOW-1512).
     required_scope: str | None = None
+    #: The waffle flag the connected account must have on, or None
+    #: (SNOW-1794). A call without it is refused before the handler runs,
+    #: so a tool over a flag-gated page follows the page.
+    required_flag: str | None = None
 
 
 # ---------------------------------------------------------------------------

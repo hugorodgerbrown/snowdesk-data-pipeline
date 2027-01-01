@@ -12,6 +12,8 @@ Covers:
     future day is empty; another region's reports never appear.
   - ``GroundReport.mine`` (SNOW-1480): set for the viewer's own reports,
     never without a viewer or for an anonymous one.
+  - ``public_point`` and ``reports_near`` (SNOW-1794): coordinates rounded to
+    3 dp, the reports of the last days within a radius, grouped by report.
 """
 
 from __future__ import annotations
@@ -24,15 +26,18 @@ import pytest
 from django.contrib.auth.models import AnonymousUser
 from freezegun import freeze_time
 
-from apps.observations.models import FieldObservation
+from apps.observations.models import FieldObservation, leading_family
 from apps.observations.services.ground import (
     RECENT_DAYS,
     Ground,
     GroundReport,
+    NearReport,
     ground_for_region,
     group_reports,
     local_midnight,
+    public_point,
     report_window,
+    reports_near,
 )
 from tests.factories import FieldObservationFactory, MicroRegionFactory, UserFactory
 
@@ -217,3 +222,69 @@ class TestGroundReportMine:
             submission=uuid.uuid4(), observed_at=NOW, family="WARNING", labels=()
         )
         assert report.mine is False
+
+
+def test_public_point_rounds_to_three_places() -> None:
+    """SNOW-1794: about 100 m, the only precision a public reader gets."""
+    assert public_point(46.123456, 7.654321) == (46.123, 7.654)
+
+
+@pytest.mark.django_db
+@freeze_time(NOW)
+class TestReportsNear:
+    """SNOW-1794: the reports of the last days near a point, grouped."""
+
+    def test_window_and_radius(self) -> None:
+        """Inside the days and the radius only; newest first."""
+        FieldObservationFactory.create(
+            latitude=46.10, longitude=7.10, observed_at=_at(TODAY, 9)
+        )
+        FieldObservationFactory.create(
+            latitude=46.12,
+            longitude=7.10,
+            observed_at=_at(TODAY - datetime.timedelta(days=6)),
+        )
+        # Eight days back: outside a seven-day window.
+        FieldObservationFactory.create(
+            latitude=46.10,
+            longitude=7.10,
+            observed_at=_at(TODAY - datetime.timedelta(days=7)),
+        )
+        # About 20 km north: outside 12 km.
+        FieldObservationFactory.create(
+            latitude=46.28, longitude=7.10, observed_at=_at(TODAY)
+        )
+        near = reports_near(46.10, 7.10, days=7, radius_km=12, limit=50, today=TODAY)
+        assert [n.report.observed_at for n in near] == [
+            _at(TODAY, 9),
+            _at(TODAY - datetime.timedelta(days=6)),
+        ]
+        assert near[1].distance_km == pytest.approx(2.2, abs=0.1)
+
+    def test_grouped_by_report_with_rounded_coordinates(self) -> None:
+        """One report per submission, its types in order, its point rounded."""
+        submission = uuid.uuid4()
+        region = MicroRegionFactory.create(region_id="CH-4115", name="Verbier")
+        for kind in (T.POWDER, T.WHUMPFING):
+            FieldObservationFactory.create(
+                submission=submission,
+                region=region,
+                observation_type=kind,
+                latitude=46.101234,
+                longitude=7.105678,
+                observed_at=_at(TODAY),
+            )
+        [near] = reports_near(46.10, 7.10, days=7, radius_km=12, limit=50, today=TODAY)
+        assert isinstance(near, NearReport)
+        assert near.types == (T.WHUMPFING, T.POWDER)
+        assert near.report.family == leading_family([T.WHUMPFING, T.POWDER])
+        assert (near.latitude, near.longitude) == (46.101, 7.106)
+        assert (near.region_id, near.region_name) == ("CH-4115", "Verbier")
+        assert near.report.mine is False
+
+    def test_the_limit_keeps_the_newest(self) -> None:
+        """At most ``limit`` reports, the newest."""
+        for hour in (8, 9, 10):
+            FieldObservationFactory.create(observed_at=_at(TODAY, hour))
+        near = reports_near(46.10, 7.10, days=7, radius_km=12, limit=2, today=TODAY)
+        assert [n.report.observed_at.hour for n in near] == [10, 9]

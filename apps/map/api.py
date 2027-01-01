@@ -88,7 +88,7 @@ from apps.map.models import (
     Map3dDeviceTest,
 )
 from apps.observations.models import FieldObservation, leading_family
-from apps.observations.services.ground import report_window
+from apps.observations.services.ground import public_point, report_window
 from apps.public.bulletin_panels import (
     COUNTRY_NAMES,
     PROVIDER_BY_COUNTRY,
@@ -2582,11 +2582,13 @@ def community_reports_geojson(request: HttpRequest) -> JsonResponse:
                 "geometry": {
                     "type": "Point",
                     # GeoJSON ordering: [longitude, latitude] per RFC 7946.
-                    # Rounded to 3 dp (~80-110 m) — never the raw field.
-                    "coordinates": [
-                        round(obs.location.longitude, 3),
-                        round(obs.location.latitude, 3),
-                    ],
+                    # Rounded to 3 dp (~80-110 m) by public_point — never
+                    # the raw field.
+                    "coordinates": list(
+                        reversed(
+                            public_point(obs.location.latitude, obs.location.longitude)
+                        )
+                    ),
                 },
                 "properties": {
                     "submission": str(obs.submission),

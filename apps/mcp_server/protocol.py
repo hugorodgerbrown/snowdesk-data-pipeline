@@ -31,6 +31,7 @@ from apps.mcp_server.docs_tools import ResourceCatalogue, docs_tools
 from apps.mcp_server.tools import TOOLS, ToolError
 from apps.mcp_server.trip_tools import TRIP_TOOLS
 from apps.mcp_server.ui_resources import UI_RESOURCES
+from apps.mcp_server.weather_tools import WEATHER_TOOLS
 
 logger = logging.getLogger(__name__)
 
@@ -136,9 +137,11 @@ class ToolServer(NamedTuple):
     ``_replace``) so a tool that ``writes`` can attribute its change, and a
     tool that ``reads_actor`` can read the user's own data. ``scopes`` are
     the OAuth scopes the request's token holds, bound the same way, which a
-    tool's ``required_scope`` is checked against (SNOW-1512). The
-    module-level servers carry neither, and such a tool refuses without
-    them.
+    tool's ``required_scope`` is checked against (SNOW-1512). ``flags`` are
+    the waffle flags on for the connected account, bound the same way,
+    which a tool's ``required_flag`` is checked against (SNOW-1794). The
+    module-level servers carry none of them, and such a tool refuses
+    without them.
     """
 
     name: str
@@ -146,16 +149,18 @@ class ToolServer(NamedTuple):
     resources: Mapping[str, Any]
     actor: Any = None
     scopes: frozenset[str] = frozenset()
+    flags: frozenset[str] = frozenset()
 
 
-#: The public avalanche-data server at ``/api/mcp/``, with the trip-planning
-#: tools (SNOW-1512) and the docs tools over the rider-facing corpus
-#: (SNOW-1393): the help topics, the bulletin guide and the explainers, each
-#: also a ``docs://`` resource.
+#: The public avalanche-data server at ``/api/mcp/``, with the weather tools
+#: (SNOW-1794), the trip-planning tools (SNOW-1512) and the docs tools over
+#: the rider-facing corpus (SNOW-1393): the help topics, the bulletin guide
+#: and the explainers, each also a ``docs://`` resource.
 PUBLIC_SERVER = ToolServer(
     name="snowdesk",
     tools={
         **TOOLS,
+        **WEATHER_TOOLS,
         **TRIP_TOOLS,
         **docs_tools(
             public_corpus, "the help pages, the bulletin guide and the explainers"
@@ -493,14 +498,17 @@ def _call_tool(spec: Any, arguments: dict[str, Any], server: ToolServer) -> Any:
         The handler's result.
 
     Raises:
-        ToolError: A tool whose ``required_scope`` the token does not hold;
-            or a tool that writes or reads the actor's own data, called
+        ToolError: A tool whose ``required_scope`` the token does not hold,
+            or whose ``required_flag`` is off for the account; or a tool
+            that writes or reads the actor's own data, called
             with no actor bound — nothing unattributed is ever changed, and
             nobody's data is read on nobody's behalf.
 
     """
     if spec.required_scope is not None and spec.required_scope not in server.scopes:
         raise ToolError(missing_scope_message(spec.required_scope))
+    if spec.required_flag is not None and spec.required_flag not in server.flags:
+        raise ToolError(f"{spec.name} is not available on this account.")
     if not (spec.writes or spec.reads_actor):
         return spec.handler(arguments)
     if server.actor is None or not server.actor.is_authenticated:

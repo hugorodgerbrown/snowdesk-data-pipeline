@@ -12,6 +12,8 @@ SNOW-1725. Two halves:
 
   resort_snow_depths(resort, now) -> list[SnowDepth]
       The stations whose depth the resort page shows: up to two, low first.
+      The choice itself is ``resort_snow_stations`` (SNOW-1794), which the
+      public MCP server's measured-snow tools share.
 
 SNOW-1782 adds a third: a station's measured day.
 
@@ -324,8 +326,28 @@ def height_range(resort: Resort) -> tuple[int, int, float] | None:
     return (lowest, top + ABOVE_TOP_M, (base + top) / 2)
 
 
-def resort_snow_depths(resort: Resort, now: datetime) -> list[SnowDepth]:
-    """Return the measured depths the resort page shows, low station first.
+@dataclass(frozen=True)
+class NearStation:
+    """A station the resort page reads, and how far it stands from the pin.
+
+    Attributes:
+        station: The station.
+        distance_km: Its distance from the resort's pin, in km, unrounded.
+
+    """
+
+    station: SnowStation
+    distance_km: float
+
+
+def resort_snow_stations(resort: Resort, now: datetime) -> list[NearStation]:
+    """Return the stations whose depth the resort page shows, low station first.
+
+    The match in the module docstring: depth stations reporting within
+    ``FRESH_FOR`` of ``now``, within ``RADIUS_KM`` of the pin and inside
+    the resort's height range, the nearest in each half of it. SNOW-1794
+    split it out of ``resort_snow_depths`` so the public MCP server's
+    measured-snow tools read the same stations as the page.
 
     Args:
         resort: The resort, its region's major region selected for
@@ -333,8 +355,8 @@ def resort_snow_depths(resort: Resort, now: datetime) -> list[SnowDepth]:
         now: The time "recent" is measured from.
 
     Returns:
-        Up to ``MAX_STATIONS`` depths; empty outside Switzerland, without a
-        pin or a top height, or with no station in range.
+        Up to ``MAX_STATIONS`` stations; empty outside Switzerland, without
+        a pin or a top height, or with no station in range.
 
     """
     pin = resort.pin_coordinates
@@ -367,16 +389,35 @@ def resort_snow_depths(resort: Resort, now: datetime) -> list[SnowDepth]:
         held = nearest.get(upper)
         if held is None or distance < held[0]:
             nearest[upper] = (distance, station)
-    depths = [
-        SnowDepth(
-            label=station.label,
-            elevation_m=round(station.elevation_m),
-            depth_cm=round(station.snow_depth_cm or 0),
-            measured_at=station.measured_at,  # type: ignore[arg-type]  # reporting_since: never null
-            distance_km=round(distance, 1),
-        )
+    stations = [
+        NearStation(station=station, distance_km=distance)
         for upper in (False, True)
         if upper in nearest
         for distance, station in [nearest[upper]]
     ]
-    return depths[:MAX_STATIONS]
+    return stations[:MAX_STATIONS]
+
+
+def resort_snow_depths(resort: Resort, now: datetime) -> list[SnowDepth]:
+    """Return the measured depths the resort page shows, low station first.
+
+    Args:
+        resort: The resort, its region's major region selected for
+            ``country``.
+        now: The time "recent" is measured from.
+
+    Returns:
+        Up to ``MAX_STATIONS`` depths; empty outside Switzerland, without a
+        pin or a top height, or with no station in range.
+
+    """
+    return [
+        SnowDepth(
+            label=near.station.label,
+            elevation_m=round(near.station.elevation_m),
+            depth_cm=round(near.station.snow_depth_cm or 0),
+            measured_at=near.station.measured_at,  # type: ignore[arg-type]  # reporting_since: never null
+            distance_km=round(near.distance_km, 1),
+        )
+        for near in resort_snow_stations(resort, now)
+    ]
