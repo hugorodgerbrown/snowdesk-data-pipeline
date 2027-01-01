@@ -662,6 +662,26 @@ production's candidates rather than detecting its own, so it needs no
 step: until production has shipped, its pull skips the old country rows
 ([data-feed.md](data-feed.md)).
 
+**Loading resort weather points (SNOW-1786).** Its commit carries, in order,
+
+```
+Deploy-Step: import_resorts --mode pins --commit
+Deploy-Step: import_locations --mode add --commit
+Deploy-Step: fill_location_elevations --commit
+Deploy-Step: link_snow_station_locations --commit
+```
+
+Run each dry first and read it: the pins run should place 31 pins and move
+8, re-keying 12 resorts to the region their pin falls in; the locations run
+should add 141 locations and 166 links, and delete nothing, since
+`--mode add` never deletes. More than 141 means production lacks one of the
+six rows kept from before (Mont Fort, the Schilthorn, four villages) under
+its sheet uuid: stop and check before committing.
+`fill_location_elevations` only enqueues, so the last step waits until
+`task_queue_health` shows its tasks drained: run earlier, it would skip the
+new points while their elevation is still null. Staging copies the points
+and pins from production and needs no step.
+
 **Shipping the list.** The same steps go into a tracked `DEPLOY_STEPS`
 file beside `VERSION`, written into the bump commit by `cut-release` and
 rewritten on every release (header only when a release has none), so the

@@ -21,6 +21,9 @@ import pytest
 from django.core.management import call_command, load_command_class
 from django.core.management.base import CommandError
 
+from apps.regions.management.commands.import_resorts import (
+    Command as ImportResortsCommand,
+)
 from apps.regions.models import Pass, Resort
 from tests.factories import (
     MicroRegionFactory,
@@ -1677,3 +1680,239 @@ class TestImportResortsCurated:
         assert resort.geocode_source == Resort.GeocodeSource.IMPORT
         assert resort.needs_review is True
         assert resort.location is not None
+
+
+@pytest.mark.django_db
+class TestImportResortsPins:
+    """``--mode pins`` — place and move pins to the sheet's (SNOW-1786)."""
+
+    def test_places_a_missing_pin(self, tmp_path: Path) -> None:
+        """A live resort with no pin gets the sheet's, through set_resort_pin."""
+        resort = ResortFactory.create(name="Bergell", latitude=None, longitude=None)
+        sheet = _sheet(
+            tmp_path,
+            [
+                {
+                    "uuid": str(resort.uuid),
+                    "name": "Bergell",
+                    "latitude": "46.3911",
+                    "longitude": "9.6659",
+                    "geocode_source": "MANUAL",
+                    "geocode_confidence": "1.0",
+                    "needs_review": "false",
+                }
+            ],
+        )
+
+        out = StringIO()
+        call_command(
+            "import_resorts", "--file", sheet, "--mode", "pins", "--commit", stdout=out
+        )
+
+        resort.refresh_from_db()
+        assert (resort.latitude, resort.longitude) == (46.3911, 9.6659)
+        assert resort.location is not None
+        assert (resort.location.latitude, resort.location.longitude) == (
+            46.3911,
+            9.6659,
+        )
+        assert resort.geocode_source == Resort.GeocodeSource.MANUAL
+        assert resort.geocode_confidence == 1.0
+        assert resort.needs_review is False
+        assert "1 pin(s) to place, 0 to move." in out.getvalue()
+        assert "Bergell" in out.getvalue()
+
+    def test_moves_a_pin_more_than_fifty_metres_off(self, tmp_path: Path) -> None:
+        """A misplaced pin moves, and the resort's own Location moves with it."""
+        resort = ResortFactory.create(
+            name="Flumserberg", latitude=47.0920, longitude=9.2870
+        )
+        assert resort.location is not None
+        location_pk = resort.location.pk
+        sheet = _sheet(
+            tmp_path,
+            [
+                {
+                    "uuid": str(resort.uuid),
+                    "name": "Flumserberg",
+                    "latitude": "47.0908",
+                    "longitude": "9.2844",
+                    "geocode_source": "MANUAL",
+                }
+            ],
+        )
+
+        call_command(
+            "import_resorts",
+            "--file",
+            sheet,
+            "--mode",
+            "pins",
+            "--commit",
+            stdout=StringIO(),
+        )
+
+        resort.refresh_from_db()
+        assert (resort.latitude, resort.longitude) == (47.0908, 9.2844)
+        # A move corrects the same row, so its weather history stays.
+        assert resort.location is not None
+        assert resort.location.pk == location_pk
+
+    def test_leaves_a_pin_within_fifty_metres_alone(self, tmp_path: Path) -> None:
+        """Rounding from a sheet round trip is not a move."""
+        resort = ResortFactory.create(
+            name="Zermatt",
+            latitude=46.0200,
+            longitude=7.7490,
+            geocode_source=Resort.GeocodeSource.IMPORT,
+        )
+        sheet = _sheet(
+            tmp_path,
+            [
+                {
+                    "uuid": str(resort.uuid),
+                    "name": "Zermatt",
+                    "latitude": "46.0202",
+                    "longitude": "7.7491",
+                    "geocode_source": "MANUAL",
+                }
+            ],
+        )
+
+        out = StringIO()
+        call_command(
+            "import_resorts", "--file", sheet, "--mode", "pins", "--commit", stdout=out
+        )
+
+        resort.refresh_from_db()
+        assert (resort.latitude, resort.longitude) == (46.0200, 7.7490)
+        assert resort.geocode_source == Resort.GeocodeSource.IMPORT
+
+    def test_dry_run_writes_nothing(self, tmp_path: Path) -> None:
+        """Without --commit the pins are reported, not placed."""
+        resort = ResortFactory.create(name="Avers", latitude=46.50, longitude=9.50)
+        sheet = _sheet(
+            tmp_path,
+            [
+                {
+                    "uuid": str(resort.uuid),
+                    "name": "Avers",
+                    "latitude": "46.453807",
+                    "longitude": "9.548097",
+                }
+            ],
+        )
+
+        out = StringIO()
+        call_command(
+            "import_resorts",
+            "--file",
+            sheet,
+            "--mode",
+            "pins",
+            stdout=out,
+            verbosity=2,
+        )
+
+        resort.refresh_from_db()
+        assert (resort.latitude, resort.longitude) == (46.50, 9.50)
+        assert "0 pin(s) to place, 1 to move." in out.getvalue()
+        assert "Avers" in out.getvalue()
+        assert "Dry-run" in out.getvalue()
+
+    def test_a_row_without_a_coordinate_never_clears_a_pin(
+        self, tmp_path: Path
+    ) -> None:
+        """--mode pins places and moves; it never takes a pin away."""
+        resort = ResortFactory.create(name="Arosa", latitude=46.78, longitude=9.68)
+        sheet = _sheet(tmp_path, [{"uuid": str(resort.uuid), "name": "Arosa"}])
+
+        call_command(
+            "import_resorts",
+            "--file",
+            sheet,
+            "--mode",
+            "pins",
+            "--commit",
+            stdout=StringIO(),
+        )
+
+        resort.refresh_from_db()
+        assert (resort.latitude, resort.longitude) == (46.78, 9.68)
+
+    def test_a_default_run_moves_no_pin(self, tmp_path: Path) -> None:
+        """pins is never part of a bare run: SNOW-544's rule holds by default."""
+        resort = ResortFactory.create(name="Gryon", latitude=46.27, longitude=7.06)
+        sheet = _sheet(
+            tmp_path,
+            [
+                {
+                    "uuid": str(resort.uuid),
+                    "name": "Gryon",
+                    "latitude": "46.2839",
+                    "longitude": "7.0776",
+                }
+            ],
+        )
+
+        call_command("import_resorts", "--file", sheet, "--commit", stdout=StringIO())
+
+        resort.refresh_from_db()
+        assert (resort.latitude, resort.longitude) == (46.27, 7.06)
+
+    def test_tallies_pins_set_and_moved_zeros_included(self, tmp_path: Path) -> None:
+        """The register records what the run placed and moved."""
+        resort = ResortFactory.create(name="Hochwang", latitude=None, longitude=None)
+        sheet = _sheet(
+            tmp_path,
+            [
+                {
+                    "uuid": str(resort.uuid),
+                    "name": "Hochwang",
+                    "latitude": "46.849751",
+                    "longitude": "9.6493",
+                }
+            ],
+        )
+        command = ImportResortsCommand()
+
+        call_command(
+            command, "--file", sheet, "--mode", "pins", "--commit", stdout=StringIO()
+        )
+
+        assert command.counts["pins_set"] == 1
+        assert command.counts["pins_moved"] == 0
+
+    def test_the_region_follows_a_pin_into_another_polygon(
+        self, tmp_path: Path
+    ) -> None:
+        """A pin placed inside another region re-keys the resort to it."""
+        square = {
+            "type": "Polygon",
+            "coordinates": [
+                [[9.2, 46.8], [9.3, 46.8], [9.3, 46.9], [9.2, 46.9], [9.2, 46.8]]
+            ],
+        }
+        right = MicroRegionFactory.create(region_id="CH-5124", boundary=square)
+        resort = ResortFactory.create(name="Falera", latitude=None, longitude=None)
+        assert resort.region_id != right.pk
+        sheet = _sheet(
+            tmp_path,
+            [
+                {
+                    "uuid": str(resort.uuid),
+                    "name": "Falera",
+                    "latitude": "46.801216",
+                    "longitude": "9.229998",
+                }
+            ],
+        )
+
+        out = StringIO()
+        call_command(
+            "import_resorts", "--file", sheet, "--mode", "pins", "--commit", stdout=out
+        )
+
+        resort.refresh_from_db()
+        assert resort.region_id == right.pk
+        assert "now in CH-5124" in out.getvalue()

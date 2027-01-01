@@ -36,27 +36,31 @@ resort page.
 
 ## Coverage
 
-Four village rows, all elevation-verified, and 84 `PEAK` rows — one summit
-per resort, sourced from OpenStreetMap peak nodes, each carrying its source
-node, the delta against the resort sheet's `top_elevation_m` and a
-confidence grade in its `note`. **No mid-stations yet.** The peaks were
-placed from a gazetteer rather than from memory, for the reason below.
+Swiss resorts' Mid and Top points, under the rule in
+[`docs/decisions/resort-weather-points-are-spaced-by-vertical.md`](../../../docs/decisions/resort-weather-points-are-spaced-by-vertical.md)
+(SNOW-1786): 141 lift stations from swisstopo's swissTLM3D lift lines, 43
+of them Mids, linked to 125 resorts. A station several resorts reach is one
+row with several links. Each row's `note` records the height it was picked
+on (`ele=NNNN m`, swissALTI3D) and the resort point's height for each
+resort it serves (`Nendaz (resort 1250 m)`);
+`tests/locations/test_location_sheets.py` checks the rule against them.
+Beside them are four `VILLAGE` rows (the `BASE` points of Verbier, Thyon,
+Silvaplana and Sils-Maria), Mont Fort and the Schilthorn.
 
-The first attempt at this tranche pinned Mont Fort and Piz Corvatsch from
-memory. The elevation check caught both: Mont Fort resolved at 2302 m
-against an expected 3328 m, and Piz Corvatsch at 3204 m against 3303 m. A
-local-maximum search over the elevation grid found nearby summits, but
-could not confirm *which* summit — and near Corvatsch it found 3428 m, the
-mountain, where the resort sheet's 3303 m is the lift-served top station.
-Those are different places, and only one of them is where people ski from.
+**These sheets do not mirror production in full.** Production also holds
+points placed in the editor (Verbier's Ruinettes, Mürren's Birg) and the
+SLF station points `link_snow_station_locations` makes. So load them with
+`import_locations --mode add --commit`, which only creates what the
+database lacks. A bare `--commit` would also delete every curated row the
+sheets do not list.
 
-So the peaks need a curator with a gazetteer, not a plausible guess. Until
-then the resort sheet's `top_elevation_m` remains the only record of them —
-which is the state SNOW-701 exists to end, one verified row at a time.
-
-Adding a peak means: pin it, run `fill_location_elevations --report`, and
-check the resolved height against the resort sheet before committing
-anything.
+The 84 OpenStreetMap `PEAK` rows the sheet held before SNOW-1786 were never
+loaded and are gone: they were mountain summits (Zermatt's Wellenkuppe, for
+one), not where anyone skis from. The lesson they taught stands: a point is
+placed from a source, never from memory, and checked with
+`fill_location_elevations --report` before it is committed. Mont Fort, pinned
+from memory in the first tranche, resolved at 2302 m against an expected
+3328 m.
 
 ## `place_candidates.tsv` — the bulk village import (SNOW-1609)
 

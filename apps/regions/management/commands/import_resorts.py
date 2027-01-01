@@ -63,6 +63,18 @@ back to whatever the sheet happened to say (SNOW-544). The way a coordinate
 edit *does* travel between environments is `dump_resorts_sheet` → commit →
 a fresh database's first import.
 
+**``--mode pins`` is the one deliberate exception** (SNOW-1786). Named only
+explicitly, never part of the default, it places the pin of every live
+resort the sheet gives a coordinate and the database has none for, and
+moves a pin that sits more than ``PIN_MOVE_TOLERANCE_M`` from the sheet's,
+each through ``set_resort_pin`` — the one writer of a pin — and stamps the
+row's provenance columns. The resort's region follows the pin: a pin that
+lands in another avalanche region re-keys the resort to it, as
+``audit_resort_regions --commit`` would. It exists for a curated re-pinning
+that has been reviewed and committed to the sheet, such as SNOW-1786's 31
+missing and 8 misplaced Swiss pins. Run it only on a sheet that mirrors the target's
+current pins (``dump_resorts_sheet``), or it drags an editor's re-pin back.
+
 A resort's ``passes`` cell names passes by slug (SNOW-1083). The passes
 themselves are described by a second, smaller sheet beside it,
 ``apps/regions/data/passes.tsv`` (``slug``, ``name``, ``website``), which
@@ -94,6 +106,9 @@ Usage:
 
     # Import a different export of the sheet.
     uv run python manage.py import_resorts --file /path/to/resorts.tsv
+
+    # Place and move pins to match the sheet (SNOW-1786) — explicit only.
+    uv run python manage.py import_resorts --mode pins --commit
 """
 
 from __future__ import annotations
@@ -102,7 +117,9 @@ import csv
 import datetime
 import enum
 import logging
+import math
 from argparse import ArgumentParser
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -113,6 +130,7 @@ from django.utils import timezone
 
 from apps.core.command_register import RegisteredCommand
 from apps.regions.models import MicroRegion, Pass, Resort
+from apps.regions.services.point_match import region_for_point
 from apps.regions.services.resort_edit import validate_canton
 from apps.regions.services.resort_pin import set_resort_pin
 
@@ -137,6 +155,7 @@ class Mode(enum.StrEnum):
     ADD = "add"
     UPDATE = "update"
     RETIRE = "retire"
+    PINS = "pins"
 
 
 # The mode SNOW-1404 renamed; refused by name so an old habit gets an answer.
@@ -144,6 +163,18 @@ _RENAMED_MODES = {"delete": Mode.RETIRE}
 
 
 _MODE_CHOICES = [mode.value for mode in Mode]
+
+# What a bare run does. ``pins`` is left out on purpose: moving a pin is a
+# deliberate act (SNOW-544), so it happens only when named (SNOW-1786).
+_DEFAULT_MODES = [Mode.ADD.value, Mode.UPDATE.value, Mode.RETIRE.value]
+
+# How far a pin may sit from the sheet's coordinate before ``--mode pins``
+# moves it. Well above the rounding a sheet round trip introduces, well
+# below any misplacement worth correcting.
+PIN_MOVE_TOLERANCE_M = 50.0
+
+# The mean Earth radius the distance below is measured on.
+_EARTH_RADIUS_M = 6_371_000.0
 
 # Sheet column -> model field. The sheet owns only these. ``region``,
 # ``canton`` and the coordinate pair are read separately: they are needed to
@@ -191,8 +222,9 @@ class Command(RegisteredCommand):
         "(apps/regions/data/resorts.tsv): add rows the DB lacks, update rows it "
         "has, retire or restore rows by their status. Nothing is deleted, and "
         "a resort the sheet does not list is left alone. Select operations "
-        f"with --mode ({' | '.join(_MODE_CHOICES)}); all three by default. "
-        "Read-only unless --commit is passed."
+        f"with --mode ({' | '.join(_MODE_CHOICES)}); add, update and retire by "
+        "default. pins (place and move pins to the sheet's) runs only when "
+        "named. Read-only unless --commit is passed."
     )
 
     def add_arguments(self, parser: ArgumentParser) -> None:
@@ -210,14 +242,16 @@ class Command(RegisteredCommand):
             "--mode",
             nargs="+",
             metavar="MODE",
-            default=_MODE_CHOICES,
+            default=_DEFAULT_MODES,
             help=(
                 "Operation(s) to perform, case-insensitive and combinable: "
                 "add (create resorts the sheet lists but the DB lacks), "
                 "update (overwrite editorial fields on rows that exist), "
                 "retire (retire or restore rows to match their status; "
-                "nothing is deleted). "
-                "Default: all three."
+                "nothing is deleted), "
+                "pins (place or move live resorts' pins to the sheet's "
+                "coordinate; only when named). "
+                "Default: add update retire."
             ),
         )
         parser.add_argument(
@@ -254,6 +288,9 @@ class Command(RegisteredCommand):
         self.tally("restored", len(plan.restorations))
         self.tally("not_in_sheet", len(plan.not_in_sheet))
         self.tally("passes_added", len(plan.pass_additions))
+        if Mode.PINS in modes:
+            self.tally("pins_set", len(plan.pins_to_set))
+            self.tally("pins_moved", len(plan.pins_to_move))
         self.tally("invalid_rows", len(plan.errors))
 
         self._report_plan(plan, modes, verbosity)
@@ -299,6 +336,11 @@ class Command(RegisteredCommand):
             f"{len(plan.restorations)} to restore; "
             f"{len(plan.not_in_sheet)} not in the sheet (left alone)."
         )
+        if Mode.PINS in modes:
+            self.stdout.write(
+                f"{len(plan.pins_to_set)} pin(s) to place, "
+                f"{len(plan.pins_to_move)} to move."
+            )
         if verbosity >= 2:
             self._report_details(plan)
 
@@ -318,6 +360,19 @@ class Command(RegisteredCommand):
             self.stdout.write(f"  ^ {resort.name} (restore)")
         for resort in plan.not_in_sheet:
             self.stdout.write(f"  ? {resort.name} (not in sheet; left alone)")
+        self._report_pins(plan)
+
+    def _report_pins(self, plan: _Plan) -> None:
+        """Print one line per pin ``--mode pins`` places or moves."""
+        for pin in plan.pins:
+            self.stdout.write(f"  @ {pin.describe()}")
+
+    def _apply_pins(self, plan: _Plan, verbosity: int) -> None:
+        """Write each staged pin, naming it on a ``--commit`` run."""
+        for pin in plan.pins:
+            _apply_pin(pin)
+            if verbosity >= 1:
+                self.stdout.write(f"  @ {pin.describe()}")
 
     def _report_pass_additions(self, plan: _Plan, verbosity: int) -> None:
         """Print the passes ``passes.tsv`` would create, if there are any."""
@@ -354,6 +409,9 @@ class Command(RegisteredCommand):
             # instance), so this is a no-op for it and a write for the rest.
             for resort in plan.retiring_rows:
                 resort.save(update_fields=[*_RETIREMENT_FIELDS, "updated_at"])
+            # Last: a pin is written onto a resort the saves above have
+            # already brought up to date (SNOW-1786).
+            self._apply_pins(plan, verbosity)
 
         logger.info(
             "import_resorts: added %d, updated %d, retired %d, restored %d "
@@ -373,6 +431,39 @@ class Command(RegisteredCommand):
                     f"restored {len(plan.restorations)}."
                 )
             )
+
+
+@dataclass
+class _PinChange:
+    """One pin ``--mode pins`` would place or move (SNOW-1786).
+
+    ``resort`` is the saved resort, with the sheet's provenance columns
+    already stamped on it in memory; ``latitude``/``longitude`` is the
+    sheet's coordinate; ``moved_m`` is how far the current pin is from it,
+    or ``None`` when the resort has no pin yet. ``new_region`` is the
+    avalanche region the new pin falls in, when that is not the resort's
+    current one.
+    """
+
+    resort: Resort
+    latitude: float
+    longitude: float
+    moved_m: float | None
+    new_region: MicroRegion | None = None
+
+    def describe(self) -> str:
+        """Return a one-line, human-readable account of the change."""
+        where = f"({self.latitude:.5f}, {self.longitude:.5f})"
+        if self.moved_m is None:
+            line = f"{self.resort.name} (id {self.resort.pk}): pin placed at {where}"
+        else:
+            line = (
+                f"{self.resort.name} (id {self.resort.pk}): pin moved "
+                f"{self.moved_m:.0f} m to {where}"
+            )
+        if self.new_region is not None:
+            line += f", now in {self.new_region.region_id}"
+        return line
 
 
 class _Plan:
@@ -404,6 +495,8 @@ class _Plan:
         self.errors: list[str] = []
         self.pass_links: list[tuple[Resort, list[Pass]]] = []
         self.pass_additions: list[Pass] = []
+        self.pins_to_set: list[_PinChange] = []
+        self.pins_to_move: list[_PinChange] = []
 
     @property
     def has_changes(self) -> bool:
@@ -414,7 +507,14 @@ class _Plan:
             or self.updates
             or self.retirements
             or self.restorations
+            or self.pins_to_set
+            or self.pins_to_move
         )
+
+    @property
+    def pins(self) -> list[_PinChange]:
+        """Return every pin this plan places or moves, placements first."""
+        return self.pins_to_set + self.pins_to_move
 
     @property
     def retiring_rows(self) -> list[Resort]:
@@ -647,6 +747,8 @@ def _build_plan(
             _plan_update(plan, resort, row, uuid, passes_by_slug)
         if Mode.RETIRE in modes:
             _plan_retirement(plan, resort, row, status, sheet_retired_at, now)
+        if Mode.PINS in modes and not status:
+            _plan_pin(plan, resort, row)
 
     plan.not_in_sheet = sorted(
         (resort for uuid, resort in by_uuid.items() if uuid not in listed),
@@ -1122,3 +1224,84 @@ def _apply_row(resort: Resort, row: dict[str, str]) -> dict[str, tuple[Any, Any]
             changes[field] = (old, new)
             setattr(resort, field, new)
     return changes
+
+
+def _distance_m(a: tuple[float, float], b: tuple[float, float]) -> float:
+    """Return the great-circle distance in metres between two WGS-84 points.
+
+    Args:
+        a: The first ``(latitude, longitude)``.
+        b: The second ``(latitude, longitude)``.
+
+    Returns:
+        The haversine distance, in metres.
+
+    """
+    lat1, lon1, lat2, lon2 = map(math.radians, (*a, *b))
+    h = (
+        math.sin((lat2 - lat1) / 2) ** 2
+        + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    )
+    return 2 * _EARTH_RADIUS_M * math.asin(math.sqrt(h))
+
+
+def _plan_pin(plan: _Plan, resort: Resort, row: dict[str, str]) -> None:
+    """Stage a pin placement or move for one live resort, if the sheet needs one.
+
+    A row with no coordinate is left alone: ``--mode pins`` never clears a
+    pin. A pin within ``PIN_MOVE_TOLERANCE_M`` of the sheet's is left alone
+    too, so a run over a sheet that mirrors the database changes nothing.
+
+    Args:
+        plan: The plan to append to.
+        resort: The existing resort the row names.
+        row: The resort's sheet row.
+
+    """
+    try:
+        coordinates = _coordinates_from_row(row)
+    except ValueError as exc:
+        plan.errors.append(f"{row['name'].strip() or resort.uuid}: {exc}")
+        return
+    if coordinates is None:
+        return
+    current = (
+        (resort.latitude, resort.longitude)
+        if resort.latitude is not None and resort.longitude is not None
+        else None
+    )
+    moved_m = None if current is None else _distance_m(current, coordinates)
+    if moved_m is not None and moved_m <= PIN_MOVE_TOLERANCE_M:
+        return
+    try:
+        _stamp_provenance(resort, row)
+    except ValueError as exc:
+        plan.errors.append(f"{row['name'].strip() or resort.uuid}: {exc}")
+        return
+    change = _PinChange(resort, coordinates[0], coordinates[1], moved_m)
+    # A resort's region is the polygon its pin sits in (audit_resort_regions,
+    # test_fixture_consistency). A pin placed for the first time, or moved,
+    # can land in another region than the one its row was created with; the
+    # region follows the pin, as audit_resort_regions --commit would make it.
+    region = region_for_point(*coordinates)
+    if region is not None and region.pk != resort.region_id:
+        change.new_region = region
+    if moved_m is None:
+        plan.pins_to_set.append(change)
+    else:
+        plan.pins_to_move.append(change)
+
+
+def _apply_pin(pin: _PinChange) -> None:
+    """Write one staged pin through ``set_resort_pin``, with provenance and region.
+
+    Args:
+        pin: The staged change.
+
+    """
+    set_resort_pin(pin.resort, pin.latitude, pin.longitude)
+    fields = [*PROVENANCE_COLUMNS, "geocoded_at", "updated_at"]
+    if pin.new_region is not None:
+        pin.resort.region = pin.new_region
+        fields.append("region")
+    pin.resort.save(update_fields=fields)
