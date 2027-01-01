@@ -14,6 +14,14 @@ section of the same name (``apps.public.bulletin_panels.build_bulletin_body``):
   ticked and its most serious family — split into the panel's sections.
   Given a ``viewer``, each report also says whether it is the viewer's
   own (``GroundReport.mine``, SNOW-1480); the body then renders "You".
+* ``public_point`` rounds a report's coordinate to ``PUBLIC_PLACES``
+  decimal places (about 80–110 m), the only precision any public reader
+  gets: the map's layer and ``reports_near`` both go through it.
+* ``reports_near`` (SNOW-1794) reads the reports of the last few days
+  within a radius of a point, as the public MCP server's
+  ``get_observations`` tells them: grouped by report, each with its types,
+  family, time, region and rounded coordinate, and nothing about who
+  wrote it.
 
 Read docs/decisions/an-observation-is-live-today-and-recent-for-three-days.md.
 """
@@ -22,6 +30,7 @@ from __future__ import annotations
 
 import datetime
 import logging
+import math
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 from uuid import UUID
@@ -29,6 +38,7 @@ from uuid import UUID
 from django.utils import timezone
 
 from apps.observations.models import FieldObservation, leading_family
+from track.geo import haversine_km
 
 if TYPE_CHECKING:
     from django.contrib.auth.base_user import AbstractBaseUser
@@ -42,6 +52,13 @@ logger = logging.getLogger(__name__)
 # Today's reports are "live"; conditions change overnight, so the day
 # boundary is the reset rather than a rolling hour count.
 RECENT_DAYS = 3
+
+# The decimal places a report's coordinate is rounded to before any public
+# reader sees it: about 80–110 m.
+PUBLIC_PLACES = 3
+
+# Degrees of latitude per km, for reports_near's bounding box.
+_DEGREES_PER_KM = 1 / 111.32
 
 
 def local_midnight(day: datetime.date) -> datetime.datetime:
@@ -218,3 +235,123 @@ def ground_for_region(
         else:
             ground.recent.append(report)
     return ground
+
+
+def public_point(latitude: float, longitude: float) -> tuple[float, float]:
+    """Return a report's coordinate as a public reader may see it.
+
+    Rounded to ``PUBLIC_PLACES`` decimal places (about 80–110 m), never the
+    raw point.
+
+    Args:
+        latitude: The report's latitude.
+        longitude: The report's longitude.
+
+    Returns:
+        ``(latitude, longitude)``, rounded.
+
+    """
+    return round(latitude, PUBLIC_PLACES), round(longitude, PUBLIC_PLACES)
+
+
+@dataclass(frozen=True)
+class NearReport:
+    """One report near a point, as a public reader may see it (SNOW-1794).
+
+    ``report`` is the grouped report (read for nobody, so never ``mine``);
+    ``types`` its types' codes in the same order as its labels. The
+    coordinate is ``public_point``'s, and ``distance_km`` is measured from
+    it, so the distance gives away no more than the coordinate.
+    """
+
+    report: GroundReport
+    types: tuple[str, ...]
+    latitude: float
+    longitude: float
+    distance_km: float
+    region_id: str | None
+    region_name: str | None
+
+
+def reports_near(
+    latitude: float,
+    longitude: float,
+    *,
+    days: int,
+    radius_km: float,
+    limit: int,
+    today: datetime.date | None = None,
+) -> list[NearReport]:
+    """Return the reports of the last ``days`` days within ``radius_km`` of a point.
+
+    The window is local days, today and the ``days - 1`` before it, each
+    one the map already shows. One query over a bounding box, then each
+    report's distance from its rounded coordinate, nearest reports kept
+    within the radius, newest first.
+
+    Args:
+        latitude: The point's latitude.
+        longitude: The point's longitude.
+        days: How many local days, today included.
+        radius_km: How far from the point a report may be.
+        limit: The most reports returned.
+        today: Today's local date; defaults to ``timezone.localdate()``.
+
+    Returns:
+        Up to ``limit`` reports, newest first.
+
+    """
+    today = today or timezone.localdate()
+    start = local_midnight(today - datetime.timedelta(days=days - 1))
+    end = local_midnight(today + datetime.timedelta(days=1))
+    lat_span = radius_km * _DEGREES_PER_KM
+    lon_span = lat_span / max(0.1, math.cos(math.radians(latitude)))
+    rows = list(
+        FieldObservation.objects.in_window(start, end)
+        .filter(
+            location__latitude__gte=latitude - lat_span,
+            location__latitude__lte=latitude + lat_span,
+            location__longitude__gte=longitude - lon_span,
+            location__longitude__lte=longitude + lon_span,
+        )
+        .select_related("location", "region")
+        .only(
+            "submission",
+            "observed_at",
+            "observation_type",
+            "location__latitude",
+            "location__longitude",
+            "region__region_id",
+            "region__name",
+        )
+    )
+    type_rank = {v: i for i, v in enumerate(FieldObservation.OBSERVATION_TYPE.values)}
+    first_row: dict[UUID, FieldObservation] = {}
+    types: dict[UUID, set[str]] = {}
+    for row in rows:
+        first_row.setdefault(row.submission, row)
+        types.setdefault(row.submission, set()).add(row.observation_type)
+    near: list[NearReport] = []
+    for report in group_reports(rows):
+        row = first_row[report.submission]
+        point = public_point(row.location.latitude, row.location.longitude)
+        distance = haversine_km(latitude, longitude, *point)
+        if distance > radius_km:
+            continue
+        near.append(
+            NearReport(
+                report=report,
+                types=tuple(
+                    sorted(
+                        types[report.submission],
+                        key=lambda t: type_rank.get(t, len(type_rank)),
+                    )
+                ),
+                latitude=point[0],
+                longitude=point[1],
+                distance_km=round(distance, 1),
+                region_id=row.region.region_id if row.region else None,
+                region_name=row.region.name if row.region else None,
+            )
+        )
+    return near[:limit]
