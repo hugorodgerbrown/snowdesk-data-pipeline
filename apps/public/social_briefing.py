@@ -569,7 +569,7 @@ def _points(
     """
     if not raw:
         return []
-    # The same choice _resort_points_by_role makes: primary first, then by
+    # The same choice resort_points_by_role makes: primary first, then by
     # name, the pin standing in for a Base with no link.
     locations: dict[str, Any] = {}
     links = resort.resort_locations.select_related("location")
