@@ -52,7 +52,13 @@ from rapidfuzz import fuzz, process
 from apps.locations.models import Location
 from apps.mcp_server.normalise import normalise
 from apps.public.bulletin_panels import COUNTRY_NAMES
-from apps.regions.models import MajorRegion, MicroRegion, RegionAlias, Resort
+from apps.regions.models import (
+    MajorRegion,
+    MicroRegion,
+    RegionAlias,
+    Resort,
+    ResortQuerySet,
+)
 from apps.weather.services.snow_week import lead_index
 from track.geo import haversine_km
 
@@ -618,7 +624,7 @@ class Place:
         return self.to_string()
 
 
-def _resorts() -> QuerySet[Resort]:
+def _resorts() -> ResortQuerySet:
     """Return the live resorts with what a Place reads selected."""
     return Resort.objects.select_related("location", "region__subregion__major")
 

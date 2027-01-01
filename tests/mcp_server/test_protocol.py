@@ -35,6 +35,7 @@ from apps.mcp_server.ui_resources import (
     RESOURCE_MIME_TYPE,
     UI_RESOURCES,
 )
+from apps.mcp_server.weather_tools import WEATHER_TOOLS
 from tests.factories import (
     BulletinFactory,
     MicroRegionFactory,
@@ -200,8 +201,8 @@ def test_tools_list_returns_all_registered_tools() -> None:
     response = protocol.dispatch(_request("tools/list"))
     assert response is not None
     names = {t["name"] for t in response["result"]["tools"]}
-    assert len(response["result"]["tools"]) == 24
-    assert names == set(TOOLS) | set(TRIP_TOOLS) | {
+    assert len(response["result"]["tools"]) == 30
+    assert names == set(TOOLS) | set(WEATHER_TOOLS) | set(TRIP_TOOLS) | {
         "search_docs",
         "read_doc",
         "list_docs",
@@ -212,7 +213,17 @@ def test_tools_list_returns_all_registered_tools() -> None:
         "update_trip",
         "my_trips",
     }
-    assert names - {"search_docs", "read_doc", "list_docs"} - set(TRIP_TOOLS) == {
+    assert set(WEATHER_TOOLS) == {
+        "get_alps_week",
+        "get_place_forecast",
+        "get_measured_snow",
+        "get_forecast_accuracy",
+        "get_forecast_changes",
+        "get_observations",
+    }
+    assert names - {"search_docs", "read_doc", "list_docs"} - set(TRIP_TOOLS) - set(
+        WEATHER_TOOLS
+    ) == {
         "search_regions",
         "get_current_conditions",
         "get_avalanche_problems",
