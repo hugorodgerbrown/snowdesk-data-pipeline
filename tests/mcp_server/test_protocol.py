@@ -29,11 +29,13 @@ from apps.bulletins.models import RegionDayRating
 from apps.bulletins.services.render_model import RENDER_MODEL_VERSION
 from apps.mcp_server import protocol
 from apps.mcp_server.alps_week_tools import ALPS_WEEK_TOOLS
+from apps.mcp_server.place_snow_tools import PLACE_SNOW_TOOLS
 from apps.mcp_server.tools import TOOLS, ToolSpec
 from apps.mcp_server.trip_tools import TRIP_TOOLS
 from apps.mcp_server.ui_resources import (
     ALPS_WEEK_URI,
     DANGER_MAP_URI,
+    PLACE_SNOW_URI,
     RESOURCE_MIME_TYPE,
     UI_RESOURCES,
 )
@@ -203,10 +205,10 @@ def test_tools_list_returns_all_registered_tools() -> None:
     response = protocol.dispatch(_request("tools/list"))
     assert response is not None
     names = {t["name"] for t in response["result"]["tools"]}
-    assert len(response["result"]["tools"]) == 32
+    assert len(response["result"]["tools"]) == 33
     assert names == set(TOOLS) | set(WEATHER_TOOLS) | set(ALPS_WEEK_TOOLS) | set(
-        TRIP_TOOLS
-    ) | {
+        PLACE_SNOW_TOOLS
+    ) | set(TRIP_TOOLS) | {
         "search_docs",
         "read_doc",
         "list_docs",
@@ -226,9 +228,10 @@ def test_tools_list_returns_all_registered_tools() -> None:
         "get_observations",
     }
     assert set(ALPS_WEEK_TOOLS) == {"show_alps_week", "get_alps_week_dots"}
+    assert set(PLACE_SNOW_TOOLS) == {"show_place_snow"}
     assert names - {"search_docs", "read_doc", "list_docs"} - set(TRIP_TOOLS) - set(
         WEATHER_TOOLS
-    ) - set(ALPS_WEEK_TOOLS) == {
+    ) - set(ALPS_WEEK_TOOLS) - set(PLACE_SNOW_TOOLS) == {
         "search_regions",
         "get_current_conditions",
         "get_avalanche_problems",
@@ -265,8 +268,17 @@ def test_tools_list_carries_meta_only_for_app_tools() -> None:
     assert by_name["get_alps_week_dots"]["_meta"] == {
         "ui": {"resourceUri": ALPS_WEEK_URI, "visibility": ["app"]}
     }
+    assert by_name["show_place_snow"]["_meta"] == {
+        "ui": {"resourceUri": PLACE_SNOW_URI}
+    }
     assert "_meta" not in by_name["search_regions"]
     assert "_meta" not in by_name["get_alps_week"]
+    # Three MCP Apps: the danger map, the Alps' week and the place's snow.
+    assert {
+        tool["_meta"]["ui"]["resourceUri"]
+        for tool in by_name.values()
+        if "_meta" in tool
+    } == {DANGER_MAP_URI, ALPS_WEEK_URI, PLACE_SNOW_URI}
 
 
 def test_tools_list_annotates_the_trip_writes_only() -> None:
@@ -323,7 +335,13 @@ def test_resources_list_returns_the_danger_map_view() -> None:
         "description": UI_RESOURCES[ALPS_WEEK_URI].description,
         "mimeType": RESOURCE_MIME_TYPE,
     }
-    assert all(r["uri"].startswith("docs://") for r in resources[2:])
+    assert resources[2] == {
+        "uri": PLACE_SNOW_URI,
+        "name": "A place's snow",
+        "description": UI_RESOURCES[PLACE_SNOW_URI].description,
+        "mimeType": RESOURCE_MIME_TYPE,
+    }
+    assert all(r["uri"].startswith("docs://") for r in resources[3:])
 
 
 def test_resources_read_returns_html_and_csp() -> None:
@@ -350,6 +368,20 @@ def test_resources_read_returns_the_alps_week_view() -> None:
     assert content["_meta"]["ui"]["csp"]["connectDomains"] == [
         "https://tiles.openfreemap.org"
     ]
+
+
+def test_resources_read_returns_the_place_snow_view() -> None:
+    """SNOW-1796: the place's snow view reads with an empty CSP."""
+    response = protocol.dispatch(_request("resources/read", {"uri": PLACE_SNOW_URI}))
+    assert response is not None
+    [content] = response["result"]["contents"]
+    assert content["uri"] == PLACE_SNOW_URI
+    assert content["mimeType"] == RESOURCE_MIME_TYPE
+    assert "<title>A place's snow</title>" in content["text"]
+    assert content["_meta"]["ui"]["csp"] == {
+        "connectDomains": [],
+        "resourceDomains": [],
+    }
 
 
 def test_resources_read_unknown_uri_is_resource_not_found() -> None:

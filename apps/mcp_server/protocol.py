@@ -29,6 +29,7 @@ from django.conf import settings
 from apps.mcp_server.alps_week_tools import ALPS_WEEK_TOOLS
 from apps.mcp_server.docs_corpus import public_corpus, public_listing
 from apps.mcp_server.docs_tools import ResourceCatalogue, docs_tools
+from apps.mcp_server.place_snow_tools import PLACE_SNOW_TOOLS
 from apps.mcp_server.tools import TOOLS, ToolError
 from apps.mcp_server.trip_tools import TRIP_TOOLS
 from apps.mcp_server.ui_resources import UI_RESOURCES
@@ -154,7 +155,8 @@ class ToolServer(NamedTuple):
 
 
 #: The public avalanche-data server at ``/api/mcp/``, with the weather tools
-#: (SNOW-1794) and the Alps' week view's (SNOW-1795), the trip-planning
+#: (SNOW-1794), the Alps' week view's (SNOW-1795) and the place's snow
+#: view's (SNOW-1796), the trip-planning
 #: tools (SNOW-1512) and the docs tools over the rider-facing corpus
 #: (SNOW-1393): the help topics, the bulletin guide and the explainers, each
 #: also a ``docs://`` resource.
@@ -164,6 +166,7 @@ PUBLIC_SERVER = ToolServer(
         **TOOLS,
         **WEATHER_TOOLS,
         **ALPS_WEEK_TOOLS,
+        **PLACE_SNOW_TOOLS,
         **TRIP_TOOLS,
         **docs_tools(
             public_corpus, "the help pages, the bulletin guide and the explainers"
