@@ -15,6 +15,8 @@ from unittest import mock
 import pytest
 import requests
 from django.core.cache import cache
+from django.test import Client
+from django.urls import reverse
 from django.utils import timezone
 
 from apps.core.command_tasks import (
@@ -32,7 +34,7 @@ from apps.weather.services import resort_weather_request
 from apps.weather.services.resort_weather_request import (
     fetch_requested_weather_task,
     request_resort_weather,
-    weather_feed_cache_key,
+    weather_feed_stale_key,
 )
 from apps.weather.services.station_tasks import OpenMeteoThrottled
 from tests.factories import LocationFactory, ResortFactory, ResortLocationFactory
@@ -169,13 +171,13 @@ def _requested_pin() -> Location:
 
 @pytest.mark.django_db
 class TestFetchRequestedWeatherTask:
-    """Mirror, fetch the one station like fetch_weather, drop the feed memo."""
+    """Mirror, fetch the one station like fetch_weather, mark the feed stale."""
 
-    def test_writes_the_station_and_the_point_and_clears_the_memo(self) -> None:
-        """The service's rows and this host's copy are written; the feed is fresh."""
+    def test_writes_the_station_and_the_point_and_marks_the_feed(self) -> None:
+        """The service's rows and this host's copy are written; the feed is marked."""
         pin = _requested_pin()
-        key = weather_feed_cache_key(timezone.localdate())
-        cache.set(key, ({"stale": True}, None))
+        key = weather_feed_stale_key(timezone.localdate())
+        cache.delete(key)
 
         with mock.patch(
             "requests.get", return_value=_forecast(timezone.localdate())
@@ -190,7 +192,26 @@ class TestFetchRequestedWeatherTask:
         assert station.fetched is True
         assert SourceWeather.objects.filter(location=station).count() == 2
         assert Weather.objects.filter(location=pin).count() == 2
-        assert cache.get(key) is None
+        assert cache.get(key) is True
+
+    def test_the_next_feed_request_carries_the_new_symbol(self, client: Client) -> None:
+        """A row stored before the fetch is rebuilt once, on the next request."""
+        pin = _requested_pin()
+        today = timezone.localdate()
+        cache.delete(weather_feed_stale_key(today))
+        url = reverse("api:weather_geojson")
+
+        def days() -> dict[str, Any]:
+            """Return the pin's days in the feed."""
+            [feature] = client.get(url).json()["features"]
+            found: dict[str, Any] = feature["properties"]["days"]
+            return found
+
+        assert days() == {}
+        with mock.patch("requests.get", return_value=_forecast(today)):
+            fetch_requested_weather_task.call(pin.pk)
+        assert today.isoformat() in days()
+        assert cache.get(weather_feed_stale_key(today)) is None
 
     def test_an_open_breaker_asks_nothing(self) -> None:
         """Opening resorts never bypasses the shared Open-Meteo breaker."""
@@ -222,8 +243,8 @@ class TestFetchRequestedWeatherTask:
         assert is_outside(fetch_requested_weather_task)
 
 
-def test_the_feed_cache_key_names_the_day() -> None:
-    """One key per day, versioned."""
-    assert weather_feed_cache_key(datetime.date(2026, 12, 6)) == (
-        "weather-geojson:v4:2026-12-06"
+def test_the_stale_key_names_the_day() -> None:
+    """One key per day."""
+    assert weather_feed_stale_key(datetime.date(2026, 12, 6)) == (
+        "weather-geojson:stale:2026-12-06"
     )

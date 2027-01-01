@@ -331,8 +331,10 @@ apps/            Parent package for the twenty-two Django apps (SNOW-557 — mov
                  builders (views.py), the map's JSON feeds (api.py), the
                  in-map resort and location editor (editor.py), the region
                  and place sheets, weather_panel, area_items, problem_terrain,
-                 dev_terrain_class, your_location and resort_guide. No
-                 models. Reads public/ only through bulletin_panels,
+                 dev_terrain_class, your_location and resort_guide. Five
+                 feeds are stored ready to send: FeedBody, filled by
+                 warm_map_feeds (services/feed_bodies.py, SNOW-1787).
+                 Reads public/ only through bulletin_panels,
                  weather_points, decorators, errors, season_calendar and
                  map_shared, and weather_site/ only through
                  services.story and services.snowfall; only the URL

@@ -17,10 +17,10 @@ import pytest
 from django.core.cache import cache
 from django.core.management import call_command
 
+from apps.core.json_body import body_key
 from apps.core.models import CommandRun
 from apps.weather.models import GridPoint
 from apps.weather_site.services import air, hours, wind
-from apps.weather_site.services.json_body import body_key
 from apps.weather_site.services.story import story_cache_key
 from tests.factories import GridHourlyFactory
 from tests.weather_site.conftest import RUN, BuildRun

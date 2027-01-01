@@ -56,6 +56,11 @@
       "active": true
     },
     {
+      "name": "schedule_warm_map_feeds",
+      "note": "SNOW-1787: the scheduled job warm_map_feeds, every five minutes and after each fetch_bulletins (schedule.py) — stores the map's ratings, outlines, problem terrain and weather as they are sent. Off skips its runs from the next firing, and the map builds an answer on request once its row is 15 minutes unchecked; on resumes them.",
+      "active": true
+    },
+    {
       "name": "schedule_backfill_weather",
       "note": "SNOW-1245: the scheduled job backfill_weather, hourly at :20 (schedule.py) — one budgeted sweep of missing past weather days. Off skips its runs from the next firing; on resumes them.",
       "active": true

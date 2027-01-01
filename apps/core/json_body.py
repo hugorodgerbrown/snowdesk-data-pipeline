@@ -1,16 +1,19 @@
 """
-apps/weather_site/services/json_body.py — weather JSON, encoded once (SNOW-1711).
+apps/core/json_body.py — a JSON answer, encoded once and served as bytes.
 
-``hours.json``, ``wind.json`` and ``air.json`` each carry 0.6 to 1 MB of
-JSON. Cached as dicts, every request re-encoded and gzipped them, even on
-a cache hit: 0.4 to 1.2 s of server time each. This module caches the
-gzipped bytes beside the payload, under the payload's own key plus
-``BODY_SUFFIX``, so a request only copies bytes out of the cache.
+SNOW-1711, for the weather page: ``hours.json``, ``wind.json`` and
+``air.json`` each carry 0.6 to 1 MB of JSON. Cached as dicts, every request
+re-encoded and gzipped them, even on a cache hit: 0.4 to 1.2 s of server
+time each. ``cached_body`` caches the gzipped bytes beside the payload,
+under the payload's own key plus ``BODY_SUFFIX``, so a request only copies
+bytes out of the cache. Moved here from ``apps/weather_site`` by SNOW-1787,
+whose stored map feeds (``apps/map/services/feed_bodies.py``) encode and
+answer the same way.
 
-A ``JsonBody`` holds the gzipped bytes and a weak ETag made from the key.
-The key already changes whenever the payload's data or shape does, so the
-ETag does too; a browser that sends it back gets a 304 and no body. The
-ETag is weak because the same entity goes out gzipped or plain.
+A ``JsonBody`` holds the gzipped bytes and a weak ETag made from a key that
+changes whenever the payload's data or shape does, so a browser that sends
+it back gets a 304 and no body (``body_response``). The ETag is weak because
+the same entity goes out gzipped or plain.
 """
 
 from __future__ import annotations
@@ -19,12 +22,15 @@ import gzip
 import hashlib
 import json
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 from django.core.cache import cache
 from django.core.serializers.json import DjangoJSONEncoder
+from django.http import HttpRequest, HttpResponse
+from django.utils.cache import patch_vary_headers
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +39,9 @@ BODY_SUFFIX = ":body"
 
 # gzip's level: 6 is the usual trade of size against time.
 GZIP_LEVEL = 6
+
+# A client that accepts gzip, as django.middleware.gzip reads the header.
+_ACCEPTS_GZIP = re.compile(r"\bgzip\b")
 
 
 @dataclass(frozen=True)
@@ -106,5 +115,33 @@ def cached_body(
         return None
     body = encode(key, data)
     cache.set(body_key(key), body, timeout)
-    logger.debug("Encoded weather body %s: %d bytes gzipped", key, len(body.gzipped))
+    logger.debug("Encoded body %s: %d bytes gzipped", key, len(body.gzipped))
     return body
+
+
+def body_response(request: HttpRequest, body: JsonBody) -> HttpResponse:
+    """Answer a request with an encoded body.
+
+    Sends the gzipped bytes as they are to a client that accepts gzip, and
+    plain JSON otherwise, with the ETag and ``Vary: Accept-Encoding``. A
+    request whose ``If-None-Match`` holds the ETag, weak or strong, gets a
+    304 and no body. The caller sets ``Cache-Control``.
+
+    Args:
+        request: The incoming request.
+        body: The encoded body.
+
+    Returns:
+        The response.
+
+    """
+    if body.etag.removeprefix("W/") in request.headers.get("If-None-Match", ""):
+        response = HttpResponse(status=304)
+    elif _ACCEPTS_GZIP.search(request.headers.get("Accept-Encoding", "")):
+        response = HttpResponse(body.gzipped, content_type="application/json")
+        response["Content-Encoding"] = "gzip"
+    else:
+        response = HttpResponse(body.plain(), content_type="application/json")
+    response["ETag"] = body.etag
+    patch_vary_headers(response, ("Accept-Encoding",))
+    return response

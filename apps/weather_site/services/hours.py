@@ -55,9 +55,9 @@ from typing import Any
 from django.core.cache import cache
 from django.db.models import Count, Max
 
+from apps.core.json_body import JsonBody, cached_body
 from apps.weather.models import GridHourly, GridPoint
 from apps.weather.services.forecast_record import hour_rain_mm, window_rain
-from apps.weather_site.services.json_body import JsonBody, cached_body
 from apps.weather_site.services.map_layers import COORD_DECIMALS
 from apps.weather_site.services.story import COMPLETE_SHARE, DAYS, rains
 

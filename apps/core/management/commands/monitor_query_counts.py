@@ -37,7 +37,7 @@ from typing import Any
 from django.conf import settings
 from django.core.cache import cache
 from django.core.management.base import CommandError
-from django.db import connection
+from django.db import connection, transaction
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
 
@@ -188,8 +188,12 @@ class Command(RegisteredCommand):
             # the second run in a row would see fewer queries than the
             # first, making the baseline order-sensitive.
             cache.clear()
-            with CaptureQueriesContext(connection) as ctx:
-                response = client.get(url, follow=False)
+            # Rolled back, so what a view stores (the map's feeds, SNOW-1787)
+            # neither outlives this read-only run nor warms the next one.
+            with transaction.atomic():
+                with CaptureQueriesContext(connection) as ctx:
+                    response = client.get(url, follow=False)
+                transaction.set_rollback(True)
             results[name] = len(ctx)
             logger.info(
                 "monitor_query_counts: %s -> %s queries (status=%d)",

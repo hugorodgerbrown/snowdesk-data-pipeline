@@ -4,9 +4,9 @@
 # Format: <name> <count>
 home 10
 map 16
-api_ratings 1
+api_ratings 4
 api_resorts_by_region 1
 api_regions_geojson 2
 api_area_content 3
 bulletin_historic 11
-api_weather_geojson 4
+api_weather_geojson 17

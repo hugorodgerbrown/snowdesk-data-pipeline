@@ -2,7 +2,7 @@
 name: date-aware-cache-policy
 description: bulletin-groupings.geojson Cache-Control uses a fetcher-derived settled threshold; the SW persists only what the response marks immutable
 status: current
-last-reviewed: 2026-10-01
+last-reviewed: 2027-01-01
 ---
 
 # Date-aware cache policy for bulletin-groupings.geojson
@@ -112,19 +112,19 @@ redundant line it erases.
   behaviour, predating SNOW-526 — but SNOW-526 is the first feature whose
   correctness leans on it, so it's named here rather than left implicit.
 
-**Consequences.** The server-side `cache.get_or_set` timeout for the
-payload itself stays at 300 s regardless of settled state — lengthening it
-would make a manual backfill much harder to flush and buys nothing the
-`Cache-Control` header doesn't already deliver for the offline case.
+**Consequences.** The payload itself is a stored row since SNOW-1787
+([`map-feeds-are-stored-encoded.md`](map-feeds-are-stored-encoded.md)), and
+`warm_map_feeds` reads the same threshold to decide which days it need not
+compare again. After a manual backfill of a settled day, run
+`warm_map_feeds --from <day> --commit`.
 
 `earliest_mutable_date()` runs a fixed number of DB aggregate queries (one
 per registered `BulletinSource`) — cheap in isolation, but
-`bulletin_groupings_geojson` needs the answer on every request, including a
-payload cache hit. Rather than pay that cost every time, `apps/public/api.py`
+`bulletin_groupings_geojson` needs the answer on every request, including one
+served from a stored row. Rather than pay that cost every time, `apps/map/api.py`
 memoises the threshold at the call site
 (`_cached_earliest_mutable_date()`, `cache.get_or_set` for
-`_SETTLED_THRESHOLD_CACHE_TIMEOUT` = 60 s, a key distinct from the
-per-`(country, date)` payload cache) rather than inside
+`_SETTLED_THRESHOLD_CACHE_TIMEOUT` = 60 s) rather than inside
 `apps.bulletins.services.settled` itself — that module stays a pure, uncached
 derivation any other caller can trust for a live answer. A stale memoised
 value is safe by construction: staleness can only make the threshold OLDER

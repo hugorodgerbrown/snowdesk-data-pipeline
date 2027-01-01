@@ -44,8 +44,8 @@ from typing import Any
 from django.core.cache import cache
 
 from apps.core.command_register import RegisteredCommand
+from apps.core.json_body import body_key
 from apps.weather_site.services import air, hours, wind
-from apps.weather_site.services.json_body import body_key
 from apps.weather_site.services.story import (
     cached_story,
     latest_complete_run,

@@ -107,6 +107,12 @@ pre-loaded with the recurring data-pipeline jobs:
   the hour of the 05:30 grid fetch, the 07:00 ``detect_storms`` run and any
   release. A run with every cache warm builds nothing. Database and cache
   only; at :25, clear of :20 ``backfill_weather`` and :40.
+- **warm_map_feeds** — fires every five minutes, running
+  ``warm_map_feeds --commit`` (SNOW-1787), and runs straight after each
+  ``fetch_bulletins`` as well. Stores the map's ratings, outlines, problem
+  terrain and weather as they are sent, so no visitor waits for a build. Five
+  minutes because ``fetch_weather`` only enqueues: its stations finish later
+  and out of order. A run with nothing changed reads and builds nothing.
 - **fetch_snow_depths** — fires at :35 every hour, running
   ``fetch_snow_depths --commit`` (SNOW-1725). Five requests to SLF's
   public measurement API: every station's latest snow depth, which the
@@ -377,16 +383,23 @@ def _run_fetch_bulletins() -> None:
     exits with ``REPORTED_RETURNCODE``, which ``run_command_in_child`` logs at
     WARNING and does not raise, so APScheduler does not log it a second time
     (SNOW-1425). Any other failure reaches APScheduler as before.
+
+    Then stores the map's feeds (SNOW-1787), whether or not the fetch failed:
+    one provider's failure leaves the others' bulletins written. It obeys
+    ``warm_map_feeds``' own switch.
     """
     logger.info("schedule: firing fetch_bulletins")
-    run_command_in_child(
-        "fetch_bulletins",
-        "--source",
-        "SLF",
-        "ALBINA",
-        "METEOFRANCE",
-        "--commit",
-    )
+    try:
+        run_command_in_child(
+            "fetch_bulletins",
+            "--source",
+            "SLF",
+            "ALBINA",
+            "METEOFRANCE",
+            "--commit",
+        )
+    finally:
+        switched("warm_map_feeds", _run_warm_map_feeds)()
 
 
 def _run_send_bulletin_alerts() -> None:
@@ -429,6 +442,12 @@ def _run_warm_weather_caches() -> None:
     """Invoke ``warm_weather_caches``: the weather page's caches (SNOW-1711)."""
     logger.info("schedule: firing warm_weather_caches")
     run_command_in_child("warm_weather_caches", "--commit")
+
+
+def _run_warm_map_feeds() -> None:
+    """Invoke ``warm_map_feeds``: the map's stored feeds (SNOW-1787)."""
+    logger.info("schedule: firing warm_map_feeds")
+    run_command_in_child("warm_map_feeds", "--commit")
 
 
 def _run_fetch_snow_depths() -> None:
@@ -585,7 +604,7 @@ def build_scheduler() -> BlockingScheduler:
     Returns
     -------
     BlockingScheduler
-        A scheduler with twenty-four jobs pre-registered:
+        A scheduler with twenty-five jobs pre-registered:
 
         ``fetch_bulletins``
             Cron: ``minute=2,7`` (every hour at :02 and :07 UTC, SNOW-1380).
@@ -599,6 +618,8 @@ def build_scheduler() -> BlockingScheduler:
             Cron: ``minute=40`` (every hour, SNOW-1271).
         ``warm_weather_caches``
             Cron: ``minute=25`` (every hour, SNOW-1711).
+        ``warm_map_feeds``
+            Cron: ``minute=*/5`` (every five minutes, SNOW-1787).
         ``fetch_snow_depths``
             Cron: ``minute=35`` (every hour, SNOW-1725).
         ``import_ski_tours``
@@ -820,6 +841,16 @@ def build_scheduler() -> BlockingScheduler:
         switched("warm_weather_caches", _run_warm_weather_caches),
         trigger=CronTrigger(minute=25, timezone="UTC"),
         id="warm_weather_caches",
+        **_common,
+    )
+
+    # SNOW-1787: every five minutes, to pick up what fetch_weather's tasks
+    # wrote; fetch_bulletins runs it as well. Beside other jobs on purpose:
+    # a run with nothing changed is a few dozen short queries.
+    scheduler.add_job(
+        switched("warm_map_feeds", _run_warm_map_feeds),
+        trigger=CronTrigger(minute="*/5", timezone="UTC"),
+        id="warm_map_feeds",
         **_common,
     )
 
