@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 740" role="img" aria-label="Snowdesk data map: avalanche bulletins and regions, resorts and places, weather forecasts, measured snow, each from source to fetch to stored tables to readers; black bars join tables that point at each other.">
+<style>svg{--ink:#111;--mute:#5b6270;--rule:#e4e6ea;--bg:#fff;background:var(--bg)}@media (prefers-color-scheme:dark){svg{--ink:#eef0f3;--mute:#9aa3b2;--rule:#262b33;--bg:#0e1116}}text{font-family:Figtree,system-ui,sans-serif}.hd{font-weight:800;font-size:14px;fill:var(--mute)}.grid{stroke:var(--rule);stroke-width:1}.ln{font-weight:800;font-size:15px}.st{fill:var(--bg);stroke:var(--ink);stroke-width:5}.t{font-weight:800;font-size:14px;fill:var(--ink)}.s{font-size:13px;fill:var(--mute)}.tr{stroke:var(--ink);stroke-width:8}.gap{stroke:var(--bg);stroke-width:18}.icl{font-weight:600;font-size:13px;fill:var(--ink)}</style>
+<text class="hd" x="100" y="34" text-anchor="middle">Where it comes from</text>
+<line class="grid" x1="100" y1="48" x2="100" y2="720"/>
+<text class="hd" x="335" y="34" text-anchor="middle">How we fetch it</text>
+<line class="grid" x1="335" y1="48" x2="335" y2="720"/>
+<text class="hd" x="570" y="34" text-anchor="middle">Ingest tables</text>
+<line class="grid" x1="570" y1="48" x2="570" y2="720"/>
+<text class="hd" x="800" y="34" text-anchor="middle">Snowdesk tables</text>
+<line class="grid" x1="800" y1="48" x2="800" y2="720"/>
+<text class="hd" x="1130" y="34" text-anchor="middle">What reads it</text>
+<line class="grid" x1="1130" y1="48" x2="1130" y2="720"/>
+<line x1="40" y1="110" x2="1190" y2="110" stroke="#e6261f" stroke-width="12" stroke-linecap="round"/>
+<text class="ln" x="40" y="88" fill="#e6261f">Avalanche bulletins and regions</text>
+<line x1="40" y1="280" x2="1190" y2="280" stroke="#0a5cff" stroke-width="12" stroke-linecap="round"/>
+<text class="ln" x="40" y="258" fill="#0a5cff">Resorts and places</text>
+<line x1="40" y1="450" x2="1190" y2="450" stroke="#ffb400" stroke-width="12" stroke-linecap="round"/>
+<text class="ln" x="40" y="428" fill="#ffb400">Weather forecasts</text>
+<line x1="40" y1="620" x2="1190" y2="620" stroke="#00a05a" stroke-width="12" stroke-linecap="round"/>
+<text class="ln" x="40" y="598" fill="#00a05a">Measured snow</text>
+<line class="tr" x1="935" y1="110" x2="935" y2="280"/>
+<circle class="st" cx="935" cy="110" r="11"/>
+<circle class="st" cx="935" cy="280" r="11"/>
+<text class="icl" x="919" y="237" text-anchor="end">Resort.region</text>
+<line class="tr" x1="995" y1="110" x2="995" y2="280"/>
+<circle class="st" cx="995" cy="110" r="11"/>
+<circle class="st" cx="995" cy="280" r="11"/>
+<text class="icl" x="1011" y="237">MicroRegion.centroid_location</text>
+<line class="tr" x1="935" y1="280" x2="935" y2="450"/>
+<circle class="st" cx="935" cy="280" r="11"/>
+<circle class="st" cx="935" cy="450" r="11"/>
+<text class="icl" x="919" y="407" text-anchor="end">Weather.location</text>
+<line class="gap" x1="995" y1="280" x2="995" y2="620"/>
+<line class="tr" x1="995" y1="280" x2="995" y2="620"/>
+<circle class="st" cx="995" cy="280" r="11"/>
+<circle class="st" cx="995" cy="620" r="11"/>
+<text class="icl" x="1011" y="577">SnowStation.location</text>
+<line class="tr" x1="700" y1="280" x2="700" y2="450"/>
+<circle class="st" cx="700" cy="280" r="11"/>
+<circle class="st" cx="700" cy="450" r="11"/>
+<text class="icl" x="684" y="407" text-anchor="end">SourceWeather.location</text>
+<circle class="st" cx="100" cy="110" r="11"/>
+<text class="t" x="100" y="146" text-anchor="middle">SLF · ALBINA · Météo-France</text>
+<text class="s" x="100" y="164" text-anchor="middle">Avalanche bulletins (CAAML)</text>
+<text class="s" x="100" y="181" text-anchor="middle">EAWS region maps: in the repo</text>
+<circle class="st" cx="335" cy="110" r="11"/>
+<text class="t" x="335" y="146" text-anchor="middle">fetch_bulletins</text>
+<text class="s" x="335" y="164" text-anchor="middle">Hourly at :02 and :07</text>
+<text class="s" x="335" y="181" text-anchor="middle">load_region_fixtures on deploy</text>
+<circle class="st" cx="570" cy="110" r="11"/>
+<text class="t" x="570" y="146" text-anchor="middle">SourceBulletin</text>
+<text class="s" x="570" y="164" text-anchor="middle">Raw CAAML + PDF link</text>
+<text class="s" x="570" y="181" text-anchor="middle">Day ratings and SLF tendencies</text>
+<circle class="st" cx="800" cy="110" r="11"/>
+<text class="t" x="800" y="146" text-anchor="middle">Bulletin · MicroRegion</text>
+<text class="s" x="800" y="164" text-anchor="middle">Render model per bulletin</text>
+<text class="s" x="800" y="181" text-anchor="middle">Danger per region per day</text>
+<circle class="st" cx="1130" cy="110" r="11"/>
+<text class="t" x="1130" y="146" text-anchor="middle">Bulletin page, map danger</text>
+<text class="s" x="1130" y="164" text-anchor="middle">Alerts, Today, MCP</text>
+<circle class="st" cx="100" cy="280" r="11"/>
+<text class="t" x="100" y="316" text-anchor="middle">Resort sheets</text>
+<text class="s" x="100" y="334" text-anchor="middle">resorts.tsv, locations.tsv</text>
+<text class="s" x="100" y="351" text-anchor="middle">curated by hand</text>
+<circle class="st" cx="335" cy="280" r="11"/>
+<text class="t" x="335" y="316" text-anchor="middle">import_resorts</text>
+<text class="s" x="335" y="334" text-anchor="middle">import_locations, by hand</text>
+<text class="s" x="335" y="351" text-anchor="middle">what3words daily 04:00</text>
+<circle class="st" cx="570" cy="280" r="11"/>
+<text class="t" x="570" y="316" text-anchor="middle">SourceResort · SourceLocation</text>
+<text class="s" x="570" y="334" text-anchor="middle">Mirrored from Snowdesk</text>
+<text class="s" x="570" y="351" text-anchor="middle">hourly at :40</text>
+<circle class="st" cx="800" cy="280" r="11"/>
+<text class="t" x="800" y="316" text-anchor="middle">Resort · Location</text>
+<text class="s" x="800" y="334" text-anchor="middle">A resort&#x27;s pin and points</text>
+<text class="s" x="800" y="351" text-anchor="middle">every point Snowdesk keeps</text>
+<circle class="st" cx="1130" cy="280" r="11"/>
+<text class="t" x="1130" y="316" text-anchor="middle">Resort page, search</text>
+<text class="s" x="1130" y="334" text-anchor="middle">Map dots, data feed</text>
+<circle class="st" cx="100" cy="450" r="11"/>
+<text class="t" x="100" y="486" text-anchor="middle">Open-Meteo</text>
+<text class="s" x="100" y="504" text-anchor="middle">7-day forecast, daily</text>
+<text class="s" x="100" y="521" text-anchor="middle">+ hourly, at each point&#x27;s height</text>
+<circle class="st" cx="335" cy="450" r="11"/>
+<text class="t" x="335" y="486" text-anchor="middle">fetch_weather</text>
+<text class="s" x="335" y="504" text-anchor="middle">00, 06, 12, 18 UTC</text>
+<text class="s" x="335" y="521" text-anchor="middle">Storm grid daily 05:30</text>
+<circle class="st" cx="570" cy="450" r="11"/>
+<text class="t" x="570" y="486" text-anchor="middle">SourceWeather</text>
+<text class="s" x="570" y="504" text-anchor="middle">One row per point per day</text>
+<text class="s" x="570" y="521" text-anchor="middle">Past days frozen</text>
+<circle class="st" cx="800" cy="450" r="11"/>
+<text class="t" x="800" y="486" text-anchor="middle">Weather · ForecastRecord</text>
+<text class="s" x="800" y="504" text-anchor="middle">7 days per point, hourly</text>
+<text class="s" x="800" y="521" text-anchor="middle">Storm grid and its storms</text>
+<circle class="st" cx="1130" cy="450" r="11"/>
+<text class="t" x="1130" y="486" text-anchor="middle">Forecasts, powder alerts</text>
+<text class="s" x="1130" y="504" text-anchor="middle">Weather page, storms</text>
+<circle class="st" cx="100" cy="620" r="11"/>
+<text class="t" x="100" y="656" text-anchor="middle">SLF measurements</text>
+<text class="s" x="100" y="674" text-anchor="middle">IMIS stations</text>
+<text class="s" x="100" y="691" text-anchor="middle">+ observer study plots</text>
+<circle class="st" cx="335" cy="620" r="11"/>
+<text class="t" x="335" y="656" text-anchor="middle">fetch_snow_depths</text>
+<text class="s" x="335" y="674" text-anchor="middle">Hourly at :35</text>
+<text class="s" x="335" y="691" text-anchor="middle">5 requests</text>
+<circle class="st" cx="800" cy="620" r="11"/>
+<text class="t" x="800" y="656" text-anchor="middle">SnowStation · Day</text>
+<text class="s" x="800" y="674" text-anchor="middle">Latest depth, new snow</text>
+<text class="s" x="800" y="691" text-anchor="middle">Swiss stations kept a year</text>
+<circle class="st" cx="1130" cy="620" r="11"/>
+<text class="t" x="1130" y="656" text-anchor="middle">Resort snow depth</text>
+<text class="s" x="1130" y="674" text-anchor="middle">Forecast checks</text>
+<text class="s" x="1130" y="691" text-anchor="middle">Moves a forecast point</text>
+</svg>

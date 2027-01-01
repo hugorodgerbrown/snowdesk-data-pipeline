@@ -1,0 +1,147 @@
+# docs/data-map.yaml — what Snowdesk fetches and stores, drawn as a metro map.
+#
+# The registry behind the data map (docs/data-map.md): regions, resorts,
+# weather and measured snow, each a line running from its source, through the
+# job that fetches it, into the tables it lands in, to what reads it.
+# bin/render-data-map draws docs/img/data-map.svg from this file, and the
+# artifact page with --html. Hugo asked for it to stay in sync with the
+# ontology (1 Jan 2027); tests/bin/test_render_data_map.py holds it there:
+#
+#   - every concrete model in apps.regions, apps.locations, apps.weather,
+#     apps.bulletins and apps.ingest is a table on a line or in `not_on_map`
+#     with a reason, and every table named here is a real model;
+#   - every table is named in docs/ontology.yaml (as a concept, or in one);
+#   - every link is a real foreign key between tables on two lines, and names
+#     the ontology relation it draws (or says why it has none);
+#   - docs/img/data-map.svg is exactly what the renderer draws from this file.
+#
+# Keys
+#   columns      the five column headings, left to right
+#   lines[]      id, name, colour (hex), summary (one sentence under the
+#                line's heading), source and when (one line each), stations,
+#                tables
+#   stations[]   col (0-4), title, lines (at most two short lines under it)
+#   tables[]     model (class name), at (ingest | snowdesk: the app it
+#                lives in is apps.ingest or not), row (what one row is),
+#                kept (how long a row lives)
+#   links[]      field (Model.fk_field: the foreign key the bar draws, and
+#                its label), to (the model it points at), rel
+#                (Concept.relation in the ontology) or no_rel (why there is
+#                none), col (2 or 3: the column the bar sits beside)
+#   not_on_map   model: reason, for a stored model left off on purpose
+#
+# Live row counts are not kept here: they go stale. The artifact page takes
+# them with --counts.
+
+columns:
+  - Where it comes from
+  - How we fetch it
+  - Ingest tables
+  - Snowdesk tables
+  - What reads it
+
+lines:
+  - id: bulletins
+    name: Avalanche bulletins and regions
+    colour: "#e6261f"
+    summary: Fetched every hour from three providers. Region shapes are not fetched; they are EAWS maps kept in the repo and loaded on deploy.
+    source: SLF (aws.slf.ch), ALBINA (static.avalanche.report), Météo-France (public-api.meteofrance.fr, files.data.gouv.fr)
+    when: fetch_bulletins at :02 and :07 every hour; load_region_fixtures on deploy
+    stations:
+      - {col: 0, title: "SLF · ALBINA · Météo-France", lines: [Avalanche bulletins (CAAML), "EAWS region maps: in the repo"]}
+      - {col: 1, title: "fetch_bulletins", lines: [Hourly at :02 and :07, load_region_fixtures on deploy]}
+      - {col: 2, title: "SourceBulletin", lines: [Raw CAAML + PDF link, Day ratings and SLF tendencies]}
+      - {col: 3, title: "Bulletin · MicroRegion", lines: [Render model per bulletin, Danger per region per day]}
+      - {col: 4, title: "Bulletin page, map danger", lines: ["Alerts, Today, MCP"]}
+    tables:
+      - {model: SourceBulletin, at: ingest, row: "One provider bulletin: raw CAAML JSON, PDF link, the regions it covers", kept: For good}
+      - {model: SourceDayRating, at: ingest, row: "One region's danger range for one day, from the selected issue", kept: For good}
+      - {model: SourceTendency, at: ingest, row: "SLF's tendency for one region, the level it expects the day after next", kept: For good}
+      - {model: Bulletin, at: snowdesk, row: "The bulletin's identity and the render model every page draws", kept: For good}
+      - {model: RegionBulletin, at: snowdesk, row: "Which bulletin covers which region", kept: For good}
+      - {model: RegionDayRating, at: snowdesk, row: "One region's danger range for one day, copied from ingest", kept: For good}
+      - {model: BulletinGrouping, at: snowdesk, row: "The outline of the regions one bulletin rated together", kept: For good}
+      - {model: MicroRegion, at: snowdesk, row: "EAWS warning region: id, name, boundary, centre and its height, neighbours", kept: Fixture}
+      - {model: SubRegion, at: snowdesk, row: "The EAWS level above a micro-region", kept: Fixture}
+      - {model: MajorRegion, at: snowdesk, row: "The top EAWS level", kept: Fixture}
+      - {model: RegionAlias, at: snowdesk, row: "Another name search finds a region by (Sitten for Sion)", kept: Fixture}
+
+  - id: resorts
+    name: Resorts and places
+    colour: "#0a5cff"
+    summary: Curated by hand in the sheets, not fetched. The only things looked up are a point's height (swisstopo) and its what3words address.
+    source: apps/regions/data/resorts.tsv and passes.tsv; apps/locations/data/locations.tsv and resort_locations.tsv
+    when: import_resorts and import_locations when a sheet changes; fill_what3words daily at 04:00; mirror_reference_data at :40 every hour
+    stations:
+      - {col: 0, title: "Resort sheets", lines: ["resorts.tsv, locations.tsv", curated by hand]}
+      - {col: 1, title: "import_resorts", lines: ["import_locations, by hand", what3words daily 04:00]}
+      - {col: 2, title: "SourceResort · SourceLocation", lines: [Mirrored from Snowdesk, hourly at :40]}
+      - {col: 3, title: "Resort · Location", lines: [A resort's pin and points, every point Snowdesk keeps]}
+      - {col: 4, title: "Resort page, search", lines: ["Map dots, data feed"]}
+    tables:
+      - {model: SourceResort, at: ingest, row: "The ingest service's copy of a curated resort, for the data feed", kept: Mirrored}
+      - {model: SourcePass, at: ingest, row: "The ingest service's copy of a season pass", kept: Mirrored}
+      - {model: SourceLocation, at: ingest, row: "A point the service fetches weather for: exact coordinate and height, or the SLF station it borrows", kept: Mirrored}
+      - {model: Resort, at: snowdesk, row: "Name, kind, tier, region, pin, lifts, runs, piste km, base and top height, season, operator", kept: Until retired}
+      - {model: ResortLocation, at: snowdesk, row: "Links a resort to its Base, Mid or Top point", kept: Until removed}
+      - {model: Location, at: snowdesk, row: "A point: latitude, longitude, height, kind, what3words; named or not", kept: Until pruned}
+      - {model: Pass, at: snowdesk, row: "A season pass and its website", kept: Until removed}
+
+  - id: weather
+    name: Weather forecasts
+    colour: "#ffb400"
+    summary: The biggest feed. Every fetched point gets 7 days, daily and hourly, four times a day. The storm grid gets 7 days once a day.
+    source: Open-Meteo forecast API (Standard plan, 1 million calls a month)
+    when: fetch_weather at 00, 06, 12 and 18 UTC; backfill_weather at :20; fetch_storm_grid 05:30; detect_storms 07:00; detect_fronts 07:10
+    stations:
+      - {col: 0, title: "Open-Meteo", lines: ["7-day forecast, daily", "+ hourly, at each point's height"]}
+      - {col: 1, title: "fetch_weather", lines: ["00, 06, 12, 18 UTC", Storm grid daily 05:30]}
+      - {col: 2, title: "SourceWeather", lines: [One row per point per day, Past days frozen]}
+      - {col: 3, title: "Weather · ForecastRecord", lines: ["7 days per point, hourly", Storm grid and its storms]}
+      - {col: 4, title: "Forecasts, powder alerts", lines: ["Weather page, storms"]}
+    tables:
+      - {model: SourceWeather, at: ingest, row: "One point, one day: 17 daily values and the day's hourly series", kept: For good}
+      - {model: Weather, at: snowdesk, row: "The same columns, copied in: what every page reads", kept: For good}
+      - {model: ForecastRecord, at: snowdesk, row: "What one day's run said for one day ahead, at a point or a grid point", kept: One year}
+      - {model: SnowOutlook, at: snowdesk, row: "A fetch's next 48 hours of snow at a point, and when it starts", kept: 72 hours}
+      - {model: GridPoint, at: snowdesk, row: "A storm-grid point: one per 10 km square at 2,000–2,500 m", kept: Until regenerated}
+      - {model: GridHourly, at: snowdesk, row: "A grid point's latest run, hour by hour, with 700 and 250 hPa winds", kept: Latest run}
+      - {model: StormCandidate, at: snowdesk, row: "A storm found one to four days ahead in a grid run, for staff", kept: Rolling}
+      - {model: Front, at: snowdesk, row: "A warm or cold front found in a grid run, for staff", kept: Rolling}
+      - {model: FrontRun, at: snowdesk, row: "Marks a grid run whose fronts were reconciled", kept: Rolling}
+
+  - id: snow
+    name: Measured snow
+    colour: "#00a05a"
+    summary: What is on the ground, from SLF's stations. A station also becomes the forecast point of a resort point beside it.
+    source: SLF measurement API (measurement-api.slf.ch, public, CC BY 4.0)
+    when: fetch_snow_depths at :35 every hour
+    stations:
+      - {col: 0, title: "SLF measurements", lines: [IMIS stations, + observer study plots]}
+      - {col: 1, title: "fetch_snow_depths", lines: [Hourly at :35, 5 requests]}
+      - {col: 3, title: "SnowStation · Day", lines: ["Latest depth, new snow", Swiss stations kept a year]}
+      - {col: 4, title: "Resort snow depth", lines: [Forecast checks, Moves a forecast point]}
+    tables:
+      - {model: SnowStation, at: snowdesk, row: "A station: code, place, height, type, latest depth and when, its weather point", kept: Current}
+      - {model: SnowStationDay, at: snowdesk, row: "One station's new snow and depth on one day", kept: One year}
+
+links:
+  - {field: Resort.region, to: MicroRegion, rel: Resort.in_region, col: 3}
+  - {field: MicroRegion.centroid_location, to: Location, rel: MicroRegion.centred_on, col: 3}
+  - {field: Weather.location, to: Location, rel: Weather.about, col: 3}
+  - {field: SnowStation.location, to: Location, rel: SnowStation.location, col: 3}
+  - {field: SourceWeather.location, to: SourceLocation, no_rel: "Inside the ingest service; the ontology names the Snowdesk side (Weather.about)", col: 2}
+
+not_on_map:
+  MicroRegionNeighbour: The through table of MicroRegion.neighbours, drawn as part of MicroRegion
+  PlaceCandidate: A staff review queue of places to add, not data a reader sees
+  PlaceSuggestion: A reader's suggested place, user data
+  PipelineRun: The log of each bulletin fetch, operations data
+  BulletinShare: A reader's shared bulletin link, user data
+  BulletinShareClick: A click on a shared bulletin link, analytics
+  BulletinAlert: A reader's bulletin alert subscription, user data
+  PowderAlert: A reader's powder alert subscription, user data
+  PowderSendDay: The send log of powder alerts, operations data
+  SourceSkiTour: Routes data (swisstopo and SAC tours), not regions, resorts or weather
+  SourceSkiSegment: Routes data (a tour's segments), not regions, resorts or weather
+  SourceRestZone: Routes data (FOEN rest zones), not regions, resorts or weather

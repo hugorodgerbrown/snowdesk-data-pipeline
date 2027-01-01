@@ -364,6 +364,10 @@ These hold at all times. Any violation blocks a PR.
   [`docs/features.yaml`](docs/features.yaml), the feature map's registry
   ([why](docs/feature-map.md#why-a-registry-in-the-repo)). A planned feature
   moves to `live` in the PR that ships it.
+- A PR that adds, renames or removes a model in `apps.regions`, `apps.locations`,
+  `apps.weather`, `apps.bulletins` or `apps.ingest` edits
+  [`docs/data-map.yaml`](docs/data-map.yaml) and `docs/ontology.yaml` to match, and
+  redraws `docs/img/data-map.svg` ([how](docs/data-map.md)).
 - This file states rules and links to their reasons. History and narrative go in
   the decision record or doc it links.
 
