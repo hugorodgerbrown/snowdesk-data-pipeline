@@ -1,6 +1,6 @@
 ---
 name: mcp-server
-description: MCP /api/mcp/ and staff /api/ops/mcp/ — mcp-auth, tools, weather tools (Alps week, place forecast, measured snow, forecast accuracy, observations; weather_page flag gate), trip planning (trips scope), MCP Apps, read_doc, /claude/ connect page
+description: MCP /api/mcp/ and staff /api/ops/mcp/ — mcp-auth, tools, weather tools (weather_page flag), trip planning (trips scope), MCP Apps, /claude/
 status: current
 last-reviewed: 2027-01-01
 ---
