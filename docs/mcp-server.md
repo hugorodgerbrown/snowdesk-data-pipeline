@@ -1,6 +1,6 @@
 ---
 name: mcp-server
-description: MCP /api/mcp/, staff /api/ops/mcp/, mcp-auth, tools, weather_page flag, trips scope, MCP Apps (danger map, Alps' week), /claude/
+description: MCP /api/mcp/, staff /api/ops/mcp/, mcp-auth, tools, weather_page flag, trips scope, MCP Apps (danger map, Alps' week, place snow), /claude/
 status: current
 last-reviewed: 2027-01-01
 ---
@@ -121,7 +121,7 @@ endpoints in `tests/mcp_server/test_views.py`.
 | `initialize` | Returns `protocolVersion`, `capabilities: {"tools": {}, "resources": {}}`, `serverInfo: {name: "snowdesk", version: <APP_VERSION>}`. |
 | `notifications/initialized` | A notification (no `id`) — accepted, no response body (`202 Accepted` — the Streamable HTTP transport requires 202; a `204` stalled Claude's connector after the handshake). |
 | `ping` | Liveness check; empty result `{}`. |
-| `tools/list` | Returns 32 tools: the seventeen below, the six [weather tools](#weather-tools), the two [Alps' week view tools](#mcp-apps-alps-week-view), the four [trip planning tools](#trip-planning-tools) and the three [docs tools](#documentation-tools), with `name`, `description`, `inputSchema`, `_meta` for the four MCP Apps tools, and write `annotations` for `create_trip` and `update_trip`. |
+| `tools/list` | Returns 33 tools: the seventeen below, the six [weather tools](#weather-tools), the two [Alps' week view tools](#mcp-apps-alps-week-view), the [place's snow view tool](#mcp-apps-places-snow-view), the four [trip planning tools](#trip-planning-tools) and the three [docs tools](#documentation-tools), with `name`, `description`, `inputSchema`, `_meta` for the five MCP Apps tools, and write `annotations` for `create_trip` and `update_trip`. |
 | `tools/call` | `{"name": ..., "arguments": {...}}` → a `CallToolResult` (`content`, `structuredContent`, `isError`). |
 | `resources/list` | Lists the MCP Apps `ui://` views (see [MCP Apps](#mcp-apps-danger-map-view)), then one `docs://<id>` resource per doc in the server's [corpus](#documentation-tools). |
 | `resources/read` | `{"uri": "ui://…"}` → the view's HTML plus `_meta.ui.csp`; `{"uri": "docs://…"}` → the doc as `text/markdown`; an unknown URI is `-32002`. |
@@ -1009,6 +1009,88 @@ and plays the host's side of the dialect. Without `maplibregl`, jsdom
 covers the SVG path. To check by hand, run `bin/mcp-app-host` (see
 [Testing locally](#testing-locally)), call `show_alps_week`, and add
 `?worker=blob` for the MapLibre path.
+
+## MCP Apps: place's snow view
+
+SNOW-1796. "How much snow is Verbier getting, and can I trust it?" as one
+card: the point and its height ("Verbier · Ruinettes, 2,177 m"), the
+week's forecast total as the title ("53 cm forecast over the next 7
+days"), one 14-day chart, three figures, a strip when a coming day's
+forecast changed a lot, **Base · Mid · Top** switches and an **Open**
+link to the place's page. Not flag-gated. The tool is in
+`apps/mcp_server/place_snow_tools.py` (`PLACE_SNOW_TOOLS`).
+
+### `show_place_snow`
+
+* **Params:** `place`, a resort's name or a location's `short_id`
+  (`resolvers.resolve_place`; a `short_id` a resort stands at widens to
+  the resort's points, as in `get_place_forecast`).
+* **Returns:** `{place, today, past_dates, measured, points,
+  default_point, summary}`, with
+  `_meta.ui.resourceUri = "ui://snowdesk/place-snow.html"`. Every point is
+  in the result, so a switch calls nothing.
+  * `measured`, the station's part, the same whichever point is shown:
+    `station` (the first `get_measured_snow` returns for the place, as
+    `docs/decisions/snow-depth-matches-at-render.md` picks it), the 7
+    `days` before today in Europe/Zurich (`new_snow_cm`,
+    `snow_depth_cm`, null for a gap), `total` over the days measured, and
+    `depth`, the latest depth in those days with its date. With no
+    station: `station` null, `reason` (`outside_switzerland` or
+    `no_station`) and `message`, `get_measured_snow`'s words.
+  * each of `points` (Base, Mid, Top): `label`, `title` (the total over
+    the coming days that have a forecast value, and how many when fewer
+    than 7), `forecast` (today and the 6 days after),
+    `forecast_3_days_before` (each past day's lead-3 live record at the
+    point, read from its lender when it borrows), `paired` (measured and
+    forecast totals over the days with both), `gust` (today's strongest
+    gust, with the day's prevailing wind direction: the forecast holds no
+    gust direction, so the card says "92 km/h gusts, W wind", never
+    "from") and `shift`.
+  * `default_point`: `resolvers.lead_point`, the highest point in
+    2,000–3,000 m, else Top, else the highest.
+* **Changed a lot (`forecast_shift`):** for each of the next 6 days, the
+  forecasts made 5, 3 and 1 days before it that exist, plus the current
+  one when it is not among them; at least two. A lot is a first-to-latest
+  difference of at least 10 cm and at least half the larger value, a rise
+  or a fall. The day with the biggest difference is shown; on a tie, the
+  earliest. Per point.
+* **Summary:** the same figures as the card, for a client without Apps:
+  the default point's total and day count, measured against its 3-day-out
+  forecast, the depth and its date, the gust with the day's wind, the
+  change line, the no-measurement message and the other points' totals.
+
+The per-point reads use `forecast_check.read_forecasts` directly:
+`get_forecast_accuracy` reads each station's own forecast, not a point's,
+and `get_forecast_changes` reads one point.
+
+### The view
+
+`apps/mcp_server/ui/place_snow.html`, registered as `PLACE_SNOW_URI` in
+`ui_resources.py`. It speaks the same postMessage dialect (`ui/initialize`,
+`ui/notifications/tool-result`, `ui/open-link` for **Open** and the SLF and
+Open-Meteo credits) and checks each message's `source`. The chart is
+inline SVG: on the last 7 days, measured new snow as dark bars with a red
+dash at what was forecast 3 days before; on the next 7, forecast bars in
+the snow blue; a dashed line at today. One scale serves every point, so a
+switch redraws the point's layer (`#point-layer`: bars, dashes, values),
+the title, the measured-against-forecast figure, the gust and the strip,
+and leaves the measured bars (`#measured-bars`), the measured total and
+the depth as they were. A gap draws no bar. An IMIS station's new snow is
+footnoted as modelled from the measured depth. Outside Switzerland, or
+with no station near, no measured bars or dashes are drawn and the card
+says which.
+
+It loads nothing from any origin: the CSP's `connectDomains` and
+`resourceDomains` are empty. Colours are `src/css/main.css` tokens
+(`text-1` for measured, `snow-2` for forecast, `form-error` for the dash,
+`text-2`, `tag`) copied into `TOKENS` (light) and `TOKENS_DARK` (`.dark`);
+the host's theme picks one. `tests/mcp_server/test_ui_resources.py` pins
+both blocks. Text is set with `textContent`; the strings are English.
+
+`tests/js/test_mcp_place_snow.js` drives the view through
+`tests/js/helpers/mcp_app_host.js`. To check by hand, run
+`bin/mcp-app-host` (see [Testing locally](#testing-locally)) and call
+`show_place_snow`.
 
 ## Documentation tools
 
