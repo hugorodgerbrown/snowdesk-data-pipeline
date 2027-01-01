@@ -25,6 +25,7 @@ from apps.weather.models import (
     GridPoint,
     SnowOutlook,
     SnowStation,
+    SnowStationDay,
     StormCandidate,
     Weather,
 )
@@ -36,6 +37,7 @@ from tests.factories import (
     GridPointFactory,
     LocationFactory,
     SnowOutlookFactory,
+    SnowStationDayFactory,
     SnowStationFactory,
     StormCandidateFactory,
     WeatherFactory,
@@ -642,3 +644,55 @@ class TestSnowStationModel:
         older = SnowStationFactory.create()
         newer = SnowStationFactory.create()
         assert list(SnowStation.objects.all()) == [newer, older]
+
+
+@pytest.mark.django_db
+class TestSnowStationDayModel:
+    """SNOW-1782: one station's measured new snow and depth on one day."""
+
+    def test_to_string_names_the_station_day_and_figures(self) -> None:
+        """to_string() and __str__ give the network, code, day, new snow and depth."""
+        row = SnowStationDayFactory.create(
+            station=SnowStationFactory.create(code="DAV2"),
+            day=datetime.date(2026, 12, 25),
+            new_snow_cm=12.5,
+            snow_depth_cm=80.0,
+        )
+        assert row.to_string() == (
+            "SnowStationDay(IMIS DAV2, 2026-12-25: +12.5 cm new, 80 cm)"
+        )
+        assert str(row) == row.to_string()
+
+    def test_to_string_shows_dashes_without_figures(self) -> None:
+        """A day with nothing reported reads ``-`` for both."""
+        row = SnowStationDayFactory.create(new_snow_cm=None, snow_depth_cm=None)
+        assert row.to_string().endswith(": -, -)")
+
+    def test_one_row_per_station_and_day(self) -> None:
+        """A station cannot have two rows for one day."""
+        first = SnowStationDayFactory.create(day=datetime.date(2026, 12, 25))
+        with pytest.raises(IntegrityError):
+            SnowStationDayFactory.create(
+                station=first.station, day=datetime.date(2026, 12, 25)
+            )
+
+    def test_expired_keeps_a_season(self) -> None:
+        """365 days are kept; the day before that has expired."""
+        today = datetime.date(2027, 1, 1)
+        kept = SnowStationDayFactory.create(day=today - datetime.timedelta(days=365))
+        gone = SnowStationDayFactory.create(day=today - datetime.timedelta(days=366))
+        expired = SnowStationDay.objects.expired(today)
+        assert list(expired) == [gone]
+        assert kept not in expired
+
+    def test_expired_defaults_to_today(self) -> None:
+        """Without a day, it measures from the local date."""
+        SnowStationDayFactory.create(day=timezone.localdate())
+        assert not SnowStationDay.objects.expired().exists()
+
+    def test_for_day_and_ordering(self) -> None:
+        """for_day narrows to one day; the newest day lists first."""
+        older = SnowStationDayFactory.create(day=datetime.date(2026, 12, 24))
+        newer = SnowStationDayFactory.create(day=datetime.date(2026, 12, 25))
+        assert list(SnowStationDay.objects.for_day(older.day)) == [older]
+        assert list(SnowStationDay.objects.all()) == [newer, older]
