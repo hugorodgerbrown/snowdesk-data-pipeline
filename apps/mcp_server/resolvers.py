@@ -46,7 +46,7 @@ from typing import Any
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Count, Max, Q, QuerySet
+from django.db.models import Count, Max, QuerySet
 from rapidfuzz import fuzz, process
 
 from apps.locations.models import Location
@@ -562,6 +562,11 @@ def search_places(query: str, limit: int = 10) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 
+# The least fuzzy score a resort hit needs to be the place asked about; below
+# it the words are refused rather than answered for a look-alike resort.
+PLACE_RESORT_MIN_SCORE = 80.0
+
+
 class PlaceNotFound(ValueError):
     """Raised by ``resolve_place`` when the words name no resort or point.
 
@@ -629,14 +634,29 @@ def _resorts() -> ResortQuerySet:
     return Resort.objects.select_related("location", "region__subregion__major")
 
 
+def _resort_named(region_id: str, name: str) -> Resort | None:
+    """Return the resort in a region with this name, else with it as ``name_alt``.
+
+    The name first: "Samnaun" is one resort's name and another's
+    alternative name, and must be the resort called Samnaun.
+    """
+    in_region = _resorts().filter(region__region_id=region_id).order_by("name", "id")
+    return (
+        in_region.filter(name=name).first() or in_region.filter(name_alt=name).first()
+    )
+
+
 def resolve_place(place: str) -> Place:
     """Resolve a place the weather tools were asked about.
 
     A public location's ``short_id`` is tried first (``resolve_location``,
     so a private pin is never reached): it is that point, and the resort
     it stands for, if any. Otherwise the words go through
-    ``search_places`` and the best resort hit is taken. A match on a
-    region alone is refused, pointing to ``list_locations_in_region``.
+    ``search_places``: a resort hit is taken only when it scores as well
+    as the best hit and at least ``PLACE_RESORT_MIN_SCORE``, its name
+    matched before its alternative name. A match on a region alone is
+    refused, pointing to ``list_locations_in_region``; anything weaker is
+    not found.
 
     Args:
         place: A ``short_id`` or a resort's name.
@@ -656,19 +676,30 @@ def resolve_place(place: str) -> Place:
         return Place(name=name or words, resort=resort, location=location)
 
     results = search_places(words)
-    hit = next((row for row in results if row["kind"] == "resort"), None)
+    top = results[0]["score"] if results else 0.0
+    # SNOW-1794 review: a resort hit counts only when it is as good as the
+    # best hit and a confident match on its own, so "Valais" never answers
+    # for Vals nor "Tirol" for Matrei in Osttirol. Ties keep the resort.
+    hit = next(
+        (
+            row
+            for row in results
+            if row["kind"] == "resort"
+            and row["score"] >= top
+            and row["score"] >= PLACE_RESORT_MIN_SCORE
+        ),
+        None,
+    )
     if hit is not None:
-        resort = (
-            _resorts()
-            .filter(region__region_id=hit["region_id"])
-            .filter(Q(name=hit["name"]) | Q(name_alt=hit["name"]))
-            .order_by("name", "id")
-            .first()
-        )
+        resort = _resort_named(hit["region_id"], hit["name"])
         if resort is not None:
             return Place(name=resort.name, resort=resort, location=None)
-    if results:
-        region = results[0]
+    region = results[0] if results else None
+    if (
+        region is not None
+        and region["kind"] != "resort"
+        and region["score"] >= PLACE_RESORT_MIN_SCORE
+    ):
         raise PlaceNotFound(
             f"{place!r} matches the region {region['name']} "
             f"({region['region_id']}), not a place. Call list_locations_in_region "

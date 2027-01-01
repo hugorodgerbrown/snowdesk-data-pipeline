@@ -663,6 +663,40 @@ class TestResolvePlace:
         assert "list_locations_in_region" in str(caught.value)
         assert "CH-4115" in str(caught.value)
 
+    def test_a_weak_resort_beside_an_exact_region_is_not_taken(self) -> None:
+        """ "Valais" is a region: the resort Vals, a weaker hit, never answers."""
+        major = MajorRegionFactory.create(
+            prefix="CH-4", country="CH", name_en="Valais", name_native="Wallis"
+        )
+        sub = SubRegionFactory.create(prefix="CH-41", major=major)
+        MicroRegionFactory.create(region_id="CH-4115", name="Bas", subregion=sub)
+        ResortFactory.create(name="Vals")
+        hits = resolvers.search_places("Valais")
+        assert hits[0]["kind"] != "resort"
+        assert any(hit["name"] == "Vals" for hit in hits)
+        with pytest.raises(resolvers.PlaceNotFound, match="matches the region"):
+            resolvers.resolve_place("Valais")
+
+    def test_a_nonsense_query_is_refused(self) -> None:
+        """A weak match on a resort alone is not found, not that resort."""
+        ResortFactory.create(name="Sils-Maria")
+        with pytest.raises(resolvers.PlaceNotFound, match="No resort or location"):
+            resolvers.resolve_place("Narnia")
+
+    def test_an_exact_name_wins_over_another_resorts_alternative_name(
+        self,
+    ) -> None:
+        """ "Samnaun" is Samnaun, not the resort that lists it as name_alt."""
+        region = MicroRegionFactory.create()
+        ResortFactory.create(name="Ischgl", name_alt="Samnaun", region=region)
+        samnaun = ResortFactory.create(name="Samnaun", region=region)
+        assert resolvers.resolve_place("Samnaun").resort == samnaun
+
+    def test_an_alternative_name_still_resolves(self) -> None:
+        """With no resort of that name, name_alt finds it."""
+        resort = ResortFactory.create(name="Saas-Fee", name_alt="Saas Fee Allalin")
+        assert resolvers.resolve_place("Saas Fee Allalin").resort == resort
+
     def test_an_unknown_place(self, alpine_fixture: dict) -> None:
         """Nothing matches: say so."""
         with pytest.raises(resolvers.PlaceNotFound, match="No resort"):
