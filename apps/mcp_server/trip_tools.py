@@ -388,8 +388,7 @@ class Candidate:
         points: The line, ``[[lon, lat, ele], …]``.
         record: Its terrain record, or None when never sampled.
         ascent_m: The ascent, or None when unknown.
-        descent_m: The descent, or None when unknown or not read (an SAC
-            tour's).
+        descent_m: The descent, or None when unknown.
         time_s: The time, in seconds, or None when unknown.
         url: Where to read more.
         grade: SAC's grade, or "" for a route.
@@ -455,6 +454,7 @@ def _tour_candidate(tour: SkiTour, summit_map: Any) -> Candidate:
     """
     render = tour.track_render
     ascent = render["ascent_m"] if is_current(render) else tour.ascent_m
+    descent = render["descent_m"] if is_current(render) else tour.descent_m
     reverse = sac.runs_reversed(tour, summit_map)
     return Candidate(
         kind="sac_tour",
@@ -463,6 +463,7 @@ def _tour_candidate(tour: SkiTour, summit_map: Any) -> Candidate:
         points=sac.tour_points(tour, summit_map, reverse=reverse),
         record=_held_record(tour, reverse),
         ascent_m=ascent,
+        descent_m=descent,
         time_s=sac_time_seconds(tour.ascent_time_label),
         url=localised(tour.urls, tour.urls.get("de", "")),
         grade=localised(tour.grades, tour.grade) or tour.grade,
@@ -790,16 +791,18 @@ def _broken(
 
     """
     broken = []
-    ascent = candidate.ascent_m or 0
-    if limits.max_ascent_m and ascent > limits.max_ascent_m:
+    # Compared as shown, to the metre and the minute, so no option is ever
+    # said to break a limit by "0 m" or "0 min".
+    ascent = round(candidate.ascent_m or 0)
+    if limits.max_ascent_m and ascent > round(limits.max_ascent_m):
         broken.append(
-            f"climbs {round(ascent):,} m, "
-            f"{round(ascent - limits.max_ascent_m):,} m over your "
+            f"climbs {ascent:,} m, "
+            f"{ascent - round(limits.max_ascent_m):,} m over your "
             f"{round(limits.max_ascent_m):,} m"
         )
     seconds = candidate.time_s or 0
-    if limits.max_hours and seconds > limits.max_hours * 3600:
-        most = round(limits.max_hours * 3600)
+    most = round((limits.max_hours or 0) * 3600)
+    if limits.max_hours and round(seconds / 60) > round(most / 60):
         broken.append(
             f"takes {_hours_label(seconds)}, {_hours_label(seconds - most)} over "
             f"your {_hours_label(most)}"
@@ -881,7 +884,7 @@ def _option_line(option: dict[str, Any]) -> str:
     if option["time"]:
         parts.append(option["time"])
     forecast = option["forecast"]
-    if forecast is not None:
+    if forecast is not None and forecast["point"]:
         height = forecast["point_elevation_m"]
         at = f"{forecast['point']}, {height:,} m" if height else forecast["point"]
         parts.append(f"forecast at {at}")

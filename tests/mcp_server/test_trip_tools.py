@@ -367,6 +367,24 @@ class TestFindTripOptions:
         assert "Moved down" not in result["changes"]
         assert [o["rank"] for o in result["options"]] == [1, 2, 3]
 
+    def test_an_excess_under_the_shown_unit_breaks_nothing(
+        self, skier: User, tours: dict[str, SkiTour]
+    ) -> None:
+        """1,500.4 m against 1,500 m is not "0 m over"."""
+        SkiTour.objects.filter(pk=tours["north"].pk).update(ascent_m=1500)
+        result = _find(skier, max_ascent_m=1499.6)
+        assert all(not o["over_limits"] for o in result["options"])
+
+    def test_an_sac_tour_that_only_descends_says_descent(
+        self, skier: User, tours: dict[str, SkiTour]
+    ) -> None:
+        """An SAC tour's own descent counts too."""
+        SkiTour.objects.filter(pk=tours["gentle"].pk).update(ascent_m=20, descent_m=900)
+        result = _find(skier)
+        option = next(o for o in result["options"] if o["name"] == "Col de Mille")
+        assert option["descent_only"] is True
+        assert "descent 900 m" in option["line"]
+
     def test_the_aspect_limit_names_only_the_aspects_faced(
         self, skier: User, tours: dict[str, SkiTour]
     ) -> None:
@@ -944,7 +962,7 @@ class TestExposureKnown:
             pytest.param({}, True, id="gentle"),
         ],
     )
-    def test_each_case(self, measured: dict[str, float] | None, known: bool) -> None:
+    def test_each_case(self, measured: dict[str, Any] | None, known: bool) -> None:
         """Unknown: no record, all steep ground unrated, or gentle with gaps."""
         value: Any = (
             exposure_service.NoExposure(exposure_service.NOT_SAMPLED)

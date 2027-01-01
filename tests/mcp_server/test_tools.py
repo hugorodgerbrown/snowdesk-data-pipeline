@@ -432,6 +432,13 @@ class TestProseIsPlainText:
 
         assert result["problems"][0]["comment"] == _SLF_TEXT
 
+    def test_a_less_than_sign_in_prose_survives(self) -> None:
+        """A "<30°" is prose, not a tag; a comment goes whole."""
+        assert (
+            tools._prose_text("<p>Slopes <30° hold; >35° do not.</p><!-- x -->")
+            == "Slopes <30° hold; >35° do not."
+        )
+
     @pytest.mark.parametrize("value", [None, "", "<p>&nbsp;</p>"])
     def test_empty_prose_is_none(self, value: str | None) -> None:
         """Nothing readable left is None, not an empty string."""

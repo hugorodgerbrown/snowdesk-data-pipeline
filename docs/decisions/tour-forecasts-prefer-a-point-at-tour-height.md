@@ -1,6 +1,6 @@
 ---
 name: tour-forecasts-prefer-a-point-at-tour-height
-description: MCP find_trip_options forecast point — nearest point in the 2,000–3,000 m band within 10 km of a tour's start, else nearest (nearest_forecasts band, preferred_candidate)
+description: MCP tour forecast point — nearest in 2,000–3,000 m within 10 km of the start, else nearest (nearest_forecasts band)
 status: current
 last-reviewed: 2027-01-01
 ---

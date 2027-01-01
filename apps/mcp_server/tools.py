@@ -127,7 +127,9 @@ _BLOCK_TAG = re.compile(
     r"<\s*/?\s*(?:p|br|div|h[1-6]|ul|ol|li|tr|td|th|table|section|blockquote)\b[^>]*>",
     re.IGNORECASE,
 )
-_ANY_TAG = re.compile(r"<[^>]*>")
+# A tag starts with a letter, "/" or "!" straight after "<", so "slopes
+# <30°" is prose and survives; a comment goes whole.
+_ANY_TAG = re.compile(r"<!--.*?-->|<[/!]?[A-Za-z][^>]*>", re.DOTALL)
 
 # The gusts the get_location_weather summary mentions (SNOW-1793): at least
 # this strong, and at least this much above the sustained wind.

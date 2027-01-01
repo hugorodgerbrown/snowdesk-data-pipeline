@@ -610,7 +610,7 @@ once, as their route. Nobody else's route is read. Each option carries:
   "forecast at Mont Fort, 2,750 m". Trip pages keep the nearest point;
 * `ascent_m`, `descent_m`, `descent_only`, `time` (SAC's guide time, or a
   route's recorded time), `grade` and `url` (SAC's guide, or the Plan page
-  for a route). A route that climbs 50 m or less and drops at least 100 m is
+  for a route). An option that climbs 50 m or less and drops at least 100 m is
   `descent_only`: its line reads `descent 800 m`, not `↑0 m`.
 
 **The order** (SNOW-1793): options that keep to every limit first, then
