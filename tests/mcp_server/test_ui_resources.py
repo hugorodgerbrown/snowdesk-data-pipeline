@@ -6,7 +6,9 @@ against the MCP Apps spec (2026-01-26): a ``ui://`` URI, the
 ``text/html;profile=mcp-app`` MIME type, and CSP metadata on the content
 item. The protocol-level round trip is in ``test_protocol.py``. For the
 Alps' week view (SNOW-1795): every origin it loads is declared, and its
-copied colours, dot sizes and grid thresholds equal their sources.
+copied colours, dot sizes and grid thresholds equal their sources. For
+the place's snow view (SNOW-1796): it loads no origin, and its light and
+dark colours equal their tokens.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from django.conf import settings
 from apps.mcp_server.ui_resources import (
     ALPS_WEEK_URI,
     DANGER_MAP_URI,
+    PLACE_SNOW_URI,
     RESOURCE_MIME_TYPE,
     UI_RESOURCES,
 )
@@ -165,3 +168,80 @@ def test_alps_week_dot_sizes_are_storm_maps() -> None:
         assert source is not None
         assert copy is not None
         assert copy.group(1).split() == source.group(1).split(), name
+
+
+# ---------------------------------------------------------------------------
+# The place's snow view (SNOW-1796)
+# ---------------------------------------------------------------------------
+
+
+def _place_snow_html() -> str:
+    """Return the place's snow view's document."""
+    return str(UI_RESOURCES[PLACE_SNOW_URI].contents()["text"])
+
+
+def test_place_snow_loads_no_external_origin() -> None:
+    """Inline SVG only: nothing loads from any origin, and the CSP is empty.
+
+    The credits' links open through the host (``ui/open-link``), so they
+    are plain strings, never a ``src``/``href`` attribute or a fetch.
+    """
+    resource = UI_RESOURCES[PLACE_SNOW_URI]
+    html = _place_snow_html()
+    assert resource.csp == {"connectDomains": [], "resourceDomains": []}
+    for marker in ('src="http', 'href="http', "`http", "url(http", "fetch("):
+        assert marker not in html, marker
+    assert "<script src" not in html
+    assert '<link rel="stylesheet"' not in html
+
+
+def _dark_tokens() -> dict[str, str]:
+    """Return each ``--color-*`` token's value in main.css's ``.dark`` block."""
+    css = (settings.BASE_DIR / "src" / "css" / "main.css").read_text(encoding="utf-8")
+    block = re.search(r"\n\.dark \{(.*?)\n\}", css, re.DOTALL)
+    assert block is not None
+    return {
+        name: value.lower()
+        for name, value in re.findall(
+            r"--color-([\w-]+):\s*(#[0-9a-fA-F]{3,8})", block.group(1)
+        )
+    }
+
+
+def _copied(html: str, name: str) -> tuple[str, dict[str, str]]:
+    """Return a view's ``const <name> = Object.freeze({...})`` block and its hexes."""
+    block = re.search(
+        rf"const {name} = Object\.freeze\(\{{(.*?)\}}\);", html, re.DOTALL
+    )
+    assert block is not None, name
+    return block.group(0), dict(
+        re.findall(r'"([\w-]+)":\s*"(#[0-9a-f]{6})"', block.group(1))
+    )
+
+
+def test_place_snow_colours_are_the_tokens() -> None:
+    """TOKENS equals main.css's light values and TOKENS_DARK its .dark ones."""
+    html = _place_snow_html()
+    light_block, light = _copied(html, "TOKENS")
+    dark_block, dark = _copied(html, "TOKENS_DARK")
+    assert (
+        set(light)
+        == set(dark)
+        == {
+            "text-1",
+            "text-2",
+            "snow-2",
+            "form-error",
+            "tag",
+        }
+    )
+    light_tokens = _light_tokens()
+    dark_tokens = _dark_tokens()
+    for name, hex_value in light.items():
+        assert light_tokens[name] == hex_value, name
+    for name, hex_value in dark.items():
+        assert dark_tokens[name] == hex_value, name
+    # Nowhere else in the script does a colour appear as a literal.
+    script = html.split("<script>", 1)[1]
+    outside = script.replace(light_block, "").replace(dark_block, "")
+    assert re.search(r"#[0-9a-fA-F]{6}\b", outside) is None

@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<!--
+  apps/mcp_server/ui/place_snow.html — MCP Apps view for show_place_snow (SNOW-1796).
+
+  "How much snow is Verbier getting, and can I trust it?" as one card: the
+  point and its height, the week's forecast total as the title, one chart of
+  14 days (the last 7: measured new snow at the nearest SLF station as dark
+  bars, with a red dash at what was forecast 3 days before; the next 7:
+  forecast new snow as blue bars; a line at today), three figures (last
+  week's measured total beside its 3-day-out forecast, the latest snow depth
+  with its date, today's strongest gust with the day's wind), a strip when a
+  coming day's forecast changed a lot, switches for the place's points and
+  an Open link to the place's page.
+
+  Served as ui://snowdesk/place-snow.html by resources/read
+  (apps/mcp_server/ui_resources.py) and rendered by the host in a sandboxed
+  iframe. Speaks the MCP Apps postMessage dialect (spec 2026-01-26)
+  directly, as alps_week.html does:
+
+    ui/initialize → ui/notifications/initialized   handshake
+    ui/notifications/tool-result                    the card (show_place_snow)
+    ui/open-link                                    Open, and the credits
+
+  The result holds every point, so a switch calls nothing: it redraws the
+  point's layer of the chart (forecast bars, dashes), the title, the
+  measured-against-forecast figure, the gust and the strip. The station's
+  measured bars, its total and the depth are drawn once.
+
+  The chart is inline SVG; the view loads nothing from any origin. Its
+  colours are src/css/main.css tokens, copied into TOKENS (light) and
+  TOKENS_DARK (.dark) below and pinned by tests/mcp_server/test_ui_resources.py;
+  the host's theme picks one. Every string set from data goes through
+  textContent. The view's own strings are English, as in the rest of the
+  MCP server.
+-->
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>A place's snow</title>
+        <style>
+            :root {
+                --bg: var(--color-background-primary, #ffffff);
+                --text: var(--color-text-primary, #18181b);
+                --text-2: var(--color-text-secondary, #52525b);
+                --border: var(--color-border-primary, #e4e4e7);
+                --link: var(--color-text-info, #2563eb);
+                --font: var(--font-sans, system-ui, -apple-system, sans-serif);
+                color-scheme: light dark;
+            }
+            :root[data-theme='dark'] {
+                --bg: var(--color-background-primary, #18181b);
+                --text: var(--color-text-primary, #fafafa);
+                --text-2: var(--color-text-secondary, #a1a1aa);
+                --border: var(--color-border-primary, #3f3f46);
+                --link: var(--color-text-info, #60a5fa);
+            }
+            * {
+                box-sizing: border-box;
+            }
+            html, body {
+                margin: 0;
+                background: var(--bg);
+                color: var(--text);
+                font: 14px/1.4 var(--font);
+            }
+            .ah {
+                padding: 12px 14px 4px;
+            }
+            .ah small {
+                display: block;
+                color: var(--text-2);
+                font-size: 12px;
+            }
+            .ah h1 {
+                margin: 0;
+                font-weight: 600;
+                font-size: 16px;
+                line-height: 1.25;
+            }
+            .chart {
+                padding: 0 8px;
+            }
+            .chart svg {
+                display: block;
+                width: 100%;
+                height: auto;
+                overflow: visible;
+            }
+            .chart .measured {
+                fill: var(--measured);
+            }
+            .chart .forecast {
+                fill: var(--forecast);
+            }
+            .chart .then {
+                stroke: var(--then);
+                stroke-width: 2;
+                stroke-dasharray: 4 3;
+            }
+            .chart .axis {
+                stroke: var(--axis);
+                stroke-opacity: 0.35;
+            }
+            .chart .today {
+                stroke: var(--axis);
+                stroke-dasharray: 3 3;
+            }
+            .chart text {
+                fill: var(--axis);
+                font: 10px var(--font);
+            }
+            .key {
+                display: flex;
+                flex-wrap: wrap;
+                margin: 0;
+                padding: 6px 14px 4px;
+                gap: 2px 12px;
+                color: var(--text-2);
+                font-size: 11px;
+                list-style: none;
+            }
+            .key li[hidden] {
+                display: none;
+            }
+            .key i {
+                display: inline-block;
+                width: 9px;
+                height: 9px;
+                margin-right: 4px;
+                border-radius: 2px;
+                vertical-align: -1px;
+            }
+            .key i.measured {
+                background: var(--measured);
+            }
+            .key i.forecast {
+                background: var(--forecast);
+            }
+            .key i.then {
+                width: 12px;
+                height: 0;
+                border-top: 2px dashed var(--then);
+                border-radius: 0;
+                vertical-align: 3px;
+            }
+            .message {
+                margin: 6px 14px 0;
+                color: var(--text-2);
+                font-size: 12px;
+            }
+            .facts {
+                display: grid;
+                grid-template-columns: repeat(3, 1fr);
+                padding: 12px 14px;
+                gap: 8px;
+            }
+            .facts > div {
+                color: var(--text-2);
+                font-size: 11.5px;
+                line-height: 1.3;
+            }
+            .facts > div[hidden] {
+                display: none;
+            }
+            .facts b {
+                display: block;
+                color: var(--text);
+                font-size: 19px;
+            }
+            .shift {
+                margin: 0 14px 12px;
+                padding: 9px 11px;
+                border-radius: 9px;
+                background: var(--strip);
+                font-size: 12.5px;
+            }
+            .shift[hidden] {
+                display: none;
+            }
+            .shift p {
+                margin: 0;
+            }
+            .shift .bars {
+                display: flex;
+                align-items: flex-end;
+                margin-top: 6px;
+                gap: 8px;
+            }
+            .shift .bars div {
+                color: var(--text-2);
+                font-size: 10px;
+                text-align: center;
+            }
+            .shift .bars i {
+                display: block;
+                width: 36px;
+                margin: 0 auto 2px;
+                border-radius: 3px 3px 0 0;
+                background: var(--forecast);
+            }
+            .notes {
+                margin: 0;
+                padding: 0 14px 10px;
+                color: var(--text-2);
+                font-size: 10.5px;
+            }
+            .notes a {
+                color: inherit;
+            }
+            .foot {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 9px 14px;
+                gap: 12px;
+                border-top: 1px solid var(--border);
+                color: var(--text-2);
+                font-size: 12px;
+            }
+            .switches {
+                display: flex;
+                align-items: center;
+                gap: 2px;
+            }
+            .switches button {
+                padding: 2px 4px;
+                border: 0;
+                border-radius: 4px;
+                background: none;
+                color: var(--text-2);
+                font: inherit;
+                cursor: pointer;
+            }
+            .switches button[aria-pressed='true'] {
+                color: var(--text);
+                font-weight: 700;
+            }
+            .foot .open {
+                flex: none;
+                padding: 0;
+                border: 0;
+                background: none;
+                color: var(--link);
+                font: inherit;
+                font-weight: 600;
+                cursor: pointer;
+            }
+            .sr-only {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                overflow: hidden;
+                clip: rect(0 0 0 0);
+                white-space: nowrap;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="app">
+            <header class="ah">
+                <small id="where">A place's snow</small>
+                <h1 id="title">Loading…</h1>
+            </header>
+            <div class="chart" id="chart"></div>
+            <ul class="key" id="legend">
+                <li id="key-measured">
+                    <i class="measured"></i><span id="key-measured-text">Measured</span>
+                </li>
+                <li id="key-then">
+                    <i class="then"></i>Forecast 3 days before
+                </li>
+                <li id="key-forecast">
+                    <i class="forecast"></i>Forecast
+                </li>
+            </ul>
+            <p class="message" id="no-measure" hidden></p>
+            <div class="facts">
+                <div id="fact-measured">
+                    <b></b><span></span>
+                </div>
+                <div id="fact-depth">
+                    <b></b><span></span>
+                </div>
+                <div id="fact-gust">
+                    <b></b><span></span>
+                </div>
+            </div>
+            <div class="shift" id="shift" hidden>
+                <p id="shift-head"></p>
+                <div class="bars" id="shift-bars"></div>
+                <p class="sr-only" id="shift-text"></p>
+            </div>
+            <p class="notes" id="notes">
+                <span id="imis-note" hidden>IMIS new snow is modelled from the measured snow depth. </span><span
+                    id="credits"
+                ></span>
+            </p>
+            <footer class="foot">
+                <div class="switches" id="switches" role="group" aria-label="Point"></div>
+                <button class="open" id="open" type="button" hidden>Open ↗</button>
+            </footer>
+        </div>
+
+        <script>
+            "use strict";
+
+            // —— Tokens (src/css/main.css; pinned by a pytest) ——————————————————
+            // Light values: each token's first definition.
+            const TOKENS = Object.freeze({
+              "text-1": "#1a1916",
+              "text-2": "#6b6860",
+              "snow-2": "#60a5fa",
+              "form-error": "#ef4444",
+              "tag": "#f5f3ef",
+            });
+            // Dark values: the .dark block's.
+            const TOKENS_DARK = Object.freeze({
+              "text-1": "#edece8",
+              "text-2": "#a8a49c",
+              "snow-2": "#93c5fd",
+              "form-error": "#f87171",
+              "tag": "#302e2a",
+            });
+            // What each token paints here: measured bars are ink, forecast
+            // bars the snow blue, the 3-days-before dash the red.
+            const PAINT = Object.freeze({
+              measured: "text-1",
+              forecast: "snow-2",
+              then: "form-error",
+              axis: "text-2",
+              strip: "tag",
+            });
+            function applyTokens(theme) {
+              const values = theme === "dark" ? TOKENS_DARK : TOKENS;
+              for (const [name, token] of Object.entries(PAINT)) {
+                document.documentElement.style.setProperty(`--${name}`, values[token]);
+              }
+            }
+            applyTokens("light");
+
+            const CREDITS = [
+              ["Measured: SLF", "https://www.slf.ch/"],
+              ["Forecast: Open-Meteo", "https://open-meteo.com/"],
+            ];
+            const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+            const PAST_DAYS = 7;
+
+            // —— The chart's geometry, in SVG units ————————————————————————————
+            const CHART = Object.freeze({
+              width: 532,
+              height: 226,
+              top: 30,
+              baseline: 190,
+              side: 4,
+              barShare: 0.7,
+              dashShare: 0.8,
+              // The smallest top of the scale, so a dry week is not blown up.
+              minScaleCm: 10,
+            });
+
+            // —— JSON-RPC over postMessage (the host is the peer) ——————————————
+            let nextId = 1;
+            const pending = new Map();
+            const notificationHandlers = {};
+            const requestHandlers = {
+              ping: () => ({}),
+              "ui/resource-teardown": () => ({}),
+            };
+
+            // The host's origin is unknowable from inside the sandbox, so the
+            // target is "*"; the payload carries nothing the host did not send.
+            function send(message) {
+              window.parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
+            }
+            function request(method, params) {
+              const id = nextId++;
+              send({ id, method, params });
+              return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+            }
+            function notify(method, params) {
+              send({ method, params });
+            }
+
+            // Filter on source, not origin: in a sandbox without
+            // allow-same-origin every sender, the host included, reads "null".
+            window.addEventListener("message", (event) => {
+              if (event.source !== window.parent) return;
+              const msg = event.data;
+              if (!msg || msg.jsonrpc !== "2.0") return;
+              if (msg.method && "id" in msg) {
+                const handler = requestHandlers[msg.method];
+                if (handler) send({ id: msg.id, result: handler(msg.params || {}) });
+                else send({ id: msg.id, error: { code: -32601, message: `Unknown method: ${msg.method}` } });
+                return;
+              }
+              if (msg.method) {
+                const handler = notificationHandlers[msg.method];
+                if (handler) handler(msg.params || {});
+                return;
+              }
+              const entry = pending.get(msg.id);
+              if (!entry) return;
+              pending.delete(msg.id);
+              if (msg.error) entry.reject(new Error(msg.error.message || "Request failed"));
+              else entry.resolve(msg.result);
+            });
+
+            // —— State —————————————————————————————————————————————————————————
+            const state = {
+              hostContext: {},
+              hostCapabilities: {},
+              card: null,
+              point: 0,
+              scaleCm: CHART.minScaleCm,
+            };
+            const $ = (id) => document.getElementById(id);
+            const NS = "http://www.w3.org/2000/svg";
+
+            function textOf(result) {
+              const block = ((result && result.content) || []).find((c) => c.type === "text");
+              return block ? block.text : "Unknown error";
+            }
+
+            function applyHostContext(ctx) {
+              Object.assign(state.hostContext, ctx);
+              const c = state.hostContext;
+              if (c.theme) {
+                document.documentElement.dataset.theme = c.theme;
+                applyTokens(c.theme);
+              }
+              const vars = c.styles && c.styles.variables;
+              if (vars) {
+                for (const [name, value] of Object.entries(vars)) {
+                  if (value) document.documentElement.style.setProperty(name, value);
+                }
+              }
+            }
+
+            // —— Words and numbers ——————————————————————————————————————————————
+            const asDate = (iso) => new Date(`${iso}T12:00:00Z`);
+            const shortDate = (iso) => `${asDate(iso).getUTCDate()} ${MONTHS[asDate(iso).getUTCMonth()]}`;
+            const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+            const whole = (cm) => Math.floor(cm + 0.5);
+
+            function setFact(id, figure, caption) {
+              const fact = $(id);
+              fact.querySelector("b").textContent = figure;
+              fact.querySelector("span").textContent = caption;
+            }
+
+            // —— The card ——————————————————————————————————————————————————————
+            function receiveCard(result) {
+              if (!result || result.isError) {
+                $("title").textContent = textOf(result);
+                return;
+              }
+              const card = result.structuredContent || {};
+              state.card = card;
+              const points = card.points || [];
+              $("open").hidden = !(card.place && card.place.url) || !state.hostCapabilities.openLinks;
+              if (!points.length) {
+                $("where").textContent = (card.place && card.place.name) || "";
+                $("title").textContent = card.summary || "No weather point.";
+                return;
+              }
+              state.point = card.default_point || 0;
+              state.scaleCm = scaleFor(card);
+              drawStation(card.measured);
+              buildSwitches(points);
+              showPoint(state.point);
+            }
+
+            // One scale for every point, so a switch never moves the measured bars.
+            function scaleFor(card) {
+              const values = (card.measured.days || []).map((d) => d.new_snow_cm);
+              for (const point of card.points) {
+                for (const d of point.forecast) values.push(d.snowfall_cm);
+                for (const d of point.forecast_3_days_before) values.push(d.snowfall_cm);
+              }
+              const top = Math.max(CHART.minScaleCm, ...values.filter((v) => v !== null && v !== undefined));
+              return Math.ceil(top / 5) * 5;
+            }
+
+            const columnWidth = () => (CHART.width - 2 * CHART.side) / (2 * PAST_DAYS);
+            const columnX = (index) => CHART.side + index * columnWidth();
+            const yFor = (cm) => CHART.baseline - (cm / state.scaleCm) * (CHART.baseline - CHART.top);
+
+            function svgEl(name, attributes, parent) {
+              const el = document.createElementNS(NS, name);
+              for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, String(value));
+              if (parent) parent.appendChild(el);
+              return el;
+            }
+
+            function bar(group, index, cm, cls) {
+              const width = columnWidth() * CHART.barShare;
+              const y = yFor(cm);
+              svgEl(
+                "rect",
+                {
+                  class: `bar ${cls}`,
+                  "data-col": index,
+                  "data-cm": cm,
+                  x: columnX(index) + (columnWidth() - width) / 2,
+                  y,
+                  width,
+                  height: Math.max(0, CHART.baseline - y),
+                  rx: 2,
+                },
+                group,
+              );
+            }
+
+            function label(group, index, cm, atCm) {
+              if (cm === null || cm === undefined || whole(cm) < 1) return;
+              const text = svgEl(
+                "text",
+                { class: "v", "data-col": index, x: columnX(index) + columnWidth() / 2, y: yFor(atCm) - 4, "text-anchor": "middle" },
+                group,
+              );
+              text.textContent = String(whole(cm));
+            }
+
+            // The station's part, drawn once: the frame, the date row, the
+            // today line and the measured bars with their values.
+            function drawStation(measured) {
+              const svg = svgEl("svg", {
+                id: "chart-svg",
+                viewBox: `0 0 ${CHART.width} ${CHART.height}`,
+                role: "img",
+                "aria-label": "New snow by day: the last 7 measured, the next 7 forecast",
+              });
+              svgEl("line", { class: "axis", x1: 0, x2: CHART.width, y1: CHART.baseline, y2: CHART.baseline }, svg);
+              const dates = [...state.card.past_dates, ...state.card.points[0].forecast.map((d) => d.date)];
+              const row = svgEl("g", { id: "dates" }, svg);
+              dates.forEach((iso, index) => {
+                const x = columnX(index) + columnWidth() / 2;
+                const day = svgEl("text", { x, y: CHART.baseline + 14, "text-anchor": "middle", "data-col": index }, row);
+                day.textContent = String(asDate(iso).getUTCDate());
+                if (index === 0 || index === PAST_DAYS || asDate(iso).getUTCDate() === 1) {
+                  const month = svgEl("text", { x, y: CHART.baseline + 26, "text-anchor": "middle" }, row);
+                  month.textContent = MONTHS[asDate(iso).getUTCMonth()];
+                }
+              });
+              const todayX = columnX(PAST_DAYS);
+              svgEl("line", { id: "today", class: "today", x1: todayX, x2: todayX, y1: CHART.top - 18, y2: CHART.baseline }, svg);
+              const today = svgEl("text", { x: todayX + 4, y: CHART.top - 10 }, svg);
+              today.textContent = "Today";
+
+              const group = svgEl("g", { id: "measured-bars" }, svg);
+              const station = measured.station;
+              (measured.days || []).forEach((d, index) => {
+                if (d.new_snow_cm === null || d.new_snow_cm === undefined) return;
+                bar(group, index, d.new_snow_cm, "measured");
+              });
+              svgEl("g", { id: "point-layer" }, svg);
+              $("chart").replaceChildren(svg);
+
+              $("key-measured").hidden = !station;
+              $("key-then").hidden = !station;
+              $("no-measure").hidden = Boolean(station);
+              $("no-measure").textContent = station ? "" : measured.message || "";
+              $("imis-note").hidden = !station || station.network !== "IMIS";
+              $("fact-measured").hidden = !station;
+              $("fact-depth").hidden = !station;
+              if (!station) return;
+              $("key-measured-text").textContent = `Measured (SLF ${station.name})`;
+              const depth = measured.depth;
+              if (depth) setFact("fact-depth", `${depth.cm} cm`, `snow depth at ${station.name}, ${shortDate(depth.date)}`);
+              else setFact("fact-depth", "no recent depth", `snow depth at ${station.name}`);
+            }
+
+            // The point's part: redrawn on a switch.
+            function drawPoint(point) {
+              const measured = state.card.measured;
+              const layer = $("point-layer");
+              layer.replaceChildren();
+              const station = measured.station;
+              point.forecast_3_days_before.forEach((d, index) => {
+                const m = station ? measured.days[index].new_snow_cm : null;
+                if (station && d.snowfall_cm !== null && d.snowfall_cm !== undefined) {
+                  const width = columnWidth() * CHART.dashShare;
+                  const x = columnX(index) + (columnWidth() - width) / 2;
+                  const y = yFor(d.snowfall_cm);
+                  svgEl("line", { class: "then", "data-col": index, "data-cm": d.snowfall_cm, x1: x, x2: x + width, y1: y, y2: y }, layer);
+                }
+                const top = Math.max(m || 0, station ? d.snowfall_cm || 0 : 0);
+                label(layer, index, m, top);
+              });
+              point.forecast.forEach((d, n) => {
+                const index = PAST_DAYS + n;
+                if (d.snowfall_cm === null || d.snowfall_cm === undefined) return;
+                bar(layer, index, d.snowfall_cm, "forecast");
+                label(layer, index, d.snowfall_cm, d.snowfall_cm);
+              });
+            }
+
+            function pointName(point) {
+              const place = state.card.place || {};
+              const name = point.name && point.name !== place.name ? point.name : point.label;
+              const height = point.elevation_m !== null && point.elevation_m !== undefined ? `, ${thousands(point.elevation_m)} m` : "";
+              const lender = point.borrowed_from ? ` · forecast from ${point.borrowed_from.label}` : "";
+              return `${place.name} · ${name}${height}${lender}`;
+            }
+
+            function measuredFact(point) {
+              const total = state.card.measured.total;
+              if (!state.card.measured.station) return;
+              if (!total) {
+                setFact("fact-measured", "no data", "no new snow measured last week");
+                return;
+              }
+              const paired = point.paired;
+              const days = total.days === PAST_DAYS ? "last week" : `on ${total.days} of the last ${PAST_DAYS} days`;
+              let caption = `measured ${days}; ${paired.forecast_cm} forecast 3 days out`;
+              if (!paired.days) caption = `measured ${days}; no 3-day-out forecast was kept`;
+              else if (paired.days !== total.days) {
+                caption = `measured ${days}; on the ${paired.days} day(s) with a 3-day-out forecast, ${paired.measured_cm} measured against ${paired.forecast_cm} forecast`;
+              }
+              setFact("fact-measured", `${total.cm} cm`, caption);
+            }
+
+            function gustFact(point) {
+              const gust = point.gust;
+              if (!gust) {
+                setFact("fact-gust", "—", "no gust forecast today");
+                return;
+              }
+              // The forecast holds the day's prevailing wind, not the gust's
+              // own direction, so the wind is named, not "gusts from".
+              const wind = gust.compass ? `, ${gust.compass} wind` : "";
+              setFact("fact-gust", `${gust.kmh} km/h`, `gusts today${wind}`);
+            }
+
+            function drawShift(shift) {
+              $("shift").hidden = !shift;
+              if (!shift) return;
+              const verb = shift.direction === "fell" ? "has shrunk" : "has grown";
+              $("shift-head").textContent = `${shift.weekday}'s forecast ${verb}`;
+              $("shift-text").textContent = shift.text;
+              $("shift").title = shift.text;
+              const bars = $("shift-bars");
+              bars.replaceChildren();
+              const top = Math.max(...shift.forecasts.map((f) => f.snowfall_cm), 1);
+              for (const f of shift.forecasts) {
+                const item = document.createElement("div");
+                item.dataset.lead = String(f.lead_days);
+                const swatch = document.createElement("i");
+                swatch.style.height = `${Math.max(2, Math.round((f.snowfall_cm / top) * 52))}px`;
+                const amount = document.createElement("span");
+                amount.textContent = `${whole(f.snowfall_cm)} cm`;
+                const lead = document.createElement("span");
+                lead.textContent = `${f.lead_days} ${f.lead_days === 1 ? "day" : "days"} out`;
+                item.append(swatch, amount, document.createElement("br"), lead);
+                bars.appendChild(item);
+              }
+            }
+
+            function buildSwitches(points) {
+              const row = $("switches");
+              row.replaceChildren();
+              if (points.length < 2) return;
+              points.forEach((point, index) => {
+                if (index) {
+                  const dot = document.createElement("span");
+                  dot.setAttribute("aria-hidden", "true");
+                  dot.textContent = "·";
+                  row.appendChild(dot);
+                }
+                const button = document.createElement("button");
+                button.type = "button";
+                button.dataset.point = String(index);
+                button.textContent = point.label;
+                button.addEventListener("click", () => showPoint(index));
+                row.appendChild(button);
+              });
+            }
+
+            function showPoint(index) {
+              state.point = index;
+              const point = state.card.points[index];
+              $("where").textContent = pointName(point);
+              $("title").textContent = point.title.text;
+              drawPoint(point);
+              measuredFact(point);
+              gustFact(point);
+              drawShift(point.shift);
+              for (const button of $("switches").querySelectorAll("button")) {
+                button.setAttribute("aria-pressed", String(button.dataset.point === String(index)));
+              }
+            }
+
+            // —— Credits and links —————————————————————————————————————————————
+            CREDITS.forEach(([text, url], index) => {
+              if (index) $("credits").append(" · ");
+              const link = document.createElement("a");
+              link.href = url;
+              link.textContent = text;
+              $("credits").appendChild(link);
+            });
+
+            // A sandboxed view cannot navigate on its own, so every link opens
+            // through the host.
+            function openLink(url) {
+              request("ui/open-link", { url }).catch(() => {});
+            }
+            $("credits").addEventListener("click", (event) => {
+              const link = event.target.closest("a");
+              if (!link) return;
+              event.preventDefault();
+              openLink(link.href);
+            });
+            $("open").addEventListener("click", () => {
+              if (state.card && state.card.place && state.card.place.url) openLink(state.card.place.url);
+            });
+
+            // —— Host notifications and handshake ————————————————————————————————
+            notificationHandlers["ui/notifications/tool-result"] = receiveCard;
+            notificationHandlers["ui/notifications/tool-cancelled"] = () => {
+              $("title").textContent = "Cancelled.";
+            };
+            notificationHandlers["ui/notifications/host-context-changed"] = applyHostContext;
+
+            new ResizeObserver(() => {
+              const box = document.documentElement.getBoundingClientRect();
+              notify("ui/notifications/size-changed", { width: Math.ceil(box.width), height: Math.ceil(box.height) });
+            }).observe(document.documentElement);
+
+            request("ui/initialize", {
+              protocolVersion: "2026-01-26",
+              appInfo: { name: "snowdesk-place-snow", version: "0.1.0" },
+              appCapabilities: { availableDisplayModes: ["inline"] },
+            })
+              .then((result) => {
+                state.hostCapabilities = result.hostCapabilities || {};
+                applyHostContext(result.hostContext || {});
+                notify("ui/notifications/initialized", {});
+              })
+              .catch((err) => {
+                $("title").textContent = `Host handshake failed: ${err.message}`;
+              });
+        </script>
+    </body>
+</html>
