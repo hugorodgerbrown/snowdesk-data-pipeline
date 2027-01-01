@@ -34,6 +34,7 @@ from argparse import ArgumentParser
 from pathlib import Path
 from typing import Any
 
+from django.apps import apps
 from django.conf import settings
 from django.core.cache import cache
 from django.core.management.base import CommandError
@@ -191,6 +192,9 @@ class Command(RegisteredCommand):
             # Rolled back, so what a view stores (the map's feeds, SNOW-1787)
             # neither outlives this read-only run nor warms the next one.
             with transaction.atomic():
+                # A database whose map has been opened holds some feeds already
+                # and would measure lower than a fresh one.
+                apps.get_model("map", "FeedBody").objects.all().delete()
                 with CaptureQueriesContext(connection) as ctx:
                     response = client.get(url, follow=False)
                 transaction.set_rollback(True)
