@@ -581,7 +581,8 @@ tools are not gated.
   range, reported within 36 hours); for a point, the station linked to it,
   else the nearest depth station within 12 km and 200 m of its height.
 * **Window:** every day from the record's first day (the earliest
-  `SnowStationDay`) to today, Europe/Zurich; `days` keeps the last N. One
+  `SnowStationDay`) to today, Europe/Zurich; `days` keeps the last N, and
+  a `days` longer than the record returns what it holds, never an error. One
   query for the days, whatever the window.
 * **Returns:** `{place, record_starts, from, to, stations: [{name, network,
   code, elevation_m, distance_km, new_snow, days: [{date, new_snow_cm,

@@ -162,7 +162,12 @@ def _place_json(place: resolvers.Place) -> dict[str, Any]:
 
 
 def _optional_int(
-    arguments: dict[str, Any], key: str, default: int | None, maximum: int
+    arguments: dict[str, Any],
+    key: str,
+    default: int | None,
+    maximum: int,
+    *,
+    clamp: bool = False,
 ) -> int | None:
     """Return ``arguments[key]`` as a whole number from 1 to ``maximum``.
 
@@ -171,6 +176,8 @@ def _optional_int(
         key: The argument name.
         default: The value when the argument is absent.
         maximum: The largest value accepted.
+        clamp: Whether a value over ``maximum`` is cut to it rather than
+            refused: a window the record bounds answers what it holds.
 
     Returns:
         The number, or ``default``.
@@ -184,6 +191,8 @@ def _optional_int(
         return default
     if isinstance(value, bool) or not isinstance(value, int):
         raise ToolError(f"'{key}' must be a whole number from 1 to {maximum}.")
+    if clamp and value > maximum:
+        return maximum
     if not 1 <= value <= maximum:
         raise ToolError(f"'{key}' must be a whole number from 1 to {maximum}.")
     return value
@@ -717,7 +726,7 @@ def get_measured_snow(
     record_start = _record_start()
     start = record_start or today
     if days is not None:
-        start = max(start, today - dt.timedelta(days=days - 1))
+        start = max(start, today - dt.timedelta(days=min(days, MAX_WINDOW_DAYS) - 1))
     rows = SnowStationDay.objects.filter(
         station__in=found.stations, day__gte=start, day__lte=today
     ).only("station_id", "day", "new_snow_cm", "snow_depth_cm")
@@ -768,13 +777,19 @@ def _measured_summary(
             if depths
             else ""
         )
-        parts.append(
+        name = (
             f"{station['name']} ({station['elevation_m']:,} m, "
-            f"{station['distance_km']:g} km): {_cm(sum(new))} cm new snow "
+            f"{station['distance_km']:g} km)"
+        )
+        if not new:
+            parts.append(f"{name}: no new snow measurement is held for these days")
+            continue
+        parts.append(
+            f"{name}: {_cm(sum(new))} cm new snow "
             f"({station['new_snow']}) over {len(new)} day(s) held{latest}"
         )
     return (
-        f"Measured snow near {place.name} since {station['days'][0]['date']} "
+        f"Measured snow near {place.name} since {stations[0]['days'][0]['date']} "
         f"(the record starts {record_start.isoformat()}): " + "; ".join(parts) + "."
     )
 
@@ -782,7 +797,7 @@ def _measured_summary(
 def _handle_get_measured_snow(arguments: dict[str, Any]) -> dict[str, Any]:
     """Adapt the ``get_measured_snow`` JSON-RPC arguments to the tool function."""
     place = _require_place(arguments)
-    days = _optional_int(arguments, "days", None, MAX_WINDOW_DAYS)
+    days = _optional_int(arguments, "days", None, MAX_WINDOW_DAYS, clamp=True)
     return get_measured_snow(place, days)
 
 
@@ -833,7 +848,7 @@ def get_forecast_accuracy(
             "summary": _no_stations_summary(resolved, found.reason),
         }
     end = today - dt.timedelta(days=1)
-    asked = end - dt.timedelta(days=days - 1)
+    asked = end - dt.timedelta(days=min(days, MAX_WINDOW_DAYS) - 1)
     record_start = _record_start()
     start = max(asked, record_start) if record_start else asked
     dates = _span(start, end) if start <= end else []
@@ -942,10 +957,11 @@ def _accuracy_summary(
         measured = [
             d["measured_cm"] for d in station["days"] if d["measured_cm"] is not None
         ]
-        head = (
-            f"{station['name']} ({station['elevation_m']:,} m): "
-            f"{_cm(sum(measured))} cm measured"
-        )
+        name = f"{station['name']} ({station['elevation_m']:,} m)"
+        if not measured:
+            parts.append(f"{name}: no measurement is held for these days")
+            continue
+        head = f"{name}: {_cm(sum(measured))} cm measured"
         parts.append(f"{head}; " + ", ".join(leads) if leads else head)
     note = (
         f" The record starts {record_start.isoformat()}, so the window is shorter."
@@ -961,7 +977,9 @@ def _accuracy_summary(
 def _handle_get_forecast_accuracy(arguments: dict[str, Any]) -> dict[str, Any]:
     """Adapt the ``get_forecast_accuracy`` JSON-RPC arguments to the tool function."""
     place = _require_place(arguments)
-    days = _optional_int(arguments, "days", ACCURACY_DEFAULT_DAYS, MAX_WINDOW_DAYS)
+    days = _optional_int(
+        arguments, "days", ACCURACY_DEFAULT_DAYS, MAX_WINDOW_DAYS, clamp=True
+    )
     return get_forecast_accuracy(place, days or ACCURACY_DEFAULT_DAYS)
 
 
@@ -1221,8 +1239,9 @@ WEATHER_TOOLS: dict[str, ToolSpec] = {
         description=(
             "Measured snow near a place: each day's new snow and snow depth "
             "at the SLF stations near it, with each station's name, height "
-            "and distance, from the start of the record (25 Dec 2026) to "
-            "today, or the last 'days' days. A day with no reading is null. "
+            "and distance, since the record began (the answer gives its "
+            "start date) to today, or the last 'days' days. A day with no "
+            "reading is null. "
             "IMIS new snow is modelled from the measured depth; study plots "
             "are an observer's. Switzerland only: elsewhere it says no "
             "measurements are held."
@@ -1234,8 +1253,10 @@ WEATHER_TOOLS: dict[str, ToolSpec] = {
                 "days": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": MAX_WINDOW_DAYS,
-                    "description": "Only the last N days. Default: the whole record.",
+                    "description": (
+                        "Only the last N days. Default: the whole record; "
+                        "more than it holds returns what it holds."
+                    ),
                 },
             },
             "required": ["place"],
@@ -1259,10 +1280,9 @@ WEATHER_TOOLS: dict[str, ToolSpec] = {
                 "days": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": MAX_WINDOW_DAYS,
                     "description": (
-                        "How many days, ending yesterday. Default 7; no "
-                        "further back than the record's start."
+                        "How many days, ending yesterday. Default 7; a longer "
+                        "ask stops at the record's start, which the answer names."
                     ),
                 },
             },

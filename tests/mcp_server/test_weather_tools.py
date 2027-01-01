@@ -509,9 +509,32 @@ class TestGetMeasuredSnow:
             "no_station"
         )
 
+    def test_days_beyond_the_record_returns_what_it_holds(self) -> None:
+        """A huge ``days`` is not refused: the window stops at the record."""
+        _verbier()
+        low, _high = _stations()
+        SnowStationDayFactory.create(station=low, day=TODAY - dt.timedelta(days=2))
+        with mock.patch.object(weather_tools, "swiss_today", return_value=TODAY):
+            result = weather_tools._handle_get_measured_snow(
+                {"place": "Verbier", "days": 5000}
+            )
+        assert result["from"] == "2026-12-30"
+        assert "the record starts 2026-12-30" in result["summary"]
+
+    def test_a_station_with_no_days_says_none_is_held(self) -> None:
+        """No reading in the window: said so, never "0 cm over 0 day(s)"."""
+        _verbier()
+        low, _high = _stations()
+        SnowStationDayFactory.create(station=low, day=TODAY - dt.timedelta(days=1))
+        summary = get_measured_snow("Verbier", today=TODAY)["summary"]
+        assert "Mont Gelé (2,600 m, 2.4 km): no new snow measurement is held" in (
+            summary
+        )
+        assert "over 0 day(s)" not in summary
+
     def test_the_handler_checks_days(self) -> None:
         """``days`` must be a whole number in range."""
-        for bad in (0, "3", 1.5, True, 400):
+        for bad in (0, "3", 1.5, True):
             with pytest.raises(ToolError, match="'days'"):
                 weather_tools._handle_get_measured_snow(
                     {"place": "Verbier", "days": bad}
@@ -614,6 +637,27 @@ class TestGetForecastAccuracy:
         assert station["forecast_from"]["kind"] == "grid_point"
         assert station["forecast_from"]["grid_point_id"] == grid.pk
         assert station["days"][0]["forecast_cm"]["2"] == 11.0
+
+    def test_days_beyond_the_limit_stop_at_the_record(self) -> None:
+        """A huge ``days`` is clamped, not refused, and names the record's start."""
+        _verbier()
+        low, _high = _stations()
+        SnowStationDayFactory.create(station=low, day=TODAY - dt.timedelta(days=3))
+        with mock.patch.object(weather_tools, "swiss_today", return_value=TODAY):
+            result = weather_tools._handle_get_forecast_accuracy(
+                {"place": "Verbier", "days": 5000}
+            )
+        assert result["from"] == "2026-12-29"
+        assert "The record starts 2026-12-29" in result["summary"]
+
+    def test_a_station_with_no_measurement_says_so(self) -> None:
+        """No measured day: no "0 cm measured"."""
+        _verbier()
+        low, _high = _stations()
+        SnowStationDayFactory.create(day=TODAY - dt.timedelta(days=20))
+        summary = get_forecast_accuracy("Verbier", today=TODAY)["summary"]
+        assert "no measurement is held for these days" in summary
+        assert "0 cm measured" not in summary
 
     def test_no_station(self) -> None:
         """No station: the measured-snow answer."""
