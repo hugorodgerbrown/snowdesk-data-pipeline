@@ -45,434 +45,448 @@ non-scaling strokes); labels and arrows are HTML, as in the meteogram.
 Context:
     strips        — DayStrips.
     testid_prefix — str, optional.
+    bands — bool, optional: the map sheet's weather point, where each strip
+            is a band of the sheet (sheet-bands in src/css/main.css; Hugo,
+            1 Jan 2027). Each strip is its own block for that, inert elsewhere.
 {% endcomment %}
 {% if strips %}
     {% firstof testid_prefix "day-strips" as prefix %}
     <section
-        class="day-strips"
+        class="day-strips{% if bands %} sheet-bands sheet-bands--tint-first{% endif %}"
         data-day-strips
         data-testid="{{ prefix }}"
         style="--block: {{ strips.selected }}"
         aria-label="{% translate 'Hour by hour, in three-hour blocks' %}"
     >
-        {# ── The time selector ─────────────────────────────────────── #}
-        <div class="grid grid-cols-[2.25rem_1fr]">
-            <span aria-hidden="true"></span>
-            <div class="relative h-7 touch-pan-y" data-day-strips-track data-sheet-no-drag>
-                {# The pill runs a little past the plot at both ends, so the #}
-                {# first and last boundary labels and an end capsule sit     #}
-                {# inside it; the labels keep the plot's own x.              #}
-                <span class="absolute inset-y-0 -inset-x-2.5 overflow-hidden rounded-pill bg-tag" aria-hidden="true">
-                    {# The night, in the plot's own x: the inner span undoes #}
-                    {# the overhang, and the outer one's rounded clip trims   #}
-                    {# each run where it reaches past the plot.               #}
-                    <span class="absolute inset-y-0 inset-x-2.5">
-                        {% if strips.night_before %}
-                            <span
-                                class="day-strips-night day-strips-night-before"
-                                style="--to: {{ strips.night_before }}"
-                                data-testid="{{ prefix }}-night-before"
-                            ></span>
-                        {% endif %}
-                        {% if strips.night_after %}
-                            <span
-                                class="day-strips-night day-strips-night-after"
-                                style="--from: {{ strips.night_after }}"
-                                data-testid="{{ prefix }}-night-after"
-                            ></span>
-                        {% endif %}
+        <div>
+            {# ── The time selector ─────────────────────────────────────── #}
+            <div class="grid grid-cols-[2.25rem_1fr]">
+                <span aria-hidden="true"></span>
+                <div class="relative h-7 touch-pan-y" data-day-strips-track data-sheet-no-drag>
+                    {# The pill runs a little past the plot at both ends, so the #}
+                    {# first and last boundary labels and an end capsule sit     #}
+                    {# inside it; the labels keep the plot's own x.              #}
+                    <span
+                        class="absolute inset-y-0 -inset-x-2.5 overflow-hidden rounded-pill bg-tag"
+                        aria-hidden="true"
+                    >
+                        {# The night, in the plot's own x: the inner span undoes #}
+                        {# the overhang, and the outer one's rounded clip trims   #}
+                        {# each run where it reaches past the plot.               #}
+                        <span class="absolute inset-y-0 inset-x-2.5">
+                            {% if strips.night_before %}
+                                <span
+                                    class="day-strips-night day-strips-night-before"
+                                    style="--to: {{ strips.night_before }}"
+                                    data-testid="{{ prefix }}-night-before"
+                                ></span>
+                            {% endif %}
+                            {% if strips.night_after %}
+                                <span
+                                    class="day-strips-night day-strips-night-after"
+                                    style="--from: {{ strips.night_after }}"
+                                    data-testid="{{ prefix }}-night-after"
+                                ></span>
+                            {% endif %}
+                        </span>
                     </span>
-                </span>
-                <span class="day-strips-capsule rounded-pill bg-text-1" aria-hidden="true"></span>
-                {% for boundary in strips.boundaries %}
-                    <span
-                        class="day-strips-boundary font-mono text-xs"
-                        style="--at: {{ forloop.counter0 }}"
-                        data-boundary="{{ forloop.counter0 }}"
-                        {% if boundary.night %}data-night{% endif %}
-                        {% if forloop.counter0 == strips.selected or forloop.counter0 == strips.selected|add:1 %}
-                            data-selected
+                    <span class="day-strips-capsule rounded-pill bg-text-1" aria-hidden="true"></span>
+                    {% for boundary in strips.boundaries %}
+                        <span
+                            class="day-strips-boundary font-mono text-xs"
+                            style="--at: {{ forloop.counter0 }}"
+                            data-boundary="{{ forloop.counter0 }}"
+                            {% if boundary.night %}data-night{% endif %}
+                            {% if forloop.counter0 == strips.selected or forloop.counter0 == strips.selected|add:1 %}
+                                data-selected
+                            {% endif %}
+                            aria-hidden="true"
+                        >{{ boundary.label }}</span>
+                    {% endfor %}
+                    {% for dot in strips.hour_dots %}
+                        <span
+                            class="day-strips-dot"
+                            style="--at: {{ dot.at }}"
+                            data-block="{{ dot.block }}"
+                            {% if dot.night %}data-night{% endif %}
+                            {% if dot.block == strips.selected %}data-selected{% endif %}
+                            aria-hidden="true"
+                            data-testid="{{ prefix }}-hour-dot"
+                        ></span>
+                    {% endfor %}
+                    <div class="absolute inset-0 grid grid-cols-8">
+                        {% for block in strips.blocks %}
+                            <button
+                                type="button"
+                                class="cursor-pointer rounded-pill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring-selected"
+                                data-block="{{ block.index }}"
+                                aria-pressed="{% if block.index == strips.selected %}true{% else %}false{% endif %}"
+                                aria-label="{% blocktrans with start=block.start end=block.end trimmed %}{{ start }}:00 to {{ end }}:00{% endblocktrans %}"
+                                data-testid="{{ prefix }}-block-button"
+                            >
+                            </button>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            {# ── Temperature ───────────────────────────────────────────── #}
+            {% include "includes/_day_strip_header.html" with title=_("Temperature") unit="°C" summaries=strips.summaries.temp selected=strips.selected testid=prefix|add:"-temp" only %}
+            <div class="grid grid-cols-[2.25rem_1fr]">
+                <span class="day-strips-band col-start-2 row-span-2 row-start-1" aria-hidden="true"></span>
+                <div class="relative col-start-1 row-start-1" aria-hidden="true">
+                    {% for tick in strips.temp_ticks %}
+                        <span
+                            class="day-strips-tick absolute right-1.5 leading-none font-mono text-xs text-text-3"
+                            style="top: {{ tick.top }}px"
+                        >{{ tick.label }}</span>
+                    {% endfor %}
+                </div>
+                <div
+                    class="day-strips-plot relative col-start-2 row-start-1"
+                    style="height: {{ strips.temp_height }}px"
+                >
+                    <svg
+                        viewBox="0 0 288 {{ strips.temp_height }}"
+                        preserveAspectRatio="none"
+                        class="absolute inset-0 h-full w-full overflow-visible"
+                        aria-hidden="true"
+                    >
+                        {% for x in strips.dividers %}
+                            <line
+                                x1="{{ x }}"
+                                x2="{{ x }}"
+                                y1="0"
+                                y2="{{ strips.temp_height }}"
+                                class="stroke-border"
+                                stroke-dasharray="2 2"
+                                vector-effect="non-scaling-stroke"
+                            />
+                        {% endfor %}
+                        {% for tick in strips.temp_ticks %}
+                            <line
+                                x1="0"
+                                x2="288"
+                                y1="{{ tick.top }}"
+                                y2="{{ tick.top }}"
+                                class="stroke-border"
+                                vector-effect="non-scaling-stroke"
+                            />
+                        {% endfor %}
+                        {% if strips.temp_zero_y %}
+                            <line
+                                x1="0"
+                                x2="288"
+                                y1="{{ strips.temp_zero_y }}"
+                                y2="{{ strips.temp_zero_y }}"
+                                class="stroke-border-strong"
+                                stroke-dasharray="3 3"
+                                vector-effect="non-scaling-stroke"
+                            />
                         {% endif %}
-                        aria-hidden="true"
-                    >{{ boundary.label }}</span>
-                {% endfor %}
-                {% for dot in strips.hour_dots %}
-                    <span
-                        class="day-strips-dot"
-                        style="--at: {{ dot.at }}"
-                        data-block="{{ dot.block }}"
-                        {% if dot.night %}data-night{% endif %}
-                        {% if dot.block == strips.selected %}data-selected{% endif %}
-                        aria-hidden="true"
-                        data-testid="{{ prefix }}-hour-dot"
-                    ></span>
-                {% endfor %}
-                <div class="absolute inset-0 grid grid-cols-8">
+                        {% for points in strips.temp_segments %}
+                            <polyline
+                                points="{{ points }}"
+                                fill="none"
+                                class="stroke-text-1"
+                                stroke-width="2"
+                                stroke-linejoin="round"
+                                stroke-linecap="round"
+                                vector-effect="non-scaling-stroke"
+                            />
+                        {% endfor %}
+                    </svg>
+                </div>
+                <div data-testid="{{ prefix }}-temp-figures" class="col-start-2 row-start-2 grid grid-cols-8">
                     {% for block in strips.blocks %}
-                        <button
-                            type="button"
-                            class="cursor-pointer rounded-pill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring-selected"
+                        <span
+                            class="day-strips-figure py-0.5 text-center text-sm font-medium tabular-nums"
                             data-block="{{ block.index }}"
-                            aria-pressed="{% if block.index == strips.selected %}true{% else %}false{% endif %}"
-                            aria-label="{% blocktrans with start=block.start end=block.end trimmed %}{{ start }}:00 to {{ end }}:00{% endblocktrans %}"
-                            data-testid="{{ prefix }}-block-button"
+                            {% if block.index == strips.selected %}data-selected{% endif %}
                         >
-                        </button>
+                            {{ block.temp_max }}
+                            <span class="block text-xs text-text-3">{{ block.temp_min }}</span>
+                        </span>
                     {% endfor %}
                 </div>
             </div>
         </div>
 
-        {# ── Temperature ───────────────────────────────────────────── #}
-        {% include "includes/_day_strip_header.html" with title=_("Temperature") unit="°C" summaries=strips.summaries.temp selected=strips.selected testid=prefix|add:"-temp" only %}
-        <div class="grid grid-cols-[2.25rem_1fr]">
-            <span class="day-strips-band col-start-2 row-span-2 row-start-1" aria-hidden="true"></span>
-            <div class="relative col-start-1 row-start-1" aria-hidden="true">
-                {% for tick in strips.temp_ticks %}
-                    <span
-                        class="day-strips-tick absolute right-1.5 leading-none font-mono text-xs text-text-3"
-                        style="top: {{ tick.top }}px"
-                    >{{ tick.label }}</span>
-                {% endfor %}
-            </div>
-            <div
-                class="day-strips-plot relative col-start-2 row-start-1"
-                style="height: {{ strips.temp_height }}px"
-            >
-                <svg
-                    viewBox="0 0 288 {{ strips.temp_height }}"
-                    preserveAspectRatio="none"
-                    class="absolute inset-0 h-full w-full overflow-visible"
-                    aria-hidden="true"
-                >
-                    {% for x in strips.dividers %}
-                        <line
-                            x1="{{ x }}"
-                            x2="{{ x }}"
-                            y1="0"
-                            y2="{{ strips.temp_height }}"
-                            class="stroke-border"
-                            stroke-dasharray="2 2"
-                            vector-effect="non-scaling-stroke"
-                        />
-                    {% endfor %}
-                    {% for tick in strips.temp_ticks %}
-                        <line
-                            x1="0"
-                            x2="288"
-                            y1="{{ tick.top }}"
-                            y2="{{ tick.top }}"
-                            class="stroke-border"
-                            vector-effect="non-scaling-stroke"
-                        />
-                    {% endfor %}
-                    {% if strips.temp_zero_y %}
-                        <line
-                            x1="0"
-                            x2="288"
-                            y1="{{ strips.temp_zero_y }}"
-                            y2="{{ strips.temp_zero_y }}"
-                            class="stroke-border-strong"
-                            stroke-dasharray="3 3"
-                            vector-effect="non-scaling-stroke"
-                        />
-                    {% endif %}
-                    {% for points in strips.temp_segments %}
-                        <polyline
-                            points="{{ points }}"
-                            fill="none"
-                            class="stroke-text-1"
-                            stroke-width="2"
-                            stroke-linejoin="round"
-                            stroke-linecap="round"
-                            vector-effect="non-scaling-stroke"
-                        />
-                    {% endfor %}
-                </svg>
-            </div>
-            <div data-testid="{{ prefix }}-temp-figures" class="col-start-2 row-start-2 grid grid-cols-8">
-                {% for block in strips.blocks %}
-                    <span
-                        class="day-strips-figure py-0.5 text-center text-sm font-medium tabular-nums"
-                        data-block="{{ block.index }}"
-                        {% if block.index == strips.selected %}data-selected{% endif %}
-                    >
-                        {{ block.temp_max }}
-                        <span class="block text-xs text-text-3">{{ block.temp_min }}</span>
-                    </span>
-                {% endfor %}
-            </div>
-        </div>
-
-        {# ── Freezing level ────────────────────────────────────────── #}
-        {% include "includes/_day_strip_header.html" with title=_("Freezing level") unit="m" summaries=strips.summaries.freezing selected=strips.selected testid=prefix|add:"-freezing" only %}
-        <div class="grid grid-cols-[2.25rem_1fr]">
-            <span class="day-strips-band col-start-2 row-span-2 row-start-1" aria-hidden="true"></span>
-            <div class="relative col-start-1 row-start-1" aria-hidden="true">
-                {% for tick in strips.freezing_ticks %}
-                    <span
-                        class="day-strips-tick absolute right-1.5 leading-none font-mono text-xs text-accent"
-                        style="top: {{ tick.top }}px"
-                    >{{ tick.label }}</span>
-                {% endfor %}
-            </div>
-            <div
-                class="day-strips-plot relative col-start-2 row-start-1"
-                style="height: {{ strips.freezing_height }}px"
-            >
-                <svg
-                    viewBox="0 0 288 {{ strips.freezing_height }}"
-                    preserveAspectRatio="none"
-                    class="absolute inset-0 h-full w-full overflow-visible"
-                    aria-hidden="true"
-                >
-                    {% for x in strips.dividers %}
-                        <line
-                            x1="{{ x }}"
-                            x2="{{ x }}"
-                            y1="0"
-                            y2="{{ strips.freezing_height }}"
-                            class="stroke-border"
-                            stroke-dasharray="2 2"
-                            vector-effect="non-scaling-stroke"
-                        />
-                    {% endfor %}
+        <div>
+            {# ── Freezing level ────────────────────────────────────────── #}
+            {% include "includes/_day_strip_header.html" with title=_("Freezing level") unit="m" summaries=strips.summaries.freezing selected=strips.selected testid=prefix|add:"-freezing" only %}
+            <div class="grid grid-cols-[2.25rem_1fr]">
+                <span class="day-strips-band col-start-2 row-span-2 row-start-1" aria-hidden="true"></span>
+                <div class="relative col-start-1 row-start-1" aria-hidden="true">
                     {% for tick in strips.freezing_ticks %}
-                        <line
-                            x1="0"
-                            x2="288"
-                            y1="{{ tick.top }}"
-                            y2="{{ tick.top }}"
-                            class="stroke-border"
-                            vector-effect="non-scaling-stroke"
-                        />
+                        <span
+                            class="day-strips-tick absolute right-1.5 leading-none font-mono text-xs text-accent"
+                            style="top: {{ tick.top }}px"
+                        >{{ tick.label }}</span>
                     {% endfor %}
-                    {% for points in strips.freezing_area %}
-                        <polygon points="{{ points }}" class="fill-accent-tint" />
-                    {% endfor %}
-                    {% if strips.elevation_y %}
-                        <line
-                            x1="0"
-                            x2="288"
-                            y1="{{ strips.elevation_y }}"
-                            y2="{{ strips.elevation_y }}"
-                            class="stroke-accent"
-                            stroke-width="1.5"
-                            stroke-dasharray="1 3"
-                            stroke-linecap="round"
-                            vector-effect="non-scaling-stroke"
-                        />
-                    {% endif %}
-                    {% for points in strips.freezing_segments %}
-                        <polyline
-                            points="{{ points }}"
-                            fill="none"
-                            class="stroke-accent"
-                            stroke-width="2"
-                            stroke-dasharray="6 3"
-                            stroke-linejoin="round"
-                            vector-effect="non-scaling-stroke"
-                        />
-                    {% endfor %}
-                </svg>
-                {% if strips.elevation_y %}
-                    <span
-                        class="absolute right-0 -translate-y-full pb-0.5 font-mono text-xs text-accent"
-                        style="top: {{ strips.elevation_y }}px"
-                        data-testid="{{ prefix }}-elevation"
-                    >{{ strips.elevation_label }}</span>
-                {% endif %}
-            </div>
-            <div
-                data-testid="{{ prefix }}-freezing-figures"
-                class="col-start-2 row-start-2 grid grid-cols-8 text-accent"
-            >
-                {% for block in strips.blocks %}
-                    <span
-                        class="day-strips-figure py-0.5 text-center text-sm font-medium tabular-nums"
-                        data-block="{{ block.index }}"
-                        {% if block.index == strips.selected %}data-selected{% endif %}
-                    >
-                        {{ block.freezing_max }}
-                        <span class="block text-xs opacity-75">{{ block.freezing_min }}</span>
-                    </span>
-                {% endfor %}
-            </div>
-        </div>
-
-        {# ── Snow / rain ───────────────────────────────────────────── #}
-        {% include "includes/_day_strip_header.html" with title=_("Snow / rain") precip_key=True unit=_("per 3 h") summaries=strips.summaries.precip selected=strips.selected testid=prefix|add:"-precip" only %}
-        <div class="grid grid-cols-[2.25rem_1fr]">
-            <span class="day-strips-band col-start-2 row-span-2 row-start-1" aria-hidden="true"></span>
-            <div class="relative col-start-1 row-start-1" aria-hidden="true">
-                <span
-                    class="day-strips-tick absolute right-1.5 leading-none font-mono text-xs text-text-3"
-                    style="top: 8px"
-                >{{ strips.precip_top_label }}</span>
-                <span
-                    class="day-strips-tick absolute right-1.5 leading-none font-mono text-xs text-text-3"
-                    style="top: {{ strips.precip_height|add:-8 }}px"
-                >0</span>
-            </div>
-            <div
-                class="day-strips-plot relative col-start-2 row-start-1"
-                style="height: {{ strips.precip_height }}px"
-            >
-                <svg
-                    viewBox="0 0 288 {{ strips.precip_height }}"
-                    preserveAspectRatio="none"
-                    class="absolute inset-0 h-full w-full overflow-visible"
-                    aria-hidden="true"
+                </div>
+                <div
+                    class="day-strips-plot relative col-start-2 row-start-1"
+                    style="height: {{ strips.freezing_height }}px"
                 >
-                    {% for x in strips.dividers %}
-                        <line
-                            x1="{{ x }}"
-                            x2="{{ x }}"
-                            y1="0"
-                            y2="{{ strips.precip_height }}"
-                            class="stroke-border"
-                            stroke-dasharray="2 2"
-                            vector-effect="non-scaling-stroke"
-                        />
-                    {% endfor %}
-                    <line
-                        x1="0"
-                        x2="288"
-                        y1="{{ strips.precip_height|add:-8 }}"
-                        y2="{{ strips.precip_height|add:-8 }}"
-                        class="stroke-border-strong"
-                        vector-effect="non-scaling-stroke"
-                    />
-                    {% for bar in strips.precip_bars %}
-                        <rect
-                            x="{{ bar.x }}"
-                            y="{{ bar.y }}"
-                            width="{{ bar.width }}"
-                            height="{{ bar.height }}"
-                            class="{% if bar.snow %}fill-chart-snow{% else %}fill-chart-precip{% endif %}"
-                        />
-                    {% endfor %}
-                </svg>
-            </div>
-            <div data-testid="{{ prefix }}-precip-figures" class="col-start-2 row-start-2 grid grid-cols-8">
-                {% for block in strips.blocks %}
-                    <span
-                        class="day-strips-figure py-0.5 text-center text-sm font-medium tabular-nums {% if not block.precip %}text-text-3{% elif block.precip_is_snow %}text-accent{% else %}text-chart-precip{% endif %}"
-                        data-block="{{ block.index }}"
-                        {% if block.index == strips.selected %}data-selected{% endif %}
+                    <svg
+                        viewBox="0 0 288 {{ strips.freezing_height }}"
+                        preserveAspectRatio="none"
+                        class="absolute inset-0 h-full w-full overflow-visible"
+                        aria-hidden="true"
                     >
-                        {% if block.precip %}{{ block.precip }}{% else %}&ndash;{% endif %}
-                    </span>
-                {% endfor %}
+                        {% for x in strips.dividers %}
+                            <line
+                                x1="{{ x }}"
+                                x2="{{ x }}"
+                                y1="0"
+                                y2="{{ strips.freezing_height }}"
+                                class="stroke-border"
+                                stroke-dasharray="2 2"
+                                vector-effect="non-scaling-stroke"
+                            />
+                        {% endfor %}
+                        {% for tick in strips.freezing_ticks %}
+                            <line
+                                x1="0"
+                                x2="288"
+                                y1="{{ tick.top }}"
+                                y2="{{ tick.top }}"
+                                class="stroke-border"
+                                vector-effect="non-scaling-stroke"
+                            />
+                        {% endfor %}
+                        {% for points in strips.freezing_area %}
+                            <polygon points="{{ points }}" class="fill-accent-tint" />
+                        {% endfor %}
+                        {% if strips.elevation_y %}
+                            <line
+                                x1="0"
+                                x2="288"
+                                y1="{{ strips.elevation_y }}"
+                                y2="{{ strips.elevation_y }}"
+                                class="stroke-accent"
+                                stroke-width="1.5"
+                                stroke-dasharray="1 3"
+                                stroke-linecap="round"
+                                vector-effect="non-scaling-stroke"
+                            />
+                        {% endif %}
+                        {% for points in strips.freezing_segments %}
+                            <polyline
+                                points="{{ points }}"
+                                fill="none"
+                                class="stroke-accent"
+                                stroke-width="2"
+                                stroke-dasharray="6 3"
+                                stroke-linejoin="round"
+                                vector-effect="non-scaling-stroke"
+                            />
+                        {% endfor %}
+                    </svg>
+                    {% if strips.elevation_y %}
+                        <span
+                            class="absolute right-0 -translate-y-full pb-0.5 font-mono text-xs text-accent"
+                            style="top: {{ strips.elevation_y }}px"
+                            data-testid="{{ prefix }}-elevation"
+                        >{{ strips.elevation_label }}</span>
+                    {% endif %}
+                </div>
+                <div
+                    data-testid="{{ prefix }}-freezing-figures"
+                    class="col-start-2 row-start-2 grid grid-cols-8 text-accent"
+                >
+                    {% for block in strips.blocks %}
+                        <span
+                            class="day-strips-figure py-0.5 text-center text-sm font-medium tabular-nums"
+                            data-block="{{ block.index }}"
+                            {% if block.index == strips.selected %}data-selected{% endif %}
+                        >
+                            {{ block.freezing_max }}
+                            <span class="block text-xs opacity-75">{{ block.freezing_min }}</span>
+                        </span>
+                    {% endfor %}
+                </div>
             </div>
         </div>
 
-        {# ── Wind ──────────────────────────────────────────────────── #}
-        {% include "includes/_day_strip_header.html" with title=_("Wind") unit="km/h" summaries=strips.summaries.wind selected=strips.selected testid=prefix|add:"-wind" only %}
-        <div class="grid grid-cols-[2.25rem_1fr]" aria-hidden="true">
-            {# The gutter names the row a direction, as ticks name the plots. #}
-            <span class="flex items-center justify-end pr-1.5 text-text-2" data-testid="{{ prefix }}-wind-compass">
-                {% include "includes/_icon_compass.html" with size=16 only %}
-            </span>
-            <div class="grid grid-cols-8 py-1 text-text-1">
-                {% for block in strips.blocks %}
-                    <span class="flex justify-center">
-                        {% if block.bearing %}
-                            {# Points at the source, as the meteogram's arrows do. #}
-                            <svg
-                                width="14"
-                                height="14"
-                                viewBox="-7 -7 14 14"
-                                style="transform: rotate({{ block.bearing }}deg)"
-                            >
-                                <path
-                                    d="M0,-5.5 L0,5.5 M-3.5,-2 L0,-5.5 L3.5,-2"
-                                    stroke="currentColor"
-                                    stroke-width="1.8"
-                                    fill="none"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                />
-                            </svg>
-                        {% endif %}
-                    </span>
-                {% endfor %}
-            </div>
-        </div>
-        <div class="grid grid-cols-[2.25rem_1fr]">
-            <span class="day-strips-band col-start-2 row-span-2 row-start-1" aria-hidden="true"></span>
-            <div class="relative col-start-1 row-start-1" aria-hidden="true">
-                {% for tick in strips.wind_ticks %}
+        <div>
+            {# ── Snow / rain ───────────────────────────────────────────── #}
+            {% include "includes/_day_strip_header.html" with title=_("Snow / rain") precip_key=True unit=_("per 3 h") summaries=strips.summaries.precip selected=strips.selected testid=prefix|add:"-precip" only %}
+            <div class="grid grid-cols-[2.25rem_1fr]">
+                <span class="day-strips-band col-start-2 row-span-2 row-start-1" aria-hidden="true"></span>
+                <div class="relative col-start-1 row-start-1" aria-hidden="true">
                     <span
                         class="day-strips-tick absolute right-1.5 leading-none font-mono text-xs text-text-3"
-                        style="top: {{ tick.top }}px"
-                    >{{ tick.label }}</span>
-                {% endfor %}
-            </div>
-            <div
-                class="day-strips-plot relative col-start-2 row-start-1"
-                style="height: {{ strips.wind_height }}px"
-            >
-                <svg
-                    viewBox="0 0 288 {{ strips.wind_height }}"
-                    preserveAspectRatio="none"
-                    class="absolute inset-0 h-full w-full overflow-visible"
-                    aria-hidden="true"
+                        style="top: 8px"
+                    >{{ strips.precip_top_label }}</span>
+                    <span
+                        class="day-strips-tick absolute right-1.5 leading-none font-mono text-xs text-text-3"
+                        style="top: {{ strips.precip_height|add:-8 }}px"
+                    >0</span>
+                </div>
+                <div
+                    class="day-strips-plot relative col-start-2 row-start-1"
+                    style="height: {{ strips.precip_height }}px"
                 >
-                    {% for x in strips.dividers %}
-                        <line
-                            x1="{{ x }}"
-                            x2="{{ x }}"
-                            y1="0"
-                            y2="{{ strips.wind_height }}"
-                            class="stroke-border"
-                            stroke-dasharray="2 2"
-                            vector-effect="non-scaling-stroke"
-                        />
-                    {% endfor %}
-                    {% for tick in strips.wind_ticks %}
+                    <svg
+                        viewBox="0 0 288 {{ strips.precip_height }}"
+                        preserveAspectRatio="none"
+                        class="absolute inset-0 h-full w-full overflow-visible"
+                        aria-hidden="true"
+                    >
+                        {% for x in strips.dividers %}
+                            <line
+                                x1="{{ x }}"
+                                x2="{{ x }}"
+                                y1="0"
+                                y2="{{ strips.precip_height }}"
+                                class="stroke-border"
+                                stroke-dasharray="2 2"
+                                vector-effect="non-scaling-stroke"
+                            />
+                        {% endfor %}
                         <line
                             x1="0"
                             x2="288"
-                            y1="{{ tick.top }}"
-                            y2="{{ tick.top }}"
-                            class="stroke-border"
+                            y1="{{ strips.precip_height|add:-8 }}"
+                            y2="{{ strips.precip_height|add:-8 }}"
+                            class="stroke-border-strong"
                             vector-effect="non-scaling-stroke"
                         />
+                        {% for bar in strips.precip_bars %}
+                            <rect
+                                x="{{ bar.x }}"
+                                y="{{ bar.y }}"
+                                width="{{ bar.width }}"
+                                height="{{ bar.height }}"
+                                class="{% if bar.snow %}fill-chart-snow{% else %}fill-chart-precip{% endif %}"
+                            />
+                        {% endfor %}
+                    </svg>
+                </div>
+                <div data-testid="{{ prefix }}-precip-figures" class="col-start-2 row-start-2 grid grid-cols-8">
+                    {% for block in strips.blocks %}
+                        <span
+                            class="day-strips-figure py-0.5 text-center text-sm font-medium tabular-nums {% if not block.precip %}text-text-3{% elif block.precip_is_snow %}text-accent{% else %}text-chart-precip{% endif %}"
+                            data-block="{{ block.index }}"
+                            {% if block.index == strips.selected %}data-selected{% endif %}
+                        >
+                            {% if block.precip %}{{ block.precip }}{% else %}&ndash;{% endif %}
+                        </span>
                     {% endfor %}
-                    {% for points in strips.wind_gust_segments %}
-                        <polyline
-                            points="{{ points }}"
-                            fill="none"
-                            class="stroke-text-2"
-                            stroke-width="1.5"
-                            stroke-dasharray="3 2"
-                            vector-effect="non-scaling-stroke"
-                        />
-                    {% endfor %}
-                    {% for points in strips.wind_speed_segments %}
-                        <polyline
-                            points="{{ points }}"
-                            fill="none"
-                            class="stroke-chart-wind"
-                            stroke-width="2"
-                            stroke-linejoin="round"
-                            vector-effect="non-scaling-stroke"
-                        />
-                    {% endfor %}
-                </svg>
+                </div>
             </div>
-            <div data-testid="{{ prefix }}-wind-figures" class="col-start-2 row-start-2 grid grid-cols-8">
-                {% for block in strips.blocks %}
-                    <span
-                        class="day-strips-figure py-0.5 text-center text-sm font-medium tabular-nums"
-                        data-block="{{ block.index }}"
-                        {% if block.index == strips.selected %}data-selected{% endif %}
+        </div>
+
+        <div>
+            {# ── Wind ──────────────────────────────────────────────────── #}
+            {% include "includes/_day_strip_header.html" with title=_("Wind") unit="km/h" summaries=strips.summaries.wind selected=strips.selected testid=prefix|add:"-wind" only %}
+            <div class="grid grid-cols-[2.25rem_1fr]" aria-hidden="true">
+                {# The gutter names the row a direction, as ticks name the plots. #}
+                <span class="flex items-center justify-end pr-1.5 text-text-2" data-testid="{{ prefix }}-wind-compass">
+                    {% include "includes/_icon_compass.html" with size=16 only %}
+                </span>
+                <div class="grid grid-cols-8 py-1 text-text-1">
+                    {% for block in strips.blocks %}
+                        <span class="flex justify-center">
+                            {% if block.bearing %}
+                                {# Points at the source, as the meteogram's arrows do. #}
+                                <svg
+                                    width="14"
+                                    height="14"
+                                    viewBox="-7 -7 14 14"
+                                    style="transform: rotate({{ block.bearing }}deg)"
+                                >
+                                    <path
+                                        d="M0,-5.5 L0,5.5 M-3.5,-2 L0,-5.5 L3.5,-2"
+                                        stroke="currentColor"
+                                        stroke-width="1.8"
+                                        fill="none"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                    />
+                                </svg>
+                            {% endif %}
+                        </span>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="grid grid-cols-[2.25rem_1fr]">
+                <span class="day-strips-band col-start-2 row-span-2 row-start-1" aria-hidden="true"></span>
+                <div class="relative col-start-1 row-start-1" aria-hidden="true">
+                    {% for tick in strips.wind_ticks %}
+                        <span
+                            class="day-strips-tick absolute right-1.5 leading-none font-mono text-xs text-text-3"
+                            style="top: {{ tick.top }}px"
+                        >{{ tick.label }}</span>
+                    {% endfor %}
+                </div>
+                <div
+                    class="day-strips-plot relative col-start-2 row-start-1"
+                    style="height: {{ strips.wind_height }}px"
+                >
+                    <svg
+                        viewBox="0 0 288 {{ strips.wind_height }}"
+                        preserveAspectRatio="none"
+                        class="absolute inset-0 h-full w-full overflow-visible"
+                        aria-hidden="true"
                     >
-                        {{ block.wind }}
-                        <span class="block text-xs text-text-3">{{ block.gust }}</span>
-                    </span>
-                {% endfor %}
+                        {% for x in strips.dividers %}
+                            <line
+                                x1="{{ x }}"
+                                x2="{{ x }}"
+                                y1="0"
+                                y2="{{ strips.wind_height }}"
+                                class="stroke-border"
+                                stroke-dasharray="2 2"
+                                vector-effect="non-scaling-stroke"
+                            />
+                        {% endfor %}
+                        {% for tick in strips.wind_ticks %}
+                            <line
+                                x1="0"
+                                x2="288"
+                                y1="{{ tick.top }}"
+                                y2="{{ tick.top }}"
+                                class="stroke-border"
+                                vector-effect="non-scaling-stroke"
+                            />
+                        {% endfor %}
+                        {% for points in strips.wind_gust_segments %}
+                            <polyline
+                                points="{{ points }}"
+                                fill="none"
+                                class="stroke-text-2"
+                                stroke-width="1.5"
+                                stroke-dasharray="3 2"
+                                vector-effect="non-scaling-stroke"
+                            />
+                        {% endfor %}
+                        {% for points in strips.wind_speed_segments %}
+                            <polyline
+                                points="{{ points }}"
+                                fill="none"
+                                class="stroke-chart-wind"
+                                stroke-width="2"
+                                stroke-linejoin="round"
+                                vector-effect="non-scaling-stroke"
+                            />
+                        {% endfor %}
+                    </svg>
+                </div>
+                <div data-testid="{{ prefix }}-wind-figures" class="col-start-2 row-start-2 grid grid-cols-8">
+                    {% for block in strips.blocks %}
+                        <span
+                            class="day-strips-figure py-0.5 text-center text-sm font-medium tabular-nums"
+                            data-block="{{ block.index }}"
+                            {% if block.index == strips.selected %}data-selected{% endif %}
+                        >
+                            {{ block.wind }}
+                            <span class="block text-xs text-text-3">{{ block.gust }}</span>
+                        </span>
+                    {% endfor %}
+                </div>
             </div>
         </div>
     </section>

@@ -2546,6 +2546,47 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
 }
 
 /* —————————————————————————————————————————
+   Sheet section bands (Hugo, 1 Jan 2027: option C of
+   docs/design-system.md#sheet-section-bands)
+   —————————————————————————————————————————
+   A long map sheet (region, resort, weather point) read as one page.
+   Every child of a `.sheet-bands` container is one section, drawn as a
+   full-width band; every second band takes the page colour, so the
+   sections read as blocks while the cards in them stay white. A band
+   runs to the sheet's edges: its negative inline margin undoes the
+   sheet's own px-4 (templates/includes/_overlay_sheet.html), and its
+   padding puts that back. Its own outer margin and top rule give way to
+   the band, as do the first and last margins inside it.
+   `--tint-first` tints the first band instead, for a container that
+   follows a white block (the weather sheet's strips, under the week).
+   Alternation counts only what is drawn, so a `<template>` or hidden
+   child never puts two tinted bands together. Plain CSS because the
+   alternation and the child reset are not expressible as utilities on
+   one element. */
+.sheet-bands > :not(template, script, [hidden]) {
+  margin: 0 calc(var(--spacing) * -4);
+  border-top-width: 0;
+  padding: calc(var(--spacing) * 5) calc(var(--spacing) * 4);
+}
+
+.sheet-bands > :nth-child(even of :not(template, script, [hidden])),
+.sheet-bands--tint-first > :nth-child(odd of :not(template, script, [hidden])) {
+  background-color: var(--color-bg);
+}
+
+.sheet-bands--tint-first > :nth-child(even of :not(template, script, [hidden])) {
+  background-color: transparent;
+}
+
+.sheet-bands > * > :first-child {
+  margin-top: 0;
+}
+
+.sheet-bands > * > :last-child {
+  margin-bottom: 0;
+}
+
+/* —————————————————————————————————————————
    Offline-content audit (SNOW-907)
    —————————————————————————————————————————
 

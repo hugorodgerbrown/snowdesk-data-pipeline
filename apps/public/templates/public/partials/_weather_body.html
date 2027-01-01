@@ -91,7 +91,7 @@ Context:
                     data-hourly-day="{{ entry.index }}"
                     data-testid="{{ testid_prefix }}-hourly-panel"
                 >
-                    {% include "includes/_day_strips.html" with strips=entry.strips testid_prefix=testid_prefix|add:"-strips" only %}
+                    {% include "includes/_day_strips.html" with strips=entry.strips testid_prefix=testid_prefix|add:"-strips" bands=in_map only %}
                 </div>
             {% endfor %}
             {% for entry in day_figures %}
@@ -127,7 +127,7 @@ Context:
                     {% include "includes/_hourly_chart.html" with chart=entry.chart testid_prefix=testid_prefix|add:"-hourly" only %}
                 {% endfor %}
                 {% for entry in day_strips %}
-                    {% include "includes/_day_strips.html" with strips=entry.strips testid_prefix=testid_prefix|add:"-strips" only %}
+                    {% include "includes/_day_strips.html" with strips=entry.strips testid_prefix=testid_prefix|add:"-strips" bands=in_map only %}
                 {% endfor %}
             </section>
         {% endwith %}

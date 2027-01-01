@@ -23,9 +23,11 @@ A RESORT HAS NO AVALANCHE DANGER OF ITS OWN (Hugo, 25 Oct 2026). The
 region row shows the REGION's level and opens it
 (docs/decisions/a-resort-has-no-avalanche-danger.md).
 
-One column, with the sheet's gap between sections (gap-6 since 27 Oct
-2026, so HALF holds the bulletin and today's weather): the desktop inset
-panel is a phone's width.
+One column: the desktop inset panel is a phone's width. Each section is
+a band of the sheet (``sheet-bands`` in src/css/main.css; Hugo, 1 Jan
+2027), every second one on the page colour, so the sections read as
+blocks rather than one long page. The band's padding is the gap between
+sections that ``gap-6`` used to be.
 
 Context (beyond what each included partial documents):
   in_map          — True; set by the place sheet, kept for its include.
@@ -42,11 +44,12 @@ Context (beyond what each included partial documents):
   section_day, another_day — the day the bulletin and weather eyebrows
                     name (includes/_dated_eyebrow.html, Hugo, 29 Oct 2026).
 {% endcomment %}
-<div class="flex flex-col gap-8">
-    <div class="flex min-w-0 flex-col gap-6">
-        {% if listed %}
-            {% include "includes/_place_status_ladder.html" with reached=ladder_reached only %}
-        {% endif %}
+<div class="flex flex-col gap-4">
+    {# The ladder belongs to the name above it, so it sits outside the bands. #}
+    {% if listed %}
+        {% include "includes/_place_status_ladder.html" with reached=ladder_reached only %}
+    {% endif %}
+    <div class="sheet-bands min-w-0">
         {# The region row, then the forecast: shared with the resort page. #}
         {% include "public/partials/_resort_conditions.html" %}
         {% if snow_strip %}
