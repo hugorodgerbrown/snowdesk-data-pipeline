@@ -112,24 +112,33 @@
                 text-align: center;
                 pointer-events: none;
             }
+            /* The key's pill fits its contents: a caption over a row of swatches. */
             .dot-key {
-                display: flex;
                 position: absolute;
                 bottom: 6px;
                 left: 6px;
-                flex-wrap: wrap;
-                align-items: center;
+                width: max-content;
                 max-width: calc(100% - 12px);
-                margin: 0;
                 padding: 3px 7px;
-                gap: 2px 8px;
                 border-radius: 6px;
                 background: rgb(255 255 255 / 0.85);
                 font-size: 11px;
-                list-style: none;
             }
             .dot-key[hidden] {
                 display: none;
+            }
+            .dot-key .caption {
+                margin: 0;
+                font-weight: 600;
+            }
+            .dot-key ul {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                margin: 0;
+                padding: 0;
+                gap: 2px 8px;
+                list-style: none;
             }
             .dot-key li {
                 display: flex;
@@ -141,10 +150,6 @@
                 width: 8px;
                 height: 8px;
                 border-radius: 50%;
-            }
-            .dot-key li.caption {
-                flex-basis: 100%;
-                font-weight: 600;
             }
             .dot-key i.dry {
                 width: 5px;
@@ -315,7 +320,7 @@
                 <div id="map"></div>
                 <div id="svg"></div>
                 <div class="status" id="status">Loading the map…</div>
-                <ul class="dot-key" id="dot-key" hidden></ul>
+                <div class="dot-key" id="dot-key" hidden></div>
                 <div class="credits" id="credits"></div>
             </div>
             <div class="days" id="days"></div>
@@ -624,13 +629,14 @@
                 const words = document.createElement("span");
                 words.textContent = label;
                 li.append(swatch, words);
-                key.appendChild(li);
+                list.appendChild(li);
               };
               // The page's key heading, in short: what the dots hold, and where.
-              const caption = document.createElement("li");
+              const caption = document.createElement("p");
               caption.className = "caption";
               caption.textContent = "New snow, cm · 2,000–2,500 m";
-              key.appendChild(caption);
+              const list = document.createElement("ul");
+              key.append(caption, list);
               item("Dry", "dry", TOKENS["snow-dry"]);
               for (const entry of state.dots.key || []) item(entry.label, "", colourFor(entry.key));
               item("Rain", "ring", null);

@@ -244,10 +244,10 @@ describe('the SVG map', () => {
 
   it('keys every band label, with Dry and Rain', async () => {
     await open();
-    const labels = [...$('dot-key').querySelectorAll('li:not(.caption)')].map((li) => li.textContent);
+    const labels = [...$('dot-key').querySelectorAll('li')].map((li) => li.textContent);
     expect(labels).toEqual(['Dry', ...DOTS.key.map((entry) => entry.label), 'Rain']);
     // Captioned as the page's key is: new snow, at 2,000–2,500 m.
-    expect($('dot-key').querySelector('li.caption').textContent).toBe('New snow, cm · 2,000–2,500 m');
+    expect($('dot-key').querySelector('.caption').textContent).toBe('New snow, cm · 2,000–2,500 m');
     expect($('dot-key').hidden).toBe(false);
   });
 
