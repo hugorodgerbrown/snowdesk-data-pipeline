@@ -395,6 +395,21 @@ class TestBuildPointForecastPanel:
         assert [day["wind_bearing"] for day in panel["days"]] == [270.0, 45.0]
 
     @freeze_time(MIDDAY)
+    def test_every_column_carries_its_own_gusts(self) -> None:
+        """Each day's gust maximum reaches its column as stored (SNOW-1793)."""
+        weather = WeatherFactory.create(
+            observed_on=datetime.date(2026, 8, 30),
+            wind_speed_10m_max=18.0,
+            wind_gusts_10m_max=70.0,
+        )
+        _following(weather, "2026-08-31", wind_gusts_10m_max=None)
+
+        panel = build_point_forecast_panel(weather)
+
+        assert panel is not None
+        assert [day["wind_gusts_max"] for day in panel["days"]] == [70.0, None]
+
+    @freeze_time(MIDDAY)
     def test_every_following_day_carries_its_own_hourly_series(self) -> None:
         """Each row's hours reach its own column (SNOW-1337), or [] when null."""
         weather = WeatherFactory.create(observed_on=datetime.date(2026, 8, 30))

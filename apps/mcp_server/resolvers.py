@@ -40,9 +40,10 @@ from __future__ import annotations
 from typing import Any
 
 from django.core.cache import cache
-from django.db.models import Count, Max, QuerySet
+from django.db.models import Count, Exists, Max, OuterRef, QuerySet
 from rapidfuzz import fuzz, process
 
+from apps.bulletins.models import RegionDayRating
 from apps.locations.models import Location
 from apps.mcp_server.normalise import normalise
 from apps.public.bulletin_panels import COUNTRY_NAMES
@@ -193,6 +194,12 @@ def regions_for_scope(
     ``display_on_map=False`` major regions are included — this answers a
     coverage question, not a map-visibility one.
 
+    Only regions that get a bulletin of their own are returned (SNOW-1793):
+    a region with at least one ``RegionDayRating`` row on any date, the
+    predicate ``covered_region_ids()`` gives the map, read here as an
+    uncached ``Exists``. A parent group no bulletin ever names is left out;
+    the rule reads the data, not the ID's shape.
+
     Args:
         country: ISO-3166-1 alpha-2 country code, e.g. ``"CH"``. Matched
             case-insensitively against :data:`VALID_COUNTRIES`.
@@ -200,7 +207,7 @@ def regions_for_scope(
             Matched case-insensitively.
 
     Returns:
-        The matching MicroRegions, ``select_related("subregion__major")``
+        The matching covered MicroRegions, ``select_related("subregion__major")``
         so callers can read ``.subregion.major`` (country, name) without a
         query per region, in the model's default ``region_id`` ordering.
 
@@ -213,7 +220,9 @@ def regions_for_scope(
     if bool(country) == bool(major_region_id):
         raise ValueError("Exactly one of 'country' or 'major_region_id' is required.")
 
-    queryset = MicroRegion.objects.select_related("subregion__major")
+    queryset = MicroRegion.objects.select_related("subregion__major").filter(
+        Exists(RegionDayRating.objects.filter(region=OuterRef("pk")))
+    )
 
     if country is not None:
         normalised_country = country.strip().upper()

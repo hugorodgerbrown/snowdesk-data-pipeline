@@ -20,10 +20,21 @@ north-facing", "Sunday instead"), book one and change it, all from a chat:
   and joined.
 
 **Limits reorder, never filter** (``docs/decisions/location-first-
-information-model.md``). A maximum ascent, a maximum time and aspects to
-avoid move the options that break them down the list, with the reason; no
-option leaves the list, and each call says what its limits moved
-(``changes``) and suggests a next question (``next_question``).
+information-model.md``). The list is ordered by limits first (options that
+keep to them lead), then least problem terrain (an option whose exposure is
+not known follows those whose exposure is), then distance (SNOW-1793). An
+option that breaks a maximum ascent, a maximum time or aspects to avoid says
+which limit and by how much; no option leaves the list, each call states the
+order (``changes``) and suggests a next question (``next_question``).
+
+**A tour's forecast comes from tour height** (SNOW-1793,
+``docs/decisions/tour-forecasts-prefer-a-point-at-tour-height.md``): the
+nearest forecast point between 2,000 and 3,000 m within 10 km of the start,
+else the nearest point; the answer names it and its height.
+
+**A downhill-only route says so**: climbing no more than
+``DESCENT_ONLY_MAX_ASCENT_M`` while dropping at least
+``DESCENT_ONLY_MIN_DESCENT_M``, its line gives the descent, not "↑0 m".
 
 **Writes follow the ops resort tools** (``apps.mcp_server.resort_tools``):
 ``commit`` is required and has no default. A preview validates the change
@@ -88,6 +99,15 @@ SEARCH_RADIUS_KM: float = 15.0
 #: Most options a call lists, and most of them the skier's own routes.
 MAX_OPTIONS: int = 8
 MAX_OWN_ROUTES: int = 4
+
+#: A tour's forecast point: the nearest in this height band within this
+#: distance of the start, else the nearest (SNOW-1793).
+FORECAST_BAND_M: tuple[float, float] = (2000.0, 3000.0)
+FORECAST_BAND_RADIUS_KM: float = 10.0
+#: A route that climbs no more than this and drops at least this is a
+#: descent (SNOW-1793).
+DESCENT_ONLY_MAX_ASCENT_M: float = 50.0
+DESCENT_ONLY_MIN_DESCENT_M: float = 100.0
 
 _KM_PER_DEGREE = 111.32
 _TRIPS_SCOPE = "trips"
@@ -368,10 +388,13 @@ class Candidate:
         points: The line, ``[[lon, lat, ele], …]``.
         record: Its terrain record, or None when never sampled.
         ascent_m: The ascent, or None when unknown.
+        descent_m: The descent, or None when unknown.
         time_s: The time, in seconds, or None when unknown.
         url: Where to read more.
         grade: SAC's grade, or "" for a route.
         distance_km: How far its start is from the place.
+        crossed: The regions the line crosses.
+        segment_regions: Each terrain segment's region id, or None.
 
     """
 
@@ -385,6 +408,7 @@ class Candidate:
     url: str
     grade: str = ""
     distance_km: float = 0.0
+    descent_m: float | None = None
     crossed: list[MicroRegion] = field(default_factory=list)
     segment_regions: list[str | None] = field(default_factory=list)
 
@@ -393,6 +417,16 @@ class Candidate:
         """Return the line's first point as ``(latitude, longitude)``."""
         lon, lat, *_ = self.points[0]
         return float(lat), float(lon)
+
+    @property
+    def descent_only(self) -> bool:
+        """Return whether the line only goes downhill, near enough."""
+        return (
+            self.ascent_m is not None
+            and self.descent_m is not None
+            and self.ascent_m <= DESCENT_ONLY_MAX_ASCENT_M
+            and self.descent_m >= DESCENT_ONLY_MIN_DESCENT_M
+        )
 
 
 def _held_record(tour: SkiTour, reverse: bool) -> dict[str, Any] | None:
@@ -420,6 +454,7 @@ def _tour_candidate(tour: SkiTour, summit_map: Any) -> Candidate:
     """
     render = tour.track_render
     ascent = render["ascent_m"] if is_current(render) else tour.ascent_m
+    descent = render["descent_m"] if is_current(render) else tour.descent_m
     reverse = sac.runs_reversed(tour, summit_map)
     return Candidate(
         kind="sac_tour",
@@ -428,6 +463,7 @@ def _tour_candidate(tour: SkiTour, summit_map: Any) -> Candidate:
         points=sac.tour_points(tour, summit_map, reverse=reverse),
         record=_held_record(tour, reverse),
         ascent_m=ascent,
+        descent_m=descent,
         time_s=sac_time_seconds(tour.ascent_time_label),
         url=localised(tour.urls, tour.urls.get("de", "")),
         grade=localised(tour.grades, tour.grade) or tour.grade,
@@ -437,13 +473,15 @@ def _tour_candidate(tour: SkiTour, summit_map: Any) -> Candidate:
 def _route_candidate(route: Route) -> Candidate:
     """Return one of the skier's routes as an option."""
     duration = route.duration
+    climb = route.climb
     return Candidate(
         kind="route",
         option_id=str(route.uuid),
         name=route.name,
         points=route.points,
         record=route.slope_samples,
-        ascent_m=route.climb.ascent_m,
+        ascent_m=climb.ascent_m,
+        descent_m=climb.descent_m,
         time_s=round(duration.total_seconds()) if duration is not None else None,
         url=_site_url(f"{reverse('trips:new')}?route={route.uuid}"),
     )
@@ -653,6 +691,7 @@ def _forecast(day: ForecastPanelDay | None, nearest: Any) -> dict[str, Any] | No
         return None
     return {
         "point": nearest.label,
+        "point_elevation_m": nearest.elevation_m,
         "point_distance_km": round(nearest.distance_km, 1),
         "condition": day["condition_label"],
         "temp_max_c": day["temp_max"],
@@ -660,6 +699,7 @@ def _forecast(day: ForecastPanelDay | None, nearest: Any) -> dict[str, Any] | No
         "new_snow_cm": day["snowfall_sum"],
         "freezing_level_m": day["freezing_level_height"],
         "wind_max_kmh": day["wind_speed_max"],
+        "wind_gust_kmh": day["wind_gusts_max"],
         "precipitation_chance_pct": day["precipitation_probability_max"],
     }
 
@@ -667,13 +707,19 @@ def _forecast(day: ForecastPanelDay | None, nearest: Any) -> dict[str, Any] | No
 def _forecasts(
     candidates: list[Candidate], day: dt.date, today: dt.date
 ) -> dict[str, dict[str, Any] | None]:
-    """Return each option's forecast for the day, from the nearest curated point.
+    """Return each option's forecast for the day, from a point at tour height.
 
-    The trip pages' rule (``apps.trips.services.trip_weather``): today's
-    row of the nearest public forecast point to the option's start, read
-    for every option in a fixed number of queries.
+    Today's row of the nearest public forecast point in ``FORECAST_BAND_M``
+    within ``FORECAST_BAND_RADIUS_KM`` of the option's start, else of the
+    nearest point at any height (SNOW-1793), read for every option in a
+    fixed number of queries. The trip pages keep nearest by distance.
     """
-    nearest = nearest_forecasts({c.option_id: c.start for c in candidates}, today)
+    nearest = nearest_forecasts(
+        {c.option_id: c.start for c in candidates},
+        today,
+        band=FORECAST_BAND_M,
+        band_radius_km=FORECAST_BAND_RADIUS_KM,
+    )
     # One panel per forecast point, not per option: neighbouring options
     # share a point, and building a panel reads the point's days ahead.
     panels: dict[int, dict[Any, Any]] = {}
@@ -730,37 +776,62 @@ def _broken(
     candidate: Candidate,
     measured: exposure_service.TrackExposure | exposure_service.NoExposure,
     limits: Limits,
-) -> tuple[list[str], list[str], float]:
-    """Return the limits an option breaks, in words, and its avoided metres.
+) -> list[str]:
+    """Return each limit an option breaks, saying by how much.
+
+    ``"climbs 1,384 m, 184 m over your 1,200 m"``, ``"takes 5 h 30, 30 min
+    over your 5 h"``, ``"75 m of steep ground faces NW"``. The aspect phrase
+    names only the avoided aspects the line's steep ground actually faces
+    (SNOW-1793). An option with no steep-ground data is not marked for
+    aspects it cannot be shown to have; its ``exposure_note`` says so.
 
     Returns:
-        ``(hard, aspects, avoided_m)``: the ascent and time limits broken,
-        the avoided-aspect line if any, and the steep metres on avoided
-        aspects. An option with no steep-ground data is not marked down for
-        aspects it cannot be shown to have; its ``exposure_note`` says so.
+        The phrases, ascent then time then aspects; empty when it keeps to
+        every limit.
 
     """
-    hard = []
-    if limits.max_ascent_m and (candidate.ascent_m or 0) > limits.max_ascent_m:
-        hard.append(
-            f"ascent {round(candidate.ascent_m or 0):,} m, "
-            f"over {round(limits.max_ascent_m):,} m"
+    broken = []
+    # Compared as shown, to the metre and the minute, so no option is ever
+    # said to break a limit by "0 m" or "0 min".
+    ascent = round(candidate.ascent_m or 0)
+    if limits.max_ascent_m and ascent > round(limits.max_ascent_m):
+        broken.append(
+            f"climbs {ascent:,} m, "
+            f"{ascent - round(limits.max_ascent_m):,} m over your "
+            f"{round(limits.max_ascent_m):,} m"
         )
-    if limits.max_hours and (candidate.time_s or 0) > limits.max_hours * 3600:
-        hard.append(
-            f"time {_hours_label(candidate.time_s)}, over "
-            f"{_hours_label(round(limits.max_hours * 3600))}"
+    seconds = candidate.time_s or 0
+    most = round((limits.max_hours or 0) * 3600)
+    if limits.max_hours and round(seconds / 60) > round(most / 60):
+        broken.append(
+            f"takes {_hours_label(seconds)}, {_hours_label(seconds - most)} over "
+            f"your {_hours_label(most)}"
         )
-    aspects = []
-    avoided = 0.0
     if limits.avoid and isinstance(measured, exposure_service.TrackExposure):
-        avoided = measured.facing_m(limits.avoid)
+        faced = [i for i in limits.avoid if measured.facing_m([i])]
+        avoided = measured.facing_m(faced) if faced else 0
         if avoided:
-            aspects.append(
-                f"{round(avoided)} m of steep ground facing "
-                f"{', '.join(OCTANTS[i] for i in limits.avoid)}"
+            broken.append(
+                f"{avoided:,} m of steep ground faces "
+                f"{' or '.join(OCTANTS[i] for i in faced)}"
             )
-    return hard, aspects, avoided
+    return broken
+
+
+def _exposure_known(
+    measured: exposure_service.TrackExposure | exposure_service.NoExposure,
+) -> bool:
+    """Return whether an option's problem-terrain share can be ranked on.
+
+    Not known with no terrain record, when every metre of steep ground is in
+    an unrated region, or when no steep ground was found but some of the
+    line has no terrain data (SNOW-1793).
+    """
+    if not isinstance(measured, exposure_service.TrackExposure):
+        return False
+    if measured.steep_m:
+        return measured.unrated_m < measured.steep_m
+    return not measured.unknown_m
 
 
 def _exposure_phrase(exposure: dict[str, Any]) -> str:
@@ -806,11 +877,23 @@ def _option_line(option: dict[str, Any]) -> str:
     parts.append(
         _exposure_phrase(exposure) if exposure is not None else "no steep-ground data"
     )
-    if option["ascent_m"] is not None:
+    if option["descent_only"]:
+        parts.append(f"descent {option['descent_m']:,} m")
+    elif option["ascent_m"] is not None:
         parts.append(f"↑{option['ascent_m']:,} m")
     if option["time"]:
         parts.append(option["time"])
-    return f"{option['rank']}. {option['name']} — " + " · ".join(parts)
+    forecast = option["forecast"]
+    if forecast is not None and forecast["point"]:
+        height = forecast["point_elevation_m"]
+        at = f"{forecast['point']}, {height:,} m" if height else forecast["point"]
+        parts.append(f"forecast at {at}")
+    line = f"{option['rank']}. {option['name']} — " + " · ".join(parts)
+    broken = option["over_limits"]
+    if broken:
+        noun = "limit" if len(broken) == 1 else "limits"
+        line += f". Breaks your {noun}: " + "; ".join(broken)
+    return line
 
 
 def _serialise(
@@ -832,6 +915,10 @@ def _serialise(
         "ascent_m": round(candidate.ascent_m)
         if candidate.ascent_m is not None
         else None,
+        "descent_m": round(candidate.descent_m)
+        if candidate.descent_m is not None
+        else None,
+        "descent_only": candidate.descent_only,
         "time": _hours_label(candidate.time_s),
         "danger": _dangers(candidate, reading),
         "forecast": forecast,
@@ -846,17 +933,21 @@ def _serialise(
     return entry, measured
 
 
-def _changes(baseline: list[str], ordered: list[dict[str, Any]], limits: Limits) -> str:
-    """Return what this call's limits did to the unconstrained order."""
+_ORDER_RULE = "least problem terrain, then nearest"
+
+
+def _changes(ordered: list[dict[str, Any]], limits: Limits) -> str:
+    """Return how the list is ordered and how many options break a limit."""
     if not limits.any:
-        return "No limits set: nearest first."
-    moved = [o for o in ordered if o["over_limits"]]
-    if not moved:
-        return f"Every option meets your limits ({limits}); the order is unchanged."
-    names = "; ".join(f"{o['name']} ({', '.join(o['over_limits'])})" for o in moved)
-    order_changed = [o["option_id"] for o in ordered] != baseline
-    verb = "Moved down" if order_changed else "Over your limits, already last"
-    return f"{verb}: {names}. Nothing was dropped."
+        return f"Ordered by {_ORDER_RULE}."
+    broken = sum(1 for o in ordered if o["over_limits"])
+    if not broken:
+        return f"All keep to your limits ({limits}). Ordered by {_ORDER_RULE}."
+    noun = "option breaks" if broken == 1 else "options break"
+    return (
+        f"Ordered by your limits ({limits}) first, then {_ORDER_RULE}. "
+        f"{broken} {noun} a limit; none was dropped."
+    )
 
 
 def _compare_days(
@@ -935,22 +1026,32 @@ def find_trip_options(
     forecasts = _forecasts(candidates, day, today)
 
     entries = []
-    keys: dict[str, tuple[int, float, int]] = {}
-    for index, candidate in enumerate(candidates):
+    keys: dict[str, tuple[bool, bool, float, float]] = {}
+    for candidate in candidates:
         entry, measured = _serialise(candidate, reading, forecasts[candidate.option_id])
-        hard, aspects, avoided = _broken(candidate, measured, limits)
-        entry["over_limits"] = hard + aspects
-        # The sort key: hard limits broken, then avoided steep metres, then
-        # nearest first. No option is ever removed.
-        keys[candidate.option_id] = (len(hard), avoided, index)
+        entry["over_limits"] = _broken(candidate, measured, limits)
+        known = _exposure_known(measured)
+        share = (
+            measured.described_share
+            if known and isinstance(measured, exposure_service.TrackExposure)
+            else 0.0
+        )
+        # SNOW-1793's order: keeps to every limit first, then known exposure
+        # before unknown, then least problem terrain, then nearest. No
+        # option is ever removed.
+        keys[candidate.option_id] = (
+            bool(entry["over_limits"]),
+            not known,
+            share,
+            candidate.distance_km,
+        )
         entries.append(entry)
-    baseline = [e["option_id"] for e in entries]
     ordered = sorted(entries, key=lambda e: keys[e["option_id"]])
     for rank, entry in enumerate(ordered, start=1):
         entry["rank"] = rank
         entry["line"] = _option_line(entry)
 
-    changes = _changes(baseline, ordered, limits)
+    changes = _changes(ordered, limits)
     if previous_day is not None and previous_day != day:
         then = read_day(regions, previous_day)
         previous = {c.option_id: _serialise(c, then, None)[0] for c in candidates}
@@ -1394,13 +1495,16 @@ TRIP_TOOLS: dict[str, ToolSpec] = {
             "the user's own saved routes, each with the day's avalanche "
             "danger for every region it crosses, its exposure (how much of "
             "its steep ground, 30° and over, lies in the bulletin's problem "
-            "aspects and heights), the forecast, the ascent and the time. "
+            "aspects and heights), the forecast from a point at tour height "
+            "(named, with its height), the ascent (or the descent, for a "
+            "downhill-only route) and the time. Ordered by limits, then "
+            "least problem terrain, then distance. "
             "To narrow, call again with limits: max_ascent_m, max_hours, "
             "avoid_aspects (e.g. 'less north-facing' is ['NW', 'N', 'NE']), "
             "or another date with previous_date set to the one shown before. "
-            "Limits move options down the list, never out of it: show every "
-            "option with its exposure, then the 'changes' line and the "
-            "'next_question'. Nothing is saved."
+            "An option that breaks a limit says which and by how much, and "
+            "stays in the list: show every option's line as given, then the "
+            "'changes' line and the 'next_question'. Nothing is saved."
         ),
         input_schema={
             "type": "object",

@@ -10,9 +10,17 @@ it is, how high and how far away. "As long as we are open about where the
 nearest point is, the distance doesn't matter. If it turns out it does
 matter, we add more points."
 
-The point is chosen by distance alone; its height is stated, not used to
-choose. A resort's peak and its village can sit a thousand metres apart, so
-the caption names the height and the reader judges.
+By default the point is chosen by distance alone; its height is stated, not
+used to choose. A resort's peak and its village can sit a thousand metres
+apart, so the caption names the height and the reader judges.
+
+**A tour may ask for a point at tour height** (SNOW-1793,
+``docs/decisions/tour-forecasts-prefer-a-point-at-tour-height.md``).
+``nearest_forecasts`` takes an optional ``band`` and ``band_radius_km``: the
+nearest point whose height is in the band, within the radius, wins; with none,
+the nearest point at any height, as before. Only the MCP's tour shortlist
+passes a band. Trip pages, the map, alerts and resorts keep nearest by
+distance.
 
 **One small scan, then one row.** The candidates are every public location
 with a row for the day — the estate is a few hundred points — read as bare
@@ -135,6 +143,7 @@ class ForecastCandidate(NamedTuple):
             sheet's URL is addressed by.
         lat: The point's latitude.
         lon: The point's longitude.
+        elevation_m: The point's height, or None when unknown.
 
     """
 
@@ -142,6 +151,7 @@ class ForecastCandidate(NamedTuple):
     short_id: str
     lat: float
     lon: float
+    elevation_m: float | None = None
 
 
 def forecast_candidates(observed_on: datetime.date) -> list[ForecastCandidate]:
@@ -163,12 +173,18 @@ def forecast_candidates(observed_on: datetime.date) -> list[ForecastCandidate]:
         # listed place is public but has none; it borrows too.
         .filter(location__in=Location.objects.fetched())
         .values_list(
-            "pk", "location__short_id", "location__latitude", "location__longitude"
+            "pk",
+            "location__short_id",
+            "location__latitude",
+            "location__longitude",
+            "location__elevation_m",
         )
     )
     return [
-        ForecastCandidate(pk=pk, short_id=short_id, lat=lat, lon=lon)
-        for pk, short_id, lat, lon in rows
+        ForecastCandidate(
+            pk=pk, short_id=short_id, lat=lat, lon=lon, elevation_m=elevation
+        )
+        for pk, short_id, lat, lon, elevation in rows
     ]
 
 
@@ -195,6 +211,43 @@ def nearest_candidate(
         if best is None or distance < best[1]:
             best = (candidate, distance)
     return best
+
+
+def _in_band(candidate: ForecastCandidate, band: tuple[float, float]) -> bool:
+    """Return whether a candidate's height is inside ``band``, ends included."""
+    height = candidate.elevation_m
+    return height is not None and band[0] <= height <= band[1]
+
+
+def preferred_candidate(
+    latitude: float,
+    longitude: float,
+    candidates: Sequence[ForecastCandidate],
+    band: tuple[float, float],
+    band_radius_km: float,
+) -> tuple[ForecastCandidate, float] | None:
+    """Return the nearest candidate in a height band near a place, else the nearest.
+
+    No query. A candidate in ``band`` (ends included, unknown height never)
+    within ``band_radius_km`` of the place wins, nearest first; with none,
+    ``nearest_candidate``'s answer.
+
+    Args:
+        latitude: The place's latitude.
+        longitude: Its longitude.
+        candidates: The day's candidates.
+        band: ``(lowest_m, highest_m)``.
+        band_radius_km: How far a point in the band may be.
+
+    Returns:
+        ``(candidate, distance_km)``, or None when there are no candidates.
+
+    """
+    in_band = [c for c in candidates if _in_band(c, band)]
+    best = nearest_candidate(latitude, longitude, in_band)
+    if best is not None and best[1] <= band_radius_km:
+        return best
+    return nearest_candidate(latitude, longitude, candidates)
 
 
 def nearest_forecast(
@@ -244,7 +297,11 @@ def _prefetched_label(location: Location) -> str:
 
 
 def nearest_forecasts(
-    points: Mapping[K, tuple[float, float]], observed_on: datetime.date
+    points: Mapping[K, tuple[float, float]],
+    observed_on: datetime.date,
+    *,
+    band: tuple[float, float] | None = None,
+    band_radius_km: float = 0.0,
 ) -> dict[K, NearestForecast]:
     """Return the nearest curated forecast for each of many places.
 
@@ -255,6 +312,10 @@ def nearest_forecasts(
     Args:
         points: Each place's ``(latitude, longitude)``, by any key.
         observed_on: The day whose rows are read.
+        band: Optional ``(lowest_m, highest_m)``: prefer the nearest point
+            in this height band within ``band_radius_km`` (SNOW-1793,
+            ``preferred_candidate``). Off by default.
+        band_radius_km: How far a point in the band may be.
 
     Returns:
         A ``NearestForecast`` per key; a key is absent when no public point
@@ -266,7 +327,11 @@ def nearest_forecasts(
     candidates = forecast_candidates(observed_on)
     chosen: dict[K, tuple[int, float]] = {}
     for key, (lat, lon) in points.items():
-        best = nearest_candidate(lat, lon, candidates)
+        best = (
+            preferred_candidate(lat, lon, candidates, band, band_radius_km)
+            if band is not None
+            else nearest_candidate(lat, lon, candidates)
+        )
         if best is not None:
             chosen[key] = (best[0].pk, best[1])
     rows = (
