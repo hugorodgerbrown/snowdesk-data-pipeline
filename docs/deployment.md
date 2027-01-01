@@ -673,7 +673,7 @@ Deploy-Step: link_snow_station_locations --commit
 
 Run each dry first and read it: the pins run should place 31 pins and move
 8, re-keying 12 resorts to the region their pin falls in; the locations run
-should add 141 locations and 166 links, and delete nothing, since
+should add 141 locations and 168 links, and delete nothing, since
 `--mode add` never deletes. More than 141 means production lacks one of the
 six rows kept from before (Mont Fort, the Schilthorn, four villages) under
 its sheet uuid: stop and check before committing.
