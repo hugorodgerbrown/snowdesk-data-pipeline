@@ -187,6 +187,22 @@ describe('the encodings', () => {
     expect(all('#chart-svg > text').map((t) => t.textContent)).toContain('Today');
   });
 
+  it('sets a measured value on its bar, under a higher dash, with a halo', async () => {
+    await open();
+    // 27 Dec: 4 cm fell against 6.9 forecast 3 days before.
+    const bar = all('#measured-bars rect')[2];
+    const dash = all('line.then')[2];
+    const value = all('#point-layer text.v').find((t) => t.getAttribute('data-col') === '2');
+    expect(value.textContent).toBe('4');
+    expect(Number(dash.getAttribute('y1'))).toBeLessThan(Number(bar.getAttribute('y')));
+    expect(Number(value.getAttribute('y'))).toBeCloseTo(Number(bar.getAttribute('y')) - 4);
+    // Painted after the dash, so on top of it.
+    const layer = [...$('point-layer').children];
+    expect(layer.indexOf(value)).toBeGreaterThan(layer.indexOf(dash));
+    const css = app.document.querySelector('style').textContent;
+    expect(css).toMatch(/\.chart text\.v \{[^}]*paint-order: stroke;[^}]*stroke: var\(--bg\)/);
+  });
+
   it('names all three in the legend, the station in the measured one', async () => {
     await open();
     const legend = all('#legend li').filter((li) => !li.hidden).map((li) => li.textContent.trim());
@@ -270,6 +286,12 @@ describe('the point switches', () => {
     // The Base names the place, not its pin's name twice.
     all('#switches button')[0].click();
     expect($('where').textContent).toBe('Verbier · Base, 1,500 m');
+  });
+
+  it('name no role for a point that is not a resort\'s', async () => {
+    const lone = { ...MID, role: 'point', label: 'Point', name: 'Champex', elevation_m: 2540 };
+    await open(card({ place: { name: 'Champex', country: 'CH', short_id: 'abc', url: PLACE_URL }, points: [lone], default_point: 0 }));
+    expect($('where').textContent).toBe('Champex · 2,540 m');
   });
 
   it('are absent with one point', async () => {

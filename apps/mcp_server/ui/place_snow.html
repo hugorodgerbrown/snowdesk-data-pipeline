@@ -110,6 +110,13 @@
                 fill: var(--axis);
                 font: 10px var(--font);
             }
+            /* A halo, so a dash just above a bar cannot strike through its value. */
+            .chart text.v {
+                paint-order: stroke;
+                stroke: var(--bg);
+                stroke-width: 3px;
+                stroke-linejoin: round;
+            }
             .key {
                 display: flex;
                 flex-wrap: wrap;
@@ -585,8 +592,8 @@
                   const y = yFor(d.snowfall_cm);
                   svgEl("line", { class: "then", "data-col": index, "data-cm": d.snowfall_cm, x1: x, x2: x + width, y1: y, y2: y }, layer);
                 }
-                const top = Math.max(m || 0, station ? d.snowfall_cm || 0 : 0);
-                label(layer, index, m, top);
+                // On the bar's own top, after the dash, so it paints over it.
+                label(layer, index, m, m);
               });
               point.forecast.forEach((d, n) => {
                 const index = PAST_DAYS + n;
@@ -598,10 +605,12 @@
 
             function pointName(point) {
               const place = state.card.place || {};
-              const name = point.name && point.name !== place.name ? point.name : point.label;
-              const height = point.elevation_m !== null && point.elevation_m !== undefined ? `, ${thousands(point.elevation_m)} m` : "";
+              const height = point.elevation_m !== null && point.elevation_m !== undefined ? `${thousands(point.elevation_m)} m` : "";
               const lender = point.borrowed_from ? ` · forecast from ${point.borrowed_from.label}` : "";
-              return `${place.name} · ${name}${height}${lender}`;
+              // A point that is not a resort's has no role to name: "Col · 2,540 m".
+              const name = point.name && point.name !== place.name ? point.name : point.role === "point" ? "" : point.label;
+              const where = [name, height].filter(Boolean).join(", ");
+              return where ? `${place.name} · ${where}${lender}` : `${place.name}${lender}`;
             }
 
             function measuredFact(point) {
