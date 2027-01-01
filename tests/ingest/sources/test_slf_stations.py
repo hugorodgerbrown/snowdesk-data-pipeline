@@ -287,6 +287,30 @@ def test_a_period_slf_does_not_answer_is_refused() -> None:
     get.assert_not_called()
 
 
+def _http_error(status: int) -> MagicMock:
+    """Return a mocked response whose raise_for_status raises ``status``."""
+    response = MagicMock()
+    error = requests.HTTPError(f"{status} Client Error")
+    error.response = MagicMock(status_code=status)
+    response.raise_for_status.side_effect = error
+    return response
+
+
+def test_fetch_study_plot_history_treats_404_as_no_history() -> None:
+    """A listed plot SLF holds no readings for gives nothing, not a failure."""
+    with patch(GET, return_value=_http_error(404)):
+        assert fetch_study_plot_history("5TH0", 7, "https://slf.test/api") == []
+
+
+def test_fetch_study_plot_history_raises_on_other_errors() -> None:
+    """Anything but 404 still fails the run."""
+    with (
+        patch(GET, return_value=_http_error(500)),
+        pytest.raises(requests.HTTPError),
+    ):
+        fetch_study_plot_history("4AO0", 7, "https://slf.test/api")
+
+
 def test_fetch_study_plot_history_parses_a_week_of_mornings() -> None:
     """Seven mornings, each stored as the day before it."""
     rows = [
