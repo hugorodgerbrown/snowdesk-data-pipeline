@@ -12,6 +12,7 @@ walk (SNOW-1323).
 from __future__ import annotations
 
 import datetime as dt
+import json
 from typing import Any
 from unittest.mock import patch
 
@@ -19,6 +20,7 @@ import pytest
 from django.core.cache import cache
 from django.test import override_settings
 
+from apps.core.json_body import body_key
 from apps.ingest.public import serialise_source_document
 from apps.routes.models import Route, SkiTour
 from apps.routes.services.routes import RouteLimitReached
@@ -58,6 +60,15 @@ from track.render import TRACK_RENDER_VERSION
 from track.sac import ends, far_end, is_hut, summit_key, target_end
 
 pytestmark = pytest.mark.django_db
+
+
+def _overview_tours() -> list[dict[str, Any]]:
+    """Return the tours' Features in the encoded overview."""
+    body = tour_overview()
+    assert body is not None
+    features = json.loads(body.plain())["features"]
+    return [f for f in features if f["properties"]["kind"] == "tour"]
+
 
 TOP = [10.1, 46.85]
 VALLEY = [10.08, 46.83]
@@ -262,10 +273,10 @@ class TestTheOverview:
         """A tour with no line is left out; a new tour reads afresh."""
         _tour()
         _tour(geometry={"type": "MultiLineString", "coordinates": []})
-        (first,) = tour_overview()
+        (first,) = _overview_tours()
         assert first["properties"]["summit"] == "signalhorn-gr-3207"
         _tour(target_name="Piz Buin", target_altitude_m=3312)
-        assert len(tour_overview()) == 2
+        assert len(_overview_tours()) == 2
 
 
 class TestTheTourAsARoute:
@@ -717,9 +728,9 @@ class TestTheCachesFollowBothWriters:
     def test_the_overview_follows_a_sync_that_moves_a_line(self) -> None:
         """Same count, new line: the overview draws the new one."""
         _source, item = self._synced()
-        (first,) = tour_overview()
+        (first,) = _overview_tours()
         self._rewritten(item, geometry=_line([9.0, 46.0], [9.05, 46.05]))
-        (second,) = tour_overview()
+        (second,) = _overview_tours()
         assert second["geometry"] != first["geometry"]
         assert second["geometry"]["coordinates"][0][0] == [9.0, 46.0]
 
@@ -754,8 +765,8 @@ class TestTheCachesFollowBothWriters:
         tour_overview()
         after = _tours_stamp(_OVERVIEW_CACHE_KEY)
         assert before != after
-        assert cache.get(before) is None
-        assert cache.get(after) is not None
+        assert cache.get(body_key(before)) is None
+        assert cache.get(body_key(after)) is not None
 
 
 def _crossed_box(

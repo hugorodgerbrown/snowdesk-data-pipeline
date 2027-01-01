@@ -48,7 +48,7 @@ import math
 import re
 import uuid
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import Any, cast
 
@@ -80,7 +80,7 @@ from apps.bulletins.models import (
 from apps.bulletins.services.coverage import covered_region_ids
 from apps.bulletins.services.settled import earliest_mutable_date
 from apps.core.freshness import apply_freshness_headers
-from apps.core.json_body import body_response
+from apps.core.json_body import JsonBody, body_response
 from apps.locations.models import Location, ResortLocation
 from apps.map.area_items import area_items as build_area_items
 from apps.map.models import (
@@ -127,12 +127,12 @@ from apps.routes.models import RestZone, SkiSegment, SkiTour
 from apps.routes.services.rest_zones import zone_feature
 from apps.routes.services.ski_network import network_overview
 from apps.routes.services.ski_tours import (
-    Summit,
     drawn_tours,
     layer_render,
     leg_parts,
     localised,
     sac_time,
+    summit_features,
     summits,
     tour_key,
     tour_overview,
@@ -329,12 +329,36 @@ def _geojson_response(
     if empty:
         patch_cache_control(response, public=True, max_age=_DYNAMIC_CACHE_MAX_AGE)
     else:
-        patch_cache_control(
-            response,
-            public=True,
-            max_age=_DYNAMIC_CACHE_MAX_AGE,
-            stale_while_revalidate=_GEOJSON_STALE_WHILE_REVALIDATE,
-        )
+        _patch_geojson_policy(response)
+    return response
+
+
+def _patch_geojson_policy(response: HttpResponse) -> None:
+    """Set the revalidatable policy of an answer that holds geometry."""
+    patch_cache_control(
+        response,
+        public=True,
+        max_age=_DYNAMIC_CACHE_MAX_AGE,
+        stale_while_revalidate=_GEOJSON_STALE_WHILE_REVALIDATE,
+    )
+
+
+def _overview_response(request: HttpRequest, body: JsonBody | None) -> HttpResponse:
+    """Answer with a whole-country overview, under ``_geojson_response``'s policy.
+
+    Args:
+        request: The incoming request.
+        body: The encoded overview, or None when it draws nothing.
+
+    Returns:
+        The response, a 304 when the client holds this copy.
+
+    """
+    if body is None:
+        nothing = {"type": "FeatureCollection", "truncated": False, "features": []}
+        return _geojson_response(request, nothing, empty=True)
+    response = body_response(request, body)
+    _patch_geojson_policy(response)
     return response
 
 
@@ -1693,12 +1717,7 @@ def ski_network_geojson(request: HttpRequest) -> HttpResponse:
 
     """
     if request.GET.get("overview") == "1":
-        overview = network_overview()
-        return _geojson_response(
-            request,
-            {"type": "FeatureCollection", "truncated": False, "features": overview},
-            empty=not overview,
-        )
+        return _overview_response(request, network_overview())
     bbox = _parse_bbox_param(request.GET.get("bbox", ""))
     if bbox is None:
         return JsonResponse({"error": "invalid_bbox"}, status=400)
@@ -1734,27 +1753,6 @@ def ski_network_geojson(request: HttpRequest) -> HttpResponse:
 # The most tours one answer carries. A half-degree around the Silvretta holds
 # about four hundred; past the cap the answer says ``truncated``.
 SKI_TOURS_MAX_FEATURES = 1500
-
-
-def _summit_features(chosen: Iterable[Summit]) -> list[dict[str, Any]]:
-    """Return these summits as GeoJSON point Features.
-
-    Args:
-        chosen: The summits to draw.
-
-    Returns:
-        One Feature per summit, its id ``summit:<key>``.
-
-    """
-    return [
-        {
-            "type": "Feature",
-            "id": f"summit:{summit.key}",
-            "geometry": {"type": "Point", "coordinates": [summit.lon, summit.lat]},
-            "properties": summit.as_properties(),
-        }
-        for summit in chosen
-    ]
 
 
 @vary_on_headers("Accept-Encoding", "Accept-Language")
@@ -1805,12 +1803,7 @@ def ski_tours_geojson(request: HttpRequest) -> HttpResponse:
 
     """
     if request.GET.get("overview") == "1":
-        overview = [*tour_overview(), *_summit_features(summits().values())]
-        return _geojson_response(
-            request,
-            {"type": "FeatureCollection", "truncated": False, "features": overview},
-            empty=not overview,
-        )
+        return _overview_response(request, tour_overview())
     bbox = _parse_bbox_param(request.GET.get("bbox", ""))
     if bbox is None:
         return JsonResponse({"error": "invalid_bbox"}, status=400)
@@ -1848,7 +1841,7 @@ def ski_tours_geojson(request: HttpRequest) -> HttpResponse:
         for climbing, line in leg_parts(layer_render(row), row.geometry)
     ]
     features.extend(
-        _summit_features(
+        summit_features(
             summit
             for summit in summits().values()
             if west <= summit.lon <= east and south <= summit.lat <= north

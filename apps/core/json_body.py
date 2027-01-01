@@ -23,6 +23,7 @@ import hashlib
 import json
 import logging
 import re
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -42,6 +43,11 @@ GZIP_LEVEL = 6
 
 # A client that accepts gzip, as django.middleware.gzip reads the header.
 _ACCEPTS_GZIP = re.compile(r"\bgzip\b")
+
+
+# One body is built at a time in a process: the payloads take tens of megabytes
+# as Python objects, and the web service has four threads in 512 (SNOW-1790).
+_BUILD_LOCK = threading.RLock()
 
 
 @dataclass(frozen=True)
@@ -110,11 +116,22 @@ def cached_body(
     hit = cache.get(body_key(key))
     if isinstance(hit, JsonBody):
         return hit
-    data = payload()
-    if data is None:
-        return None
-    body = encode(key, data)
-    cache.set(body_key(key), body, timeout)
+    waited = not _BUILD_LOCK.acquire(blocking=False)
+    if waited:
+        _BUILD_LOCK.acquire()
+    try:
+        if waited:
+            # The request it waited for may have built this very body.
+            hit = cache.get(body_key(key))
+            if isinstance(hit, JsonBody):
+                return hit
+        data = payload()
+        if data is None:
+            return None
+        body = encode(key, data)
+        cache.set(body_key(key), body, timeout)
+    finally:
+        _BUILD_LOCK.release()
     logger.debug("Encoded body %s: %d bytes gzipped", key, len(body.gzipped))
     return body
 

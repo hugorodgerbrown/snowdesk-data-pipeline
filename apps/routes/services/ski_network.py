@@ -45,11 +45,11 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 
-from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Count, Max
 from django.utils.dateparse import parse_datetime
 
+from apps.core.json_body import JsonBody, cached_body
 from apps.ingest.public import (
     REST_ZONES,
     SKI_NETWORK,
@@ -61,7 +61,7 @@ from apps.ingest.public import (
     serialise_source_ski_tour,
 )
 from apps.routes.models import RestZone, SkiSegment, SkiTour
-from apps.routes.services.ski_tours import overview_geometry
+from apps.routes.services.ski_tours import overview_collection, overview_geometry
 from apps.routes.services.track_render import cleared_terrain
 
 logger = logging.getLogger(__name__)
@@ -441,27 +441,33 @@ def _network_stamp() -> str:
     )
 
 
-def network_overview() -> list[dict[str, Any]]:
-    """Return every skiable segment as a thinned line Feature, cached.
+def _network_features() -> list[dict[str, Any]]:
+    """Return every skiable segment as a thinned line Feature, in id order."""
+    features: list[dict[str, Any]] = []
+    rows = SkiSegment.objects.skiable().order_by("segment_id").only("geometry")
+    for row in rows.iterator(chunk_size=APPLY_CHUNK):
+        geometry = overview_geometry(row.geometry)
+        if geometry is not None:
+            features.append({"type": "Feature", "geometry": geometry, "properties": {}})
+    return features
+
+
+def network_overview() -> JsonBody | None:
+    """Return every skiable segment as one encoded FeatureCollection, cached.
 
     SNOW-1322. What draw mode shows from z9, where the SAC tours start,
     until z12, where the per-view load and snapping take over. Only drawn,
     never snapped to, so a Feature carries no id and no properties.
 
+    Kept as the bytes a request sends (SNOW-1790): decoding, encoding and
+    compressing it again took about a second of each one.
+
     Returns:
-        The Features, in segment id order.
+        The body, or None when there is no segment to draw.
 
     """
-    key = _network_stamp()
-    cached: list[dict[str, Any]] | None = cache.get(key)
-    if cached is None:
-        cached = []
-        rows = SkiSegment.objects.skiable().order_by("segment_id").only("geometry")
-        for row in rows.iterator(chunk_size=APPLY_CHUNK):
-            geometry = overview_geometry(row.geometry)
-            if geometry is not None:
-                cached.append(
-                    {"type": "Feature", "geometry": geometry, "properties": {}}
-                )
-        cache.set(key, cached, _OVERVIEW_CACHE_SECONDS)
-    return cached
+    return cached_body(
+        _network_stamp(),
+        lambda: overview_collection(_network_features()),
+        _OVERVIEW_CACHE_SECONDS,
+    )

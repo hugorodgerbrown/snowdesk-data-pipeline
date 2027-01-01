@@ -11,6 +11,7 @@ failed; a dry run deciding without writing; ``synced_since``; and
 from __future__ import annotations
 
 import datetime as dt
+import json
 import uuid
 from typing import Any
 
@@ -301,6 +302,22 @@ def _clear_cache() -> Any:
     cache.clear()
 
 
+def _overview_features() -> list[dict[str, Any]]:
+    """Return the Features in the encoded overview."""
+    body = network_overview()
+    assert body is not None
+    features: list[dict[str, Any]] = json.loads(body.plain())["features"]
+    return features
+
+
+@pytest.mark.usefixtures("_clear_cache")
+def test_an_empty_network_has_no_overview() -> None:
+    """Nothing is kept, so the first import shows at once."""
+    assert network_overview() is None
+    SkiSegmentFactory.create()
+    assert len(_overview_features()) == 1
+
+
 # A line with a near-straight middle point the overview thins away.
 DENSE = {
     "type": "MultiLineString",
@@ -313,7 +330,7 @@ def test_the_overview_thins_the_skiable_lines() -> None:
     """Snowshoe-only lines are left out and each line is thinned and rounded."""
     SkiSegmentFactory.create(geometry=DENSE)
     SkiSegmentFactory.create(discipline="ski_snowshoe_tour")
-    (feature,) = network_overview()
+    (feature,) = _overview_features()
     assert feature == {
         "type": "Feature",
         "geometry": {
@@ -329,7 +346,7 @@ def test_the_overview_is_rebuilt_after_a_sync_rewrites_a_line() -> None:
     """The sync's update() leaves updated_at alone; the stamp still moves."""
     item = _segment()
     apply_ski_items("ski-network", [item], commit=True)
-    assert network_overview()[0]["geometry"] == LINE
+    assert _overview_features()[0]["geometry"] == LINE
     moved_line = {
         "type": "MultiLineString",
         "coordinates": [[[10.0, 46.8], [10.3, 46.95]]],
@@ -340,7 +357,7 @@ def test_the_overview_is_rebuilt_after_a_sync_rewrites_a_line() -> None:
         document={**item["document"], "geometry": moved_line},
     )
     assert apply_ski_items("ski-network", [moved], commit=True)[UPDATED] == 1
-    assert network_overview()[0]["geometry"] == moved_line
+    assert _overview_features()[0]["geometry"] == moved_line
 
 
 # ---------------------------------------------------------------------------

@@ -9,6 +9,7 @@ endpoint has; the cap; and the Vary header that keeps it shareable.
 from __future__ import annotations
 
 from typing import Any
+from unittest import mock
 from unittest.mock import patch
 
 import pytest
@@ -16,6 +17,7 @@ from django.core.cache import cache
 from django.test import Client
 from django.urls import reverse
 
+from apps.core import json_body
 from apps.map import api
 from apps.routes.models import SkiTour
 from tests.factories import SkiTourFactory, UserFactory
@@ -190,3 +192,28 @@ def test_a_tour_with_terrain_is_served_as_its_legs(client: Client) -> None:
         [[10.0, 46.0], [10.01, 46.01]],
         [[10.01, 46.01], [10.02, 46.0]],
     ]
+
+
+def test_a_second_overview_request_encodes_nothing(
+    client: Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The bytes are kept: encoding them took a second each time (SNOW-1790)."""
+    cache.clear()
+    SkiTourFactory.create()
+    url = reverse("api:ski_tours_geojson")
+    first = client.get(url, {"overview": "1"}, headers={"Accept-Encoding": "gzip"})
+    monkeypatch.setattr(json_body, "encode", mock.Mock(side_effect=AssertionError))
+    monkeypatch.setattr(api, "JsonResponse", mock.Mock(side_effect=AssertionError))
+    again = client.get(url, {"overview": "1"}, headers={"Accept-Encoding": "gzip"})
+    assert again.content == first.content
+    assert again["Content-Encoding"] == "gzip"
+    assert "stale-while-revalidate" in again["Cache-Control"]
+    cache.clear()
+
+
+def test_an_empty_overview_gets_no_stale_window(client: Client) -> None:
+    """Nothing imported yet is not an answer to keep for a day."""
+    cache.clear()
+    response = client.get(reverse("api:ski_tours_geojson"), {"overview": "1"})
+    assert response.json()["features"] == []
+    assert "stale-while-revalidate" not in response["Cache-Control"]
