@@ -689,3 +689,25 @@ def test_call_tool_runs_a_required_scope_the_token_holds() -> None:
 def test_missing_scope_message_falls_back_to_the_scope_name() -> None:
     """An unconfigured scope is named as itself."""
     assert "'nonesuch' permission" in protocol.missing_scope_message("nonesuch")
+
+
+_NEEDS_FLAG = ToolSpec(
+    name="week",
+    description="Follows a flag-gated page.",
+    input_schema={"type": "object"},
+    handler=lambda arguments: {"ran": True},
+    required_flag="weather_page",
+)
+
+
+def test_call_tool_refuses_a_required_flag_that_is_off() -> None:
+    """SNOW-1794: without the flag the tool refuses; the handler never runs."""
+    result = _dispatch_to(_server_with(_NEEDS_FLAG), "week")
+    assert result["isError"] is True
+    assert result["content"][0]["text"] == "week is not available on this account."
+
+
+def test_call_tool_runs_a_required_flag_that_is_on() -> None:
+    """With the flag bound on, the tool runs."""
+    server = _server_with(_NEEDS_FLAG, flags=frozenset({"weather_page"}))
+    assert _dispatch_to(server, "week")["structuredContent"] == {"ran": True}
