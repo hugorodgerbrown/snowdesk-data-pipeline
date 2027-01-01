@@ -128,6 +128,9 @@
                 font-size: 11px;
                 list-style: none;
             }
+            .dot-key[hidden] {
+                display: none;
+            }
             .dot-key li {
                 display: flex;
                 align-items: center;
@@ -138,6 +141,10 @@
                 width: 8px;
                 height: 8px;
                 border-radius: 50%;
+            }
+            .dot-key li.caption {
+                flex-basis: 100%;
+                font-weight: 600;
             }
             .dot-key i.dry {
                 width: 5px;
@@ -240,19 +247,19 @@
             .grid td.shown i {
                 box-shadow: 0 0 0 1.5px var(--text);
             }
-            .level-none {
+            .grid td i.level-none, .key i.level-none {
                 background: var(--card-hover);
             }
-            .level-light {
+            .grid td i.level-light, .key i.level-light {
                 background: var(--snow-1);
             }
-            .level-moderate {
+            .grid td i.level-moderate, .key i.level-moderate {
                 background: var(--snow-2);
             }
-            .level-heavy {
+            .grid td i.level-heavy, .key i.level-heavy {
                 background: var(--snow-4);
             }
-            .level-no_data {
+            .grid td i.level-no_data, .key i.level-no_data {
                 border: 1px dashed var(--border);
             }
             .key {
@@ -619,6 +626,11 @@
                 li.append(swatch, words);
                 key.appendChild(li);
               };
+              // The page's key heading, in short: what the dots hold, and where.
+              const caption = document.createElement("li");
+              caption.className = "caption";
+              caption.textContent = "New snow, cm · 2,000–2,500 m";
+              key.appendChild(caption);
               item("Dry", "dry", TOKENS["snow-dry"]);
               for (const entry of state.dots.key || []) item(entry.label, "", colourFor(entry.key));
               item("Rain", "ring", null);
