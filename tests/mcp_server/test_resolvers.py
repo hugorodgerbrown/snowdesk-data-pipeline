@@ -698,7 +698,7 @@ class TestResolvePlace:
         assert "CH-4115" in str(caught.value)
 
     def test_a_weak_resort_beside_an_exact_region_is_not_taken(self) -> None:
-        """ "Valais" is a region: the resort Vals, a weaker hit, never answers."""
+        """A region query ("Valais") never answers for the weaker resort Vals."""
         major = MajorRegionFactory.create(
             prefix="CH-4", country="CH", name_en="Valais", name_native="Wallis"
         )
@@ -720,7 +720,7 @@ class TestResolvePlace:
     def test_an_exact_name_wins_over_another_resorts_alternative_name(
         self,
     ) -> None:
-        """ "Samnaun" is Samnaun, not the resort that lists it as name_alt."""
+        """A resort's own name ("Samnaun") wins over another's name_alt."""
         region = MicroRegionFactory.create()
         ResortFactory.create(name="Ischgl", name_alt="Samnaun", region=region)
         samnaun = ResortFactory.create(name="Samnaun", region=region)
