@@ -11,6 +11,8 @@ SNOW-1698: past days' dots, only their own points.
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import pytest
 
@@ -262,6 +264,23 @@ class TestRegions:
         MicroRegionFactory.create(region_id="CH-1112", boundary=RIGHT)
         monkeypatch.setattr(map_layers, "_LOCAL", {})
         assert len(map_layers.borders()["features"]) == 2
+
+    def test_a_request_that_waited_builds_nothing(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """One thread builds a layer while the others wait for it (SNOW-1790)."""
+        MicroRegionFactory.create(region_id="CH-1111", boundary=SQUARE)
+        monkeypatch.setattr(map_layers, "_LOCAL", {})
+        built = {"type": "FeatureCollection", "features": []}
+
+        @contextmanager
+        def held_by_another() -> Iterator[None]:
+            """Free the lock only once the other request's layer is there."""
+            map_layers._LOCAL["borders"] = (map_layers._regions_key(), built)
+            yield
+
+        monkeypatch.setattr(map_layers, "_LOCAL_LOCK", held_by_another())
+        assert map_layers.borders() is built
 
 
 # A strip south of SQUARE, sharing its southern edge.

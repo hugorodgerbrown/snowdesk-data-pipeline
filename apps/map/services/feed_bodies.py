@@ -35,6 +35,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import logging
+import threading
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import Any
@@ -60,6 +61,10 @@ CHECK_AFTER = datetime.timedelta(minutes=15)
 # No day settles while bulletins were written this recently: a fetch may be
 # part-way through the days it is catching up on.
 INGEST_QUIET = datetime.timedelta(minutes=15)
+
+# One answer is built at a time in a process: the largest take tens of
+# megabytes each, and the web service has four threads in 512 (SNOW-1790).
+_BUILD_LOCK = threading.Lock()
 
 # The states a variant ends a warm in, in the order they are reported.
 UNCHANGED = "unchanged"
@@ -325,12 +330,41 @@ def stored_body(
     try:
         if row and not _needs_build(feed, row, stale=stale, compare=compare):
             return row
-        built, empty = _build(feed, day, country)
+        waited = not _BUILD_LOCK.acquire(blocking=False)
+        if waited:
+            _BUILD_LOCK.acquire()
+        try:
+            if waited:
+                # The request it waited for may have built this very answer.
+                row = FeedBody.objects.for_variant(feed.name, day, country).first()
+                if row and not _needs_build(feed, row, stale=False, compare=compare):
+                    return row
+            return _build_and_store(feed, day, country, row)
+        finally:
+            _BUILD_LOCK.release()
     except Exception:
         if row is None:
             raise
         logger.exception("Stored map feed %s served as it was", row)
         return row
+
+
+def _build_and_store(
+    feed: MapFeed, day: datetime.date | None, country: str, row: FeedBody | None
+) -> FeedBody:
+    """Build one variant and keep it, unless it is empty and was never kept.
+
+    Args:
+        feed: The feed.
+        day: The day, or None for the season.
+        country: Upper-case ISO-2 code, or ``""``.
+        row: The variant's stored row, or None.
+
+    Returns:
+        The stored row, or the built one when it was not stored.
+
+    """
+    built, empty = _build(feed, day, country)
     if row is None and empty:
         return built
     try:

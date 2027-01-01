@@ -44,23 +44,44 @@ Python's lock until it returns.
   does, and never on a middleware or `ModelAdmin` instance.
 - **Every outside call has a timeout.** A sync worker stuck for 30 s was
   killed. A stuck thread is not: gunicorn sees a worker that still answers.
-  Four of them stop the site.
-- **Each thread holds a database connection** for up to 10 minutes
-  (`conn_max_age`). Raise `threads` only after checking the limit
+  Four of them stop the site until Render's health check on `/livez` fails
+  and restarts it. A database lock is such a wait too, and has no limit: keep
+  a transaction that locks rows short, in the scheduler and the task worker
+  as well.
+- **Count with one statement.** Reading a number, adding to it and writing it
+  back loses a count when two requests do it at once. Django's database cache
+  does that in `incr`, which the rate limits use, so production's cache is
+  `apps.core.database_cache.CountingDatabaseCache`.
+- **Each thread holds a database connection** (`conn_max_age`). Raise `threads` only after checking the limit
   ([`deployment.md`](../deployment.md#database-connections)).
 
 ## Audit, 1 January 2027
 
-Module-level state that requests fill was read in `apps/` and `track/`. Two
-places were fixed: the geo reader could be opened twice, and two searches
-could each build a 50 MB docs corpus. `regions/names.py`,
-`weather_site/services/map_layers.py` and `track/terrain_grid.py` assign
-finished values, so the worst case is the same work done twice.
+Module-level state that requests fill was read in `apps/` and `track/`.
+
+- Fixed: the geo reader could be opened several times, and requests arriving
+  together could each build a docs corpus, a map feed or a weather map layer,
+  in a process with about 75 MB to spare. Each is now built by one thread
+  while the others wait.
+- Fixed: rate limits lost counts, as above. The same `incr` also cut an hourly
+  count's life to 5 minutes, before this change as well.
+- Left: `regions/names.py` and `track/terrain_grid.py` assign finished, small
+  values, so the worst case is the same work done twice.
+- Accepted: Django writes a whole session at once, so two requests that change
+  one person's session at the same moment keep only the later change. The
+  places that matter most are share and upload claims opened in two tabs at
+  once; opening the link again recovers them.
 
 Two outside calls had no timeout: web push (a test alert is sent inside its
 request) and SMTP. The rest have one. `backfill_locations` in the locations
-admin makes many calls in one request, each with a 30-second limit, so it can
-hold one thread for minutes.
+admin takes up to three locations in one request, each call with a 30-second
+limit, so it can hold one thread for a minute or two.
+
+## Idle connections
+
+The sync worker closed every connection. This one keeps them open, and
+`keepalive = 120` keeps them longer than the proxy in front should, so the
+proxy never sends a request down a connection that is closing.
 
 ## Rolling back
 

@@ -81,12 +81,13 @@ DATABASES = {
 
 # ---------------------------------------------------------------------------
 # Cache — DatabaseCache is the baseline shared cache for django-ratelimit
-# across workers.  Upgrade to Redis when traffic warrants.
+# across workers; our subclass makes its counter atomic.  Upgrade to Redis
+# when traffic warrants.
 # ---------------------------------------------------------------------------
 
 CACHES = {
     "default": {
-        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "BACKEND": "apps.core.database_cache.CountingDatabaseCache",
         "LOCATION": "django_cache",
     },
 }

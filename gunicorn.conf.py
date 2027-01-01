@@ -29,6 +29,11 @@ workers = 1
 worker_class = "gthread"
 threads = 4
 
+#: Seconds an idle connection stays open. Longer than the proxy in front keeps
+#: one, so it is the proxy that closes it: the other way round, the proxy can
+#: send a request down a connection we are closing, and answer 502.
+keepalive = 120
+
 #: Requests a worker serves before the master replaces it.
 max_requests = 20_000
 

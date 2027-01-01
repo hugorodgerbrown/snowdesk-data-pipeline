@@ -35,6 +35,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 from django.core import mail
 from django.utils import timezone
 from freezegun import freeze_time
@@ -87,6 +88,22 @@ class TestDispatchPush:
             webpush.return_value.status_code = 201
             dispatch_push(sub, {"title": "Hi", "body": "Test", "url": "/"})
         assert 0 < webpush.call_args.kwargs["timeout"] <= 15
+
+    def test_no_answer_is_a_warning_not_an_error(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A push service that is down files no Sentry event (SNOW-1790)."""
+        sub = PushSubscriptionFactory.create()
+        with patch(
+            "apps.accounts.push_service.webpush", side_effect=requests.Timeout("slow")
+        ):
+            result = dispatch_push(sub, {"title": "Hi", "body": "Test", "url": "/"})
+        assert result["ok"] is False
+        assert result["status"] is None
+        assert [r.levelname for r in caplog.records if "no answer" in r.message] == [
+            "WARNING"
+        ]
+        assert not [r for r in caplog.records if r.levelname == "ERROR"]
 
     def test_dispatch_push_410_marks_inactive(self) -> None:
         """A 410 WebPushException soft-deletes: inactive_at set, row not deleted.

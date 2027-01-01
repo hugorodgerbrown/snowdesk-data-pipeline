@@ -228,8 +228,9 @@ both paths answer 200, then merge the release PR.
 
 ## Database connections
 
-Every thread of the web service keeps its own Postgres connection for up to 10
-minutes (`conn_max_age=600`), so the web service holds up to `threads` of them
+Every thread of the web service keeps its own Postgres connection. One
+older than 10 minutes (`conn_max_age=600`) is replaced at that thread's next
+request, so the web service holds up to `threads` of them
 (`gunicorn.conf.py`, four), as many again for staging, and the scheduler and
 the task worker hold their own. Production and staging share one instance and
 its limit.

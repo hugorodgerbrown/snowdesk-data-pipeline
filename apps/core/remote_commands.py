@@ -15,8 +15,9 @@ Five rules shape it:
 2. **The request returns at once.** ``enqueue_command`` puts one
    ``run_command_task`` on the task queue and returns its id; the command
    runs on the task worker (production's ``db_worker``). A command run
-   inside the web request would be cut off by gunicorn's 30-second timeout
-   and leave its register row ``RUNNING`` forever. Where the backend runs
+   inside the web request would hold one of the web service's four threads
+   for as long as it ran, and a deploy or a restart would leave its register
+   row ``RUNNING`` forever. Where the backend runs
    tasks inline — dev, test and staging, which has no worker — nothing is
    enqueued and the caller is told to use a shell (``worker_available``).
 3. **A dry run unless asked.** ``--commit`` is never accepted inside the

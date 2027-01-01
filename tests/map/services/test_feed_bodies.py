@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import threading
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import replace
@@ -29,6 +30,7 @@ from apps.locations.models import Location
 from apps.map.api import GROUPINGS_FEED, RATINGS_FEED, SUBDIVISIONS_FEED, WEATHER_FEED
 from apps.map.models import FeedBody
 from apps.map.problem_terrain import PROBLEM_TERRAIN_FEED
+from apps.map.services import feed_bodies
 from apps.map.services.feed_bodies import (
     BUILT,
     CHECK_AFTER,
@@ -124,6 +126,38 @@ class TestStoredBody:
 
         assert json.loads(row.json_body().plain()) == json.loads(json.dumps(built))
         assert _payload(RATINGS_FEED, today, "CH")
+
+    def test_a_request_that_waited_uses_what_the_other_built(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Requests arriving together build one answer, not one each (SNOW-1790)."""
+        today = timezone.localdate()
+        _rating(today)
+        builds: list[datetime.date | None] = []
+
+        def build(day: datetime.date | None, country: str) -> Any:
+            """Count the builds."""
+            builds.append(day)
+            return RATINGS_FEED.build(day, country)
+
+        feed = replace(RATINGS_FEED, build=build)
+        other = mock.Mock()
+
+        def acquire(blocking: bool = True) -> bool:
+            """Be held at first; by the time it is free the row is stored."""
+            if blocking:
+                monkeypatch.setattr(feed_bodies, "_BUILD_LOCK", threading.Lock())
+                stored_body(feed, today, "CH")
+                monkeypatch.setattr(feed_bodies, "_BUILD_LOCK", other)
+            return blocking
+
+        other.acquire.side_effect = acquire
+        monkeypatch.setattr(feed_bodies, "_BUILD_LOCK", other)
+        row = stored_body(feed, today, "CH")
+
+        assert row.pk is not None
+        assert builds == [today]
+        other.release.assert_called_once_with()
 
     def test_an_empty_answer_nobody_stored_is_not_kept(self) -> None:
         """A typed date with no data adds no row."""

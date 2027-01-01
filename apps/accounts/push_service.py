@@ -52,6 +52,7 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any
 
+import requests
 from django.utils import timezone
 from django_tasks import task
 from pywebpush import WebPushException, webpush
@@ -284,6 +285,24 @@ def dispatch_push(
         return {
             "ok": False,
             "status": status,
+            "trusted": False,
+            "retired": False,
+            "error": str(exc),
+        }
+    except requests.RequestException as exc:
+        # No answer: a timeout or a refused connection. The push may still
+        # have arrived.
+        logger.warning(
+            "webpush got no answer for push subscription pk=%s endpoint=%.30s…: %s",
+            sub.pk,
+            sub.endpoint,
+            type(exc).__name__,
+        )
+        if counted:
+            push_health.uncount_send(sub_pk)
+        return {
+            "ok": False,
+            "status": None,
             "trusted": False,
             "retired": False,
             "error": str(exc),

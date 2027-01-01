@@ -40,9 +40,8 @@ operator stages larger batches from the changelist, or runs
   production's. Pacing solves that; queuing does not.
 
 **Consequences.** The cap is load-bearing and must stay derived from the
-request budget: `render.yaml` starts gunicorn with no `--timeout`, so the
-default 30s applies unless the Render env group overrides
-`GUNICORN_CMD_ARGS`. The action reports what the cap skipped, so a truncated
+request budget of 30 seconds. Since SNOW-1790 gunicorn no longer cuts a slow
+request off: it holds one of the web service's four threads until it ends. The action reports what the cap skipped, so a truncated
 run never reads as a finished one. If unattended bulk backfilling is wanted
 later, the escalation is a dedicated queue and its own worker
 (`db_worker --queue-name backfill`, `--exclude-queues backfill` on the

@@ -28,3 +28,4 @@ def test_one_process_answers_several_requests(monkeypatch: pytest.MonkeyPatch) -
     assert cfg.worker_class_str == "gthread"
     assert cfg.threads > 1
     assert cfg.max_requests > 0
+    assert cfg.keepalive >= 60

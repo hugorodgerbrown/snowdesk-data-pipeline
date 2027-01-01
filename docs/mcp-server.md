@@ -1351,8 +1351,8 @@ attribute is the allow-list, pinned by
 
 - **It returns at once.** `run_command` never runs the command in the web
   request: it queues one `run_command_task` and returns the task id.
-  Gunicorn cuts a request off at 30 seconds, which would leave the run's
-  register row `RUNNING` for ever.
+  A long request would hold one of the web service's four threads, and a
+  restart during it would leave the run's register row `RUNNING` for ever.
 - **No worker, no run.** Where the task backend is `ImmediateBackend` —
   staging, dev and test — an enqueue would run inline, so `run_command`
   refuses and says to use a shell (Hugo, 2026-11-01).
