@@ -105,55 +105,82 @@ def check_shape(data: dict[str, Any]) -> None:
     columns = data.get("columns")
     if not isinstance(columns, list) or len(columns) != len(COLUMN_X):
         raise RegistryError(f"columns must list {len(COLUMN_X)} headings")
-    models: set[str] = set()
-    for line in data.get("lines") or []:
-        if set(line) != LINE_KEYS:
-            raise RegistryError(
-                f"line {line.get('id')}: keys must be {sorted(LINE_KEYS)}"
-            )
-        for station in line["stations"]:
-            if (
-                not set(station) <= STATION_KEYS
-                or "col" not in station
-                or "title" not in station
-            ):
-                raise RegistryError(f"line {line['id']}: bad station {station}")
-            if station["col"] not in range(len(COLUMN_X)):
-                raise RegistryError(
-                    f"line {line['id']}: column {station['col']} out of range"
-                )
-            if len(station.get("lines") or []) > 2:
-                raise RegistryError(
-                    f"station {station['title']}: at most two lines under it"
-                )
-        for table in line["tables"]:
-            if set(table) != TABLE_KEYS:
-                raise RegistryError(
-                    f"line {line['id']}: table keys must be {sorted(TABLE_KEYS)}"
-                )
-            if table["at"] not in {"ingest", "snowdesk"}:
-                raise RegistryError(
-                    f"table {table['model']}: at must be ingest or snowdesk"
-                )
-            if table["model"] in models:
-                raise RegistryError(f"table {table['model']} is on the map twice")
-            models.add(table["model"])
     if not data.get("lines"):
         raise RegistryError("the registry has no lines")
+    models: set[str] = set()
+    for line in data["lines"]:
+        _check_line(line, models)
     for link in data.get("links") or []:
-        if not set(link) <= LINK_KEYS or not {"field", "to", "col"} <= set(link):
-            raise RegistryError(f"bad link {link}")
-        if ("rel" in link) == ("no_rel" in link):
-            raise RegistryError(
-                f"link {link['field']}: give exactly one of rel and no_rel"
-            )
-        if link["col"] not in BAR_X:
-            raise RegistryError(
-                f"link {link['field']}: col must be one of {sorted(BAR_X)}"
-            )
+        _check_link(link)
     for model in data.get("not_on_map") or {}:
         if model in models:
             raise RegistryError(f"{model} is both on the map and in not_on_map")
+
+
+def _check_line(line: dict[str, Any], models: set[str]) -> None:
+    """Check one line, its stations and its tables; add its tables to ``models``.
+
+    Args:
+        line: One entry of ``lines``.
+        models: The tables seen so far, to catch one drawn twice.
+
+    Raises:
+        RegistryError: When the line, a station or a table is malformed.
+
+    """
+    if set(line) != LINE_KEYS:
+        raise RegistryError(f"line {line.get('id')}: keys must be {sorted(LINE_KEYS)}")
+    for station in line["stations"]:
+        _check_station(line["id"], station)
+    for table in line["tables"]:
+        if set(table) != TABLE_KEYS:
+            raise RegistryError(
+                f"line {line['id']}: table keys must be {sorted(TABLE_KEYS)}"
+            )
+        if table["at"] not in {"ingest", "snowdesk"}:
+            raise RegistryError(
+                f"table {table['model']}: at must be ingest or snowdesk"
+            )
+        if table["model"] in models:
+            raise RegistryError(f"table {table['model']} is on the map twice")
+        models.add(table["model"])
+
+
+def _check_station(line_id: str, station: dict[str, Any]) -> None:
+    """Check one station's keys, column and the lines under it.
+
+    Args:
+        line_id: The id of the line it is on, for the message.
+        station: One entry of a line's ``stations``.
+
+    Raises:
+        RegistryError: When the station is malformed.
+
+    """
+    if not set(station) <= STATION_KEYS or not {"col", "title"} <= set(station):
+        raise RegistryError(f"line {line_id}: bad station {station}")
+    if station["col"] not in range(len(COLUMN_X)):
+        raise RegistryError(f"line {line_id}: column {station['col']} out of range")
+    if len(station.get("lines") or []) > 2:
+        raise RegistryError(f"station {station['title']}: at most two lines under it")
+
+
+def _check_link(link: dict[str, Any]) -> None:
+    """Check one link's keys, its relation and its column.
+
+    Args:
+        link: One entry of ``links``.
+
+    Raises:
+        RegistryError: When the link is malformed.
+
+    """
+    if not set(link) <= LINK_KEYS or not {"field", "to", "col"} <= set(link):
+        raise RegistryError(f"bad link {link}")
+    if ("rel" in link) == ("no_rel" in link):
+        raise RegistryError(f"link {link['field']}: give exactly one of rel and no_rel")
+    if link["col"] not in BAR_X:
+        raise RegistryError(f"link {link['field']}: col must be one of {sorted(BAR_X)}")
 
 
 def table_models(data: dict[str, Any]) -> dict[str, str]:
@@ -176,6 +203,65 @@ def _line_y(data: dict[str, Any]) -> dict[str, int]:
     }
 
 
+def _draw_links(data: dict[str, Any], ys: dict[str, int]) -> list[str]:
+    """Draw each link as a black bar between two lines, with its label.
+
+    Args:
+        data: A parsed registry.
+        ys: Each line's y coordinate.
+
+    Returns:
+        The SVG elements.
+
+    """
+    on_line = table_models(data)
+    out: list[str] = []
+    used: dict[int, int] = {}
+    for link in data.get("links") or []:
+        model = link["field"].partition(".")[0]
+        slot = used.get(link["col"], 0)
+        used[link["col"]] = slot + 1
+        x = BAR_X[link["col"]][slot % 2]
+        y1, y2 = sorted((ys[on_line[model]], ys[on_line[link["to"]]]))
+        if any(y1 < y < y2 for y in ys.values()):
+            out.append(f'<line class="gap" x1="{x}" y1="{y1}" x2="{x}" y2="{y2}"/>')
+        out.append(f'<line class="tr" x1="{x}" y1="{y1}" x2="{x}" y2="{y2}"/>')
+        out.extend(f'<circle class="st" cx="{x}" cy="{y}" r="11"/>' for y in (y1, y2))
+        # Odd slots sit right of their bar, labelled to the right; even ones left.
+        label_x, anchor = (x + 16, "start") if slot % 2 else (x - 16, "end")
+        out.append(
+            f'<text class="icl" x="{label_x}" y="{y2 - 43}" text-anchor="{anchor}">{escape(link["field"])}</text>'
+        )
+    return out
+
+
+def _draw_stations(data: dict[str, Any], ys: dict[str, int]) -> list[str]:
+    """Draw every station as a ring, with its title and lines under it.
+
+    Args:
+        data: A parsed registry.
+        ys: Each line's y coordinate.
+
+    Returns:
+        The SVG elements.
+
+    """
+    out: list[str] = []
+    for line in data["lines"]:
+        y = ys[line["id"]]
+        for station in line["stations"]:
+            x = COLUMN_X[station["col"]]
+            out.append(f'<circle class="st" cx="{x}" cy="{y}" r="11"/>')
+            out.append(
+                f'<text class="t" x="{x}" y="{y + 36}" text-anchor="middle">{escape(station["title"])}</text>'
+            )
+            out.extend(
+                f'<text class="s" x="{x}" y="{y + 54 + k * 17}" text-anchor="middle">{escape(sub)}</text>'
+                for k, sub in enumerate(station.get("lines") or [])
+            )
+    return out
+
+
 def render_svg(data: dict[str, Any], *, standalone: bool = True) -> str:
     """Draw the metro diagram.
 
@@ -190,7 +276,6 @@ def render_svg(data: dict[str, Any], *, standalone: bool = True) -> str:
     """
     ys = _line_y(data)
     height = FIRST_LINE_Y + (len(data["lines"]) - 1) * LINE_GAP + 120
-    on_line = table_models(data)
     names = ", ".join(line["name"].lower() for line in data["lines"])
     out = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {height}" role="img" '
@@ -224,39 +309,8 @@ def render_svg(data: dict[str, Any], *, standalone: bool = True) -> str:
         out.append(
             f'<text class="ln" x="{COLUMN_X[0] - 60}" y="{y - 22}" fill="{escape(line["colour"])}">{escape(line["name"])}</text>'
         )
-    used: dict[int, int] = {}
-    for link in data.get("links") or []:
-        model, _, _field = link["field"].partition(".")
-        col = link["col"]
-        slot = used.get(col, 0)
-        used[col] = slot + 1
-        x = BAR_X[col][slot % 2]
-        y1, y2 = sorted((ys[on_line[model]], ys[on_line[link["to"]]]))
-        if any(y1 < y < y2 for y in ys.values()):
-            out.append(f'<line class="gap" x1="{x}" y1="{y1}" x2="{x}" y2="{y2}"/>')
-        out.append(f'<line class="tr" x1="{x}" y1="{y1}" x2="{x}" y2="{y2}"/>')
-        out.extend(f'<circle class="st" cx="{x}" cy="{y}" r="11"/>' for y in (y1, y2))
-        label_y = y2 - 43
-        if slot % 2:
-            out.append(
-                f'<text class="icl" x="{x + 16}" y="{label_y}">{escape(link["field"])}</text>'
-            )
-        else:
-            out.append(
-                f'<text class="icl" x="{x - 16}" y="{label_y}" text-anchor="end">{escape(link["field"])}</text>'
-            )
-    for line in data["lines"]:
-        y = ys[line["id"]]
-        for station in line["stations"]:
-            x = COLUMN_X[station["col"]]
-            out.append(f'<circle class="st" cx="{x}" cy="{y}" r="11"/>')
-            out.append(
-                f'<text class="t" x="{x}" y="{y + 36}" text-anchor="middle">{escape(station["title"])}</text>'
-            )
-            for k, sub in enumerate(station.get("lines") or []):
-                out.append(
-                    f'<text class="s" x="{x}" y="{y + 54 + k * 17}" text-anchor="middle">{escape(sub)}</text>'
-                )
+    out.extend(_draw_links(data, ys))
+    out.extend(_draw_stations(data, ys))
     out.append("</svg>")
     return "\n".join(out) + "\n"
 
