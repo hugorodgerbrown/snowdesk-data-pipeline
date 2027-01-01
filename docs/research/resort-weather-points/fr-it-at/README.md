@@ -55,3 +55,26 @@ Innsbruck and Galtür (pin 2 km from the lifts).
 
 Lift and station data © OpenStreetMap contributors, under the Open Database
 Licence. Heights: EU-DEM v1.1, Copernicus Land Monitoring Service.
+
+## After review (1 January 2027)
+
+| File | What it is |
+|---|---|
+| `fr-it-at-reviewed-points.csv` | The proposal after review, as it will be loaded under SNOW-1792. |
+| `board.py`, `shoot.js` | Draw the height ladders below from that CSV (paths as run, under `/tmp/fr`), screenshotted with Playwright. |
+| `boards/7-france-points.jpg`, `8-italy-points.jpg`, `9-austria-points.jpg` | The boards Hugo reviewed. |
+
+Changes from `fr-it-at-proposed-points.csv`:
+
+- **Four mids dropped** (Kühtai, Avoriaz, La Rosière, Les Saisies). Each had
+  a mid but no summit, and rule B keeps a mid only below a summit. Counts
+  become France 29 / 11 / 3, Italy 24 / 12 / 0, Austria 16 / 27 / 2
+  (three / two / one points).
+- **Chamonix**: Hugo chose Brévent (2,525 m) as its summit for this season,
+  since the Grands Montets top cable car is not due until winter 2027–28. The
+  mid moves from Floria (under 300 m below Brévent) to Planpraz (2,000 m).
+  Both coordinates were set by hand; check them against `stations.json` when
+  loading.
+- **Resolved without a change to the CSV, applied when loading**: Cervinia
+  shares Zermatt's Klein Matterhorn point; La Grave keeps Girose; Innsbruck's
+  pin moves to the Nordkette valley station and Galtür's to its lift bottom.

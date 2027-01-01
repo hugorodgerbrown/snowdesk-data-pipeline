@@ -1,0 +1,3660 @@
+{
+ "Zermatt": {
+  "lat": 46.022263,
+  "lon": 7.747192,
+  "base": 1620,
+  "top": 3899,
+  "base_ele": 1608,
+  "hubs": [
+   {
+    "lat": 46.001469,
+    "lon": 7.732147,
+    "name": "Furi",
+    "names": [
+     "Furi",
+     "Furi (Zermatt 2)",
+     "Furi (Schwarzsee)",
+     "Furi (Riffelberg)",
+     "Furi (Trockener Steg)"
+    ],
+    "degree": 5,
+    "ele": 1863,
+    "dist_km": 2.6
+   },
+   {
+    "lat": 45.984466,
+    "lon": 7.765374,
+    "name": "Rotenboden",
+    "names": [
+     "Rotenboden"
+    ],
+    "degree": 1,
+    "ele": 2816,
+    "dist_km": 4.4
+   },
+   {
+    "lat": 46.016346,
+    "lon": 7.76856,
+    "name": "Sunnegga (Eisflue)",
+    "names": [
+     "Sunnegga (Eisflue)"
+    ],
+    "degree": 1,
+    "ele": 2261,
+    "dist_km": 1.8
+   },
+   {
+    "lat": 46.016723,
+    "lon": 7.789659,
+    "name": "Blauherd (Gant)",
+    "names": [
+     "Blauherd (Gant)",
+     "Blauherd (Patrullarve)"
+    ],
+    "degree": 2,
+    "ele": 2618,
+    "dist_km": 3.3
+   },
+   {
+    "lat": 45.950723,
+    "lon": 7.704304,
+    "name": "Furggsattel",
+    "names": [
+     "Furggsattel"
+    ],
+    "degree": 1,
+    "ele": 3363,
+    "dist_km": 8.6
+   },
+   {
+    "lat": 45.977545,
+    "lon": 7.719852,
+    "name": "Sandiger Boden",
+    "names": [
+     "Sandiger Boden"
+    ],
+    "degree": 1,
+    "ele": 2786,
+    "dist_km": 5.4
+   },
+   {
+    "lat": 46.021068,
+    "lon": 7.798248,
+    "name": "Rothorn VS",
+    "names": [
+     "Rothorn VS",
+     "Unterrothorn (Tuftern)"
+    ],
+    "degree": 2,
+    "ele": 3096,
+    "dist_km": 3.9
+   },
+   {
+    "lat": 45.994131,
+    "lon": 7.754823,
+    "name": "Riffelberg",
+    "names": [
+     "Riffelberg",
+     "Riffelberg (Gifthittli)",
+     "Riffelberg (Furi Bergstation)"
+    ],
+    "degree": 3,
+    "ele": 2558,
+    "dist_km": 3.2
+   },
+   {
+    "lat": 45.970946,
+    "lon": 7.722347,
+    "name": "Trockener Steg",
+    "names": [
+     "Trockener Steg",
+     "Trockener Steg (Schwarzsee)",
+     "Trockener Steg (Furggsattel)",
+     "Trockener Steg (Kl. Matterh.)",
+     "Trockener Steg (3-S Kl. Matt.)"
+    ],
+    "degree": 5,
+    "ele": 2927,
+    "dist_km": 6.0
+   },
+   {
+    "lat": 46.014781,
+    "lon": 7.742961,
+    "name": "Zermatt Matterhorn (Talst. 2)",
+    "names": [
+     "Zermatt Matterhorn (Talst. 2)",
+     "Zermatt (Matterhorn Talstat.)"
+    ],
+    "degree": 2,
+    "ele": 1637,
+    "dist_km": 0.9
+   },
+   {
+    "lat": 46.016434,
+    "lon": 7.750123,
+    "name": "Zermatt Ferienhaus legendär",
+    "names": [
+     "Zermatt Ferienhaus legendär"
+    ],
+    "degree": 1,
+    "ele": 1677,
+    "dist_km": 0.7
+   },
+   {
+    "lat": 45.991757,
+    "lon": 7.70951,
+    "name": "Zermatt Schwarzsee",
+    "names": [
+     "Zermatt Schwarzsee",
+     "Schwarzsee (Trockener Steg)"
+    ],
+    "degree": 2,
+    "ele": 2582,
+    "dist_km": 4.5
+   },
+   {
+    "lat": 46.009021,
+    "lon": 7.787557,
+    "name": "Zermatt Gant",
+    "names": [
+     "Zermatt Gant",
+     "Zermatt Gant (Hohtälli)"
+    ],
+    "degree": 2,
+    "ele": 2208,
+    "dist_km": 3.4
+   },
+   {
+    "lat": 45.988716,
+    "lon": 7.802449,
+    "name": "Zermatt Hohtälli",
+    "names": [
+     "Zermatt Hohtälli",
+     "Zermatt Hohtälli (Rote Nase)"
+    ],
+    "degree": 2,
+    "ele": 3270,
+    "dist_km": 5.7
+   },
+   {
+    "lat": 45.989163,
+    "lon": 7.699109,
+    "name": "Hirli",
+    "names": [
+     "Hirli"
+    ],
+    "degree": 1,
+    "ele": 2768,
+    "dist_km": 5.2
+   },
+   {
+    "lat": 46.017086,
+    "lon": 7.770927,
+    "name": "Sunnegga",
+    "names": [
+     "Sunnegga",
+     "Sunnegga (Breitboden)",
+     "Sunnegga (Talstation Blauherd)"
+    ],
+    "degree": 3,
+    "ele": 2304,
+    "dist_km": 1.9
+   },
+   {
+    "lat": 46.007158,
+    "lon": 7.697439,
+    "name": "Zermatt Joscht",
+    "names": [
+     "Zermatt Joscht"
+    ],
+    "degree": 1,
+    "ele": 2069,
+    "dist_km": 4.2
+   },
+   {
+    "lat": 46.022429,
+    "lon": 7.752262,
+    "name": "Zermatt (Talstation Sunnegga)",
+    "names": [
+     "Zermatt (Talstation Sunnegga)"
+    ],
+    "degree": 1,
+    "ele": 1617,
+    "dist_km": 0.4
+   },
+   {
+    "lat": 46.023941,
+    "lon": 7.748667,
+    "name": "Zermatt GGB",
+    "names": [
+     "Zermatt GGB"
+    ],
+    "degree": 1,
+    "ele": 1605,
+    "dist_km": 0.2
+   },
+   {
+    "lat": 45.98331,
+    "lon": 7.782194,
+    "name": "Gornergrat",
+    "names": [
+     "Gornergrat"
+    ],
+    "degree": 1,
+    "ele": 3090,
+    "dist_km": 5.1
+   },
+   {
+    "lat": 46.009885,
+    "lon": 7.769502,
+    "name": "Findeln",
+    "names": [
+     "Findeln"
+    ],
+    "degree": 1,
+    "ele": 2035,
+    "dist_km": 2.2
+   },
+   {
+    "lat": 46.026153,
+    "lon": 7.768063,
+    "name": "Patrullarve",
+    "names": [
+     "Patrullarve"
+    ],
+    "degree": 1,
+    "ele": 1987,
+    "dist_km": 1.7
+   },
+   {
+    "lat": 45.987508,
+    "lon": 7.710586,
+    "name": "Furgg (Trockener Steg)",
+    "names": [
+     "Furgg (Trockener Steg)"
+    ],
+    "degree": 1,
+    "ele": 2436,
+    "dist_km": 4.8
+   },
+   {
+    "lat": 46.035601,
+    "lon": 7.773106,
+    "name": "Zermatt Tuftern",
+    "names": [
+     "Zermatt Tuftern"
+    ],
+    "degree": 1,
+    "ele": 2129,
+    "dist_km": 2.5
+   },
+   {
+    "lat": 46.01678,
+    "lon": 7.785851,
+    "name": "Blauherd",
+    "names": [
+     "Blauherd",
+     "Blauherd (Talst. Unterrothorn)"
+    ],
+    "degree": 2,
+    "ele": 2574,
+    "dist_km": 3.0
+   },
+   {
+    "lat": 45.996446,
+    "lon": 7.719369,
+    "name": "Aroleid",
+    "names": [
+     "Aroleid"
+    ],
+    "degree": 1,
+    "ele": 2320,
+    "dist_km": 3.6
+   },
+   {
+    "lat": 46.036271,
+    "lon": 7.789384,
+    "name": "Zermatt Tufterchumme",
+    "names": [
+     "Zermatt Tufterchumme",
+     "Zermatt Tufterchumme (2)"
+    ],
+    "degree": 2,
+    "ele": 2655,
+    "dist_km": 3.6
+   },
+   {
+    "lat": 45.98794,
+    "lon": 7.714137,
+    "name": "Furgg (Sandiger Boden)",
+    "names": [
+     "Furgg (Sandiger Boden)"
+    ],
+    "degree": 1,
+    "ele": 2428,
+    "dist_km": 4.6
+   },
+   {
+    "lat": 46.009673,
+    "lon": 7.748858,
+    "name": "Findelbach",
+    "names": [
+     "Findelbach"
+    ],
+    "degree": 1,
+    "ele": 1770,
+    "dist_km": 1.4
+   },
+   {
+    "lat": 45.986888,
+    "lon": 7.811161,
+    "name": "Rote Nase",
+    "names": [
+     "Rote Nase"
+    ],
+    "degree": 1,
+    "ele": 3248,
+    "dist_km": 6.3
+   },
+   {
+    "lat": 46.004899,
+    "lon": 7.754343,
+    "name": "Riffelalp",
+    "names": [
+     "Riffelalp"
+    ],
+    "degree": 1,
+    "ele": 2212,
+    "dist_km": 2.0
+   },
+   {
+    "lat": 46.001842,
+    "lon": 7.772642,
+    "name": "Zermatt Breitboden",
+    "names": [
+     "Zermatt Breitboden"
+    ],
+    "degree": 1,
+    "ele": 2430,
+    "dist_km": 3.0
+   },
+   {
+    "lat": 45.986101,
+    "lon": 7.775217,
+    "name": "Gornergrat Gifthittli",
+    "names": [
+     "Gornergrat Gifthittli"
+    ],
+    "degree": 1,
+    "ele": 2931,
+    "dist_km": 4.5
+   },
+   {
+    "lat": 46.017412,
+    "lon": 7.763995,
+    "name": "Zermatt Eisflue",
+    "names": [
+     "Zermatt Eisflue"
+    ],
+    "degree": 1,
+    "ele": 2194,
+    "dist_km": 1.4
+   },
+   {
+    "lat": 46.000283,
+    "lon": 7.735252,
+    "name": "Zermatt Schweigmatten",
+    "names": [
+     "Zermatt Schweigmatten"
+    ],
+    "degree": 1,
+    "ele": 1838,
+    "dist_km": 2.6
+   }
+  ]
+ },
+ "St. Moritz": {
+  "lat": 46.498736,
+  "lon": 9.837754,
+  "base": 1772,
+  "top": 3057,
+  "base_ele": 1848,
+  "hubs": [
+   {
+    "lat": 46.426093,
+    "lon": 9.800692,
+    "name": "Rabgiusa",
+    "names": [
+     "Rabgiusa"
+    ],
+    "degree": 1,
+    "ele": 2444,
+    "dist_km": 8.5
+   },
+   {
+    "lat": 46.431848,
+    "lon": 9.824151,
+    "name": "Murtèl",
+    "names": [
+     "Murtèl",
+     "Murtèl (Mandra)",
+     "Murtèl (Corvatsch)",
+     "Murtèl (Alp Murtèl)"
+    ],
+    "degree": 4,
+    "ele": 2703,
+    "dist_km": 7.5
+   },
+   {
+    "lat": 46.516705,
+    "lon": 9.824683,
+    "name": "Marguns (Val Saluver)",
+    "names": [
+     "Marguns (Val Saluver)",
+     "Marguns (Plateau Nair)",
+     "Marguns (Talst. Corviglia)",
+     "Marguns (Talst. Trais Fluors)"
+    ],
+    "degree": 4,
+    "ele": 2275,
+    "dist_km": 2.2
+   },
+   {
+    "lat": 46.501903,
+    "lon": 9.835227,
+    "name": "Chantarella",
+    "names": [
+     "Chantarella",
+     "Chantarella (Corviglia)"
+    ],
+    "degree": 2,
+    "ele": 2017,
+    "dist_km": 0.4
+   },
+   {
+    "lat": 46.494452,
+    "lon": 9.82193,
+    "name": "Signal (St. Moritz)",
+    "names": [
+     "Signal (St. Moritz)",
+     "Signal (Munt da S. Murezzan)"
+    ],
+    "degree": 2,
+    "ele": 2130,
+    "dist_km": 1.3
+   },
+   {
+    "lat": 46.504425,
+    "lon": 9.799873,
+    "name": "Munt da San Murezzan",
+    "names": [
+     "Munt da San Murezzan",
+     "Munt da S. Mur. (Randolins)",
+     "Munt da S. Mur. (Salastrains)"
+    ],
+    "degree": 3,
+    "ele": 2688,
+    "dist_km": 3.0
+   },
+   {
+    "lat": 46.521681,
+    "lon": 9.90188,
+    "name": "Muottas Muragl",
+    "names": [
+     "Muottas Muragl"
+    ],
+    "degree": 1,
+    "ele": 2448,
+    "dist_km": 5.5
+   },
+   {
+    "lat": 46.557663,
+    "lon": 9.852361,
+    "name": "Spinas Ost (FP)",
+    "names": [
+     "Spinas Ost (FP)"
+    ],
+    "degree": 1,
+    "ele": 1798,
+    "dist_km": 6.6
+   },
+   {
+    "lat": 46.52859,
+    "lon": 9.816275,
+    "name": "Trais Fluors",
+    "names": [
+     "Trais Fluors"
+    ],
+    "degree": 1,
+    "ele": 2751,
+    "dist_km": 3.7
+   },
+   {
+    "lat": 46.434367,
+    "lon": 9.832306,
+    "name": "Mandra",
+    "names": [
+     "Mandra"
+    ],
+    "degree": 1,
+    "ele": 2537,
+    "dist_km": 7.1
+   },
+   {
+    "lat": 46.427032,
+    "lon": 9.807423,
+    "name": "Curtinella",
+    "names": [
+     "Curtinella",
+     "Curtinella (Alp Surlej)"
+    ],
+    "degree": 2,
+    "ele": 2560,
+    "dist_km": 8.3
+   },
+   {
+    "lat": 46.521461,
+    "lon": 9.799482,
+    "name": "Lej Saluver",
+    "names": [
+     "Lej Saluver"
+    ],
+    "degree": 1,
+    "ele": 2688,
+    "dist_km": 3.9
+   },
+   {
+    "lat": 46.553459,
+    "lon": 9.868873,
+    "name": "Palüds (B)",
+    "names": [
+     "Palüds (B)"
+    ],
+    "degree": 1,
+    "ele": 1756,
+    "dist_km": 6.5
+   },
+   {
+    "lat": 46.493288,
+    "lon": 9.812197,
+    "name": "Randolins (Suvretta)",
+    "names": [
+     "Randolins (Suvretta)"
+    ],
+    "degree": 1,
+    "ele": 2212,
+    "dist_km": 2.0
+   },
+   {
+    "lat": 46.432544,
+    "lon": 9.772923,
+    "name": "Sils Maria (Furtschellasbahn)",
+    "names": [
+     "Sils Maria (Furtschellasbahn)"
+    ],
+    "degree": 1,
+    "ele": 1799,
+    "dist_km": 8.8
+   },
+   {
+    "lat": 46.498753,
+    "lon": 9.849671,
+    "name": "St. Moritz Ost (FP)",
+    "names": [
+     "St. Moritz Ost (FP)"
+    ],
+    "degree": 1,
+    "ele": 1772,
+    "dist_km": 0.9
+   },
+   {
+    "lat": 46.51312,
+    "lon": 9.854195,
+    "name": "Celerina Seglias",
+    "names": [
+     "Celerina Seglias",
+     "Celerina (Talstation Marguns)"
+    ],
+    "degree": 2,
+    "ele": 1733,
+    "dist_km": 2.0
+   },
+   {
+    "lat": 46.451508,
+    "lon": 9.831605,
+    "name": "Giand' Alva",
+    "names": [
+     "Giand' Alva"
+    ],
+    "degree": 1,
+    "ele": 2646,
+    "dist_km": 5.2
+   },
+   {
+    "lat": 46.482831,
+    "lon": 9.911644,
+    "name": "Surovas Süd (FP)",
+    "names": [
+     "Surovas Süd (FP)"
+    ],
+    "degree": 1,
+    "ele": 1823,
+    "dist_km": 5.9
+   },
+   {
+    "lat": 46.509023,
+    "lon": 9.882872,
+    "name": "Punt Muragl (Talstation)",
+    "names": [
+     "Punt Muragl (Talstation)"
+    ],
+    "degree": 1,
+    "ele": 1741,
+    "dist_km": 3.6
+   },
+   {
+    "lat": 46.512953,
+    "lon": 9.856547,
+    "name": "Celerina West (FP)",
+    "names": [
+     "Celerina West (FP)"
+    ],
+    "degree": 1,
+    "ele": 1732,
+    "dist_km": 2.1
+   },
+   {
+    "lat": 46.518303,
+    "lon": 9.811091,
+    "name": "Glüna",
+    "names": [
+     "Glüna"
+    ],
+    "degree": 1,
+    "ele": 2455,
+    "dist_km": 3.0
+   },
+   {
+    "lat": 46.523912,
+    "lon": 9.793239,
+    "name": "Fuorcla Glüna",
+    "names": [
+     "Fuorcla Glüna"
+    ],
+    "degree": 1,
+    "ele": 2826,
+    "dist_km": 4.4
+   },
+   {
+    "lat": 46.483509,
+    "lon": 9.832576,
+    "name": "St. Moritz Bad (Signalbahn)",
+    "names": [
+     "St. Moritz Bad (Signalbahn)"
+    ],
+    "degree": 1,
+    "ele": 1773,
+    "dist_km": 1.7
+   },
+   {
+    "lat": 46.496833,
+    "lon": 9.828551,
+    "name": "Salastrains",
+    "names": [
+     "Salastrains"
+    ],
+    "degree": 1,
+    "ele": 2034,
+    "dist_km": 0.7
+   },
+   {
+    "lat": 46.508007,
+    "lon": 9.818434,
+    "name": "Corviglia (Bergstation)",
+    "names": [
+     "Corviglia (Bergstation)",
+     "Corviglia (Talstat. Piz Nair)",
+     "Corviglia (Bergstation Marguns)"
+    ],
+    "degree": 3,
+    "ele": 2487,
+    "dist_km": 1.8
+   },
+   {
+    "lat": 46.515021,
+    "lon": 9.787599,
+    "name": "Fuorcla Grischa",
+    "names": [
+     "Fuorcla Grischa",
+     "Fuorcla Grischa (Lej Pêsch)"
+    ],
+    "degree": 2,
+    "ele": 2963,
+    "dist_km": 4.2
+   },
+   {
+    "lat": 46.57309,
+    "lon": 9.81429,
+    "name": "Albula (B)",
+    "names": [
+     "Albula (B)"
+    ],
+    "degree": 1,
+    "ele": 2406,
+    "dist_km": 8.4
+   },
+   {
+    "lat": 46.510143,
+    "lon": 9.775799,
+    "name": "Lej da la Pêsch",
+    "names": [
+     "Lej da la Pêsch"
+    ],
+    "degree": 1,
+    "ele": 2744,
+    "dist_km": 4.9
+   },
+   {
+    "lat": 46.509328,
+    "lon": 9.807334,
+    "name": "Plateau Nair",
+    "names": [
+     "Plateau Nair",
+     "Plateau Nair (Corviglia)"
+    ],
+    "degree": 2,
+    "ele": 2659,
+    "dist_km": 2.6
+   },
+   {
+    "lat": 46.487801,
+    "lon": 9.921891,
+    "name": "Alp Languard",
+    "names": [
+     "Alp Languard"
+    ],
+    "degree": 1,
+    "ele": 2326,
+    "dist_km": 6.6
+   },
+   {
+    "lat": 46.515347,
+    "lon": 9.848493,
+    "name": "Celerina Tschinas",
+    "names": [
+     "Celerina Tschinas"
+    ],
+    "degree": 1,
+    "ele": 1915,
+    "dist_km": 2.0
+   },
+   {
+    "lat": 46.510758,
+    "lon": 9.880044,
+    "name": "Punt Muragl Nord (FP)",
+    "names": [
+     "Punt Muragl Nord (FP)"
+    ],
+    "degree": 1,
+    "ele": 1728,
+    "dist_km": 3.5
+   },
+   {
+    "lat": 46.529666,
+    "lon": 9.86667,
+    "name": "Samedan West (FP)",
+    "names": [
+     "Samedan West (FP)"
+    ],
+    "degree": 1,
+    "ele": 1709,
+    "dist_km": 4.1
+   },
+   {
+    "lat": 46.490917,
+    "lon": 9.906905,
+    "name": "Pontresina (Sesselb. Languard)",
+    "names": [
+     "Pontresina (Sesselb. Languard)"
+    ],
+    "degree": 1,
+    "ele": 1841,
+    "dist_km": 5.4
+   },
+   {
+    "lat": 46.445594,
+    "lon": 9.811515,
+    "name": "Alp Surlej",
+    "names": [
+     "Alp Surlej",
+     "Alp Surlej (Curtinella)"
+    ],
+    "degree": 2,
+    "ele": 2078,
+    "dist_km": 6.2
+   },
+   {
+    "lat": 46.498819,
+    "lon": 9.837631,
+    "name": "St. Moritz (Standseilbahn)",
+    "names": [
+     "St. Moritz (Standseilbahn)"
+    ],
+    "degree": 1,
+    "ele": 1856,
+    "dist_km": 0.0
+   },
+   {
+    "lat": 46.505643,
+    "lon": 9.817848,
+    "name": "Corviglia (Talstation Plateau Nair)",
+    "names": [
+     "Corviglia (Talstation Plateau Nair)"
+    ],
+    "degree": 1,
+    "ele": 2432,
+    "dist_km": 1.7
+   },
+   {
+    "lat": 46.443918,
+    "lon": 9.826635,
+    "name": "Margun Vegl",
+    "names": [
+     "Margun Vegl"
+    ],
+    "degree": 1,
+    "ele": 2403,
+    "dist_km": 6.1
+   },
+   {
+    "lat": 46.4875,
+    "lon": 9.817833,
+    "name": "St. Moritz Suvretta",
+    "names": [
+     "St. Moritz Suvretta"
+    ],
+    "degree": 1,
+    "ele": 1936,
+    "dist_km": 2.0
+   },
+   {
+    "lat": 46.491143,
+    "lon": 9.809341,
+    "name": "Randolins",
+    "names": [
+     "Randolins"
+    ],
+    "degree": 1,
+    "ele": 2189,
+    "dist_km": 2.3
+   },
+   {
+    "lat": 46.454812,
+    "lon": 9.814015,
+    "name": "Silvaplana Surlej (Corvatsch)",
+    "names": [
+     "Silvaplana Surlej (Corvatsch)"
+    ],
+    "degree": 1,
+    "ele": 1866,
+    "dist_km": 5.2
+   },
+   {
+    "lat": 46.505452,
+    "lon": 9.787692,
+    "name": "Piz Nair",
+    "names": [
+     "Piz Nair"
+    ],
+    "degree": 1,
+    "ele": 3022,
+    "dist_km": 3.9
+   }
+  ]
+ },
+ "Davos": {
+  "lat": 46.793666,
+  "lon": 9.820735,
+  "base": 1560,
+  "top": 2844,
+  "base_ele": 1558,
+  "hubs": [
+   {
+    "lat": 46.772105,
+    "lon": 9.84921,
+    "name": "Jakobshorn",
+    "names": [
+     "Jakobshorn",
+     "Jakobshorn (Clavadelerberg)"
+    ],
+    "degree": 2,
+    "ele": 2573,
+    "dist_km": 3.2
+   },
+   {
+    "lat": 46.784166,
+    "lon": 9.822106,
+    "name": "Carjöl",
+    "names": [
+     "Carjöl"
+    ],
+    "degree": 1,
+    "ele": 1627,
+    "dist_km": 1.1
+   },
+   {
+    "lat": 46.862895,
+    "lon": 9.875834,
+    "name": "Cavadürli Süd (FP)",
+    "names": [
+     "Cavadürli Süd (FP)"
+    ],
+    "degree": 1,
+    "ele": 1398,
+    "dist_km": 8.7
+   },
+   {
+    "lat": 46.788237,
+    "lon": 9.819403,
+    "name": "Davos Platz Hof (FP)",
+    "names": [
+     "Davos Platz Hof (FP)",
+     "Davos Platz (Talstation Carjöl)"
+    ],
+    "degree": 2,
+    "ele": 1532,
+    "dist_km": 0.6
+   },
+   {
+    "lat": 46.778215,
+    "lon": 9.832126,
+    "name": "Usser Isch (Talstation Jakobshorn)",
+    "names": [
+     "Usser Isch (Talstation Jakobshorn)"
+    ],
+    "degree": 1,
+    "ele": 2063,
+    "dist_km": 1.9
+   },
+   {
+    "lat": 46.798164,
+    "lon": 9.704351,
+    "name": "Litzirüti Ost (FP)",
+    "names": [
+     "Litzirüti Ost (FP)"
+    ],
+    "degree": 1,
+    "ele": 1450,
+    "dist_km": 8.9
+   },
+   {
+    "lat": 46.797269,
+    "lon": 9.82127,
+    "name": "Davos Platz Schatzalpbahn",
+    "names": [
+     "Davos Platz Schatzalpbahn"
+    ],
+    "degree": 1,
+    "ele": 1564,
+    "dist_km": 0.4
+   },
+   {
+    "lat": 46.80942,
+    "lon": 9.918872,
+    "name": "Pischa",
+    "names": [
+     "Pischa"
+    ],
+    "degree": 1,
+    "ele": 2482,
+    "dist_km": 7.7
+   },
+   {
+    "lat": 46.780605,
+    "lon": 9.849014,
+    "name": "Brämabüel",
+    "names": [
+     "Brämabüel"
+    ],
+    "degree": 1,
+    "ele": 2480,
+    "dist_km": 2.6
+   },
+   {
+    "lat": 46.865402,
+    "lon": 9.809251,
+    "name": "Obersäss",
+    "names": [
+     "Obersäss",
+     "Obersäss (Weissfluhjoch)"
+    ],
+    "degree": 2,
+    "ele": 2010,
+    "dist_km": 8.0
+   },
+   {
+    "lat": 46.771586,
+    "lon": 9.82595,
+    "name": "Clavadeler Alp (Jakobshorn)",
+    "names": [
+     "Clavadeler Alp (Jakobshorn)"
+    ],
+    "degree": 1,
+    "ele": 2001,
+    "dist_km": 2.5
+   },
+   {
+    "lat": 46.848694,
+    "lon": 9.835825,
+    "name": "Gruobenalp",
+    "names": [
+     "Gruobenalp"
+    ],
+    "degree": 1,
+    "ele": 2074,
+    "dist_km": 6.2
+   },
+   {
+    "lat": 46.831659,
+    "lon": 9.805129,
+    "name": "Weissfluhjoch",
+    "names": [
+     "Weissfluhjoch",
+     "Weissfluhjoch (Parsenn Sessel)"
+    ],
+    "degree": 2,
+    "ele": 2648,
+    "dist_km": 4.4
+   },
+   {
+    "lat": 46.861994,
+    "lon": 9.858132,
+    "name": "Gotschnaboden",
+    "names": [
+     "Gotschnaboden",
+     "Gotschnaboden (Gotschnagrat)"
+    ],
+    "degree": 2,
+    "ele": 1778,
+    "dist_km": 8.1
+   },
+   {
+    "lat": 46.819503,
+    "lon": 9.822779,
+    "name": "Höhenweg",
+    "names": [
+     "Höhenweg",
+     "Höhenweg (2. Sekt. Talst.)",
+     "Höhenweg (Luftseilb. Talst.)"
+    ],
+    "degree": 3,
+    "ele": 2217,
+    "dist_km": 2.9
+   },
+   {
+    "lat": 46.84911,
+    "lon": 9.824983,
+    "name": "Totalpsee",
+    "names": [
+     "Totalpsee"
+    ],
+    "degree": 1,
+    "ele": 2200,
+    "dist_km": 6.1
+   },
+   {
+    "lat": 46.775546,
+    "lon": 9.834941,
+    "name": "Usser Isch (Bergstation)",
+    "names": [
+     "Usser Isch (Bergstation)"
+    ],
+    "degree": 1,
+    "ele": 2140,
+    "dist_km": 2.3
+   },
+   {
+    "lat": 46.832343,
+    "lon": 9.82677,
+    "name": "Meierhoftälli",
+    "names": [
+     "Meierhoftälli"
+    ],
+    "degree": 1,
+    "ele": 2231,
+    "dist_km": 4.3
+   },
+   {
+    "lat": 46.850498,
+    "lon": 9.825333,
+    "name": "Parsennhütte",
+    "names": [
+     "Parsennhütte"
+    ],
+    "degree": 1,
+    "ele": 2202,
+    "dist_km": 6.3
+   },
+   {
+    "lat": 46.79167,
+    "lon": 9.822189,
+    "name": "Davos Platz (Jakobshorn)",
+    "names": [
+     "Davos Platz (Jakobshorn)"
+    ],
+    "degree": 1,
+    "ele": 1533,
+    "dist_km": 0.2
+   },
+   {
+    "lat": 46.835523,
+    "lon": 9.806729,
+    "name": "Totalp Wasserscheide",
+    "names": [
+     "Totalp Wasserscheide"
+    ],
+    "degree": 1,
+    "ele": 2583,
+    "dist_km": 4.7
+   },
+   {
+    "lat": 46.84896,
+    "lon": 9.811859,
+    "name": "Parsennfurgga",
+    "names": [
+     "Parsennfurgga"
+    ],
+    "degree": 1,
+    "ele": 2434,
+    "dist_km": 6.1
+   },
+   {
+    "lat": 46.766557,
+    "lon": 9.851097,
+    "name": "Jatzhorn",
+    "names": [
+     "Jatzhorn"
+    ],
+    "degree": 1,
+    "ele": 2498,
+    "dist_km": 3.8
+   },
+   {
+    "lat": 46.833311,
+    "lon": 9.8049,
+    "name": "Weissfluhjoch (Totalp)",
+    "names": [
+     "Weissfluhjoch (Totalp)",
+     "Weissfluhjoch (Obersäss)",
+     "Weissfluhjoch (Parsennhütte)",
+     "Weissfluhjoch (Weissfluhgipf.)"
+    ],
+    "degree": 4,
+    "ele": 2664,
+    "dist_km": 4.5
+   },
+   {
+    "lat": 46.786749,
+    "lon": 9.832426,
+    "name": "Ischalp",
+    "names": [
+     "Ischalp",
+     "Ischalp (Talst. Brämabüel)",
+     "Ischalp (Talst. Jakobshorn)"
+    ],
+    "degree": 3,
+    "ele": 1930,
+    "dist_km": 1.2
+   },
+   {
+    "lat": 46.744208,
+    "lon": 9.802652,
+    "name": "Jatzmeder",
+    "names": [
+     "Jatzmeder"
+    ],
+    "degree": 1,
+    "ele": 2053,
+    "dist_km": 5.6
+   },
+   {
+    "lat": 46.85748,
+    "lon": 9.840021,
+    "name": "Gotschnagrat (Gruobenalp)",
+    "names": [
+     "Gotschnagrat (Gruobenalp)"
+    ],
+    "degree": 1,
+    "ele": 2309,
+    "dist_km": 7.2
+   },
+   {
+    "lat": 46.801872,
+    "lon": 9.817188,
+    "name": "Schatzalp",
+    "names": [
+     "Schatzalp",
+     "Schatzalp (Strelaalp Talstation"
+    ],
+    "degree": 2,
+    "ele": 1850,
+    "dist_km": 0.9
+   },
+   {
+    "lat": 46.769184,
+    "lon": 9.849878,
+    "name": "Clavadeler Berg",
+    "names": [
+     "Clavadeler Berg",
+     "Clavadeler Berg (Talst. J'hn)"
+    ],
+    "degree": 2,
+    "ele": 2483,
+    "dist_km": 3.5
+   },
+   {
+    "lat": 46.849924,
+    "lon": 9.862023,
+    "name": "Schwarzseealp",
+    "names": [
+     "Schwarzseealp"
+    ],
+    "degree": 1,
+    "ele": 1836,
+    "dist_km": 7.0
+   },
+   {
+    "lat": 46.774359,
+    "lon": 9.842591,
+    "name": "Jakobshorn (Usser Isch)",
+    "names": [
+     "Jakobshorn (Usser Isch)"
+    ],
+    "degree": 1,
+    "ele": 2386,
+    "dist_km": 2.7
+   },
+   {
+    "lat": 46.766419,
+    "lon": 9.835033,
+    "name": "Clavadeler Alp (Jatzhorn)",
+    "names": [
+     "Clavadeler Alp (Jatzhorn)"
+    ],
+    "degree": 1,
+    "ele": 2090,
+    "dist_km": 3.2
+   },
+   {
+    "lat": 46.830979,
+    "lon": 9.857354,
+    "name": "Davos Wolfgang Ost (FP)",
+    "names": [
+     "Davos Wolfgang Ost (FP)"
+    ],
+    "degree": 1,
+    "ele": 1624,
+    "dist_km": 5.0
+   },
+   {
+    "lat": 46.848402,
+    "lon": 9.832598,
+    "name": "Gruobenalp (Talst. Parsennf.)",
+    "names": [
+     "Gruobenalp (Talst. Parsennf.)"
+    ],
+    "degree": 1,
+    "ele": 2055,
+    "dist_km": 6.1
+   },
+   {
+    "lat": 46.85791,
+    "lon": 9.846941,
+    "name": "Gotschnagrat (Klosters)",
+    "names": [
+     "Gotschnagrat (Klosters)",
+     "Gotschnagrat (Schwarzseealp)"
+    ],
+    "degree": 2,
+    "ele": 2294,
+    "dist_km": 7.4
+   },
+   {
+    "lat": 46.834284,
+    "lon": 9.796131,
+    "name": "Weissfluhgipfel",
+    "names": [
+     "Weissfluhgipfel"
+    ],
+    "degree": 1,
+    "ele": 2814,
+    "dist_km": 4.9
+   },
+   {
+    "lat": 46.808403,
+    "lon": 9.838383,
+    "name": "Davos Dorf (Parsennbahn)",
+    "names": [
+     "Davos Dorf (Parsennbahn)"
+    ],
+    "degree": 1,
+    "ele": 1560,
+    "dist_km": 2.1
+   },
+   {
+    "lat": 46.745429,
+    "lon": 9.780528,
+    "name": "Davos Glaris (Talst.Jatzmeder)",
+    "names": [
+     "Davos Glaris (Talst.Jatzmeder)"
+    ],
+    "degree": 1,
+    "ele": 1458,
+    "dist_km": 6.1
+   },
+   {
+    "lat": 46.802577,
+    "lon": 9.896092,
+    "name": "Dörfji",
+    "names": [
+     "Dörfji"
+    ],
+    "degree": 1,
+    "ele": 1799,
+    "dist_km": 5.8
+   },
+   {
+    "lat": 46.732923,
+    "lon": 9.775102,
+    "name": "Davos Glaris Süd (FP)",
+    "names": [
+     "Davos Glaris Süd (FP)"
+    ],
+    "degree": 1,
+    "ele": 1416,
+    "dist_km": 7.6
+   },
+   {
+    "lat": 46.807136,
+    "lon": 9.812047,
+    "name": "Strelaalp",
+    "names": [
+     "Strelaalp"
+    ],
+    "degree": 1,
+    "ele": 2118,
+    "dist_km": 1.6
+   }
+  ]
+ },
+ "Laax": {
+  "lat": 46.805433,
+  "lon": 9.257116,
+  "base": 1100,
+  "top": 3018,
+  "base_ele": 1018,
+  "hubs": [
+   {
+    "lat": 46.842442,
+    "lon": 9.180125,
+    "name": "Crap Masegn (Fuorcla)",
+    "names": [
+     "Crap Masegn (Fuorcla)",
+     "Crap Masegn (Treis Palas)"
+    ],
+    "degree": 2,
+    "ele": 2471,
+    "dist_km": 7.2
+   },
+   {
+    "lat": 46.835067,
+    "lon": 9.215549,
+    "name": "Crap Sogn Gion",
+    "names": [
+     "Crap Sogn Gion",
+     "Crap Sogn Gion (Plaun)",
+     "Crap Sogn Gion (Curnius)",
+     "Crap Sogn Gion (Crap Masegn)"
+    ],
+    "degree": 4,
+    "ele": 2215,
+    "dist_km": 4.6
+   },
+   {
+    "lat": 46.820447,
+    "lon": 9.233312,
+    "name": "Curnius",
+    "names": [
+     "Curnius",
+     "Curnius (Larnags)",
+     "Curnius (Crap Sogn Gion)"
+    ],
+    "degree": 3,
+    "ele": 1637,
+    "dist_km": 2.5
+   },
+   {
+    "lat": 46.852523,
+    "lon": 9.230526,
+    "name": "Scansinas",
+    "names": [
+     "Scansinas",
+     "Scansinas (Nagens)",
+     "Scansinas (Muotta Rodunda)"
+    ],
+    "degree": 3,
+    "ele": 1895,
+    "dist_km": 5.6
+   },
+   {
+    "lat": 46.845367,
+    "lon": 9.232989,
+    "name": "Plaun (Nagens)",
+    "names": [
+     "Plaun (Nagens)"
+    ],
+    "degree": 1,
+    "ele": 1626,
+    "dist_km": 4.8
+   },
+   {
+    "lat": 46.846464,
+    "lon": 9.26766,
+    "name": "Foppa",
+    "names": [
+     "Foppa",
+     "Foppa (Naraus)"
+    ],
+    "degree": 2,
+    "ele": 1419,
+    "dist_km": 4.6
+   },
+   {
+    "lat": 46.869143,
+    "lon": 9.220636,
+    "name": "Muotta Rodunda",
+    "names": [
+     "Muotta Rodunda"
+    ],
+    "degree": 1,
+    "ele": 2428,
+    "dist_km": 7.6
+   },
+   {
+    "lat": 46.834051,
+    "lon": 9.281398,
+    "name": "Flims Dorf (Talstation Foppa)",
+    "names": [
+     "Flims Dorf (Talstation Foppa)"
+    ],
+    "degree": 1,
+    "ele": 1094,
+    "dist_km": 3.7
+   },
+   {
+    "lat": 46.85136,
+    "lon": 9.187692,
+    "name": "Fuorcla",
+    "names": [
+     "Fuorcla"
+    ],
+    "degree": 1,
+    "ele": 2116,
+    "dist_km": 7.3
+   },
+   {
+    "lat": 46.802894,
+    "lon": 9.228639,
+    "name": "Falera (Talstation Curnius)",
+    "names": [
+     "Falera (Talstation Curnius)"
+    ],
+    "degree": 1,
+    "ele": 1240,
+    "dist_km": 2.2
+   },
+   {
+    "lat": 46.861849,
+    "lon": 9.233119,
+    "name": "Nagens",
+    "names": [
+     "Nagens"
+    ],
+    "degree": 1,
+    "ele": 2125,
+    "dist_km": 6.5
+   },
+   {
+    "lat": 46.819405,
+    "lon": 9.262782,
+    "name": "Laax Murschetg (Talstation)",
+    "names": [
+     "Laax Murschetg (Talstation)",
+     "Laax Mulania (Talst. Larnags)"
+    ],
+    "degree": 2,
+    "ele": 1082,
+    "dist_km": 1.6
+   },
+   {
+    "lat": 46.822362,
+    "lon": 9.256223,
+    "name": "Larnags",
+    "names": [
+     "Larnags",
+     "Larnags (Talst. Curnius)"
+    ],
+    "degree": 2,
+    "ele": 1162,
+    "dist_km": 1.9
+   },
+   {
+    "lat": 46.870683,
+    "lon": 9.234935,
+    "name": "Grauberg",
+    "names": [
+     "Grauberg"
+    ],
+    "degree": 1,
+    "ele": 2223,
+    "dist_km": 7.4
+   },
+   {
+    "lat": 46.878773,
+    "lon": 9.254784,
+    "name": "Cassons",
+    "names": [
+     "Cassons"
+    ],
+    "degree": 1,
+    "ele": 2499,
+    "dist_km": 8.1
+   },
+   {
+    "lat": 46.859998,
+    "lon": 9.269248,
+    "name": "Alp Naraus (Talstation)",
+    "names": [
+     "Alp Naraus (Talstation)"
+    ],
+    "degree": 1,
+    "ele": 1838,
+    "dist_km": 6.1
+   },
+   {
+    "lat": 46.865476,
+    "lon": 9.23589,
+    "name": "Nagens Sura",
+    "names": [
+     "Nagens Sura"
+    ],
+    "degree": 1,
+    "ele": 2184,
+    "dist_km": 6.8
+   },
+   {
+    "lat": 46.796182,
+    "lon": 9.284033,
+    "name": "Valendas-Sagogn Ost (FP)",
+    "names": [
+     "Valendas-Sagogn Ost (FP)"
+    ],
+    "degree": 1,
+    "ele": 661,
+    "dist_km": 2.3
+   },
+   {
+    "lat": 46.856834,
+    "lon": 9.250974,
+    "name": "Startgels",
+    "names": [
+     "Startgels"
+    ],
+    "degree": 1,
+    "ele": 1610,
+    "dist_km": 5.7
+   },
+   {
+    "lat": 46.852194,
+    "lon": 9.214671,
+    "name": "Sogn Martin",
+    "names": [
+     "Sogn Martin"
+    ],
+    "degree": 1,
+    "ele": 1977,
+    "dist_km": 6.1
+   },
+   {
+    "lat": 46.842778,
+    "lon": 9.156126,
+    "name": "Lavadinas",
+    "names": [
+     "Lavadinas"
+    ],
+    "degree": 1,
+    "ele": 1904,
+    "dist_km": 8.7
+   },
+   {
+    "lat": 46.867481,
+    "lon": 9.240024,
+    "name": "Segnes",
+    "names": [
+     "Segnes"
+    ],
+    "degree": 1,
+    "ele": 2096,
+    "dist_km": 7.0
+   },
+   {
+    "lat": 46.826127,
+    "lon": 9.210089,
+    "name": "Alp Dado",
+    "names": [
+     "Alp Dado"
+    ],
+    "degree": 1,
+    "ele": 1947,
+    "dist_km": 4.3
+   }
+  ]
+ },
+ "Saas-Fee": {
+  "lat": 46.112224,
+  "lon": 7.93009,
+  "base": 1800,
+  "top": 3573,
+  "base_ele": 1819,
+  "hubs": [
+   {
+    "lat": 46.128131,
+    "lon": 7.938541,
+    "name": "Saas-Grund (Hohsaas Talst.)",
+    "names": [
+     "Saas-Grund (Hohsaas Talst.)"
+    ],
+    "degree": 1,
+    "ele": 1553,
+    "dist_km": 1.9
+   },
+   {
+    "lat": 46.082137,
+    "lon": 7.975454,
+    "name": "Heidbodme",
+    "names": [
+     "Heidbodme"
+    ],
+    "degree": 1,
+    "ele": 2343,
+    "dist_km": 4.8
+   },
+   {
+    "lat": 46.092259,
+    "lon": 7.957853,
+    "name": "Saas-Almagell (Furggstalden)",
+    "names": [
+     "Saas-Almagell (Furggstalden)"
+    ],
+    "degree": 1,
+    "ele": 1681,
+    "dist_km": 3.1
+   },
+   {
+    "lat": 46.068883,
+    "lon": 7.916119,
+    "name": "Felskinn",
+    "names": [
+     "Felskinn",
+     "Felskinn (Mast 4)",
+     "Felskinn (Mittelallalin)"
+    ],
+    "degree": 3,
+    "ele": 2984,
+    "dist_km": 4.9
+   },
+   {
+    "lat": 46.13844,
+    "lon": 7.964309,
+    "name": "Kreuzboden",
+    "names": [
+     "Kreuzboden",
+     "Kreuzboden (Hohsass)"
+    ],
+    "degree": 2,
+    "ele": 2397,
+    "dist_km": 3.9
+   },
+   {
+    "lat": 46.091989,
+    "lon": 7.89968,
+    "name": "Spielboden",
+    "names": [
+     "Spielboden",
+     "Spielboden (Längfluh)"
+    ],
+    "degree": 2,
+    "ele": 2452,
+    "dist_km": 3.2
+   },
+   {
+    "lat": 46.09974,
+    "lon": 7.920022,
+    "name": "Saas-Fee Bifig",
+    "names": [
+     "Saas-Fee Bifig",
+     "Saas-Fee Bifig (Felskinn)",
+     "Saas-Fee Bifig (Spielboden)"
+    ],
+    "degree": 3,
+    "ele": 1840,
+    "dist_km": 1.6
+   },
+   {
+    "lat": 46.08157,
+    "lon": 7.917509,
+    "name": "Saas-Fee Mast 4",
+    "names": [
+     "Saas-Fee Mast 4",
+     "Saas-Fee Mast 4 (Felskinn)"
+    ],
+    "degree": 2,
+    "ele": 2583,
+    "dist_km": 3.5
+   },
+   {
+    "lat": 46.175683,
+    "lon": 7.858691,
+    "name": "Seetalhorn",
+    "names": [
+     "Seetalhorn",
+     "Seetalhorn (Bergst. Plattja)"
+    ],
+    "degree": 2,
+    "ele": 2864,
+    "dist_km": 8.9
+   },
+   {
+    "lat": 46.140022,
+    "lon": 7.989094,
+    "name": "Hohsaas",
+    "names": [
+     "Hohsaas"
+    ],
+    "degree": 1,
+    "ele": 3099,
+    "dist_km": 5.5
+   },
+   {
+    "lat": 46.087429,
+    "lon": 7.961466,
+    "name": "Furggstalden (Heidbodme)",
+    "names": [
+     "Furggstalden (Heidbodme)"
+    ],
+    "degree": 1,
+    "ele": 1830,
+    "dist_km": 3.7
+   },
+   {
+    "lat": 46.090607,
+    "lon": 7.894445,
+    "name": "Längfluh (Talstation)",
+    "names": [
+     "Längfluh (Talstation)"
+    ],
+    "degree": 1,
+    "ele": 2633,
+    "dist_km": 3.6
+   },
+   {
+    "lat": 46.057604,
+    "lon": 7.905115,
+    "name": "Mittelallalin",
+    "names": [
+     "Mittelallalin"
+    ],
+    "degree": 1,
+    "ele": 3450,
+    "dist_km": 6.3
+   },
+   {
+    "lat": 46.102385,
+    "lon": 7.926188,
+    "name": "Saas-Fee Chalbermatten",
+    "names": [
+     "Saas-Fee Chalbermatten",
+     "Saas-Fee (Talst. Plattjen)"
+    ],
+    "degree": 2,
+    "ele": 1799,
+    "dist_km": 1.1
+   },
+   {
+    "lat": 46.072706,
+    "lon": 7.911887,
+    "name": "Feegletscher",
+    "names": [
+     "Feegletscher"
+    ],
+    "degree": 1,
+    "ele": 2851,
+    "dist_km": 4.6
+   },
+   {
+    "lat": 46.085474,
+    "lon": 7.913433,
+    "name": "Saas-Fee Schopfen",
+    "names": [
+     "Saas-Fee Schopfen"
+    ],
+    "degree": 1,
+    "ele": 2413,
+    "dist_km": 3.2
+   },
+   {
+    "lat": 46.110161,
+    "lon": 7.927318,
+    "name": "Saas-Fee (Hannig)",
+    "names": [
+     "Saas-Fee (Hannig)"
+    ],
+    "degree": 1,
+    "ele": 1817,
+    "dist_km": 0.3
+   },
+   {
+    "lat": 46.080432,
+    "lon": 7.894684,
+    "name": "Längfluh (Bergstation)",
+    "names": [
+     "Längfluh (Bergstation)"
+    ],
+    "degree": 1,
+    "ele": 2918,
+    "dist_km": 4.5
+   },
+   {
+    "lat": 46.09067,
+    "lon": 7.943163,
+    "name": "Plattjen",
+    "names": [
+     "Plattjen"
+    ],
+    "degree": 1,
+    "ele": 2569,
+    "dist_km": 2.6
+   },
+   {
+    "lat": 46.084755,
+    "lon": 7.895806,
+    "name": "Längfluh",
+    "names": [
+     "Längfluh"
+    ],
+    "degree": 1,
+    "ele": 2866,
+    "dist_km": 4.0
+   },
+   {
+    "lat": 46.133531,
+    "lon": 7.952021,
+    "name": "Trift",
+    "names": [
+     "Trift"
+    ],
+    "degree": 1,
+    "ele": 2071,
+    "dist_km": 2.9
+   },
+   {
+    "lat": 46.114947,
+    "lon": 7.916767,
+    "name": "Hannig",
+    "names": [
+     "Hannig"
+    ],
+    "degree": 1,
+    "ele": 2335,
+    "dist_km": 1.1
+   },
+   {
+    "lat": 46.089642,
+    "lon": 7.963413,
+    "name": "Furggstalden (Saas-Almagell)",
+    "names": [
+     "Furggstalden (Saas-Almagell)"
+    ],
+    "degree": 1,
+    "ele": 1902,
+    "dist_km": 3.6
+   },
+   {
+    "lat": 46.105939,
+    "lon": 7.928095,
+    "name": "Saas-Fee (Alpin Express)",
+    "names": [
+     "Saas-Fee (Alpin Express)"
+    ],
+    "degree": 1,
+    "ele": 1778,
+    "dist_km": 0.7
+   }
+  ]
+ },
+ "Crans-Montana": {
+  "lat": 46.312732,
+  "lon": 7.481802,
+  "base": 1510,
+  "top": 2927,
+  "base_ele": 1505,
+  "hubs": [
+   {
+    "lat": 46.342469,
+    "lon": 7.498301,
+    "name": "Cabane-des-Violettes",
+    "names": [
+     "Cabane-des-Violettes",
+     "Cabane-des-Violettes (Barmaz)",
+     "Cabane-des-Violettes (P-Morte)",
+     "Cabane-des-Violettes (Cb-Bois)"
+    ],
+    "degree": 4,
+    "ele": 2222,
+    "dist_km": 3.5
+   },
+   {
+    "lat": 46.326502,
+    "lon": 7.401922,
+    "name": "Le Bâté",
+    "names": [
+     "Le Bâté"
+    ],
+    "degree": 1,
+    "ele": 2413,
+    "dist_km": 6.3
+   },
+   {
+    "lat": 46.333596,
+    "lon": 7.503928,
+    "name": "Cabane-de-Bois",
+    "names": [
+     "Cabane-de-Bois"
+    ],
+    "degree": 1,
+    "ele": 1867,
+    "dist_km": 2.9
+   },
+   {
+    "lat": 46.341205,
+    "lon": 7.507418,
+    "name": "La Barmaz",
+    "names": [
+     "La Barmaz"
+    ],
+    "degree": 1,
+    "ele": 1938,
+    "dist_km": 3.7
+   },
+   {
+    "lat": 46.335355,
+    "lon": 7.473696,
+    "name": "Cry-d'Er (Bellalui)",
+    "names": [
+     "Cry-d'Er (Bellalui)"
+    ],
+    "degree": 1,
+    "ele": 2164,
+    "dist_km": 2.6
+   },
+   {
+    "lat": 46.312873,
+    "lon": 7.479186,
+    "name": "Crans-Montana Route Vermala",
+    "names": [
+     "Crans-Montana Route Vermala"
+    ],
+    "degree": 1,
+    "ele": 1528,
+    "dist_km": 0.2
+   },
+   {
+    "lat": 46.312228,
+    "lon": 7.385834,
+    "name": "Pas-de-Maimbré",
+    "names": [
+     "Pas-de-Maimbré"
+    ],
+    "degree": 1,
+    "ele": 2360,
+    "dist_km": 7.4
+   },
+   {
+    "lat": 46.301464,
+    "lon": 7.518244,
+    "name": "Venthône",
+    "names": [
+     "Venthône"
+    ],
+    "degree": 1,
+    "ele": 815,
+    "dist_km": 3.1
+   },
+   {
+    "lat": 46.254027,
+    "lon": 7.534113,
+    "name": "Vercorin (station aval)",
+    "names": [
+     "Vercorin (station aval)"
+    ],
+    "degree": 1,
+    "ele": 1313,
+    "dist_km": 7.6
+   },
+   {
+    "lat": 46.332538,
+    "lon": 7.525718,
+    "name": "Aminona (télécabine)",
+    "names": [
+     "Aminona (télécabine)"
+    ],
+    "degree": 1,
+    "ele": 1518,
+    "dist_km": 4.0
+   },
+   {
+    "lat": 46.343643,
+    "lon": 7.507239,
+    "name": "La Toula",
+    "names": [
+     "La Toula"
+    ],
+    "degree": 1,
+    "ele": 1980,
+    "dist_km": 3.9
+   },
+   {
+    "lat": 46.239592,
+    "lon": 7.530873,
+    "name": "Sigeroula (station interméd.)",
+    "names": [
+     "Sigeroula (station interméd.)"
+    ],
+    "degree": 1,
+    "ele": 1860,
+    "dist_km": 8.9
+   },
+   {
+    "lat": 46.32061,
+    "lon": 7.498576,
+    "name": "Crans-Montana Tsaumiau",
+    "names": [
+     "Crans-Montana Tsaumiau"
+    ],
+    "degree": 1,
+    "ele": 1505,
+    "dist_km": 1.6
+   },
+   {
+    "lat": 46.334345,
+    "lon": 7.479513,
+    "name": "Cry d'Er (Arnouva télésiège amont)",
+    "names": [
+     "Cry d'Er (Arnouva télésiège amont)"
+    ],
+    "degree": 1,
+    "ele": 2250,
+    "dist_km": 2.4
+   },
+   {
+    "lat": 46.309422,
+    "lon": 7.412318,
+    "name": "Grillesses",
+    "names": [
+     "Grillesses"
+    ],
+    "degree": 1,
+    "ele": 1687,
+    "dist_km": 5.4
+   },
+   {
+    "lat": 46.345453,
+    "lon": 7.485302,
+    "name": "Bellalui",
+    "names": [
+     "Bellalui"
+    ],
+    "degree": 1,
+    "ele": 2523,
+    "dist_km": 3.6
+   },
+   {
+    "lat": 46.317605,
+    "lon": 7.400629,
+    "name": "Plan-des-Conches",
+    "names": [
+     "Plan-des-Conches"
+    ],
+    "degree": 1,
+    "ele": 2109,
+    "dist_km": 6.3
+   },
+   {
+    "lat": 46.320006,
+    "lon": 7.39929,
+    "name": "Conche (Ayent)",
+    "names": [
+     "Conche (Ayent)"
+    ],
+    "degree": 1,
+    "ele": 2188,
+    "dist_km": 6.4
+   },
+   {
+    "lat": 46.32546,
+    "lon": 7.496088,
+    "name": "Les Marolires (Cry d'Er)",
+    "names": [
+     "Les Marolires (Cry d'Er)"
+    ],
+    "degree": 1,
+    "ele": 1646,
+    "dist_km": 1.8
+   },
+   {
+    "lat": 46.353512,
+    "lon": 7.519918,
+    "name": "Petit-Mont-Bonvin (Tsât amont)",
+    "names": [
+     "Petit-Mont-Bonvin (Tsât amont)"
+    ],
+    "degree": 1,
+    "ele": 2424,
+    "dist_km": 5.4
+   },
+   {
+    "lat": 46.308648,
+    "lon": 7.467331,
+    "name": "Crans-Montana Route Télé",
+    "names": [
+     "Crans-Montana Route Télé"
+    ],
+    "degree": 1,
+    "ele": 1504,
+    "dist_km": 1.2
+   },
+   {
+    "lat": 46.36991,
+    "lon": 7.488935,
+    "name": "Glacier-de-la-Plaine-Morte",
+    "names": [
+     "Glacier-de-la-Plaine-Morte"
+    ],
+    "degree": 1,
+    "ele": 2868,
+    "dist_km": 6.3
+   },
+   {
+    "lat": 46.332634,
+    "lon": 7.436695,
+    "name": "Anzère Les Rousses",
+    "names": [
+     "Anzère Les Rousses"
+    ],
+    "degree": 1,
+    "ele": 1772,
+    "dist_km": 4.1
+   },
+   {
+    "lat": 46.303472,
+    "lon": 7.557848,
+    "name": "Sierre/Siders (saut km)",
+    "names": [
+     "Sierre/Siders (saut km)"
+    ],
+    "degree": 1,
+    "ele": 559,
+    "dist_km": 5.9
+   },
+   {
+    "lat": 46.292784,
+    "lon": 7.529911,
+    "name": "Sierre/Siders (funi)",
+    "names": [
+     "Sierre/Siders (funi)"
+    ],
+    "degree": 1,
+    "ele": 538,
+    "dist_km": 4.3
+   },
+   {
+    "lat": 46.355488,
+    "lon": 7.509852,
+    "name": "Mont Bonvin",
+    "names": [
+     "Mont Bonvin"
+    ],
+    "degree": 1,
+    "ele": 2543,
+    "dist_km": 5.2
+   },
+   {
+    "lat": 46.256786,
+    "lon": 7.526285,
+    "name": "Vercorin (station amont)",
+    "names": [
+     "Vercorin (station amont)"
+    ],
+    "degree": 1,
+    "ele": 1304,
+    "dist_km": 7.1
+   },
+   {
+    "lat": 46.312905,
+    "lon": 7.489221,
+    "name": "Crans-Montana gare",
+    "names": [
+     "Crans-Montana gare"
+    ],
+    "degree": 1,
+    "ele": 1468,
+    "dist_km": 0.6
+   },
+   {
+    "lat": 46.318486,
+    "lon": 7.478761,
+    "name": "Arnouva (télésiège aval)",
+    "names": [
+     "Arnouva (télésiège aval)"
+    ],
+    "degree": 1,
+    "ele": 1724,
+    "dist_km": 0.7
+   }
+  ]
+ },
+ "Engelberg": {
+  "lat": 46.821808,
+  "lon": 8.403782,
+  "base": 1002,
+  "top": 3020,
+  "base_ele": 1001,
+  "hubs": [
+   {
+    "lat": 46.881975,
+    "lon": 8.421513,
+    "name": "Fellboden",
+    "names": [
+     "Fellboden"
+    ],
+    "degree": 1,
+    "ele": 894,
+    "dist_km": 6.8
+   },
+   {
+    "lat": 46.78243,
+    "lon": 8.416765,
+    "name": "Stand",
+    "names": [
+     "Stand",
+     "Stand (Kleintitlis)",
+     "Stand (Bergst. Kabinenb.)"
+    ],
+    "degree": 3,
+    "ele": 2418,
+    "dist_km": 4.5
+   },
+   {
+    "lat": 46.770814,
+    "lon": 8.426361,
+    "name": "Titlis (Rotstöckli)",
+    "names": [
+     "Titlis (Rotstöckli)"
+    ],
+    "degree": 1,
+    "ele": 3040,
+    "dist_km": 5.9
+   },
+   {
+    "lat": 46.816038,
+    "lon": 8.395609,
+    "name": "Engelberg (Talst. Kabinenb.)",
+    "names": [
+     "Engelberg (Talst. Kabinenb.)",
+     "Engelberg (Talstation Titlis)"
+    ],
+    "degree": 2,
+    "ele": 997,
+    "dist_km": 0.9
+   },
+   {
+    "lat": 46.793695,
+    "lon": 8.398526,
+    "name": "Trübsee",
+    "names": [
+     "Trübsee",
+     "Trübsee (Stand)",
+     "Trübsee (Vrb-Bahn)",
+     "Trübsee (Rindertitlis)",
+     "Trübsee (Talst. Kabinenb.)",
+     "Trübsee (Bergst. Kabinenb.)"
+    ],
+    "degree": 6,
+    "ele": 1799,
+    "dist_km": 3.1
+   },
+   {
+    "lat": 46.789603,
+    "lon": 8.406862,
+    "name": "Rindertitlis",
+    "names": [
+     "Rindertitlis",
+     "Rindertitlis (Stand)"
+    ],
+    "degree": 2,
+    "ele": 2073,
+    "dist_km": 3.6
+   },
+   {
+    "lat": 46.870183,
+    "lon": 8.425469,
+    "name": "Bannalpsee",
+    "names": [
+     "Bannalpsee"
+    ],
+    "degree": 1,
+    "ele": 1572,
+    "dist_km": 5.6
+   },
+   {
+    "lat": 46.80113,
+    "lon": 8.468262,
+    "name": "Fürenalp",
+    "names": [
+     "Fürenalp"
+    ],
+    "degree": 1,
+    "ele": 1840,
+    "dist_km": 5.4
+   },
+   {
+    "lat": 46.80175,
+    "lon": 8.449225,
+    "name": "Engelberg (Fürenalp Bahn)",
+    "names": [
+     "Engelberg (Fürenalp Bahn)"
+    ],
+    "degree": 1,
+    "ele": 1081,
+    "dist_km": 4.1
+   },
+   {
+    "lat": 46.770682,
+    "lon": 8.422915,
+    "name": "Titlis",
+    "names": [
+     "Titlis"
+    ],
+    "degree": 1,
+    "ele": 3018,
+    "dist_km": 5.8
+   },
+   {
+    "lat": 46.812682,
+    "lon": 8.392483,
+    "name": "Gerschnialp",
+    "names": [
+     "Gerschnialp",
+     "Gerschnialp (Trübsee)"
+    ],
+    "degree": 2,
+    "ele": 1268,
+    "dist_km": 1.3
+   },
+   {
+    "lat": 46.841184,
+    "lon": 8.411447,
+    "name": "Brunni (Engelberg)",
+    "names": [
+     "Brunni (Engelberg)"
+    ],
+    "degree": 1,
+    "ele": 1862,
+    "dist_km": 2.2
+   },
+   {
+    "lat": 46.778635,
+    "lon": 8.386695,
+    "name": "Jochpass",
+    "names": [
+     "Jochpass",
+     "Jochpass (Engstlensee)"
+    ],
+    "degree": 2,
+    "ele": 2207,
+    "dist_km": 4.9
+   },
+   {
+    "lat": 46.834092,
+    "lon": 8.40757,
+    "name": "Ristis (Talst. Brunni)",
+    "names": [
+     "Ristis (Talst. Brunni)"
+    ],
+    "degree": 1,
+    "ele": 1596,
+    "dist_km": 1.4
+   },
+   {
+    "lat": 46.777377,
+    "lon": 8.385429,
+    "name": "Jochpass (Jochstock)",
+    "names": [
+     "Jochpass (Jochstock)"
+    ],
+    "degree": 1,
+    "ele": 2186,
+    "dist_km": 5.1
+   },
+   {
+    "lat": 46.785611,
+    "lon": 8.420332,
+    "name": "Stand (Rindertitlis)",
+    "names": [
+     "Stand (Rindertitlis)"
+    ],
+    "degree": 1,
+    "ele": 2456,
+    "dist_km": 4.2
+   },
+   {
+    "lat": 46.776691,
+    "lon": 8.427188,
+    "name": "Rotstöckli",
+    "names": [
+     "Rotstöckli"
+    ],
+    "degree": 1,
+    "ele": 2861,
+    "dist_km": 5.3
+   },
+   {
+    "lat": 46.774803,
+    "lon": 8.371412,
+    "name": "Engstlensee",
+    "names": [
+     "Engstlensee"
+    ],
+    "degree": 1,
+    "ele": 1951,
+    "dist_km": 5.8
+   },
+   {
+    "lat": 46.818814,
+    "lon": 8.415289,
+    "name": "Engelberg (Brunni-Bahnen)",
+    "names": [
+     "Engelberg (Brunni-Bahnen)"
+    ],
+    "degree": 1,
+    "ele": 1013,
+    "dist_km": 0.9
+   },
+   {
+    "lat": 46.791248,
+    "lon": 8.387676,
+    "name": "Trübsee (Jochpass)",
+    "names": [
+     "Trübsee (Jochpass)"
+    ],
+    "degree": 1,
+    "ele": 1772,
+    "dist_km": 3.6
+   },
+   {
+    "lat": 46.871825,
+    "lon": 8.435351,
+    "name": "Chrüzhütte",
+    "names": [
+     "Chrüzhütte"
+    ],
+    "degree": 1,
+    "ele": 1715,
+    "dist_km": 6.0
+   },
+   {
+    "lat": 46.88338,
+    "lon": 8.421407,
+    "name": "Fell",
+    "names": [
+     "Fell"
+    ],
+    "degree": 1,
+    "ele": 905,
+    "dist_km": 6.9
+   },
+   {
+    "lat": 46.832087,
+    "lon": 8.40735,
+    "name": "Ristis (Brunni-Bahnen)",
+    "names": [
+     "Ristis (Brunni-Bahnen)"
+    ],
+    "degree": 1,
+    "ele": 1600,
+    "dist_km": 1.2
+   },
+   {
+    "lat": 46.772395,
+    "lon": 8.3949,
+    "name": "Jochstock",
+    "names": [
+     "Jochstock"
+    ],
+    "degree": 1,
+    "ele": 2509,
+    "dist_km": 5.5
+   },
+   {
+    "lat": 46.790237,
+    "lon": 8.389165,
+    "name": "Trübsee (Jochpass Vrb-Bahn)",
+    "names": [
+     "Trübsee (Jochpass Vrb-Bahn)"
+    ],
+    "degree": 1,
+    "ele": 1782,
+    "dist_km": 3.7
+   }
+  ]
+ },
+ "Andermatt": {
+  "lat": 46.633566,
+  "lon": 8.59539,
+  "base": 1444,
+  "top": 2961,
+  "base_ele": 1442,
+  "hubs": [
+   {
+    "lat": 46.661029,
+    "lon": 8.652265,
+    "name": "Oberalp Vordere Felli (Talst. Schneehüenerstock)",
+    "names": [
+     "Oberalp Vordere Felli (Talst. Schneehüenerstock)"
+    ],
+    "degree": 1,
+    "ele": 2165,
+    "dist_km": 5.3
+   },
+   {
+    "lat": 46.63778,
+    "lon": 8.59537,
+    "name": "Andermatt (Talstation Nätschen)",
+    "names": [
+     "Andermatt (Talstation Nätschen)"
+    ],
+    "degree": 1,
+    "ele": 1437,
+    "dist_km": 0.5
+   },
+   {
+    "lat": 46.66942,
+    "lon": 8.655956,
+    "name": "Schneehüenerstock (Bergstation)",
+    "names": [
+     "Schneehüenerstock (Bergstation)",
+     "Schneehünerstock (Bergstation Vordere Felli)"
+    ],
+    "degree": 2,
+    "ele": 2592,
+    "dist_km": 6.1
+   },
+   {
+    "lat": 46.621621,
+    "lon": 8.592857,
+    "name": "Gotthard Nord (Spw)",
+    "names": [
+     "Gotthard Nord (Spw)"
+    ],
+    "degree": 1,
+    "ele": 2000,
+    "dist_km": 1.3
+   },
+   {
+    "lat": 46.659434,
+    "lon": 8.683394,
+    "name": "Calmut",
+    "names": [
+     "Calmut",
+     "Calmut (Oberalppass)"
+    ],
+    "degree": 2,
+    "ele": 2293,
+    "dist_km": 7.3
+   },
+   {
+    "lat": 46.698674,
+    "lon": 8.593903,
+    "name": "Eggwald (Spw)",
+    "names": [
+     "Eggwald (Spw)"
+    ],
+    "degree": 1,
+    "ele": 1019,
+    "dist_km": 7.2
+   },
+   {
+    "lat": 46.632536,
+    "lon": 8.591784,
+    "name": "Andermatt (Talstation Gemsstockbahn)",
+    "names": [
+     "Andermatt (Talstation Gemsstockbahn)"
+    ],
+    "degree": 1,
+    "ele": 1436,
+    "dist_km": 0.3
+   },
+   {
+    "lat": 46.663311,
+    "lon": 8.637289,
+    "name": "Strahlgand (Bergstation Oberalp Hinter Börtli)",
+    "names": [
+     "Strahlgand (Bergstation Oberalp Hinter Börtli)"
+    ],
+    "degree": 1,
+    "ele": 2404,
+    "dist_km": 4.6
+   },
+   {
+    "lat": 46.624622,
+    "lon": 8.599437,
+    "name": "Gurschenalp",
+    "names": [
+     "Gurschenalp"
+    ],
+    "degree": 1,
+    "ele": 2018,
+    "dist_km": 1.0
+   },
+   {
+    "lat": 46.659042,
+    "lon": 8.672265,
+    "name": "Oberalppass (Talstat. Calmut)",
+    "names": [
+     "Oberalppass (Talstat. Calmut)",
+     "Oberalppass (Gondelbahn Schneehüenerstock)"
+    ],
+    "degree": 2,
+    "ele": 2047,
+    "dist_km": 6.5
+   },
+   {
+    "lat": 46.642672,
+    "lon": 8.607087,
+    "name": "Nätschen (Gondelbahn)",
+    "names": [
+     "Nätschen (Gondelbahn)",
+     "Nätschen (Talst. Gütsch)"
+    ],
+    "degree": 2,
+    "ele": 1827,
+    "dist_km": 1.3
+   },
+   {
+    "lat": 46.616881,
+    "lon": 8.597129,
+    "name": "Gurschengrat",
+    "names": [
+     "Gurschengrat"
+    ],
+    "degree": 1,
+    "ele": 2285,
+    "dist_km": 1.8
+   },
+   {
+    "lat": 46.65612,
+    "lon": 8.63415,
+    "name": "Oberalp Hinter Börtli (Talstation Strahlgand)",
+    "names": [
+     "Oberalp Hinter Börtli (Talstation Strahlgand)"
+    ],
+    "degree": 1,
+    "ele": 2135,
+    "dist_km": 3.9
+   },
+   {
+    "lat": 46.666368,
+    "lon": 8.661167,
+    "name": "Oberalp Platten (Mittelstation Schneehüenerstock)",
+    "names": [
+     "Oberalp Platten (Mittelstation Schneehüenerstock)"
+    ],
+    "degree": 1,
+    "ele": 2416,
+    "dist_km": 6.2
+   },
+   {
+    "lat": 46.666043,
+    "lon": 8.702547,
+    "name": "Cuolm Val",
+    "names": [
+     "Cuolm Val"
+    ],
+    "degree": 1,
+    "ele": 2180,
+    "dist_km": 8.9
+   },
+   {
+    "lat": 46.662851,
+    "lon": 8.69343,
+    "name": "Val Val",
+    "names": [
+     "Val Val",
+     "Val Val (Cuolm Val)"
+    ],
+    "degree": 2,
+    "ele": 1946,
+    "dist_km": 8.2
+   },
+   {
+    "lat": 46.568224,
+    "lon": 8.598397,
+    "name": "Gottardo Sud (c bin)",
+    "names": [
+     "Gottardo Sud (c bin)"
+    ],
+    "degree": 1,
+    "ele": 2426,
+    "dist_km": 7.2
+   },
+   {
+    "lat": 46.602221,
+    "lon": 8.611722,
+    "name": "Gemsstock",
+    "names": [
+     "Gemsstock"
+    ],
+    "degree": 1,
+    "ele": 2958,
+    "dist_km": 3.7
+   },
+   {
+    "lat": 46.618407,
+    "lon": 8.598363,
+    "name": "Gurschen",
+    "names": [
+     "Gurschen",
+     "Gurschen (Gemsstock)"
+    ],
+    "degree": 2,
+    "ele": 2207,
+    "dist_km": 1.7
+   },
+   {
+    "lat": 46.656218,
+    "lon": 8.621282,
+    "name": "Gütsch (Bergst. Andermatt)",
+    "names": [
+     "Gütsch (Bergst. Andermatt)",
+     "Gütsch (Bergstation Oberalp Unter Stafel)"
+    ],
+    "degree": 2,
+    "ele": 2362,
+    "dist_km": 3.2
+   }
+  ]
+ },
+ "Grindelwald": {
+  "lat": 46.623768,
+  "lon": 8.038411,
+  "base": 1034,
+  "top": 2472,
+  "base_ele": 1045,
+  "hubs": [
+   {
+    "lat": 46.65489,
+    "lon": 8.073714,
+    "name": "Underläger (Alp Grindel)",
+    "names": [
+     "Underläger (Alp Grindel)"
+    ],
+    "degree": 1,
+    "ele": 1725,
+    "dist_km": 4.4
+   },
+   {
+    "lat": 46.613083,
+    "lon": 7.940983,
+    "name": "Männlichen (Sesselbahn)",
+    "names": [
+     "Männlichen (Sesselbahn)",
+     "Männlichen (Luftseilb. Wengen)"
+    ],
+    "degree": 2,
+    "ele": 2228,
+    "dist_km": 7.5
+   },
+   {
+    "lat": 46.65849,
+    "lon": 8.065225,
+    "name": "Schreckfeld (Firstbahn)",
+    "names": [
+     "Schreckfeld (Firstbahn)",
+     "Schreckfeld (Firstbahn 3.S.)"
+    ],
+    "degree": 2,
+    "ele": 1953,
+    "dist_km": 4.4
+   },
+   {
+    "lat": 46.60918,
+    "lon": 8.011174,
+    "name": "Brandegg",
+    "names": [
+     "Brandegg"
+    ],
+    "degree": 1,
+    "ele": 1332,
+    "dist_km": 2.6
+   },
+   {
+    "lat": 46.604747,
+    "lon": 7.960223,
+    "name": "Gummi",
+    "names": [
+     "Gummi"
+    ],
+    "degree": 1,
+    "ele": 1952,
+    "dist_km": 6.3
+   },
+   {
+    "lat": 46.589655,
+    "lon": 7.973166,
+    "name": "Arvengarten (Arven)",
+    "names": [
+     "Arvengarten (Arven)",
+     "Arvengarten (Eiger)",
+     "Arvengarten (Honegg)"
+    ],
+    "degree": 3,
+    "ele": 1849,
+    "dist_km": 6.3
+   },
+   {
+    "lat": 46.623173,
+    "lon": 8.046928,
+    "name": "Grindelwald (Pfingsteggbahn)",
+    "names": [
+     "Grindelwald (Pfingsteggbahn)"
+    ],
+    "degree": 1,
+    "ele": 1027,
+    "dist_km": 0.7
+   },
+   {
+    "lat": 46.574808,
+    "lon": 7.974076,
+    "name": "Eigergletscher",
+    "names": [
+     "Eigergletscher",
+     "Eigergletscher (Arvengarten)",
+     "Eigergletscher (Grindelwald)"
+    ],
+    "degree": 3,
+    "ele": 2311,
+    "dist_km": 7.3
+   },
+   {
+    "lat": 46.586823,
+    "lon": 7.96116,
+    "name": "Kleine Scheidegg (Arven)",
+    "names": [
+     "Kleine Scheidegg (Arven)",
+     "Kleine Scheidegg (Lauberhorn)"
+    ],
+    "degree": 2,
+    "ele": 2065,
+    "dist_km": 7.2
+   },
+   {
+    "lat": 46.661276,
+    "lon": 8.064042,
+    "name": "Schreckfeld (Alp Grindel)",
+    "names": [
+     "Schreckfeld (Alp Grindel)"
+    ],
+    "degree": 1,
+    "ele": 2015,
+    "dist_km": 4.6
+   },
+   {
+    "lat": 46.594033,
+    "lon": 7.931972,
+    "name": "Allmend",
+    "names": [
+     "Allmend",
+     "Allmend (Sesselbahn)"
+    ],
+    "degree": 2,
+    "ele": 1502,
+    "dist_km": 8.8
+   },
+   {
+    "lat": 46.624884,
+    "lon": 8.018861,
+    "name": "Grindelwald Terminal (Eiger)",
+    "names": [
+     "Grindelwald Terminal (Eiger)",
+     "Grindelwald Terminal (Männl.)"
+    ],
+    "degree": 2,
+    "ele": 946,
+    "dist_km": 1.5
+   },
+   {
+    "lat": 46.646752,
+    "lon": 8.051739,
+    "name": "Bort (Firstbahn)",
+    "names": [
+     "Bort (Firstbahn)",
+     "Bort (Firstbahn 2. Sekt.)"
+    ],
+    "degree": 2,
+    "ele": 1562,
+    "dist_km": 2.7
+   },
+   {
+    "lat": 46.621328,
+    "lon": 7.979145,
+    "name": "Holenstein",
+    "names": [
+     "Holenstein",
+     "Holenstein (Männlichen)"
+    ],
+    "degree": 2,
+    "ele": 1620,
+    "dist_km": 4.5
+   },
+   {
+    "lat": 46.603153,
+    "lon": 7.926012,
+    "name": "Sengg (Verzw)",
+    "names": [
+     "Sengg (Verzw)"
+    ],
+    "degree": 1,
+    "ele": 1313,
+    "dist_km": 8.9
+   },
+   {
+    "lat": 46.67447,
+    "lon": 8.053007,
+    "name": "Oberjoch",
+    "names": [
+     "Oberjoch"
+    ],
+    "degree": 1,
+    "ele": 2500,
+    "dist_km": 5.7
+   },
+   {
+    "lat": 46.6061,
+    "lon": 7.9455,
+    "name": "Männlichen Klein Tschuggen",
+    "names": [
+     "Männlichen Klein Tschuggen"
+    ],
+    "degree": 1,
+    "ele": 2248,
+    "dist_km": 7.4
+   },
+   {
+    "lat": 46.578275,
+    "lon": 7.967457,
+    "name": "Fallboden (Sesselbahn)",
+    "names": [
+     "Fallboden (Sesselbahn)"
+    ],
+    "degree": 1,
+    "ele": 2138,
+    "dist_km": 7.4
+   },
+   {
+    "lat": 46.659865,
+    "lon": 8.053821,
+    "name": "First (Grindelwald)",
+    "names": [
+     "First (Grindelwald)"
+    ],
+    "degree": 1,
+    "ele": 2166,
+    "dist_km": 4.2
+   },
+   {
+    "lat": 46.622358,
+    "lon": 8.023782,
+    "name": "Grindelwald Grund",
+    "names": [
+     "Grindelwald Grund",
+     "Grindelwald Grund (Verzw)"
+    ],
+    "degree": 2,
+    "ele": 943,
+    "dist_km": 1.1
+   },
+   {
+    "lat": 46.572661,
+    "lon": 7.949831,
+    "name": "Wengernalp Wixi",
+    "names": [
+     "Wengernalp Wixi",
+     "Wengernalp Wixi (Fallboden)"
+    ],
+    "degree": 2,
+    "ele": 1827,
+    "dist_km": 8.8
+   },
+   {
+    "lat": 46.62317,
+    "lon": 8.001947,
+    "name": "Itramen Egg",
+    "names": [
+     "Itramen Egg"
+    ],
+    "degree": 1,
+    "ele": 1117,
+    "dist_km": 2.8
+   },
+   {
+    "lat": 46.617096,
+    "lon": 7.966622,
+    "name": "Grindelwald Hinder der Egg",
+    "names": [
+     "Grindelwald Hinder der Egg"
+    ],
+    "degree": 1,
+    "ele": 1802,
+    "dist_km": 5.5
+   },
+   {
+    "lat": 46.625505,
+    "lon": 8.017105,
+    "name": "Grindelwald Terminal",
+    "names": [
+     "Grindelwald Terminal"
+    ],
+    "degree": 1,
+    "ele": 947,
+    "dist_km": 1.6
+   },
+   {
+    "lat": 46.590793,
+    "lon": 7.948606,
+    "name": "Lauberhorn",
+    "names": [
+     "Lauberhorn"
+    ],
+    "degree": 1,
+    "ele": 2396,
+    "dist_km": 7.8
+   },
+   {
+    "lat": 46.617382,
+    "lon": 8.056445,
+    "name": "Pfingstegg",
+    "names": [
+     "Pfingstegg"
+    ],
+    "degree": 1,
+    "ele": 1389,
+    "dist_km": 1.5
+   },
+   {
+    "lat": 46.618132,
+    "lon": 7.964413,
+    "name": "Grindelwald Läger (Sesselbahn)",
+    "names": [
+     "Grindelwald Läger (Sesselbahn)"
+    ],
+    "degree": 1,
+    "ele": 1790,
+    "dist_km": 5.7
+   },
+   {
+    "lat": 46.661381,
+    "lon": 8.052963,
+    "name": "First (Oberjoch)",
+    "names": [
+     "First (Oberjoch)"
+    ],
+    "degree": 1,
+    "ele": 2164,
+    "dist_km": 4.3
+   },
+   {
+    "lat": 46.598113,
+    "lon": 7.955331,
+    "name": "Honegg (Arvengarten)",
+    "names": [
+     "Honegg (Arvengarten)"
+    ],
+    "degree": 1,
+    "ele": 2299,
+    "dist_km": 7.0
+   },
+   {
+    "lat": 46.600105,
+    "lon": 8.001903,
+    "name": "Alpiglen",
+    "names": [
+     "Alpiglen"
+    ],
+    "degree": 1,
+    "ele": 1616,
+    "dist_km": 3.8
+   },
+   {
+    "lat": 46.584795,
+    "lon": 7.960123,
+    "name": "Kleine Scheidegg",
+    "names": [
+     "Kleine Scheidegg"
+    ],
+    "degree": 1,
+    "ele": 2061,
+    "dist_km": 7.4
+   },
+   {
+    "lat": 46.674276,
+    "lon": 8.063944,
+    "name": "Chrinnenboden (Schilt)",
+    "names": [
+     "Chrinnenboden (Schilt)"
+    ],
+    "degree": 1,
+    "ele": 2259,
+    "dist_km": 5.9
+   },
+   {
+    "lat": 46.625116,
+    "lon": 8.041792,
+    "name": "Grindelwald (Firstbahn)",
+    "names": [
+     "Grindelwald (Firstbahn)"
+    ],
+    "degree": 1,
+    "ele": 1062,
+    "dist_km": 0.3
+   },
+   {
+    "lat": 46.611249,
+    "lon": 7.94265,
+    "name": "Männlichen (Gondelbahn)",
+    "names": [
+     "Männlichen (Gondelbahn)"
+    ],
+    "degree": 1,
+    "ele": 2222,
+    "dist_km": 7.5
+   },
+   {
+    "lat": 46.61391,
+    "lon": 8.016942,
+    "name": "Rohr (Grindelwald)",
+    "names": [
+     "Rohr (Grindelwald)"
+    ],
+    "degree": 1,
+    "ele": 1149,
+    "dist_km": 2.0
+   },
+   {
+    "lat": 46.599031,
+    "lon": 7.959072,
+    "name": "Honegg (Gummi)",
+    "names": [
+     "Honegg (Gummi)"
+    ],
+    "degree": 1,
+    "ele": 2170,
+    "dist_km": 6.7
+   },
+   {
+    "lat": 46.598376,
+    "lon": 7.932455,
+    "name": "In Gassen (Verzw)",
+    "names": [
+     "In Gassen (Verzw)"
+    ],
+    "degree": 1,
+    "ele": 1428,
+    "dist_km": 8.6
+   },
+   {
+    "lat": 46.586654,
+    "lon": 7.947001,
+    "name": "Lauberhornschulter",
+    "names": [
+     "Lauberhornschulter"
+    ],
+    "degree": 1,
+    "ele": 2322,
+    "dist_km": 8.1
+   },
+   {
+    "lat": 46.660172,
+    "lon": 8.066812,
+    "name": "Schreckfeld (Schilt)",
+    "names": [
+     "Schreckfeld (Schilt)"
+    ],
+    "degree": 1,
+    "ele": 1948,
+    "dist_km": 4.6
+   }
+  ]
+ },
+ "Arosa": {
+  "lat": 46.778506,
+  "lon": 9.677044,
+  "base": 1775,
+  "top": 2653,
+  "base_ele": 1765,
+  "hubs": [
+   {
+    "lat": 46.777386,
+    "lon": 9.663591,
+    "name": "Innerarosa (Talstation Tschuggen)",
+    "names": [
+     "Innerarosa (Talstation Tschuggen)"
+    ],
+    "degree": 1,
+    "ele": 1845,
+    "dist_km": 1.0
+   },
+   {
+    "lat": 46.786501,
+    "lon": 9.63576,
+    "name": "Arosa Bänkli",
+    "names": [
+     "Arosa Bänkli"
+    ],
+    "degree": 1,
+    "ele": 2513,
+    "dist_km": 3.3
+   },
+   {
+    "lat": 46.772657,
+    "lon": 9.659676,
+    "name": "Arosa (Talstation) Hörnli",
+    "names": [
+     "Arosa (Talstation) Hörnli"
+    ],
+    "degree": 1,
+    "ele": 1829,
+    "dist_km": 1.5
+   },
+   {
+    "lat": 46.798164,
+    "lon": 9.704351,
+    "name": "Litzirüti Ost (FP)",
+    "names": [
+     "Litzirüti Ost (FP)"
+    ],
+    "degree": 1,
+    "ele": 1450,
+    "dist_km": 3.0
+   },
+   {
+    "lat": 46.755841,
+    "lon": 9.564499,
+    "name": "Parpan Obertor",
+    "names": [
+     "Parpan Obertor"
+    ],
+    "degree": 1,
+    "ele": 1549,
+    "dist_km": 8.9
+   },
+   {
+    "lat": 46.84037,
+    "lon": 9.653382,
+    "name": "St. Peter Fatschel (Hochwang)",
+    "names": [
+     "St. Peter Fatschel (Hochwang)"
+    ],
+    "degree": 1,
+    "ele": 1544,
+    "dist_km": 7.1
+   },
+   {
+    "lat": 46.782883,
+    "lon": 9.666398,
+    "name": "Tschuggen (Arosa)",
+    "names": [
+     "Tschuggen (Arosa)"
+    ],
+    "degree": 1,
+    "ele": 2046,
+    "dist_km": 0.9
+   },
+   {
+    "lat": 46.783053,
+    "lon": 9.664152,
+    "name": "Tschuggen (Innerarosa)",
+    "names": [
+     "Tschuggen (Innerarosa)"
+    ],
+    "degree": 1,
+    "ele": 2049,
+    "dist_km": 1.1
+   },
+   {
+    "lat": 46.786402,
+    "lon": 9.663151,
+    "name": "Arosa (Mittelstation 2)",
+    "names": [
+     "Arosa (Mittelstation 2)",
+     "Arosa (Mittelst.) Brüggerhorn",
+     "Arosa (Mittelstation)Weisshorn"
+    ],
+    "degree": 3,
+    "ele": 2010,
+    "dist_km": 1.4
+   },
+   {
+    "lat": 46.77097,
+    "lon": 9.635219,
+    "name": "Arosa Schönboden",
+    "names": [
+     "Arosa Schönboden"
+    ],
+    "degree": 1,
+    "ele": 2146,
+    "dist_km": 3.3
+   },
+   {
+    "lat": 46.7663,
+    "lon": 9.598425,
+    "name": "Urdenfürggli (Hörnligrat)",
+    "names": [
+     "Urdenfürggli (Hörnligrat)",
+     "Urdenfürggli (Bergstation)"
+    ],
+    "degree": 2,
+    "ele": 2560,
+    "dist_km": 6.1
+   },
+   {
+    "lat": 46.754307,
+    "lon": 9.580622,
+    "name": "Parpan Heimberg",
+    "names": [
+     "Parpan Heimberg",
+     "Parpan Heimberg (Motta)"
+    ],
+    "degree": 2,
+    "ele": 2001,
+    "dist_km": 7.8
+   },
+   {
+    "lat": 46.75903,
+    "lon": 9.563355,
+    "name": "Parpan Müli",
+    "names": [
+     "Parpan Müli"
+    ],
+    "degree": 1,
+    "ele": 1499,
+    "dist_km": 8.9
+   },
+   {
+    "lat": 46.759466,
+    "lon": 9.589561,
+    "name": "Parpan Motta",
+    "names": [
+     "Parpan Motta"
+    ],
+    "degree": 1,
+    "ele": 2283,
+    "dist_km": 7.0
+   },
+   {
+    "lat": 46.78359,
+    "lon": 9.678598,
+    "name": "Arosa (Talstation) Weisshorn",
+    "names": [
+     "Arosa (Talstation) Weisshorn",
+     "Arosa (Talstation Tschuggen)"
+    ],
+    "degree": 2,
+    "ele": 1748,
+    "dist_km": 0.6
+   },
+   {
+    "lat": 46.742554,
+    "lon": 9.597356,
+    "name": "Parpaner Rothorn",
+    "names": [
+     "Parpaner Rothorn"
+    ],
+    "degree": 1,
+    "ele": 2855,
+    "dist_km": 7.3
+   },
+   {
+    "lat": 46.832677,
+    "lon": 9.614935,
+    "name": "Lüen-Castiel Ost (FP)",
+    "names": [
+     "Lüen-Castiel Ost (FP)"
+    ],
+    "degree": 1,
+    "ele": 940,
+    "dist_km": 7.6
+   },
+   {
+    "lat": 46.757253,
+    "lon": 9.597132,
+    "name": "Stivetta",
+    "names": [
+     "Stivetta"
+    ],
+    "degree": 1,
+    "ele": 2578,
+    "dist_km": 6.5
+   },
+   {
+    "lat": 46.766598,
+    "lon": 9.621067,
+    "name": "Hörnligrat",
+    "names": [
+     "Hörnligrat",
+     "Hörnligrat (Schönboden)",
+     "Hörnligrat (Urdenfürggli)"
+    ],
+    "degree": 3,
+    "ele": 2495,
+    "dist_km": 4.5
+   },
+   {
+    "lat": 46.778466,
+    "lon": 9.659404,
+    "name": "Arosa Kirchli",
+    "names": [
+     "Arosa Kirchli"
+    ],
+    "degree": 1,
+    "ele": 1903,
+    "dist_km": 1.3
+   },
+   {
+    "lat": 46.802857,
+    "lon": 9.591045,
+    "name": "Hüenerchöpf",
+    "names": [
+     "Hüenerchöpf"
+    ],
+    "degree": 1,
+    "ele": 2029,
+    "dist_km": 7.1
+   },
+   {
+    "lat": 46.78928,
+    "lon": 9.639123,
+    "name": "Weisshorn",
+    "names": [
+     "Weisshorn"
+    ],
+    "degree": 1,
+    "ele": 2632,
+    "dist_km": 3.1
+   },
+   {
+    "lat": 46.742704,
+    "lon": 9.573145,
+    "name": "Scharmoin",
+    "names": [
+     "Scharmoin",
+     "Scharmoin (2. Sekt. Talst.)"
+    ],
+    "degree": 2,
+    "ele": 1902,
+    "dist_km": 8.9
+   },
+   {
+    "lat": 46.794082,
+    "lon": 9.650443,
+    "name": "Brüggerhorn",
+    "names": [
+     "Brüggerhorn"
+    ],
+    "degree": 1,
+    "ele": 2442,
+    "dist_km": 2.7
+   },
+   {
+    "lat": 46.851931,
+    "lon": 9.651195,
+    "name": "St. Peter Triemel",
+    "names": [
+     "St. Peter Triemel"
+    ],
+    "degree": 1,
+    "ele": 1879,
+    "dist_km": 8.4
+   },
+   {
+    "lat": 46.828552,
+    "lon": 9.683931,
+    "name": "Peist Anischeida (FP)",
+    "names": [
+     "Peist Anischeida (FP)"
+    ],
+    "degree": 1,
+    "ele": 1260,
+    "dist_km": 5.6
+   },
+   {
+    "lat": 46.815142,
+    "lon": 9.607148,
+    "name": "Tschiertschen (Talstation)",
+    "names": [
+     "Tschiertschen (Talstation)"
+    ],
+    "degree": 1,
+    "ele": 1355,
+    "dist_km": 6.7
+   },
+   {
+    "lat": 46.775269,
+    "lon": 9.649331,
+    "name": "Arosa Geisstobel",
+    "names": [
+     "Arosa Geisstobel"
+    ],
+    "degree": 1,
+    "ele": 2001,
+    "dist_km": 2.1
+   },
+   {
+    "lat": 46.761621,
+    "lon": 9.588861,
+    "name": "Parpan Motta (Talst. Urden)",
+    "names": [
+     "Parpan Motta (Talst. Urden)"
+    ],
+    "degree": 1,
+    "ele": 2259,
+    "dist_km": 7.0
+   },
+   {
+    "lat": 46.745429,
+    "lon": 9.780528,
+    "name": "Davos Glaris (Talst.Jatzmeder)",
+    "names": [
+     "Davos Glaris (Talst.Jatzmeder)"
+    ],
+    "degree": 1,
+    "ele": 1458,
+    "dist_km": 8.7
+   },
+   {
+    "lat": 46.748852,
+    "lon": 9.572537,
+    "name": "Alp Scharmoin",
+    "names": [
+     "Alp Scharmoin"
+    ],
+    "degree": 1,
+    "ele": 1837,
+    "dist_km": 8.6
+   },
+   {
+    "lat": 46.804795,
+    "lon": 9.602314,
+    "name": "Spinezman",
+    "names": [
+     "Spinezman"
+    ],
+    "degree": 1,
+    "ele": 1721,
+    "dist_km": 6.4
+   },
+   {
+    "lat": 46.776263,
+    "lon": 9.630902,
+    "name": "Plattenhorn",
+    "names": [
+     "Plattenhorn"
+    ],
+    "degree": 1,
+    "ele": 2305,
+    "dist_km": 3.5
+   },
+   {
+    "lat": 46.806211,
+    "lon": 9.596434,
+    "name": "Waldstafel",
+    "names": [
+     "Waldstafel"
+    ],
+    "degree": 1,
+    "ele": 1827,
+    "dist_km": 6.9
+   },
+   {
+    "lat": 46.830196,
+    "lon": 9.676735,
+    "name": "Peist Ost (FP)",
+    "names": [
+     "Peist Ost (FP)"
+    ],
+    "degree": 1,
+    "ele": 1250,
+    "dist_km": 5.7
+   }
+  ]
+ }
+}

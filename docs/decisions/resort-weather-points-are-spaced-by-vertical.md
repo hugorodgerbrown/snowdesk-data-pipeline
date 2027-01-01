@@ -50,6 +50,8 @@ terrain model for heights. Each row's `note` records the height it was
 picked on (`ele=NNNN m`) and each resort's point height, so
 `tests/locations/test_location_sheets.py` checks the rule on every row and
 `fill_location_elevations --report` checks the coordinate.
+The boards, scripts and source data behind the picks are in
+[research/resort-weather-points](../research/resort-weather-points/README.md).
 
 **Consequences.**
 
