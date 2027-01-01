@@ -2,7 +2,7 @@
 name: management-commands
 description: Commands — RegisteredCommand / CommandRun, fetch_*, purge_*, backfill_*, make_tours, prepare/publish_social_briefing
 status: current
-last-reviewed: 2026-12-24
+last-reviewed: 2027-01-01
 ---
 
 # Management commands
@@ -287,7 +287,7 @@ worker logs.
 | Storm detection | `detect_storms --commit` | `0 7 * * *` (daily, 07:00 UTC) | Finds the storms one to four days ahead in the morning's storm-grid run, on the whole grid, and records them as `StormCandidate` rows for staff (SNOW-1642); nothing is sent. After the 05:30 grid fetch and the 06:00 `fetch_weather` run whose resort records it counts. Database-only. Exits non-zero when the grid exists but the run has no records. Switch `schedule_detect_storms`. |
 | Front detection | `detect_fronts --commit` | `10 7 * * *` (daily, 07:10 UTC) | Finds the warm and cold fronts in the storm grid's latest run, hour by hour, on the whole grid and every forecast day, and records each 6-hour snapshot as a `Front` row, with a `FrontRun` marker for the run, for staff (SNOW-1676); nothing is sent. After the 05:30 grid fetch and the 07:00 `detect_storms`. Database-only. Exits non-zero, writing nothing, when the run has no hours. Switch `schedule_detect_fronts`. |
 | Weather page caches | `warm_weather_caches --commit` | `25 * * * *` (hourly, :25) | Fills the weather page's caches for the latest complete run (the story and the encoded bodies of `hours.json`, `wind.json` and `air.json`), so no visitor waits for a build after new grid data, `detect_storms` or a release (SNOW-1711). A run with every cache warm builds nothing. Switch `schedule_warm_weather_caches`. |
-| Snow depth | `fetch_snow_depths --commit` | `35 * * * *` (hourly, :35) | Fetches SLF's stations and the snow depth each last measured, and stores one `SnowStation` row each, for the resort page (SNOW-1725). Two requests to SLF's public measurement API per network; about 300 rows. A reading with no depth, or an older one, keeps the depth held. Switch `schedule_fetch_snow_depths`. |
+| Snow depth | `fetch_snow_depths --commit` | `35 * * * *` (hourly, :35) | Fetches SLF's stations and the snow depth each last measured, and stores one `SnowStation` row each, for the resort page (SNOW-1725), and each Swiss depth station's measured new snow as one `SnowStationDay` per day, pruned after a season (SNOW-1782). Two requests to SLF's public measurement API per network plus IMIS's `daily-snow`: five; about 300 stations and 900 days. A reading with no depth, or an older one, keeps the depth held. Switch `schedule_fetch_snow_depths`. |
 | SAC tour render | `render_ski_tours --commit` | `30 5 * * *` (daily, 05:30 UTC) | Enqueues one task per SAC tour the reference-data service has not walked and drawn; each task renders its tour on `SourceSkiTour` and applies it to this host's `SkiTour` (SNOW-1316, SNOW-1345). Idempotent by fingerprint: a normal day finds only the tours a weekly import rewrote. An unanswered tour stores nothing and is tried the next day. |
 | Resort-link detector | `link_resort_locations --check` | `0 5 * * *` (daily, 05:00 UTC) | The only scheduled job that writes nothing (SNOW-885). Reports resorts with a coordinate but no pin `Location` (`Resort.location`, SNOW-1144) — each one a resort whose weather is not fetched, still on the map only through the transitional fallback to its mirrored coordinates (removed by SNOW-1147), with nothing else saying so — and exits NON-ZERO when there are any, so the worker log carries the alarm. Since SNOW-1144 every pin writer goes through `set_resort_pin`, so after the one-time backfill this should never fire; if it does, an operator runs `link_resort_locations --commit` by hand. |
 | Ingest alarm | `check_ingest` | `50 * * * *` (hourly, at :50 UTC) | Writes nothing (SNOW-1423). Builds the [ingest report](ingest-report.md) for the last day and raises `CommandError` naming each red feed — a provider gone quiet mid-season, places without today's weather, a job that stopped — so Sentry alerts on a feed that fails silently. An off-season bulletin provider is never red. `mcp_runnable`. |
@@ -1010,19 +1010,30 @@ uv run python manage.py generate_storm_grid --min-elevation 1800 --max-elevation
 uv run python manage.py generate_storm_grid --commit      # enqueue a task per row
 ```
 
-### `fetch_snow_depths` — SLF's stations and their snow depth
+### `fetch_snow_depths` — SLF's stations, their snow depth and daily history
 
 Fetches SLF's automatic stations and study plots, with the latest depth
 each measured, and stores one `SnowStation` row per station (SNOW-1725).
-Without `--commit` it fetches, applies in a transaction it rolls back, and
-prints how many rows it would create, update and leave. Tallies
-`stations`, `created`, `updated`, `unchanged` and `failed`; a fetch that
-fails exits non-zero. `mcp_runnable`. Hourly at :35
+Since SNOW-1782 it also keeps a daily history: one `SnowStationDay` per
+Swiss depth station per day, the measured new snow and depth, from IMIS's
+`daily-snow` series and the study plots' morning readings (stored as the
+day before). Today and yesterday (Europe/Zurich) are refined in place; an
+older day is created if missing and frozen once held. An hourly run is five
+requests. `--days 7` (choices 3 and 7, default 3) asks `daily-snow` for a
+week and pulls each Swiss study plot's last seven mornings, one request
+each (about 85): the first-run backfill, as SLF keeps no more than a week.
+`--commit` also prunes days older than a season. Without `--commit` it
+fetches and prints how many stations and days it would create, update and
+leave, how many days it would skip and prune. Tallies `stations`,
+`created`, `updated`, `unchanged`, `days_created`, `days_updated`,
+`days_unchanged`, `days_skipped`, `days_pruned` and `failed`; a fetch that
+fails exits non-zero and writes nothing. `mcp_runnable`. Hourly at :35
 (`schedule_fetch_snow_depths`).
 
 ```bash
 uv run python manage.py fetch_snow_depths            # preview
 uv run python manage.py fetch_snow_depths --commit
+uv run python manage.py fetch_snow_depths --days 7 --commit   # first run
 ```
 
 ### `link_snow_station_locations` — SLF's stations as weather points

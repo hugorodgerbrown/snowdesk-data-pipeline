@@ -13,6 +13,20 @@ SNOW-1725. Two halves:
   resort_snow_depths(resort, now) -> list[SnowDepth]
       The stations whose depth the resort page shows: up to two, low first.
 
+SNOW-1782 adds a third: a station's measured day.
+
+  store_station_day(values, *, today, commit=True)
+      -> "created" | "updated" | "unchanged" | "skipped"
+      Write one ``SnowStationDay`` from ``station_day_values``. Only Swiss
+      depth stations get rows; anything else is skipped. Today and
+      yesterday (Europe/Zurich, ``swiss_today``) are the **open window**:
+      a row there is created or refined in place, because IMIS's figure for
+      today grows through the day and yesterday's study-plot reading
+      arrives this morning. Before it, a missing row may be created (a
+      three-day request or the week's backfill) but one already held is
+      **frozen**: it is left as it is and counted unchanged, whatever SLF
+      now says. A reading with no figure keeps the one held.
+
 **The match** (Hugo, 22 Dec 2026; ``docs/decisions/snow-depth-matches-at-render.md``).
 A Swiss resort's candidates are the stations that measure snow on the
 ground (``SnowStation.objects.depth_capable``: no ridge wind or snow-drift
@@ -32,16 +46,22 @@ import logging
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo
 
 from django.db import transaction
+from django.utils import timezone
 
-from apps.weather.models import SnowStation
+from apps.weather.models import (
+    FORECAST_RECORD_RETENTION_DAYS,
+    SnowStation,
+    SnowStationDay,
+)
 from track.geo import haversine_km
 
 if TYPE_CHECKING:
-    from apps.ingest.public import SnowStationReading
+    from apps.ingest.public import DailySnowReading, SnowStationReading
     from apps.regions.models import Resort
 
 logger = logging.getLogger(__name__)
@@ -76,6 +96,18 @@ STATION_FIELDS = (
 
 # Degrees of latitude per km, for the bounding box.
 _DEGREES_PER_KM = 1 / 111.32
+
+# SNOW-1782: the only country whose stations get a measured day.
+DAY_COUNTRY = "CH"
+
+# The zone a measured day's open window is reckoned in.
+SWISS_ZONE = ZoneInfo("Europe/Zurich")
+
+# How many days before today are still open to refinement: yesterday.
+OPEN_DAYS_BEFORE_TODAY = 1
+
+# The figures a day's write compares and copies.
+DAY_FIELDS = ("new_snow_cm", "snow_depth_cm")
 
 
 @dataclass(frozen=True)
@@ -184,6 +216,84 @@ def store_snow_station(values: Mapping[str, Any], *, commit: bool = True) -> str
             for name in changed:
                 setattr(station, name, merged[name])
             station.save(update_fields=[*changed, "updated_at"])
+        return "updated"
+
+
+def swiss_today() -> date:
+    """Return today's date in Europe/Zurich, the day a measured day is reckoned from."""
+    return timezone.now().astimezone(SWISS_ZONE).date()
+
+
+def station_day_values(reading: DailySnowReading) -> dict[str, Any]:
+    """Return a measured day's values from one SLF daily reading.
+
+    Args:
+        reading: One station's day, as the ingest fetchers return it.
+
+    Returns:
+        The station key (``network``, ``code``), the ``day`` and every
+        ``DAY_FIELDS`` value.
+
+    """
+    return {
+        "network": reading.network,
+        "code": reading.code,
+        "day": reading.day,
+        "new_snow_cm": reading.new_snow_cm,
+        "snow_depth_cm": reading.snow_depth_cm,
+    }
+
+
+def store_station_day(
+    values: Mapping[str, Any], *, today: date, commit: bool = True
+) -> str:
+    """Create, refine or leave one station's measured day.
+
+    Args:
+        values: ``network``, ``code``, ``day`` and the ``DAY_FIELDS``.
+        today: Today in Europe/Zurich (``swiss_today``); it and the day
+            before are open to refinement, anything older is frozen.
+        commit: Whether to write; without it, only say what would change.
+
+    Returns:
+        ``"created"``, ``"updated"``, ``"unchanged"`` or ``"skipped"`` — the
+        last for a station that is not a Swiss depth station we hold, or a
+        day older than the season kept (it would only be pruned again).
+
+    """
+    station = (
+        SnowStation.objects.depth_capable()
+        .filter(country=DAY_COUNTRY, network=values["network"], code=values["code"])
+        .only("pk")
+        .first()
+    )
+    day: date = values["day"]
+    if station is None or day < today - timedelta(days=FORECAST_RECORD_RETENTION_DAYS):
+        return "skipped"
+    with transaction.atomic():
+        rows = SnowStationDay.objects.filter(station=station, day=day)
+        held = (rows.select_for_update() if commit else rows).first()
+        if held is None:
+            if commit:
+                SnowStationDay.objects.create(
+                    station=station,
+                    day=day,
+                    **{name: values.get(name) for name in DAY_FIELDS},
+                )
+            return "created"
+        if day < today - timedelta(days=OPEN_DAYS_BEFORE_TODAY):
+            return "unchanged"
+        changed = [
+            name
+            for name in DAY_FIELDS
+            if values.get(name) is not None and getattr(held, name) != values[name]
+        ]
+        if not changed:
+            return "unchanged"
+        if commit:
+            for name in changed:
+                setattr(held, name, values[name])
+            held.save(update_fields=[*changed, "updated_at"])
         return "updated"
 
 

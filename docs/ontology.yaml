@@ -305,6 +305,14 @@ concepts:
     not: [Location, weather station (our map's weather points are forecast points, not stations), GridPoint]
     note: Fetched hourly by fetch_snow_depths from SLF's public measurement API (CC BY 4.0, credit SLF). Not a Location itself. SNOW-1726 links every Swiss depth station reporting in the last 14 days to a weather point — a resort point within 1 km and 100 m, or a named point of its own — forecast at the station (Location.forecast_point). docs/decisions/snow-depth-matches-at-render.md, docs/decisions/slf-stations-are-swiss-weather-points.md.
 
+  SnowStationDay:
+    is: What one SLF snow station reported for one day — new snow in 24 hours and depth — kept a year for Swiss stations that measure snow on the ground, so a forecast can be checked against the snow that fell.
+    code: apps.weather.models.SnowStationDay (station, day, new_snow_cm, snow_depth_cm)
+    rel: {station: SnowStation, compared_with: ForecastRecord (by the station's weather point, or the nearest GridPoint, in the ops tool forecast_check)}
+    say: [measured new snow, station day]
+    not: [Weather, ForecastRecord, observation (the forecast is not an observation)]
+    note: SNOW-1782. Written hourly by fetch_snow_depths. An IMIS station's new snow is modelled by SLF's SNOWPACK from measured depth, for the day it fell; a study plot's is measured by an observer at about 07:00, for the 24 hours ending that morning, and stored as the day before — the station's network says which. SLF's public feed keeps 7 days, so the first run backfills a week (--days 7) and history grows from there.
+
   StormCandidate:
     is: A storm one daily run of the grid forecast found on the whole grid, one to four days ahead — consecutive days on which a large enough connected area of grid points is forecast significant snow — with the countries it covers, its pattern, how many resorts it brings 20 cm to and the avalanche regions they lie in. One storm across a border. Staff only; nothing is sent from it.
     code: apps.weather.models.StormCandidate (countries, forecast_on, first_day, last_day, pattern, runs_seen, continues)

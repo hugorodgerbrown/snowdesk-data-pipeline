@@ -5,26 +5,39 @@ SNOW-1725: storing a station's latest depth (an older or empty reading
 keeps the depth held) and matching stations to a resort at render: depth
 stations only, within 12 km, inside the height range, fresh, one per half
 of the range, low first.
+
+SNOW-1782: storing a station's measured day — Swiss depth stations only,
+today and yesterday refined in place, an older day created if missing and
+frozen once held.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+from unittest.mock import patch
 
 import pytest
 
-from apps.ingest.public import SnowStationReading
+from apps.ingest.public import DailySnowReading, SnowStationReading
 from apps.regions.models import Resort
-from apps.weather.models import SnowStation
+from apps.weather.models import SnowStation, SnowStationDay
 from apps.weather.services.snow_depth import (
     FALLBACK_SPAN_M,
     SnowDepth,
     height_range,
     reading_values,
     resort_snow_depths,
+    station_day_values,
     store_snow_station,
+    store_station_day,
+    swiss_today,
 )
-from tests.factories import ResortFactory, SnowStationFactory, non_swiss_micro_region
+from tests.factories import (
+    ResortFactory,
+    SnowStationDayFactory,
+    SnowStationFactory,
+    non_swiss_micro_region,
+)
 
 NOW = dt.datetime(2026, 12, 22, 7, 0, tzinfo=dt.UTC)
 # Verbier's pin; about 0.009 degrees of latitude to the km.
@@ -241,3 +254,138 @@ def test_no_depths_without_a_pin_or_a_top() -> None:
     _station(1, 2000)
     assert resort_snow_depths(_resort(latitude=None, longitude=None), NOW) == []
     assert resort_snow_depths(_resort(top_elevation_m=None), NOW) == []
+
+
+# ---------------------------------------------------------------------------
+# store_station_day (SNOW-1782)
+# ---------------------------------------------------------------------------
+
+TODAY = dt.date(2027, 1, 1)
+
+
+def _day(**overrides: object) -> dict[str, object]:
+    """Return one measured day's values, as station_day_values builds them."""
+    values: dict[str, object] = {
+        "network": "IMIS",
+        "code": "VER2",
+        "day": TODAY,
+        "new_snow_cm": 4.0,
+        "snow_depth_cm": 76.0,
+    }
+    values.update(overrides)
+    return values
+
+
+def test_station_day_values_maps_a_reading() -> None:
+    """Every field of the reading is carried."""
+    reading = DailySnowReading("STUDY_PLOT", "1AD0", TODAY, None, 8.0)
+    assert station_day_values(reading) == {
+        "network": "STUDY_PLOT",
+        "code": "1AD0",
+        "day": TODAY,
+        "new_snow_cm": None,
+        "snow_depth_cm": 8.0,
+    }
+
+
+def test_swiss_today_is_the_zurich_date() -> None:
+    """23:30 UTC on 31 December is already 1 January in Zurich."""
+    late = dt.datetime(2026, 12, 31, 23, 30, tzinfo=dt.UTC)
+    with patch("apps.weather.services.snow_depth.timezone.now", return_value=late):
+        assert swiss_today() == TODAY
+
+
+@pytest.mark.django_db
+def test_store_day_creates_and_refines_the_open_window() -> None:
+    """Today and yesterday are created, then refined in place."""
+    SnowStationFactory.create(code="VER2")
+    yesterday = TODAY - dt.timedelta(days=1)
+    assert store_station_day(_day(), today=TODAY) == "created"
+    assert store_station_day(_day(day=yesterday), today=TODAY) == "created"
+    assert store_station_day(_day(), today=TODAY) == "unchanged"
+    assert store_station_day(_day(new_snow_cm=9.5), today=TODAY) == "updated"
+    assert (
+        store_station_day(_day(day=yesterday, snow_depth_cm=80.0), today=TODAY)
+        == "updated"
+    )
+    rows = {row.day: row for row in SnowStationDay.objects.all()}
+    assert (rows[TODAY].new_snow_cm, rows[TODAY].snow_depth_cm) == (9.5, 76.0)
+    assert rows[yesterday].snow_depth_cm == 80.0
+    assert SnowStationDay.objects.count() == 2
+
+
+@pytest.mark.django_db
+def test_store_day_keeps_a_held_figure_on_an_empty_reading() -> None:
+    """A null figure in the open window does not erase the one held."""
+    SnowStationFactory.create(code="VER2")
+    store_station_day(_day(), today=TODAY)
+    assert store_station_day(_day(new_snow_cm=None), today=TODAY) == "unchanged"
+    assert SnowStationDay.objects.get().new_snow_cm == 4.0
+
+
+@pytest.mark.django_db
+def test_store_day_creates_a_missing_older_day_but_freezes_a_held_one() -> None:
+    """Before the open window a missing day is created; a held one never changes."""
+    station = SnowStationFactory.create(code="VER2")
+    old = TODAY - dt.timedelta(days=2)
+    assert store_station_day(_day(day=old), today=TODAY) == "created"
+    assert (
+        store_station_day(_day(day=old, new_snow_cm=30.0), today=TODAY) == "unchanged"
+    )
+    held = SnowStationDayFactory.create(
+        station=station, day=TODAY - dt.timedelta(days=5), new_snow_cm=1.0
+    )
+    assert (
+        store_station_day(_day(day=held.day, new_snow_cm=2.0), today=TODAY)
+        == "unchanged"
+    )
+    assert SnowStationDay.objects.get(day=old).new_snow_cm == 4.0
+    held.refresh_from_db()
+    assert held.new_snow_cm == 1.0
+
+
+@pytest.mark.django_db
+def test_store_day_skips_ridge_foreign_and_unknown_stations() -> None:
+    """WIND, FLOWCAPT, non-CH and unheld stations get no row."""
+    SnowStationFactory.create(code="WND1", station_type="WIND")
+    SnowStationFactory.create(code="FLC1", station_type="FLOWCAPT")
+    SnowStationFactory.create(code="AUT1", country="AT")
+    for code in ("WND1", "FLC1", "AUT1", "NONE"):
+        assert store_station_day(_day(code=code), today=TODAY) == "skipped"
+    assert not SnowStationDay.objects.exists()
+
+
+@pytest.mark.django_db
+def test_store_day_skips_a_day_older_than_the_season() -> None:
+    """A day past the kept season is skipped rather than written and pruned."""
+    SnowStationFactory.create(code="VER2")
+    stale = TODAY - dt.timedelta(days=366)
+    assert store_station_day(_day(day=stale), today=TODAY) == "skipped"
+    kept = TODAY - dt.timedelta(days=365)
+    assert store_station_day(_day(day=kept), today=TODAY) == "created"
+
+
+@pytest.mark.django_db
+def test_store_day_accepts_a_swiss_study_plot() -> None:
+    """A study plot, which has no IMIS type, is a depth station."""
+    SnowStationFactory.create(
+        code="1AD0", network=SnowStation.Network.STUDY_PLOT, station_type=""
+    )
+    assert (
+        store_station_day(_day(network="STUDY_PLOT", code="1AD0"), today=TODAY)
+        == "created"
+    )
+
+
+@pytest.mark.django_db
+def test_store_day_without_commit_writes_nothing() -> None:
+    """A preview says what would change and writes no row."""
+    SnowStationFactory.create(code="VER2")
+    assert store_station_day(_day(), today=TODAY, commit=False) == "created"
+    assert not SnowStationDay.objects.exists()
+    store_station_day(_day(), today=TODAY)
+    assert (
+        store_station_day(_day(new_snow_cm=20.0), today=TODAY, commit=False)
+        == "updated"
+    )
+    assert SnowStationDay.objects.get().new_snow_cm == 4.0

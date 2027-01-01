@@ -54,6 +54,10 @@ latest depth, filterable by network, type and country, and the weather
 point each is linked to (SNOW-1726). Read-only: ``fetch_snow_depths``
 writes every row and ``link_snow_station_locations`` its link.
 
+``SnowStationDayAdmin`` (SNOW-1782) lists each station's measured new snow
+and depth a day at a time, filterable by day and network. Read-only: only
+``fetch_snow_depths`` writes a day and only its ``--commit`` prunes one.
+
 ``FrontAdmin`` (SNOW-1676) lists the front snapshots ``detect_fronts``
 found, filterable by kind, run and the UTC day of ``valid_to``, and
 searchable by country. Its "Matching storms (approximate)" column and
@@ -82,6 +86,7 @@ from .models import (
     GridPoint,
     SnowOutlook,
     SnowStation,
+    SnowStationDay,
     StormCandidate,
     Weather,
 )
@@ -789,4 +794,40 @@ class SnowStationAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         """Refuse an edit: the next fetch would overwrite it."""
+        return False
+
+
+@admin.register(SnowStationDay)
+class SnowStationDayAdmin(admin.ModelAdmin):
+    """Admin view for SnowStationDay, one station's measured day (SNOW-1782).
+
+    Read-only: ``fetch_snow_depths`` writes every row and prunes the old.
+    """
+
+    list_display = [
+        "day",
+        "station",
+        "new_snow_cm",
+        "snow_depth_cm",
+        "updated_at",
+    ]
+    list_filter = ["day", "station__network"]
+    list_select_related = ["station"]
+    search_fields = ["station__code", "station__label"]
+    date_hierarchy = "day"
+
+    def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> list[str]:
+        """Return every field: a day is what SLF measured."""
+        return [field.name for field in self.model._meta.fields]
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        """Refuse a hand-made day: only fetch_snow_depths writes one."""
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        """Refuse an edit: a day is a measurement, not an opinion."""
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        """Refuse a delete: fetch_snow_depths prunes by age."""
         return False

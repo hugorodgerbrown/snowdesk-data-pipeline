@@ -108,9 +108,10 @@ pre-loaded with the recurring data-pipeline jobs:
   release. A run with every cache warm builds nothing. Database and cache
   only; at :25, clear of :20 ``backfill_weather`` and :40.
 - **fetch_snow_depths** — fires at :35 every hour, running
-  ``fetch_snow_depths --commit`` (SNOW-1725). Four requests to SLF's
+  ``fetch_snow_depths --commit`` (SNOW-1725). Five requests to SLF's
   public measurement API: every station's latest snow depth, which the
-  resort page shows. At :35, clear of :25 and :40.
+  resort page shows, and each Swiss depth station's daily new snow and
+  depth, kept a year (SNOW-1782). At :35, clear of :25 and :40.
 - **import_suunto_workouts** — fires at 06:30 UTC, running
   ``import_suunto_workouts --commit`` (SNOW-1652). The daily catch-up on
   Suunto workout webhooks that never arrived: lists each enabled
