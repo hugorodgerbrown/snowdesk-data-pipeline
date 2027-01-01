@@ -67,7 +67,7 @@ from django.conf import settings
 from django.db.models import Sum
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.utils import timezone
-from django.views.decorators.cache import cache_control
+from django.utils.cache import patch_cache_control
 from django.views.decorators.vary import vary_on_headers
 
 from apps.bulletins.models import Bulletin, RegionBulletin, RegionDayRating
@@ -344,7 +344,6 @@ PROBLEM_TERRAIN_FEED = MapFeed(
 )
 
 
-@cache_control(public=True, max_age=_CACHE_TTL_S)
 @vary_on_headers("Accept-Encoding")
 def problem_terrain(request: HttpRequest) -> HttpResponse:
     """Return every covered region's problem-terrain rules for one day.
@@ -372,4 +371,7 @@ def problem_terrain(request: HttpRequest) -> HttpResponse:
         target_date = timezone.localdate()
 
     row = stored_body(PROBLEM_TERRAIN_FEED, target_date)
-    return body_response(request, row.json_body())
+    response = body_response(request, row.json_body())
+    # On the answer, not the view: an error must not be cached (SNOW-1789).
+    patch_cache_control(response, public=True, max_age=_CACHE_TTL_S)
+    return response

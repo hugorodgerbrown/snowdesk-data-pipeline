@@ -494,7 +494,6 @@ def _parse_ratings_params(
     return parsed_date, country_param
 
 
-@cache_control(public=True, max_age=_DYNAMIC_CACHE_MAX_AGE)
 @vary_on_headers("Accept-Encoding")
 def ratings(request: HttpRequest) -> HttpResponse:
     """
@@ -513,8 +512,8 @@ def ratings(request: HttpRequest) -> HttpResponse:
     2=moderate, 3=considerable, 4=high, 5=very_high.
 
     Served from ``RATINGS_FEED``'s stored row (SNOW-1787). The HTTP
-    ``Cache-Control: public, max-age=300`` header is applied by the
-    ``@cache_control`` decorator.
+    ``Cache-Control: public, max-age=300`` header is on the answer only, never
+    on an error.
 
     ``Vary: Cookie`` stays absent because nothing on this path reads
     ``request.user`` or the session. (Until SNOW-1182 that also took an
@@ -538,6 +537,8 @@ def ratings(request: HttpRequest) -> HttpResponse:
 
     row = stored_body(RATINGS_FEED, parsed_date, country_param)
     response = body_response(request, row.json_body())
+    # On the answer, not the view: an error must not be cached (SNOW-1789).
+    patch_cache_control(response, public=True, max_age=_DYNAMIC_CACHE_MAX_AGE)
     # ``generated_at`` is None only when the query returned zero rows —
     # a rare edge case in production (empty country/date window). Fall
     # back to "now" so the client still sees a valid timestamp; the
@@ -635,7 +636,6 @@ SUBDIVISIONS_FEED = MapFeed(
 )
 
 
-@cache_control(public=True, max_age=_DYNAMIC_CACHE_MAX_AGE)
 @vary_on_headers("Accept-Encoding")
 def rating_subdivisions(request: HttpRequest) -> HttpResponse:
     """
@@ -670,6 +670,8 @@ def rating_subdivisions(request: HttpRequest) -> HttpResponse:
 
     row = stored_body(SUBDIVISIONS_FEED, parsed_date, country_param)
     response = body_response(request, row.json_body())
+    # On the answer, not the view: an error must not be cached (SNOW-1789).
+    patch_cache_control(response, public=True, max_age=_DYNAMIC_CACHE_MAX_AGE)
     apply_freshness_headers(
         response,
         generated_at=row.generated_at or timezone.now(),

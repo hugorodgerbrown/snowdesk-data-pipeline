@@ -118,6 +118,11 @@ redundant line it erases.
 compare again. After a manual backfill of a settled day, run
 `warm_map_feeds --from <day> --commit`.
 
+Since SNOW-1789 Cloudflare keeps these answers too
+([`shared-map-feeds-are-edge-cached.md`](shared-map-feeds-are-edge-cached.md)),
+so after that command also purge the day's URL at the edge
+([runbook](../runbooks/cloudflare-edge.md)).
+
 `earliest_mutable_date()` runs a fixed number of DB aggregate queries (one
 per registered `BulletinSource`) — cheap in isolation, but
 `bulletin_groupings_geojson` needs the answer on every request, including one
