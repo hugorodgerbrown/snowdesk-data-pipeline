@@ -532,7 +532,8 @@ def test_tools_list_over_http_shows_the_trip_tools(client: Client, token: str) -
     listed = _post(client, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, token)
     names = {tool["name"] for tool in json.loads(listed.content)["result"]["tools"]}
     assert {"find_trip_options", "create_trip", "update_trip", "my_trips"} <= names
-    assert len(names) == 30
+    assert {"show_alps_week", "get_alps_week_dots"} <= names
+    assert len(names) == 32
 
 
 # ---------------------------------------------------------------------------
