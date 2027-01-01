@@ -1200,17 +1200,19 @@ builds each row that is missing or whose source tables have changed: the
 whole-season ratings for the four countries, every day of the map's date
 track, and today's and tomorrow's weather. Each answer ends in one state,
 tallied: `unchanged`, `settled` (a day no scheduled ingest can change, not
-compared), `to_build` (read-only), `built`, `failed`, `deleted` (a past day's
-weather). `--commit` also prints each answer it builds. A failed answer is
+compared), `to_build` (read-only), `built`, `failed`, `to_delete`
+(read-only) and `deleted` (a past day's weather). `--commit` also prints each answer it builds. A failed answer is
 logged, the others are still built, and the command exits non-zero.
 `mcp_runnable`; no row loop.
 
-**After rewriting settled days, run it with `--from`.** `fetch_bulletins
---force`, a `fetch_bulletins` backfill, `recompute_day_ratings`,
-`rebuild_render_models`, `round_grouping_boundaries` and anything else that
-changes a past day's ratings, outlines or bulletins leaves that day's stored
-answers as they were. `--from <first changed day> --commit` compares them
-again. Wait for the tasks those commands enqueue to finish first.
+**After rewriting settled days, run it with `--from`.** A settled day whose
+ratings are written again is found by the next scheduled run, which covers
+`fetch_bulletins --force`, a backfill, `recompute_day_ratings` and
+`rebuild_render_models`. What writes no rating is not found:
+`round_grouping_boundaries`, and ratings or outlines deleted by hand.
+`--from <first changed day> --commit` compares those days at once; use it
+after the others too when the map should not wait. Let the tasks those
+commands enqueue finish first.
 
 ```bash
 uv run python manage.py warm_map_feeds                             # what is out of date, read-only

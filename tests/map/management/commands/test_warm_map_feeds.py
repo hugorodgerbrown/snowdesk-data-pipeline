@@ -18,6 +18,8 @@ from django.utils import timezone
 
 from apps.core.models import CommandRun
 from apps.map.models import FeedBody
+from apps.map.problem_terrain import PROBLEM_TERRAIN_FEED
+from apps.map.services.feed_bodies import STATES
 
 pytestmark = pytest.mark.django_db
 
@@ -37,8 +39,7 @@ def _run(*args: str) -> tuple[str, dict[str, int]]:
 
 def _counts(**found: int) -> dict[str, int]:
     """Return every state's count, zero unless given."""
-    states = ("unchanged", "settled", "to_build", "built", "failed", "deleted")
-    return dict.fromkeys(states, 0) | found
+    return dict.fromkeys(STATES, 0) | found
 
 
 def test_read_only_by_default() -> None:
@@ -68,7 +69,7 @@ def test_from_compares_settled_days() -> None:
         feed=FeedBody.Feed.WEATHER
     ).update(settled=True, source_version="v1:old")
     FeedBody.objects.filter(feed=FeedBody.Feed.PROBLEM_TERRAIN).update(
-        source_version="v2:old"
+        source_version=f"{PROBLEM_TERRAIN_FEED.version_prefix}old"
     )
     assert _run()[1] == _counts(settled=4, unchanged=_ALL - 4)
     tomorrow = timezone.localdate() + datetime.timedelta(days=1)

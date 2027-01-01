@@ -43,17 +43,28 @@ at the next comparison.
 - **A changed answer shape** bumps `MapFeed.version`. Every row, settled ones
   included, is then built again after the deploy.
 
+- **A render-model bump or switching the terrain tiles** moves problem
+  terrain's `release`, which outdates its rows in the same way.
+
 **Settled days are not compared.** A day before `earliest_mutable_date()` is
-marked `settled` once it has been stored. None settles within 15 minutes of a
-bulletin write, because a fetch catching up after an outage moves that
-threshold past days it is still writing. An operator who rewrites a settled
-day runs `warm_map_feeds --from <day> --commit`.
+marked `settled` once its row has been built or compared. None settles within
+15 minutes of a bulletin write, because a fetch catching up after an outage
+moves that threshold past days it is still writing. A settled day is compared
+again when one of its ratings is written: one query per run finds those days,
+and every bulletin write and render-model rebuild writes ratings. That leaves
+deleted ratings and outlines rewritten on their own
+(`round_grouping_boundaries`), which need `warm_map_feeds --from <day>
+--commit`.
 
 ## What happens when the job is late or stopped
 
 - No row: the view builds the answer, stores it and sends it. An empty answer
   is sent without being stored, because `?d=` takes any date.
 - A row unchecked for 15 minutes: the view compares it itself.
+- A rebuild that fails: the view logs it and sends the row it has. Only a
+  variant never stored can fail the request, as it did before.
+- An outline for a settled day goes out `immutable`, so the view compares one
+  the warm has not settled yet, however recently it was checked.
 - A listed resort's first weather: the task that fetches it sets
   `weather_feed_stale_key`, and the next request rebuilds the row.
   `apps/weather` never touches `FeedBody`, so the import still runs one way.

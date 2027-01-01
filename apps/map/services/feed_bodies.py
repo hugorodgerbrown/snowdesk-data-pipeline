@@ -25,8 +25,9 @@ version now: ``MapFeed.version`` plus the row count and newest
 ``updated_at`` of each source table (``tables``). The version is always
 read before the answer is built, so a write during a build shows as a
 difference at the next check. A day no scheduled ingest can still change
-becomes ``settled`` and is not compared again, unless the feed's own
-version moves or an operator asks (``--from``).
+becomes ``settled`` and is not compared again, unless one of its ratings is
+written (every bulletin write and render-model rebuild writes them), the
+feed's own version moves or an operator asks (``--from``).
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import Any
 
+from django.db import DatabaseError
 from django.db.models import Count, Max, QuerySet
 from django.utils import timezone
 
@@ -65,8 +67,9 @@ SETTLED = "settled"
 TO_BUILD = "to_build"
 BUILT = "built"
 FAILED = "failed"
+TO_DELETE = "to_delete"
 DELETED = "deleted"
-STATES = (UNCHANGED, SETTLED, TO_BUILD, BUILT, FAILED, DELETED)
+STATES = (UNCHANGED, SETTLED, TO_BUILD, BUILT, FAILED, TO_DELETE, DELETED)
 
 
 def tables(*querysets: QuerySet[Any]) -> str:
@@ -124,6 +127,9 @@ class MapFeed:
             nothing: the feed is only ever asked for today.
         rebuild_after: Build again once a row is this old, whatever its
             version; it bounds what the fingerprint cannot see.
+        release: What else, beside ``version``, outdates every row at once:
+            a setting or a constant the builder reads. Settled rows are
+            compared with it too, so it must read no table.
 
     """
 
@@ -139,11 +145,12 @@ class MapFeed:
     day_countries: tuple[str, ...] = ()
     upcoming_only: bool = False
     rebuild_after: datetime.timedelta | None = None
+    release: Callable[[], str] = lambda: ""
 
     @property
     def version_prefix(self) -> str:
         """Return what a current row's ``source_version`` starts with."""
-        return f"v{self.version}:"
+        return f"v{self.version}{self.release()}:"
 
     def source_version(self, day: datetime.date | None, country: str) -> str:
         """Return the version a row built now for this variant would carry.
@@ -161,18 +168,17 @@ class MapFeed:
 
 
 def _build(
-    feed: MapFeed, day: datetime.date | None, country: str, *, keep_empty: bool
-) -> FeedBody:
-    """Build one variant and store it.
+    feed: MapFeed, day: datetime.date | None, country: str
+) -> tuple[FeedBody, bool]:
+    """Build one variant, without storing it.
 
     Args:
         feed: The feed.
         day: The day, or None for the season.
         country: Upper-case ISO-2 code, or ``""``.
-        keep_empty: Store the answer even when it holds nothing.
 
     Returns:
-        The stored row, or an unsaved one for an empty answer not kept.
+        An unsaved row, and whether its answer holds nothing.
 
     """
     version = feed.source_version(day, country)
@@ -181,19 +187,44 @@ def _build(
     # answers a browser's copy with a 304.
     body = encode("", payload).gzipped
     now = timezone.now()
-    values = {
-        "body": body,
-        "etag": etag_for(hashlib.sha256(body).hexdigest()),
-        "generated_at": generated_at,
-        "source_version": version,
-        "built_at": now,
-        "checked_at": now,
-        "settled": False,
-    }
-    if feed.is_empty(payload) and not keep_empty:
-        return FeedBody(feed=feed.name, day=day, country=country, **values)
+    row = FeedBody(
+        feed=feed.name,
+        day=day,
+        country=country,
+        body=body,
+        etag=etag_for(hashlib.sha256(body).hexdigest()),
+        generated_at=generated_at,
+        source_version=version,
+        built_at=now,
+        checked_at=now,
+    )
+    return row, feed.is_empty(payload)
+
+
+def _store(built: FeedBody) -> FeedBody:
+    """Store a built answer over the variant's row, or as its first.
+
+    Args:
+        built: An unsaved row from ``_build``.
+
+    Returns:
+        The stored row, unsettled.
+
+    """
+    fields = (
+        "body",
+        "etag",
+        "generated_at",
+        "source_version",
+        "built_at",
+        "checked_at",
+        "settled",
+    )
     row, _ = FeedBody.objects.update_or_create(
-        feed=feed.name, day=day, country=country, defaults=values
+        feed=built.feed,
+        day=built.day,
+        country=built.country,
+        defaults={name: getattr(built, name) for name in fields},
     )
     return row
 
@@ -232,8 +263,40 @@ def _matches_sources(feed: MapFeed, row: FeedBody) -> bool:
     )
 
 
+def _needs_build(feed: MapFeed, row: FeedBody, *, stale: bool, compare: bool) -> bool:
+    """Return whether a view must build a stored variant again.
+
+    Marks the row checked when it was compared with its source tables and
+    still equals them.
+
+    Args:
+        feed: The row's feed.
+        row: The stored row.
+        stale: The caller knows the row is out of date.
+        compare: Compare an unsettled row however recently it was checked.
+
+    Returns:
+        True when the row is out of date.
+
+    """
+    if stale or not _is_current(feed, row):
+        return True
+    recent = timezone.now() - row.checked_at < CHECK_AFTER
+    if row.settled or (recent and not compare):
+        return False
+    if not _matches_sources(feed, row):
+        return True
+    FeedBody.objects.filter(pk=row.pk).update(checked_at=timezone.now())
+    return False
+
+
 def stored_body(
-    feed: MapFeed, day: datetime.date | None, country: str = "", *, stale: bool = False
+    feed: MapFeed,
+    day: datetime.date | None,
+    country: str = "",
+    *,
+    stale: bool = False,
+    compare: bool = False,
 ) -> FeedBody:
     """Return the answer a view sends for one variant.
 
@@ -242,27 +305,39 @@ def stored_body(
     sent without being kept: ``?d=`` takes any date, and a row for each one
     somebody types would grow the table without end.
 
+    A row that cannot be brought up to date is sent as it is: an older answer
+    is better than none. So is a built one that cannot be stored.
+
     Args:
         feed: The feed.
         day: The day, or None for the season.
         country: Upper-case ISO-2 code, or ``""`` for every country.
         stale: The caller knows the row is out of date.
+        compare: The caller is about to let browsers keep the answer for
+            days, so an unsettled row is compared with its source tables
+            however recently it was checked.
 
     Returns:
         The row to serve.
 
     """
     row = FeedBody.objects.for_variant(feed.name, day, country).first()
-    if row is None:
-        return _build(feed, day, country, keep_empty=False)
-    if stale or not _is_current(feed, row):
-        return _build(feed, day, country, keep_empty=True)
-    if row.settled or timezone.now() - row.checked_at < CHECK_AFTER:
+    try:
+        if row and not _needs_build(feed, row, stale=stale, compare=compare):
+            return row
+        built, empty = _build(feed, day, country)
+    except Exception:
+        if row is None:
+            raise
+        logger.exception("Stored map feed %s served as it was", row)
         return row
-    if not _matches_sources(feed, row):
-        return _build(feed, day, country, keep_empty=True)
-    FeedBody.objects.filter(pk=row.pk).update(checked_at=timezone.now())
-    return row
+    if row is None and empty:
+        return built
+    try:
+        return _store(built)
+    except DatabaseError:
+        logger.exception("Stored map feed %s could not be stored", built)
+        return built
 
 
 def track_days(today: datetime.date) -> list[datetime.date]:
@@ -308,13 +383,58 @@ def _wanted(
             yield day, country
 
 
+def _last_rated() -> dict[datetime.date, datetime.datetime]:
+    """Return when each day's ratings were last written.
+
+    Every bulletin write and every render-model rebuild writes the ratings of
+    the days it governs, so this one query finds the settled days that
+    changed after all.
+
+    Returns:
+        The newest ``updated_at`` by day.
+
+    """
+    return dict(
+        RegionDayRating.objects.order_by()
+        .values_list("date")
+        .annotate(newest=Max("updated_at"))
+    )
+
+
+def _stays_settled(
+    row: FeedBody,
+    rated: dict[datetime.date, datetime.datetime],
+    recheck_from: datetime.date | None,
+) -> bool:
+    """Return whether a settled row can be left uncompared.
+
+    Args:
+        row: The stored row.
+        rated: When each day's ratings were last written.
+        recheck_from: Compare settled days from this one on.
+
+    Returns:
+        False for an unsettled row, one the operator asked about, and one
+        whose day's ratings were written since it was last checked. The
+        ``INGEST_QUIET`` margin covers a write that was still uncommitted
+        when the row was checked.
+
+    """
+    if not row.settled or row.day is None:
+        return False
+    if recheck_from is not None and row.day >= recheck_from:
+        return False
+    newest = rated.get(row.day)
+    return newest is None or newest < row.checked_at - INGEST_QUIET
+
+
 def _bring_up_to_date(
     feed: MapFeed,
     variant: Variant,
     found: FeedBody | None,
     *,
     commit: bool,
-    recheck_from: datetime.date | None,
+    trusted: bool,
 ) -> tuple[FeedBody | None, str]:
     """Compare one variant with its source tables and build it if it differs.
 
@@ -323,24 +443,20 @@ def _bring_up_to_date(
         variant: The variant's day and country.
         found: Its stored row, or None.
         commit: Whether to build.
-        recheck_from: Compare settled days from this one on as well.
+        trusted: The row is settled and need not be compared.
 
     Returns:
         The variant's row after this, and the state it ended in.
 
     """
-    day, country = variant
     try:
-        if found is not None:
-            asked = recheck_from is not None and day is not None and day >= recheck_from
-            if found.settled and not asked:
-                if _is_current(feed, found):
-                    return found, SETTLED
-            elif _matches_sources(feed, found):
-                return found, UNCHANGED
+        if found is not None and trusted and _is_current(feed, found):
+            return found, SETTLED
+        if found is not None and not trusted and _matches_sources(feed, found):
+            return found, UNCHANGED
         if not commit:
             return found, TO_BUILD
-        return _build(feed, day, country, keep_empty=True), BUILT
+        return _store(_build(feed, *variant)[0]), BUILT
     except Exception:
         # One answer that cannot be built must not stop the others; the
         # command exits non-zero on the count.
@@ -359,14 +475,14 @@ def _drop_past_days(
         commit: Whether to delete.
 
     Yields:
-        ``(label, DELETED)`` per row.
+        ``(label, state)`` per row: ``DELETED``, or ``TO_DELETE`` read-only.
 
     """
     for key in [key for key in stored if key[0] is not None and key[0] < today]:
         row = stored.pop(key)
         if commit:
             row.delete()
-        yield row.to_string(), DELETED
+        yield row.to_string(), DELETED if commit else TO_DELETE
 
 
 def _warm_feed(
@@ -375,6 +491,7 @@ def _warm_feed(
     today: datetime.date,
     *,
     settled_before: datetime.date,
+    rated: dict[datetime.date, datetime.datetime],
     commit: bool,
     recheck_from: datetime.date | None,
 ) -> Iterator[tuple[str, str]]:
@@ -385,6 +502,7 @@ def _warm_feed(
         days: The days on the map's date track, newest first.
         today: The site's local day.
         settled_before: Days before this one may settle.
+        rated: When each day's ratings were last written.
         commit: Whether to write.
         recheck_from: Compare settled days from this one on as well.
 
@@ -399,28 +517,45 @@ def _warm_feed(
     if feed.upcoming_only:
         yield from _drop_past_days(stored, today, commit=commit)
 
-    unchanged: list[int] = []
-    settling: list[int] = []
+    compared: list[FeedBody] = []
     # A variant somebody asked for is kept up to date with the wanted ones.
     for variant in dict.fromkeys([*_wanted(feed, days, today), *stored]):
-        day, country = variant
+        found = stored.get(variant)
         row, state = _bring_up_to_date(
             feed,
             variant,
-            stored.get(variant),
+            found,
             commit=commit,
-            recheck_from=recheck_from,
+            trusted=found is not None and _stays_settled(found, rated, recheck_from),
         )
-        if row is not None and state == UNCHANGED:
-            unchanged.append(row.pk)
-        if row is not None and state != SETTLED and day and day < settled_before:
-            settling.append(row.pk)
-        yield FeedBody(feed=feed.name, day=day, country=country).to_string(), state
+        if row is not None and state in (UNCHANGED, BUILT):
+            compared.append(row)
+        label = FeedBody(feed=feed.name, day=variant[0], country=variant[1])
+        yield label.to_string(), state
 
     if commit:
-        FeedBody.objects.filter(pk__in=unchanged).update(checked_at=timezone.now())
-        if not feed.upcoming_only:
-            FeedBody.objects.filter(pk__in=settling).update(settled=True)
+        _mark_checked(
+            compared,
+            settled_before=datetime.date.min if feed.upcoming_only else settled_before,
+        )
+
+
+def _mark_checked(rows: list[FeedBody], *, settled_before: datetime.date) -> None:
+    """Record that rows equal their source tables, and settle the past ones.
+
+    Args:
+        rows: The rows compared or built in this run.
+        settled_before: Days before this one settle.
+
+    """
+    now = timezone.now()
+    for row in rows:
+        # Matched on the version too: a request may have replaced the row
+        # since, and that answer was not the one compared.
+        FeedBody.objects.filter(pk=row.pk, source_version=row.source_version).update(
+            checked_at=now,
+            settled=row.day is not None and row.day < settled_before,
+        )
 
 
 def warm(
@@ -454,12 +589,14 @@ def warm(
     if Bulletin.objects.filter(updated_at__gt=timezone.now() - INGEST_QUIET).exists():
         settled_before = datetime.date.min
     days = track_days(today)
+    rated = _last_rated()
     for feed in feeds:
         for label, state in _warm_feed(
             feed,
             days,
             today,
             settled_before=settled_before,
+            rated=rated,
             commit=commit,
             recheck_from=recheck_from,
         ):

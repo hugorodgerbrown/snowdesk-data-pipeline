@@ -614,7 +614,9 @@ RATINGS_FEED = MapFeed(
     name=FeedBody.Feed.RATINGS,
     version=1,
     build=lambda day, country: _build_ratings_payload(day, country),
-    fingerprint=lambda day, country: tables(_rating_rows(day, country)),
+    fingerprint=lambda day, country: tables(
+        _rating_rows(day, country), MicroRegion.objects.all()
+    ),
     is_empty=lambda payload: not payload,
     season_countries=_SEASON_COUNTRIES,
     day_countries=_DAY_COUNTRIES,
@@ -624,7 +626,9 @@ SUBDIVISIONS_FEED = MapFeed(
     name=FeedBody.Feed.SUBDIVISIONS,
     version=1,
     build=lambda day, country: _build_subdivisions_payload(day, country),
-    fingerprint=lambda day, country: tables(_rating_rows(day, country)),
+    fingerprint=lambda day, country: tables(
+        _rating_rows(day, country), MicroRegion.objects.all()
+    ),
     is_empty=lambda payload: not payload,
     season_countries=_SEASON_COUNTRIES,
     day_countries=_DAY_COUNTRIES,
@@ -2183,9 +2187,12 @@ def bulletin_groupings_geojson(request: HttpRequest) -> HttpResponse:
     except ValueError:
         return JsonResponse({"error": "malformed date"}, status=400)
 
-    row = stored_body(GROUPINGS_FEED, parsed_date, country_param)
+    settled = parsed_date < _cached_earliest_mutable_date()
+    # A settled day's answer is kept by browsers for a week, so one the warm
+    # has not settled yet is compared with the outlines first.
+    row = stored_body(GROUPINGS_FEED, parsed_date, country_param, compare=settled)
     response = body_response(request, row.json_body())
-    if parsed_date < _cached_earliest_mutable_date():
+    if settled:
         patch_cache_control(
             response, public=True, max_age=_SETTLED_CACHE_MAX_AGE, immutable=True
         )

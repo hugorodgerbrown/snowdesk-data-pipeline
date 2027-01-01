@@ -19,6 +19,8 @@ from typing import Any
 from unittest import mock
 
 import pytest
+from django.db import DatabaseError
+from django.test import override_settings
 from django.utils import timezone
 
 from apps.bulletins.models import Bulletin, RegionDayRating
@@ -26,6 +28,7 @@ from apps.ingest.public import SourceWeather
 from apps.locations.models import Location
 from apps.map.api import GROUPINGS_FEED, RATINGS_FEED, SUBDIVISIONS_FEED, WEATHER_FEED
 from apps.map.models import FeedBody
+from apps.map.problem_terrain import PROBLEM_TERRAIN_FEED
 from apps.map.services.feed_bodies import (
     BUILT,
     CHECK_AFTER,
@@ -33,6 +36,7 @@ from apps.map.services.feed_bodies import (
     FAILED,
     SETTLED,
     TO_BUILD,
+    TO_DELETE,
     UNCHANGED,
     MapFeed,
     required_day,
@@ -40,7 +44,7 @@ from apps.map.services.feed_bodies import (
     track_days,
     warm,
 )
-from apps.regions.models import Resort
+from apps.regions.models import MicroRegion, Resort
 from apps.weather.models import Weather
 from apps.weather.services.station_tasks import fetch_station_task
 from tests.factories import (
@@ -80,6 +84,18 @@ def _quiet() -> None:
 def _states(*feeds: MapFeed, commit: bool = True, **options: Any) -> dict[str, str]:
     """Warm the feeds and return each variant's state by its label."""
     return {label: state for _, label, state in warm(feeds, commit=commit, **options)}
+
+
+def _long_ago() -> None:
+    """Date every rating's last write before the margin a warm allows."""
+    RegionDayRating.objects.update(
+        updated_at=timezone.now() - datetime.timedelta(hours=1)
+    )
+
+
+def _other(rating: RegionDayRating) -> MicroRegion:
+    """Return a new region beside a rating's own."""
+    return MicroRegionFactory.create(subregion=rating.region.subregion)
 
 
 def _payload(feed: MapFeed, day: datetime.date | None, country: str = "") -> Any:
@@ -167,6 +183,40 @@ class TestStoredBody:
 
         assert stored_body(newer, today, "CH").json_body().plain() == b'{"new":1}'
 
+    @pytest.mark.parametrize("broken", ["build", "fingerprint"])
+    def test_a_row_that_cannot_be_rebuilt_is_served_as_it_was(
+        self, broken: str
+    ) -> None:
+        """An older answer, never a 500."""
+        today = timezone.localdate()
+        _rating(today)
+        first = stored_body(RATINGS_FEED, today, "CH")
+        feed = replace(RATINGS_FEED, **{broken: mock.Mock(side_effect=ValueError)})
+        _unchecked(RATINGS_FEED)
+        RegionDayRating.objects.all().delete()
+        assert stored_body(feed, today, "CH").etag == first.etag
+
+    def test_an_answer_that_cannot_be_stored_is_still_sent(self) -> None:
+        """Nobody waits on the table."""
+        today = timezone.localdate()
+        _rating(today)
+        with mock.patch.object(
+            FeedBody.objects, "update_or_create", side_effect=DatabaseError
+        ):
+            row = stored_body(RATINGS_FEED, today, "CH")
+        assert not FeedBody.objects.exists()
+        assert row.json_body().plain() != b"{}"
+
+    def test_compare_checks_a_recent_row(self) -> None:
+        """For an answer browsers may keep for days."""
+        today = timezone.localdate()
+        rating = _rating(today, max_rating=RegionDayRating.Rating.LOW)
+        first = stored_body(RATINGS_FEED, today, "CH")
+        rating.max_rating = RegionDayRating.Rating.HIGH
+        rating.save()
+        assert stored_body(RATINGS_FEED, today, "CH").etag == first.etag
+        assert stored_body(RATINGS_FEED, today, "CH", compare=True).etag != first.etag
+
     def test_an_emptied_row_is_rebuilt_in_place(self) -> None:
         """A stored answer that becomes empty is replaced, not left."""
         today = timezone.localdate()
@@ -236,14 +286,57 @@ class TestWarm:
         label = f"RATINGS {past} CH"
         with mock.patch(_SETTLED_BEFORE, return_value=today):
             assert _states(RATINGS_FEED)[label] == BUILT
-            rating.max_rating = RegionDayRating.Rating.HIGH
-            rating.save()
+            _long_ago()
+            # A write that moves no updated_at: only --from finds it.
+            RegionDayRating.objects.update(max_rating=RegionDayRating.Rating.HIGH)
+            RegionDayRatingFactory.create(date=past, region=_other(rating))
+            _long_ago()
             assert _states(RATINGS_FEED)[label] == SETTLED
             later = past + datetime.timedelta(days=1)
             assert _states(RATINGS_FEED, recheck_from=later)[label] == SETTLED
             assert _states(RATINGS_FEED, recheck_from=past)[label] == BUILT
             # And it is settled again afterwards.
             assert _states(RATINGS_FEED)[label] == SETTLED
+
+    def test_a_settled_day_whose_ratings_are_written_is_rebuilt(self) -> None:
+        """A backfill or a render-model rebuild heals without an operator."""
+        today = timezone.localdate()
+        past = today - datetime.timedelta(days=5)
+        rating = _rating(past)
+        label = f"RATINGS {past} CH"
+        with mock.patch(_SETTLED_BEFORE, return_value=today):
+            _states(RATINGS_FEED)
+            _long_ago()
+            assert _states(RATINGS_FEED)[label] == SETTLED
+            rating.max_rating = RegionDayRating.Rating.HIGH
+            rating.save()
+            assert _states(RATINGS_FEED)[label] == BUILT
+            assert FeedBody.objects.filter(day=past, settled=True).exists()
+
+    def test_a_new_release_rebuilds_a_settled_day(self) -> None:
+        """The terrain tiles are switched on after the past days settled."""
+        today = timezone.localdate()
+        past = today - datetime.timedelta(days=5)
+        _rating(past)
+        label = f"PROBLEM_TERRAIN {past} all"
+        with mock.patch(_SETTLED_BEFORE, return_value=today):
+            _states(PROBLEM_TERRAIN_FEED)
+            _long_ago()
+            assert _states(PROBLEM_TERRAIN_FEED)[label] == SETTLED
+            with override_settings(TERRAIN_CLASS_TILE_URL="https://tiles.example/x"):
+                assert _states(PROBLEM_TERRAIN_FEED)[label] == BUILT
+
+    def test_a_row_replaced_during_the_run_is_not_settled(self) -> None:
+        """Only the answer that was compared may settle."""
+        today = timezone.localdate()
+        past = today - datetime.timedelta(days=5)
+        _rating(past)
+        with mock.patch(_SETTLED_BEFORE, return_value=today):
+            run = warm([RATINGS_FEED], commit=True)
+            for _, label, _ in run:
+                if label == f"RATINGS {past} CH":
+                    FeedBody.objects.filter(day=past).update(source_version="v1:x")
+        assert not FeedBody.objects.get(day=past).settled
 
     def test_no_day_settles_during_an_ingest(self) -> None:
         """A fetch part-way through its days must not freeze one of them."""
@@ -313,6 +406,14 @@ class TestWeather:
         assert _states(WEATHER_FEED)[label] == UNCHANGED
         change()
         assert _states(WEATHER_FEED)[label] == BUILT
+
+    def test_read_only_deletes_no_past_day(self) -> None:
+        """It says what it would delete."""
+        yesterday = timezone.localdate() - datetime.timedelta(days=1)
+        FeedBodyFactory.create(feed=WEATHER_FEED.name, day=yesterday, country="")
+        states = _states(WEATHER_FEED, commit=False)
+        assert states[f"WEATHER {yesterday} all"] == TO_DELETE
+        assert FeedBody.objects.filter(day=yesterday).exists()
 
     def test_an_hour_old_row_is_rebuilt_whatever_its_version(
         self, resort: Resort

@@ -57,7 +57,7 @@ from apps.bulletins.models import RegionDayRating
 from apps.bulletins.services.grouping import compute_bulletin_grouping_boundary
 from apps.bulletins.services.slf_fetcher import BulletinSource
 from apps.map import api as map_api
-from apps.map.models import Map3dDeviceTest
+from apps.map.models import FeedBody, Map3dDeviceTest
 from apps.observations.models import FieldObservation
 from apps.regions.models import Resort
 from apps.regions.services.basemap_tiles import MICRO_BAND, blob_summary, build_blob
@@ -2341,6 +2341,7 @@ def test_groupings_query_count() -> None:
     _make_groupings_fixture()
     url = _groupings_url("2026-01-15", country="ch")
     assert Client().get(url).status_code == 200
+    FeedBody.objects.update(settled=True)
     cache.clear()
     map_api._cached_earliest_mutable_date()
 

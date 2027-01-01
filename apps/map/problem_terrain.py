@@ -302,8 +302,7 @@ def _fingerprint(day: date | None, country: str) -> str:
         country: Unused: the feed has one answer for every country.
 
     Returns:
-        The fingerprint, which also moves when the tiles are switched on or
-        off and when this release reads a newer render model.
+        The fingerprint.
 
     """
     day = required_day(day)
@@ -316,8 +315,18 @@ def _fingerprint(day: date | None, country: str) -> str:
         RegionBulletin.objects.filter(bulletin__target_date=day),
         bulletins,
     )
-    tiles = bool(settings.TERRAIN_CLASS_TILE_URL)
-    return f"{found}|{versions}|{RENDER_MODEL_VERSION}|{tiles}"
+    return f"{found}|{versions}"
+
+
+def _release() -> str:
+    """Return what outdates every day at once, settled ones included.
+
+    Returns:
+        The render model this release reads, and whether the tiles are on.
+
+    """
+    tiles = "on" if settings.TERRAIN_CLASS_TILE_URL else "off"
+    return f"-{RENDER_MODEL_VERSION}-{tiles}"
 
 
 PROBLEM_TERRAIN_FEED = MapFeed(
@@ -331,6 +340,7 @@ PROBLEM_TERRAIN_FEED = MapFeed(
     fingerprint=_fingerprint,
     is_empty=lambda payload: not payload["regions"],
     day_countries=("",),
+    release=_release,
 )
 
 
