@@ -33,6 +33,7 @@ def test_default_mailer_is_smtp_built_from_the_smtp_settings() -> None:
         "username": base.SMTP_USERNAME,
         "password": base.SMTP_PASSWORD,
         "use_tls": base.SMTP_USE_TLS,
+        "timeout": 15,
     }
 
 

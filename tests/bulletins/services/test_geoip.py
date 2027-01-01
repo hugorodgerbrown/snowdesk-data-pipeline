@@ -17,6 +17,8 @@ Tests that require the actual GeoLite2-City.mmdb database file are marked
 from __future__ import annotations
 
 import logging
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -263,6 +265,27 @@ class TestGeoLookupWithStubReader:
         _StubReader.error = None
         monkeypatch.setattr(geoip2.database, "Reader", _StubReader)
         return _StubReader
+
+    def test_requests_arriving_together_open_one_reader(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A thread that waited for the lock uses the reader it finds (SNOW-1790)."""
+        opened: list[str] = []
+
+        class SlowReader(_StubReader):
+            """A reader slow enough to open for the other threads to arrive."""
+
+            def __init__(self, path: str) -> None:
+                """Record the opening, then take a moment over it."""
+                opened.append(path)
+                time.sleep(0.05)
+                super().__init__(path)
+
+        monkeypatch.setattr(geoip2.database, "Reader", SlowReader)
+        with ThreadPoolExecutor(4) as pool:
+            found = list(pool.map(geo_lookup, ["203.0.113.7"] * 4))
+        assert len(opened) == 1
+        assert None not in found
 
     def test_full_response_maps_onto_lookup(self) -> None:
         """Every field of the response lands on the matching GeoLookup field."""

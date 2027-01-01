@@ -1684,6 +1684,9 @@ MAILERS = {
             "username": SMTP_USERNAME,
             "password": SMTP_PASSWORD,
             "use_tls": SMTP_USE_TLS,
+            # Seconds. Django's default waits for ever, and an admin action
+            # or staging sends inside a request.
+            "timeout": 15,
         },
     }
 }

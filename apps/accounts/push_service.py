@@ -70,6 +70,10 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# How long a push service may take to answer. Without it ``webpush`` waits for
+# ever, and a test alert is sent while its request waits.
+PUSH_TIMEOUT_SECONDS = 10
+
 # Apple's Declarative Web Push version tag — see
 # https://webkit.org/blog/16535/meet-declarative-web-push/. Fixed value;
 # not expected to change independently of a full payload-shape revision.
@@ -264,6 +268,7 @@ def dispatch_push(
             vapid_claims={"sub": VAPID_CLAIM_EMAIL},
             ttl=ttl,
             headers=headers or None,
+            timeout=PUSH_TIMEOUT_SECONDS,
         )
     except WebPushException as exc:
         status = exc.response.status_code if exc.response is not None else None

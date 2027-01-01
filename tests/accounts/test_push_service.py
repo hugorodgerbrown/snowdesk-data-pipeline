@@ -80,6 +80,14 @@ class TestDispatchPush:
         # Row must still exist.
         assert PushSubscription.objects.filter(pk=sub.pk).exists()
 
+    def test_a_push_service_that_never_answers_is_given_up_on(self) -> None:
+        """``webpush`` waits for ever unless it is told how long (SNOW-1790)."""
+        sub = PushSubscriptionFactory.create()
+        with patch("apps.accounts.push_service.webpush") as webpush:
+            webpush.return_value.status_code = 201
+            dispatch_push(sub, {"title": "Hi", "body": "Test", "url": "/"})
+        assert 0 < webpush.call_args.kwargs["timeout"] <= 15
+
     def test_dispatch_push_410_marks_inactive(self) -> None:
         """A 410 WebPushException soft-deletes: inactive_at set, row not deleted.
 

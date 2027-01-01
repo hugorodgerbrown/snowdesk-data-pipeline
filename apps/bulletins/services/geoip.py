@@ -100,22 +100,29 @@ def _get_reader() -> "geoip2.database.Reader | None":
         fails to open.
 
     """
+    if not _reader_initialised:
+        with _lock:
+            _open_reader()
+    return _reader
+
+
+def _open_reader() -> None:
+    """Open the reader, unless a thread that held the lock first already has.
+
+    Called with ``_lock`` held. However it ends, no later call tries again.
+    """
     global _reader, _reader_initialised  # noqa: PLW0603
     if _reader_initialised:
-        return _reader
-    with _lock:
-        geoip_path = getattr(settings, "GEOIP_PATH", None)
-        if not geoip_path:
-            logger.warning("geoip: GEOIP_PATH is not configured — geo lookup disabled")
-            _reader_initialised = True
-            return None
-        if not Path(geoip_path).is_file():
-            # Expected wherever bin/fetch-geoip-data is switched off (staging,
-            # GEOIP_DOWNLOAD=off), so a warning, not an error: an error files a
-            # Sentry event on every boot.
-            logger.warning("geoip: no database at %s — geo lookup disabled", geoip_path)
-            _reader_initialised = True
-            return None
+        return
+    geoip_path = getattr(settings, "GEOIP_PATH", None)
+    if not geoip_path:
+        logger.warning("geoip: GEOIP_PATH is not configured — geo lookup disabled")
+    elif not Path(geoip_path).is_file():
+        # Expected wherever bin/fetch-geoip-data is switched off (staging,
+        # GEOIP_DOWNLOAD=off), so a warning, not an error: an error files a
+        # Sentry event on every boot.
+        logger.warning("geoip: no database at %s — geo lookup disabled", geoip_path)
+    else:
         try:
             import geoip2.database  # noqa: PLC0415
 
@@ -123,8 +130,7 @@ def _get_reader() -> "geoip2.database.Reader | None":
             logger.debug("geoip: opened %s", geoip_path)
         except Exception:
             logger.exception("geoip: failed to open database at %s", geoip_path)
-        _reader_initialised = True
-        return _reader
+    _reader_initialised = True
 
 
 # ---------------------------------------------------------------------------

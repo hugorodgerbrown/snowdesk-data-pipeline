@@ -33,6 +33,7 @@ import functools
 import logging
 import math
 import re
+import threading
 import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
@@ -749,9 +750,28 @@ def _ops_paths(root: Path) -> Iterator[Path]:
         yield path
 
 
-@functools.cache
+# One build at a time: ``functools.cache`` lets two requests that arrive
+# together both build, and a corpus takes about 50 MB of the web service's 512
+# (docs/decisions/the-web-worker-serves-several-requests-at-once.md).
+# Reentrant, because the ops corpus reads the public one.
+_BUILD_LOCK = threading.RLock()
+
+
 def public_corpus() -> Corpus:
     """Return the rider-facing corpus, built once per process."""
+    with _BUILD_LOCK:
+        return _public_corpus()
+
+
+def ops_corpus() -> Corpus:
+    """Return the staff corpus — the public one plus the builders' docs."""
+    with _BUILD_LOCK:
+        return _ops_corpus()
+
+
+@functools.cache
+def _public_corpus() -> Corpus:
+    """Build the rider-facing corpus. Call ``public_corpus`` instead."""
     docs = _public_docs(_repo_root())
     corpus = Corpus("public", {doc.id: doc for doc in docs})
     logger.info("mcp_server: indexed %s", corpus)
@@ -759,8 +779,8 @@ def public_corpus() -> Corpus:
 
 
 @functools.cache
-def ops_corpus() -> Corpus:
-    """Return the staff corpus — the public one plus the builders' docs."""
+def _ops_corpus() -> Corpus:
+    """Build the staff corpus. Call ``ops_corpus`` instead."""
     root = _repo_root()
     docs = {doc.id: doc for doc in public_corpus().docs.values()}
     for path in _ops_paths(root):

@@ -2,7 +2,7 @@
 name: the-web-worker-is-recycled-daily
 description: Web worker recycled daily (gunicorn.conf.py max_requests); MCP resources/list reads slim public_listing/ops_listing
 status: current
-last-reviewed: 2026-12-25
+last-reviewed: 2027-01-01
 ---
 
 # The web worker is recycled daily, and connecting to MCP builds no docs corpus
@@ -40,6 +40,11 @@ fails, unlike an out-of-memory kill, which restarts the whole instance.
 **Not chosen.** A larger Render plan (2 GB) would remove the limit without
 code, at a higher monthly cost. It remains the next step if memory at rest
 climbs past about 450 MB again.
+
+**Since SNOW-1790** the worker answers four requests at once on threads
+([`the-web-worker-serves-several-requests-at-once.md`](the-web-worker-serves-several-requests-at-once.md)).
+It is still one process, recycled the same way. Its memory peaked at 437 MB
+before that change; the limit to act on is 480 MB.
 
 **Consequences.**
 
