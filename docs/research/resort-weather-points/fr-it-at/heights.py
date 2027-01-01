@@ -1,7 +1,5 @@
-# scratch/snow-1792/heights.py — EU-DEM 25 m heights (OpenTopoData) for every OSM lift end and FR/IT/AT resort pin.
+# docs/research/resort-weather-points/fr-it-at/heights.py — EU-DEM 25 m heights (OpenTopoData) for every OSM lift end and FR/IT/AT resort pin.
 # One-off research script; reads lifts.json and resorts.tsv, writes heights.json.
-# ruff: noqa: T201, E501, E741, D103 — one-off research script kept as a record, not app code;
-# print is its output and it is not held to the app's style rules.
 """Fetch DEM heights for every lift end and resort pin."""
 
 import csv

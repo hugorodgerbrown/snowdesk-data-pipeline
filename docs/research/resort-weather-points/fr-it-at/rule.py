@@ -1,8 +1,6 @@
-# scratch/snow-1792/rule.py — apply rule B (spaced by vertical) to FR/IT/AT resorts from OSM lifts.
+# docs/research/resort-weather-points/fr-it-at/rule.py — apply rule B (spaced by vertical) to FR/IT/AT resorts from OSM lifts.
 # One-off research script; reads lifts.json, stations.json, heights.json and resorts.tsv,
 # writes fr-it-at-proposed-points.csv.
-# ruff: noqa: T201, E501, E741, D103 — one-off research script kept as a record, not app code;
-# print is its output and it is not held to the app's style rules.
 """Apply rule B (spaced by vertical) to FR/IT/AT resorts from OSM lifts and EU-DEM heights."""
 
 import collections
