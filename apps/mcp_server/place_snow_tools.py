@@ -494,6 +494,32 @@ def _paired_text(
     )
 
 
+def _borrowed_text(lender: dict[str, Any]) -> str:
+    """Return the line naming a borrowed forecast's lender, its height and distance."""
+    height = (
+        f", {round(lender['elevation_m']):,} m"
+        if lender.get("elevation_m") is not None
+        else ""
+    )
+    distance = (
+        f", {lender['distance_km']:g} km away"
+        if lender.get("distance_km") is not None
+        else ""
+    )
+    return f"The forecast is borrowed from {lender['label']}{height}{distance}."
+
+
+def _head_lines(point: dict[str, Any], place_name: str) -> list[str]:
+    """Return the default point's forecast line, and its lender when it borrows."""
+    where = _point_name(point, place_name)
+    head = f"{place_name}, {where}" if where else place_name
+    lines = [f"{head}: {point['title']['text']}."]
+    lender = point.get("borrowed_from")
+    if lender:
+        lines.append(_borrowed_text(lender))
+    return lines
+
+
 def place_snow_summary(result: dict[str, Any]) -> str:
     """Return the card's figures as text Claude can quote.
 
@@ -505,14 +531,11 @@ def place_snow_summary(result: dict[str, Any]) -> str:
     place = result["place"]
     measured = result["measured"]
     points = result["points"]
-    lines: list[str] = []
-    if not points:
-        lines.append(f"{place['name']} has no weather point.")
-    else:
-        point = points[result["default_point"]]
-        where = _point_name(point, place["name"])
-        head = f"{place['name']}, {where}" if where else place["name"]
-        lines.append(f"{head}: {point['title']['text']}.")
+    lines = (
+        _head_lines(points[result["default_point"]], place["name"])
+        if points
+        else [f"{place['name']} has no weather point."]
+    )
     station = measured["station"]
     if station is None:
         lines.append(measured["message"])

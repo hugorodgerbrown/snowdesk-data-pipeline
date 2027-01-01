@@ -477,6 +477,26 @@ class TestSummary:
         assert "Measured at SLF Ruinettes (2,200 m" in summary
         assert "modelled from the measured depth" in summary
 
+    def test_a_borrowed_forecast_names_its_lender(
+        self, verbier: dict[str, Any]
+    ) -> None:
+        """A borrowed forecast: the summary names the lender, its height and distance."""
+        result = show_place_snow("Verbier", today=TODAY)
+        point = result["points"][result["default_point"]]
+        point["borrowed_from"] = {
+            "label": "Mont Fort",
+            "elevation_m": 3329,
+            "distance_km": 6.4,
+        }
+        summary = place_snow_tools.place_snow_summary(result)
+        assert "The forecast is borrowed from Mont Fort, 3,329 m, 6.4 km away." in (
+            summary
+        )
+
+    def test_an_own_forecast_names_no_lender(self, verbier: dict[str, Any]) -> None:
+        """A point with its own forecast: no borrowed line."""
+        assert "borrowed" not in show_place_snow("Verbier", today=TODAY)["summary"]
+
     def test_fewer_paired_days_are_named(self) -> None:
         """A measurement with no 3-day-out forecast: the pair says how many."""
         resort = _verbier()
