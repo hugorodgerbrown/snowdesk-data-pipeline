@@ -1,6 +1,6 @@
 ---
 name: mcp-server
-description: MCP /api/mcp/ and staff /api/ops/mcp/ — mcp-auth, tools, weather tools (weather_page flag), trip planning (trips scope), MCP Apps, /claude/
+description: MCP /api/mcp/, staff /api/ops/mcp/, mcp-auth, tools, weather_page flag, trips scope, MCP Apps (danger map, Alps' week), /claude/
 status: current
 last-reviewed: 2027-01-01
 ---
@@ -121,7 +121,7 @@ endpoints in `tests/mcp_server/test_views.py`.
 | `initialize` | Returns `protocolVersion`, `capabilities: {"tools": {}, "resources": {}}`, `serverInfo: {name: "snowdesk", version: <APP_VERSION>}`. |
 | `notifications/initialized` | A notification (no `id`) — accepted, no response body (`202 Accepted` — the Streamable HTTP transport requires 202; a `204` stalled Claude's connector after the handshake). |
 | `ping` | Liveness check; empty result `{}`. |
-| `tools/list` | Returns 30 tools: the seventeen below, the six [weather tools](#weather-tools), the four [trip planning tools](#trip-planning-tools) and the three [docs tools](#documentation-tools), with `name`, `description`, `inputSchema`, `_meta` for the two MCP Apps tools, and write `annotations` for `create_trip` and `update_trip`. |
+| `tools/list` | Returns 32 tools: the seventeen below, the six [weather tools](#weather-tools), the two [Alps' week view tools](#mcp-apps-alps-week-view), the four [trip planning tools](#trip-planning-tools) and the three [docs tools](#documentation-tools), with `name`, `description`, `inputSchema`, `_meta` for the four MCP Apps tools, and write `annotations` for `create_trip` and `update_trip`. |
 | `tools/call` | `{"name": ..., "arguments": {...}}` → a `CallToolResult` (`content`, `structuredContent`, `isError`). |
 | `resources/list` | Lists the MCP Apps `ui://` views (see [MCP Apps](#mcp-apps-danger-map-view)), then one `docs://<id>` resource per doc in the server's [corpus](#documentation-tools). |
 | `resources/read` | `{"uri": "ui://…"}` → the view's HTML plus `_meta.ui.csp`; `{"uri": "docs://…"}` → the doc as `text/markdown`; an unknown URI is `-32002`. |
@@ -581,7 +581,8 @@ staff, and any account the `weather_page` flag is on for
 not available on this account." It is still listed. A percentage or
 testing-cookie rollout is not reliable over MCP, which sends no browser
 cookies: turn the flag on for named users or everyone. The other five
-tools are not gated.
+tools are not gated. The [Alps' week view's](#mcp-apps-alps-week-view)
+two tools follow the same flag.
 
 ### `get_alps_week`
 
@@ -938,6 +939,76 @@ To triage a view that will not open:
 A user behind such a filter still gets the tool's text result; only the
 map is lost. The blocked host is Anthropic's, so it cannot be worked
 around from this server.
+
+## MCP Apps: Alps' week view
+
+SNOW-1795. The weather page in a Claude chat, beside the danger map: the
+week's title and the shown day's headline ("Fri 1 · Snow from the west:
+9–30 cm in the Northern Alps"), the page's new-snow map for that day, a
+row of day buttons (past days faded, snow alert days marked), the snow by
+day for the Northern, Inner and Southern Alps, the day's wind line and an
+**Open** link to the page. Tapping a day changes the map, the headline,
+the grid's highlight and the wind line. Whole days only: no Play, no
+climate-band tints, no wind arrows (Hugo, 1 Jan 2027). The animation stays
+on the page. Both tools are in `apps/mcp_server/alps_week_tools.py`
+(`ALPS_WEEK_TOOLS`) and follow the `weather_page` flag
+(`required_flag`), as `get_alps_week` does.
+
+### `show_alps_week`
+
+Exactly `get_alps_week`'s result and text `summary`, with
+`_meta.ui.resourceUri = "ui://snowdesk/alps-week.html"`. A host without
+Apps shows the summary, so the week reads the same as text. No params.
+
+### `get_alps_week_dots`
+
+App-only (`_meta.ui.visibility = ["app"]`): the map's thousands of rows
+never reach the model.
+
+* **Params:** `run`, the ISO date `show_alps_week` returned. A run that is
+  no longer the latest complete one (`latest_complete_run`) is refused,
+  as the page's JSON endpoints refuse it.
+* **Returns:** `{run, points, days, bounds, scale, key, summary}`.
+  `points` and `days` are `map_layers.dots(cached_story(run))` unchanged:
+  `days` keyed by ISO date, rows `[i, cm, band, rain]`, snowier rows last,
+  the shape `storm_map.js`'s `expandDots` reads. `bounds` is
+  `map_layers.bounds`, `scale` is `map_layers.band_scale()`, and `key` is
+  `[{key, label}]` from `map_layers.BANDS`. `summary` is one line, so the
+  text content is not the rows.
+
+### The view
+
+`apps/mcp_server/ui/alps_week.html`, registered as `ALPS_WEEK_URI` in
+`ui_resources.py`. It speaks the same postMessage dialect as the danger
+map: `ui/initialize`, then the week from `ui/notifications/tool-result`,
+then `tools/call get_alps_week_dots` for the week's `run`, and
+`ui/open-link` for **Open** (the page on the shown day, `?day=`) and the
+credits (OpenStreetMap, OpenFreeMap, Open-Meteo).
+
+It draws as the danger map does: an SVG at once, the dots over
+OpenStreetMap raster tiles under a white veil, then MapLibre on
+OpenFreeMap's `positron` style once that loads. The page's swisstopo
+winter style draws nothing past the Swiss border without
+`map_beyond_switzerland.js`. CSP: `connectDomains` is
+`tiles.openfreemap.org`; `resourceDomains` adds `cdn.jsdelivr.net` and
+`tile.openstreetmap.org`.
+
+The dots are the page's: radii, strokes and the rain ring are `DOT` and
+`RING` from `static/js/storm_map.js`, and colours are the light
+`--color-snow-*` and `--color-rain` tokens, kept light in dark mode. The
+view cannot read `src/css/main.css`, so it copies them into one `TOKENS`
+block. `tests/mcp_server/test_ui_resources.py` pins that block, `DOT`,
+`RING` and the grid key's cm bounds (`snowfall.LIGHT_FROM_CM` and the
+rest) to their sources. The grid's cells carry their `level` as a colour
+and their `amount` as a title. The strings are English; `bin/i18n-lint`
+and `bin/ds-lint` do not scan `apps/mcp_server/ui/`.
+
+`tests/js/test_mcp_alps_week.js` drives the view through
+`tests/js/helpers/mcp_app_host.js`, which writes a view into an iframe
+and plays the host's side of the dialect. Without `maplibregl`, jsdom
+covers the SVG path. To check by hand, run `bin/mcp-app-host` (see
+[Testing locally](#testing-locally)), call `show_alps_week`, and add
+`?worker=blob` for the MapLibre path.
 
 ## Documentation tools
 

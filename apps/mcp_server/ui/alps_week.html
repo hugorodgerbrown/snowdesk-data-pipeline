@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<!--
+  apps/mcp_server/ui/alps_week.html — MCP Apps view for show_alps_week (SNOW-1795).
+
+  The weather page (/weather/) in a Claude chat: the week's title and the
+  shown day's headline, the page's new-snow map for that day (the same dots,
+  colours and key, whole days only, no Play), a row of day buttons (past days
+  faded, snow alert days marked), the snow by day for the Northern, Inner and
+  Southern Alps, the day's wind line and an Open link to the page.
+
+  Served as ui://snowdesk/alps-week.html by resources/read
+  (apps/mcp_server/ui_resources.py) and rendered by the host in a sandboxed
+  iframe. Speaks the MCP Apps postMessage dialect (spec 2026-01-26) directly,
+  without the @modelcontextprotocol/ext-apps SDK, as danger_map.html does:
+
+    ui/initialize → ui/notifications/initialized   handshake
+    ui/notifications/tool-result                    the week (show_alps_week)
+    tools/call get_alps_week_dots                   the map's dots (app-only)
+    ui/open-link                                    Open, and the credits
+
+  The map draws as danger_map.html's does: an SVG at once, its dots over
+  OpenStreetMap raster tiles under a white veil, then MapLibre on
+  OpenFreeMap's positron style once that loads. If the host's sandbox stops
+  MapLibre (its worker is a blob: URL), the SVG stays. The dots' radii,
+  strokes and rain ring are static/js/storm_map.js's DOT and RING; their
+  colours are the --color-snow-* tokens of src/css/main.css, copied into
+  TOKENS below (tests/mcp_server/test_ui_resources.py pins them), and stay
+  light in dark mode, as the page's map surface does.
+
+  Every string set from data goes through textContent. The view's own strings
+  are English, as in the rest of the MCP server.
+-->
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>The Alps' week</title>
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+        <style>
+            :root {
+                --bg: var(--color-background-primary, #ffffff);
+                --bg-2: var(--color-background-secondary, #f4f4f5);
+                --text: var(--color-text-primary, #18181b);
+                --text-2: var(--color-text-secondary, #52525b);
+                --border: var(--color-border-primary, #e4e4e7);
+                --link: var(--color-text-info, #2563eb);
+                --radius: var(--border-radius-md, 8px);
+                --font: var(--font-sans, system-ui, -apple-system, sans-serif);
+                color-scheme: light dark;
+            }
+            :root[data-theme='dark'] {
+                --bg: var(--color-background-primary, #18181b);
+                --bg-2: var(--color-background-secondary, #27272a);
+                --text: var(--color-text-primary, #fafafa);
+                --text-2: var(--color-text-secondary, #a1a1aa);
+                --border: var(--color-border-primary, #3f3f46);
+                --link: var(--color-text-info, #60a5fa);
+            }
+            * {
+                box-sizing: border-box;
+            }
+            html, body {
+                margin: 0;
+                background: var(--bg);
+                color: var(--text);
+                font: 14px/1.4 var(--font);
+            }
+            .ah {
+                padding: 12px 14px 8px;
+            }
+            .ah small {
+                display: block;
+                color: var(--text-2);
+                font-size: 12px;
+            }
+            .ah h1 {
+                margin: 0;
+                font-weight: 600;
+                font-size: 16px;
+                line-height: 1.25;
+            }
+            /* The map surface stays light in dark mode, as the page's does. */
+            .stage {
+                position: relative;
+                aspect-ratio: 16 / 10;
+                overflow: hidden;
+                background: #ffffff;
+                color: #52525b;
+            }
+            #map, #svg {
+                position: absolute;
+                inset: 0;
+            }
+            #map {
+                visibility: hidden;
+            }
+            #svg svg {
+                display: block;
+                width: 100%;
+                height: 100%;
+            }
+            #svg image {
+                pointer-events: none;
+            }
+            .status {
+                display: grid;
+                position: absolute;
+                place-items: center;
+                padding: 0 24px;
+                inset: 0;
+                font-size: 13px;
+                text-align: center;
+                pointer-events: none;
+            }
+            /* The key's pill fits its contents: a caption over a row of swatches. */
+            .dot-key {
+                position: absolute;
+                bottom: 6px;
+                left: 6px;
+                width: max-content;
+                max-width: calc(100% - 12px);
+                padding: 3px 7px;
+                border-radius: 6px;
+                background: rgb(255 255 255 / 0.85);
+                font-size: 11px;
+            }
+            .dot-key[hidden] {
+                display: none;
+            }
+            .dot-key .caption {
+                margin: 0;
+                font-weight: 600;
+            }
+            .dot-key ul {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                margin: 0;
+                padding: 0;
+                gap: 2px 8px;
+                list-style: none;
+            }
+            .dot-key li {
+                display: flex;
+                align-items: center;
+                gap: 3px;
+            }
+            .dot-key i {
+                display: inline-block;
+                width: 8px;
+                height: 8px;
+                border-radius: 50%;
+            }
+            .dot-key i.dry {
+                width: 5px;
+                height: 5px;
+            }
+            .dot-key i.ring {
+                width: 10px;
+                height: 10px;
+                border: 1.5px solid var(--rain);
+                background: none;
+            }
+            .credits {
+                position: absolute;
+                top: 0;
+                right: 0;
+                padding: 1px 5px;
+                border-bottom-left-radius: 4px;
+                background: rgb(255 255 255 / 0.85);
+                font-size: 10px;
+            }
+            .credits a {
+                color: inherit;
+            }
+            .days {
+                display: flex;
+                padding: 10px 14px;
+                gap: 4px;
+            }
+            .day {
+                display: flex;
+                position: relative;
+                flex: 1;
+                flex-direction: column;
+                align-items: center;
+                min-width: 0;
+                padding: 4px 0;
+                border: 1px solid var(--border);
+                border-radius: 7px;
+                background: none;
+                color: var(--text-2);
+                font: inherit;
+                font-size: 11px;
+                line-height: 1.35;
+                cursor: pointer;
+            }
+            .day.past {
+                opacity: 0.55;
+            }
+            .day[aria-pressed='true'] {
+                border-color: var(--text);
+                background: var(--text);
+                color: var(--bg);
+                opacity: 1;
+            }
+            .day .al {
+                position: absolute;
+                top: -4px;
+                right: -3px;
+                width: 9px;
+                height: 9px;
+                border: 2px solid var(--bg);
+                border-radius: 50%;
+                background: var(--snow-5);
+            }
+            .sr-only {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                overflow: hidden;
+                clip: rect(0 0 0 0);
+                white-space: nowrap;
+            }
+            .grid {
+                width: 100%;
+                padding: 0 11px 4px;
+                border-spacing: 3px;
+                border-collapse: separate;
+            }
+            .grid th, .grid td {
+                padding: 0;
+                color: var(--text-2);
+                font-weight: 400;
+                font-size: 11px;
+                text-align: center;
+            }
+            .grid th {
+                width: 92px;
+                color: var(--text);
+                text-align: left;
+                white-space: nowrap;
+            }
+            .grid td i {
+                display: block;
+                height: 18px;
+                border-radius: 4px;
+            }
+            .grid td.past {
+                opacity: 0.55;
+            }
+            .grid td.shown i {
+                box-shadow: 0 0 0 1.5px var(--text);
+            }
+            .grid td i.level-none, .key i.level-none {
+                background: var(--card-hover);
+            }
+            .grid td i.level-light, .key i.level-light {
+                background: var(--snow-1);
+            }
+            .grid td i.level-moderate, .key i.level-moderate {
+                background: var(--snow-2);
+            }
+            .grid td i.level-heavy, .key i.level-heavy {
+                background: var(--snow-4);
+            }
+            .grid td i.level-no_data, .key i.level-no_data {
+                border: 1px dashed var(--border);
+            }
+            .key {
+                display: flex;
+                flex-wrap: wrap;
+                margin: 0;
+                padding: 4px 14px 10px;
+                gap: 2px 10px;
+                color: var(--text-2);
+                font-size: 11px;
+                list-style: none;
+            }
+            .key i {
+                display: inline-block;
+                width: 9px;
+                height: 9px;
+                margin-right: 3px;
+                border-radius: 2px;
+            }
+            .key i.alert {
+                border-radius: 50%;
+                background: var(--snow-5);
+            }
+            .foot {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 9px 14px;
+                gap: 12px;
+                border-top: 1px solid var(--border);
+                color: var(--text-2);
+                font-size: 12px;
+            }
+            .foot button {
+                flex: none;
+                padding: 0;
+                border: 0;
+                background: none;
+                color: var(--link);
+                font: inherit;
+                font-weight: 600;
+                cursor: pointer;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="app">
+            <header class="ah">
+                <small id="title">Weather forecast</small>
+                <h1 id="heading">Loading…</h1>
+            </header>
+            <div class="stage" id="stage">
+                <div id="map"></div>
+                <div id="svg"></div>
+                <div class="status" id="status">Loading the map…</div>
+                <div class="dot-key" id="dot-key" hidden></div>
+                <div class="credits" id="credits"></div>
+            </div>
+            <div class="days" id="days"></div>
+            <table class="grid" id="grid"></table>
+            <ul class="key" id="grid-key"></ul>
+            <footer class="foot">
+                <span id="wind"></span>
+                <button id="open" type="button" hidden>Open ↗</button>
+            </footer>
+        </div>
+
+        <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+        <script>
+            "use strict";
+
+            // —— Tokens (src/css/main.css, light values; pinned by a pytest) ————
+            const TOKENS = Object.freeze({
+              "snow-dry": "#9c978d",
+              "snow-1": "#93c5fd",
+              "snow-2": "#60a5fa",
+              "snow-3": "#2563eb",
+              "snow-4": "#1e3a8a",
+              "snow-5": "#7c3aed",
+              "rain": "#0891b2",
+              "card-hover": "#eeeae2",
+            });
+            for (const [name, hex] of Object.entries(TOKENS)) {
+              document.documentElement.style.setProperty(`--${name}`, hex);
+            }
+            const WHITE = "#ffffff";
+
+            // —— storm_map.js's dot sizes, in px at zoom 5, 7 and 10 ———————————————
+            const DOT = Object.freeze({
+              zooms: [5, 7, 10],
+              radius: [1.8, 3.6, 7],
+              stroke: [0.6, 1.1, 1.6],
+              dryRadius: [0.8, 1.3, 2.5],
+              dryOpacity: 0.8,
+            });
+            const RING = Object.freeze({
+              gap: [0.8, 1.2, 1.6],
+              width: [0.4, 0.6, 0.8],
+              opacity: 0.3,
+            });
+
+            // —— The snow-by-day grid: apps/weather_site/services/snowfall.py —————
+            // Each level's lower bound in cm (LIGHT_FROM_CM, MODERATE_FROM_CM,
+            // HEAVY_FROM_CM), pinned by a pytest.
+            const LEVEL_CM = Object.freeze({ light: 1, moderate: 5, heavy: 20 });
+            const BANDS = [
+              ["north", "Northern Alps"],
+              ["inner", "Inner Alps"],
+              ["south", "Southern Alps"],
+            ];
+            const GRID_KEY = [
+              ["none", "no snow"],
+              ["light", `Light ${LEVEL_CM.light}–${LEVEL_CM.moderate} cm`],
+              ["moderate", `Moderate ${LEVEL_CM.moderate}–${LEVEL_CM.heavy} cm`],
+              ["heavy", `Heavy ${LEVEL_CM.heavy}+ cm`],
+            ];
+            const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+            const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+            const BASEMAP_STYLE = "https://tiles.openfreemap.org/styles/positron";
+            const MAPLIBRE_TIMEOUT_MS = 8000;
+            // The basemap's labels hidden under the dots, as storm_map.js's
+            // HIDDEN_BASEMAP_LABELS: country names, border labels.
+            const HIDDEN_BASEMAP_LABELS = /country|boundary_label/;
+            const TILE_SIZE = 256;
+            const MAX_TILE_ZOOM = 12;
+            const osmTile = (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+            const VEIL_OPACITY = 0.55;
+            const CREDITS = [
+              ["© OpenStreetMap", "https://www.openstreetmap.org/copyright"],
+              ["OpenFreeMap", "https://openfreemap.org/"],
+              ["Open-Meteo", "https://open-meteo.com/"],
+            ];
+
+            // —— JSON-RPC over postMessage (the host is the peer) ——————————————
+            let nextId = 1;
+            const pending = new Map();
+            const notificationHandlers = {};
+            const requestHandlers = {
+              ping: () => ({}),
+              "ui/resource-teardown": () => ({}),
+            };
+
+            // The host's origin is unknowable from inside the sandbox, so the
+            // target is "*"; the payload carries nothing the host did not send.
+            function send(message) {
+              window.parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
+            }
+            function request(method, params) {
+              const id = nextId++;
+              send({ id, method, params });
+              return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+            }
+            function notify(method, params) {
+              send({ method, params });
+            }
+
+            // Filter on source, not origin: in a sandbox without
+            // allow-same-origin every sender, the host included, reads "null".
+            window.addEventListener("message", (event) => {
+              if (event.source !== window.parent) return;
+              const msg = event.data;
+              if (!msg || msg.jsonrpc !== "2.0") return;
+              if (msg.method && "id" in msg) {
+                const handler = requestHandlers[msg.method];
+                if (handler) send({ id: msg.id, result: handler(msg.params || {}) });
+                else send({ id: msg.id, error: { code: -32601, message: `Unknown method: ${msg.method}` } });
+                return;
+              }
+              if (msg.method) {
+                const handler = notificationHandlers[msg.method];
+                if (handler) handler(msg.params || {});
+                return;
+              }
+              const entry = pending.get(msg.id);
+              if (!entry) return;
+              pending.delete(msg.id);
+              if (msg.error) entry.reject(new Error(msg.error.message || "Request failed"));
+              else entry.resolve(msg.result);
+            });
+
+            // —— State —————————————————————————————————————————————————————————
+            const state = {
+              hostContext: {},
+              hostCapabilities: {},
+              week: null,
+              day: null,
+              dots: null,
+              // "svg" until MapLibre loads; the SVG is drawn at once, so the
+              // map is never blank while MapLibre starts or fails.
+              renderer: "svg",
+              map: null,
+              mapFailed: false,
+            };
+            const $ = (id) => document.getElementById(id);
+
+            function setStatus(text) {
+              $("status").textContent = text || "";
+              $("status").style.display = text ? "grid" : "none";
+            }
+
+            function textOf(result) {
+              const block = ((result && result.content) || []).find((c) => c.type === "text");
+              return block ? block.text : "Unknown error";
+            }
+
+            function applyHostContext(ctx) {
+              Object.assign(state.hostContext, ctx);
+              const c = state.hostContext;
+              if (c.theme) document.documentElement.dataset.theme = c.theme;
+              const vars = c.styles && c.styles.variables;
+              if (vars) {
+                for (const [name, value] of Object.entries(vars)) {
+                  if (value) document.documentElement.style.setProperty(name, value);
+                }
+              }
+              if (state.map) state.map.resize();
+            }
+
+            // —— Dates ———————————————————————————————————————————————————————————
+            const asDate = (iso) => new Date(`${iso}T12:00:00Z`);
+            const weekday = (iso) => WEEKDAYS[asDate(iso).getUTCDay()];
+            const dayOfMonth = (iso) => asDate(iso).getUTCDate();
+            const month = (iso) => MONTHS[asDate(iso).getUTCMonth()];
+
+            // "Weather forecast, 1–7 Jan", over the forecast days (not the past).
+            function weekTitle(days) {
+              const coming = days.filter((d) => !d.past);
+              if (!coming.length) return "Weather forecast";
+              const first = coming[0].date;
+              const last = coming[coming.length - 1].date;
+              if (month(first) === month(last)) {
+                return `Weather forecast, ${dayOfMonth(first)}–${dayOfMonth(last)} ${month(last)}`;
+              }
+              return `Weather forecast, ${dayOfMonth(first)} ${month(first)} – ${dayOfMonth(last)} ${month(last)}`;
+            }
+
+            // —— The week ————————————————————————————————————————————————————————
+            function receiveWeek(result) {
+              if (!result || result.isError) {
+                $("heading").textContent = textOf(result);
+                setStatus("");
+                return;
+              }
+              state.week = result.structuredContent || {};
+              const days = state.week.days || [];
+              if (!days.length) {
+                $("heading").textContent = state.week.summary || "No weather forecast yet.";
+                setStatus("No forecast run yet.");
+                return;
+              }
+              const opening = days.find((d) => d.date === state.week.opening_day);
+              state.day = (opening || days.find((d) => !d.past) || days[0]).date;
+              $("title").textContent = weekTitle(days);
+              $("open").hidden = !state.week.weather_url || !state.hostCapabilities.openLinks;
+              buildDays(days);
+              buildGrid(days);
+              showDay(state.day);
+              loadDots();
+            }
+
+            function currentDay() {
+              return (state.week.days || []).find((d) => d.date === state.day);
+            }
+
+            function buildDays(days) {
+              const row = $("days");
+              row.replaceChildren();
+              for (const d of days) {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = d.past ? "day past" : "day";
+                button.dataset.day = d.date;
+                const name = document.createElement("span");
+                name.textContent = weekday(d.date);
+                const num = document.createElement("span");
+                num.textContent = String(dayOfMonth(d.date));
+                button.append(name, num);
+                if (d.snow_alert) {
+                  const alert = document.createElement("span");
+                  alert.className = "al";
+                  alert.title = "Snow alert";
+                  const words = document.createElement("span");
+                  words.className = "sr-only";
+                  words.textContent = "snow alert";
+                  button.append(alert, words);
+                }
+                button.addEventListener("click", () => showDay(d.date));
+                row.appendChild(button);
+              }
+            }
+
+            function buildGrid(days) {
+              const grid = $("grid");
+              grid.replaceChildren();
+              for (const [band, name] of BANDS) {
+                const tr = document.createElement("tr");
+                tr.dataset.band = band;
+                const th = document.createElement("th");
+                th.scope = "row";
+                th.textContent = name;
+                tr.appendChild(th);
+                for (const d of days) {
+                  const entry = (d.levels || {})[band] || { level: "no_data", amount: "no data" };
+                  const td = document.createElement("td");
+                  td.dataset.day = d.date;
+                  td.className = `level-${entry.level}`;
+                  if (d.past) td.classList.add("past");
+                  td.title = entry.amount;
+                  const swatch = document.createElement("i");
+                  swatch.className = `level-${entry.level}`;
+                  const words = document.createElement("span");
+                  words.className = "sr-only";
+                  words.textContent = entry.amount;
+                  td.append(swatch, words);
+                  tr.appendChild(td);
+                }
+                grid.appendChild(tr);
+              }
+            }
+
+            function showDay(date) {
+              state.day = date;
+              const d = currentDay();
+              if (!d) return;
+              $("heading").textContent = `${weekday(date)} ${dayOfMonth(date)} · ${d.heading}`;
+              $("wind").textContent = d.wind_line || "";
+              for (const button of $("days").querySelectorAll(".day")) {
+                button.setAttribute("aria-pressed", String(button.dataset.day === date));
+              }
+              for (const td of $("grid").querySelectorAll("td")) {
+                td.classList.toggle("shown", td.dataset.day === date);
+              }
+              drawDots();
+            }
+
+            // —— The dots ————————————————————————————————————————————————————————
+            function loadDots() {
+              setStatus("Loading the map…");
+              request("tools/call", { name: "get_alps_week_dots", arguments: { run: state.week.run } })
+                .then((result) => {
+                  if (result.isError) throw new Error(textOf(result));
+                  state.dots = result.structuredContent;
+                  buildDotKey();
+                  drawDots();
+                })
+                .catch((err) => setStatus(`The map could not load. ${err.message}`));
+            }
+
+            function colourFor(band) {
+              return TOKENS[band] || TOKENS["snow-dry"];
+            }
+
+            function buildDotKey() {
+              const key = $("dot-key");
+              key.replaceChildren();
+              const item = (label, cls, colour) => {
+                const li = document.createElement("li");
+                const swatch = document.createElement("i");
+                if (cls) swatch.className = cls;
+                if (colour) swatch.style.background = colour;
+                const words = document.createElement("span");
+                words.textContent = label;
+                li.append(swatch, words);
+                list.appendChild(li);
+              };
+              // The page's key heading, in short: what the dots hold, and where.
+              const caption = document.createElement("p");
+              caption.className = "caption";
+              caption.textContent = "New snow, cm · 2,000–2,500 m";
+              const list = document.createElement("ul");
+              key.append(caption, list);
+              item("Dry", "dry", TOKENS["snow-dry"]);
+              for (const entry of state.dots.key || []) item(entry.label, "", colourFor(entry.key));
+              item("Rain", "ring", null);
+              key.hidden = false;
+            }
+
+            function drawDots() {
+              if (!state.dots) return;
+              setStatus("");
+              if (state.renderer === "maplibre") return filterMapLibre();
+              renderSvg();
+              if (!state.map && !state.mapFailed) startMapLibre();
+            }
+
+            // A DOT or RING value at a zoom, interpolated between its stops.
+            function atZoom(values, zoom) {
+              const zooms = DOT.zooms;
+              if (zoom <= zooms[0]) return values[0];
+              for (let i = 1; i < zooms.length; i++) {
+                if (zoom <= zooms[i]) {
+                  const t = (zoom - zooms[i - 1]) / (zooms[i] - zooms[i - 1]);
+                  return values[i - 1] + t * (values[i] - values[i - 1]);
+                }
+              }
+              return values[values.length - 1];
+            }
+
+            // Web Mercator, in world units: the whole map is 0..1 on each axis.
+            const mercatorX = (lon) => (lon + 180) / 360;
+            function mercatorY(lat) {
+              const r = (lat * Math.PI) / 180;
+              return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2;
+            }
+
+            function renderSvg() {
+              const [[w, s], [e, n]] = state.dots.bounds;
+              const box = $("svg").getBoundingClientRect();
+              const vw = box.width || 560;
+              const vh = box.height || 350;
+              const x0 = mercatorX(w);
+              const x1 = mercatorX(e);
+              const y0 = mercatorY(n);
+              const y1 = mercatorY(s);
+              // The whole-number tile zoom at which the points fill the map.
+              const fit = Math.min(vw / ((x1 - x0) * TILE_SIZE), vh / ((y1 - y0) * TILE_SIZE));
+              const z = Math.max(1, Math.min(MAX_TILE_ZOOM, Math.round(Math.log2(fit * 0.94))));
+              const size = TILE_SIZE * 2 ** z;
+
+              // The points' extent plus a margin, widened to the map's shape.
+              let bw = (x1 - x0) * size;
+              let bh = (y1 - y0) * size;
+              const pad = Math.max(bw, bh) * 0.03;
+              let bx = x0 * size - pad;
+              let by = y0 * size - pad;
+              bw += 2 * pad;
+              bh += 2 * pad;
+              if (bw / bh < vw / vh) {
+                const wider = (bh * vw) / vh;
+                bx -= (wider - bw) / 2;
+                bw = wider;
+              } else {
+                const taller = (bw * vh) / vw;
+                by -= (taller - bh) / 2;
+                bh = taller;
+              }
+              // Screen px per SVG unit, and the MapLibre zoom (512 px tiles)
+              // the map is drawn at, which sets the dots' size as on the page.
+              const scale = vw / bw;
+              const zoom = Math.log2((size * scale) / 512);
+              const px = (value) => value / scale;
+
+              const ns = "http://www.w3.org/2000/svg";
+              const svg = document.createElementNS(ns, "svg");
+              svg.setAttribute("viewBox", `${bx} ${by} ${bw} ${bh}`);
+              svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+              svg.dataset.zoom = String(z);
+
+              const last = 2 ** z - 1;
+              const tx0 = Math.max(0, Math.floor(bx / TILE_SIZE));
+              const tx1 = Math.min(last, Math.floor((bx + bw) / TILE_SIZE));
+              const ty0 = Math.max(0, Math.floor(by / TILE_SIZE));
+              const ty1 = Math.min(last, Math.floor((by + bh) / TILE_SIZE));
+              for (let tx = tx0; tx <= tx1; tx++) {
+                for (let ty = ty0; ty <= ty1; ty++) {
+                  const img = document.createElementNS(ns, "image");
+                  img.setAttribute("href", osmTile(z, tx, ty));
+                  img.setAttribute("x", tx * TILE_SIZE);
+                  img.setAttribute("y", ty * TILE_SIZE);
+                  // Half a pixel of overlap hides the seam between tiles.
+                  img.setAttribute("width", TILE_SIZE + 0.5);
+                  img.setAttribute("height", TILE_SIZE + 0.5);
+                  img.addEventListener("error", () => img.remove());
+                  svg.appendChild(img);
+                }
+              }
+              // The white veil: the page's pale map, not OSM's full colour.
+              const veil = document.createElementNS(ns, "rect");
+              veil.setAttribute("class", "veil");
+              veil.setAttribute("x", bx);
+              veil.setAttribute("y", by);
+              veil.setAttribute("width", bw);
+              veil.setAttribute("height", bh);
+              veil.setAttribute("fill", WHITE);
+              veil.setAttribute("fill-opacity", VEIL_OPACITY);
+              svg.appendChild(veil);
+
+              const radius = atZoom(DOT.radius, zoom);
+              const stroke = atZoom(DOT.stroke, zoom);
+              const dryRadius = atZoom(DOT.dryRadius, zoom);
+              const ringRadius = radius + stroke + atZoom(RING.gap, zoom);
+              const ringWidth = atZoom(RING.width, zoom);
+              const points = state.dots.points || [];
+              const rows = (state.dots.days || {})[state.day] || [];
+              const dots = document.createElementNS(ns, "g");
+              dots.setAttribute("class", "dots");
+              const rings = document.createElementNS(ns, "g");
+              rings.setAttribute("class", "rings");
+              for (const [i, cm, band, rain] of rows) {
+                const point = points[i];
+                if (!point) continue;
+                const cx = (mercatorX(point[0]) * size).toFixed(2);
+                const cy = (mercatorY(point[1]) * size).toFixed(2);
+                const dry = band === state.dots.scale.dry;
+                const dot = document.createElementNS(ns, "circle");
+                dot.setAttribute("cx", cx);
+                dot.setAttribute("cy", cy);
+                dot.setAttribute("r", px(dry ? dryRadius : radius).toFixed(3));
+                dot.setAttribute("fill", colourFor(band));
+                dot.dataset.band = band;
+                dot.dataset.cm = String(cm);
+                if (dry) {
+                  dot.setAttribute("fill-opacity", DOT.dryOpacity);
+                } else {
+                  dot.setAttribute("stroke", WHITE);
+                  dot.setAttribute("stroke-width", px(stroke).toFixed(3));
+                }
+                dots.appendChild(dot);
+                if (rain) {
+                  const ring = document.createElementNS(ns, "circle");
+                  ring.setAttribute("cx", cx);
+                  ring.setAttribute("cy", cy);
+                  ring.setAttribute("r", px(ringRadius).toFixed(3));
+                  ring.setAttribute("fill", "none");
+                  ring.setAttribute("stroke", TOKENS.rain);
+                  ring.setAttribute("stroke-opacity", RING.opacity);
+                  ring.setAttribute("stroke-width", px(ringWidth).toFixed(3));
+                  rings.appendChild(ring);
+                }
+              }
+              svg.append(dots, rings);
+              $("svg").replaceChildren(svg);
+            }
+
+            // The tile zoom and the SVG's shape follow the map, so redraw
+            // when it changes size (a resized chat column).
+            let svgResizeFrame = 0;
+            new ResizeObserver(() => {
+              if (state.renderer !== "svg" || !state.dots) return;
+              cancelAnimationFrame(svgResizeFrame);
+              svgResizeFrame = requestAnimationFrame(renderSvg);
+            }).observe($("svg"));
+
+            // —— MapLibre ——————————————————————————————————————————————————————
+            // Every day's dots as one GeoJSON source (storm_map.js's
+            // expandDots), filtered to the shown day.
+            function expandDots(compact) {
+              const features = [];
+              for (const [day, rows] of Object.entries(compact.days || {})) {
+                for (const [i, cm, band, rain] of rows) {
+                  features.push({
+                    type: "Feature",
+                    geometry: { type: "Point", coordinates: compact.points[i] },
+                    properties: { day, band, cm, rain: !!rain },
+                  });
+                }
+              }
+              return { type: "FeatureCollection", features };
+            }
+
+            function byZoom(values) {
+              const stops = ["interpolate", ["linear"], ["zoom"]];
+              DOT.zooms.forEach((zoom, index) => stops.push(zoom, values[index]));
+              return stops;
+            }
+
+            const dayFilter = () => ["==", ["get", "day"], state.day];
+            const ringFilter = () => ["all", dayFilter(), ["==", ["get", "rain"], true]];
+
+            function startMapLibre() {
+              if (typeof maplibregl === "undefined") return abandonMapLibre("MapLibre did not load");
+              state.mapTimer = setTimeout(() => abandonMapLibre("MapLibre timed out"), MAPLIBRE_TIMEOUT_MS);
+              try {
+                state.map = new maplibregl.Map({
+                  container: "map",
+                  style: BASEMAP_STYLE,
+                  bounds: state.dots.bounds,
+                  fitBoundsOptions: { padding: 12 },
+                  attributionControl: false,
+                  cooperativeGestures: true,
+                });
+              } catch (err) {
+                return abandonMapLibre(err.message);
+              }
+              state.map.on("load", () => {
+                if (state.mapFailed) return;
+                clearTimeout(state.mapTimer);
+                for (const layer of state.map.getStyle().layers || []) {
+                  if (HIDDEN_BASEMAP_LABELS.test(layer.id)) state.map.setLayoutProperty(layer.id, "visibility", "none");
+                }
+                const dry = ["==", ["get", "band"], state.dots.scale.dry];
+                const match = ["match", ["get", "band"]];
+                for (const name of Object.keys(TOKENS)) {
+                  if (name.startsWith("snow-")) match.push(name, TOKENS[name]);
+                }
+                match.push(TOKENS["snow-dry"]);
+                state.map.addSource("dots", { type: "geojson", data: expandDots(state.dots) });
+                state.map.addLayer({
+                  id: "dots",
+                  type: "circle",
+                  source: "dots",
+                  filter: dayFilter(),
+                  paint: {
+                    "circle-color": match,
+                    "circle-radius": byZoom(DOT.zooms.map((_z, i) => ["case", dry, DOT.dryRadius[i], DOT.radius[i]])),
+                    "circle-opacity": ["case", dry, DOT.dryOpacity, 1],
+                    "circle-stroke-color": WHITE,
+                    "circle-stroke-width": byZoom(DOT.stroke.map((width) => ["case", dry, 0, width])),
+                  },
+                });
+                state.map.addLayer({
+                  id: "rain",
+                  type: "circle",
+                  source: "dots",
+                  filter: ringFilter(),
+                  paint: {
+                    "circle-radius": byZoom(DOT.zooms.map((_z, i) => DOT.radius[i] + DOT.stroke[i] + RING.gap[i])),
+                    "circle-opacity": 0,
+                    "circle-stroke-color": TOKENS.rain,
+                    "circle-stroke-opacity": RING.opacity,
+                    "circle-stroke-width": byZoom(RING.width),
+                  },
+                });
+                state.renderer = "maplibre";
+                $("map").style.visibility = "visible";
+                $("svg").style.display = "none";
+              });
+            }
+
+            function filterMapLibre() {
+              if (!state.map) return;
+              state.map.setFilter("dots", dayFilter());
+              state.map.setFilter("rain", ringFilter());
+            }
+
+            document.addEventListener("securitypolicyviolation", (event) => {
+              if (state.map && state.renderer !== "maplibre" && event.blockedURI.startsWith("blob")) {
+                abandonMapLibre(`CSP refused ${event.effectiveDirective}`);
+              }
+            });
+
+            function abandonMapLibre(reason) {
+              if (state.mapFailed) return;
+              console.warn(`alps week: SVG map (${reason})`);
+              clearTimeout(state.mapTimer);
+              state.mapFailed = true;
+              if (state.map) {
+                try { state.map.remove(); } catch (_) { /* already torn down */ }
+                state.map = null;
+              }
+            }
+
+            // —— Keys, credits and links ———————————————————————————————————————————
+            for (const [level, label] of GRID_KEY) {
+              const li = document.createElement("li");
+              const swatch = document.createElement("i");
+              swatch.className = `level-${level}`;
+              li.append(swatch, document.createTextNode(label));
+              $("grid-key").appendChild(li);
+            }
+            {
+              const li = document.createElement("li");
+              const swatch = document.createElement("i");
+              swatch.className = "alert";
+              li.append(swatch, document.createTextNode("snow alert"));
+              $("grid-key").appendChild(li);
+            }
+            CREDITS.forEach(([label, url], index) => {
+              if (index) $("credits").append(" · ");
+              const link = document.createElement("a");
+              link.href = url;
+              link.textContent = label;
+              $("credits").appendChild(link);
+            });
+
+            // A sandboxed view cannot navigate on its own, so every link opens
+            // through the host.
+            function openLink(url) {
+              request("ui/open-link", { url }).catch(() => {});
+            }
+            $("credits").addEventListener("click", (event) => {
+              const link = event.target.closest("a");
+              if (!link) return;
+              event.preventDefault();
+              openLink(link.href);
+            });
+            // The page opens on the day shown here; the animation lives there.
+            $("open").addEventListener("click", () => {
+              if (!state.week || !state.week.weather_url) return;
+              const url = new URL(state.week.weather_url);
+              if (state.day) url.searchParams.set("day", state.day);
+              openLink(url.toString());
+            });
+
+            // —— Host notifications and handshake ————————————————————————————————
+            notificationHandlers["ui/notifications/tool-result"] = receiveWeek;
+            notificationHandlers["ui/notifications/tool-cancelled"] = () => setStatus("Cancelled.");
+            notificationHandlers["ui/notifications/host-context-changed"] = applyHostContext;
+
+            new ResizeObserver(() => {
+              const box = document.documentElement.getBoundingClientRect();
+              notify("ui/notifications/size-changed", { width: Math.ceil(box.width), height: Math.ceil(box.height) });
+            }).observe(document.documentElement);
+
+            request("ui/initialize", {
+              protocolVersion: "2026-01-26",
+              appInfo: { name: "snowdesk-alps-week", version: "0.1.0" },
+              appCapabilities: { availableDisplayModes: ["inline"] },
+            })
+              .then((result) => {
+                state.hostCapabilities = result.hostCapabilities || {};
+                applyHostContext(result.hostContext || {});
+                notify("ui/notifications/initialized", {});
+              })
+              .catch((err) => setStatus(`Host handshake failed: ${err.message}`));
+        </script>
+    </body>
+</html>

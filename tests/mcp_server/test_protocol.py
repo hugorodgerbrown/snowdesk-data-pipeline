@@ -28,9 +28,11 @@ from freezegun import freeze_time
 from apps.bulletins.models import RegionDayRating
 from apps.bulletins.services.render_model import RENDER_MODEL_VERSION
 from apps.mcp_server import protocol
+from apps.mcp_server.alps_week_tools import ALPS_WEEK_TOOLS
 from apps.mcp_server.tools import TOOLS, ToolSpec
 from apps.mcp_server.trip_tools import TRIP_TOOLS
 from apps.mcp_server.ui_resources import (
+    ALPS_WEEK_URI,
     DANGER_MAP_URI,
     RESOURCE_MIME_TYPE,
     UI_RESOURCES,
@@ -201,8 +203,10 @@ def test_tools_list_returns_all_registered_tools() -> None:
     response = protocol.dispatch(_request("tools/list"))
     assert response is not None
     names = {t["name"] for t in response["result"]["tools"]}
-    assert len(response["result"]["tools"]) == 30
-    assert names == set(TOOLS) | set(WEATHER_TOOLS) | set(TRIP_TOOLS) | {
+    assert len(response["result"]["tools"]) == 32
+    assert names == set(TOOLS) | set(WEATHER_TOOLS) | set(ALPS_WEEK_TOOLS) | set(
+        TRIP_TOOLS
+    ) | {
         "search_docs",
         "read_doc",
         "list_docs",
@@ -221,9 +225,10 @@ def test_tools_list_returns_all_registered_tools() -> None:
         "get_forecast_changes",
         "get_observations",
     }
+    assert set(ALPS_WEEK_TOOLS) == {"show_alps_week", "get_alps_week_dots"}
     assert names - {"search_docs", "read_doc", "list_docs"} - set(TRIP_TOOLS) - set(
         WEATHER_TOOLS
-    ) == {
+    ) - set(ALPS_WEEK_TOOLS) == {
         "search_regions",
         "get_current_conditions",
         "get_avalanche_problems",
@@ -256,7 +261,12 @@ def test_tools_list_carries_meta_only_for_app_tools() -> None:
         "ui": {"resourceUri": DANGER_MAP_URI}
     }
     assert by_name["get_danger_map_geometry"]["_meta"]["ui"]["visibility"] == ["app"]
+    assert by_name["show_alps_week"]["_meta"] == {"ui": {"resourceUri": ALPS_WEEK_URI}}
+    assert by_name["get_alps_week_dots"]["_meta"] == {
+        "ui": {"resourceUri": ALPS_WEEK_URI, "visibility": ["app"]}
+    }
     assert "_meta" not in by_name["search_regions"]
+    assert "_meta" not in by_name["get_alps_week"]
 
 
 def test_tools_list_annotates_the_trip_writes_only() -> None:
@@ -294,7 +304,7 @@ def test_initialize_advertises_resources_capability() -> None:
 
 
 def test_resources_list_returns_the_danger_map_view() -> None:
-    """``resources/list`` lists the ui:// view first, with the Apps MIME type.
+    """``resources/list`` lists the ui:// views first, with the Apps MIME type.
 
     The rider-facing docs follow it as ``docs://`` resources (SNOW-1393).
     """
@@ -307,7 +317,13 @@ def test_resources_list_returns_the_danger_map_view() -> None:
         "description": UI_RESOURCES[DANGER_MAP_URI].description,
         "mimeType": RESOURCE_MIME_TYPE,
     }
-    assert all(r["uri"].startswith("docs://") for r in resources[1:])
+    assert resources[1] == {
+        "uri": ALPS_WEEK_URI,
+        "name": "The Alps' week",
+        "description": UI_RESOURCES[ALPS_WEEK_URI].description,
+        "mimeType": RESOURCE_MIME_TYPE,
+    }
+    assert all(r["uri"].startswith("docs://") for r in resources[2:])
 
 
 def test_resources_read_returns_html_and_csp() -> None:
@@ -318,6 +334,19 @@ def test_resources_read_returns_html_and_csp() -> None:
     assert content["uri"] == DANGER_MAP_URI
     assert content["mimeType"] == RESOURCE_MIME_TYPE
     assert content["text"].startswith("<!DOCTYPE html>")
+    assert content["_meta"]["ui"]["csp"]["connectDomains"] == [
+        "https://tiles.openfreemap.org"
+    ]
+
+
+def test_resources_read_returns_the_alps_week_view() -> None:
+    """SNOW-1795: the Alps' week view reads with its own CSP."""
+    response = protocol.dispatch(_request("resources/read", {"uri": ALPS_WEEK_URI}))
+    assert response is not None
+    [content] = response["result"]["contents"]
+    assert content["uri"] == ALPS_WEEK_URI
+    assert content["mimeType"] == RESOURCE_MIME_TYPE
+    assert "<title>The Alps' week</title>" in content["text"]
     assert content["_meta"]["ui"]["csp"]["connectDomains"] == [
         "https://tiles.openfreemap.org"
     ]

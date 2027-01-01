@@ -32,6 +32,9 @@ RESOURCE_MIME_TYPE = "text/html;profile=mcp-app"
 #: URI of the danger-map view, referenced by the map tools' ``_meta``.
 DANGER_MAP_URI = "ui://snowdesk/danger-map.html"
 
+#: URI of the Alps' week view (SNOW-1795), referenced by its tools' ``_meta``.
+ALPS_WEEK_URI = "ui://snowdesk/alps-week.html"
+
 _UI_DIR = Path(__file__).resolve().parent / "ui"
 
 #: MapLibre is pinned to the version vendored in ``static/js`` so the view
@@ -107,6 +110,26 @@ UI_RESOURCES: dict[str, UiResource] = {
                 _MAPLIBRE_ORIGIN,
                 _BASEMAP_ORIGIN,
                 _SWISSTOPO_RASTER_ORIGIN,
+                _OSM_RASTER_ORIGIN,
+            ],
+        },
+    ),
+    ALPS_WEEK_URI: UiResource(
+        uri=ALPS_WEEK_URI,
+        name="The Alps' week",
+        description=(
+            "The weather page's week across the Alps: each day's new snow on "
+            "a map, its headline, the snow by day in the Northern, Inner and "
+            "Southern Alps, and the wind."
+        ),
+        filename="alps_week.html",
+        csp={
+            # OpenFreeMap's positron style and its vector tiles; the SVG
+            # drawn first lays the dots on OpenStreetMap raster tiles.
+            "connectDomains": [_BASEMAP_ORIGIN],
+            "resourceDomains": [
+                _MAPLIBRE_ORIGIN,
+                _BASEMAP_ORIGIN,
                 _OSM_RASTER_ORIGIN,
             ],
         },
