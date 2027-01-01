@@ -1,5 +1,5 @@
 """
-tests/regions/services/test_geometry.py — RFC 7946 ring winding (SNOW-1375).
+tests/regions/services/test_geometry.py — ring winding (SNOW-1375) and rounding (SNOW-1788).
 
 The map draws each region's edge band with a positive ``line-offset`` (an
 inset for a polygon), which follows ring direction, so every served ring is
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import copy
 
-from apps.regions.services.geometry import rfc7946_rewind, ring_area
+from apps.regions.services.geometry import rfc7946_rewind, ring_area, round_geometry
 
 # A unit square, both ways round, and a smaller square inside it.
 CCW = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], [0.0, 0.0]]
@@ -81,3 +81,40 @@ def test_other_geometries_pass_through() -> None:
     point = {"type": "Point", "coordinates": [7.0, 46.0]}
     assert rfc7946_rewind(None) is None
     assert rfc7946_rewind(point) is point
+
+
+# A ring with long decimals and a height, and the same ring rounded.
+LONG = [
+    [7.123456789, 46.1, 1500.0],
+    [7.2, 46.100000499, 1510.0],
+    [7.2, 46.2, 1520.0],
+    [7.123456789, 46.1, 1500.0],
+]
+SHORT = [[7.123457, 46.1], [7.2, 46.1], [7.2, 46.2], [7.123457, 46.1]]
+
+
+def test_round_a_polygon_with_a_hole() -> None:
+    """Every ring is rounded, loses its height and stays closed."""
+    out = round_geometry({"type": "Polygon", "coordinates": [LONG, LONG]})
+    assert out == {"type": "Polygon", "coordinates": [SHORT, SHORT]}
+    assert all(ring[0] == ring[-1] for ring in out["coordinates"])
+
+
+def test_round_every_part_of_a_multipolygon() -> None:
+    """Each polygon and its holes are rounded."""
+    out = round_geometry(
+        {"type": "MultiPolygon", "coordinates": [[LONG], [LONG, LONG]]}
+    )
+    assert out == {"type": "MultiPolygon", "coordinates": [[SHORT], [SHORT, SHORT]]}
+
+
+def test_round_does_not_mutate_and_passes_others_through() -> None:
+    """The stored boundary is left as it was; None and points come back."""
+    geometry = {"type": "Polygon", "coordinates": [LONG]}
+    before = copy.deepcopy(geometry)
+    once = round_geometry(geometry)
+    assert geometry == before
+    assert round_geometry(once) == once
+    point = {"type": "Point", "coordinates": [7.123456789, 46.0]}
+    assert round_geometry(None) is None
+    assert round_geometry(point) is point

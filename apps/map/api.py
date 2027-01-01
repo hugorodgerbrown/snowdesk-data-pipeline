@@ -112,7 +112,7 @@ from apps.regions.services.area_content import (
     weather_location_index,
 )
 from apps.regions.services.basemap_tiles import blob_summary
-from apps.regions.services.geometry import rfc7946_rewind
+from apps.regions.services.geometry import rfc7946_rewind, round_geometry
 from apps.regions.services.point_match import regions_for_points
 from apps.routes.models import RestZone, SkiSegment, SkiTour
 from apps.routes.services.rest_zones import zone_feature
@@ -168,7 +168,12 @@ _GEOJSON_CACHE_MAX_AGE = 86400
 # operator runs a fixture import, and an import is a deploy, so a stale entry
 # cannot outlive a restart. Bump it if the FEATURE SHAPE changes mid-deploy.
 # ``v2`` (SNOW-1375): RFC 7946 winding and ``properties.label``.
-_REGION_GEOJSON_CACHE_PREFIX = "region-geojson:v2"
+# ``v3`` (SNOW-1788): coordinates rounded to ``DRAWN_PLACES``.
+_REGION_GEOJSON_CACHE_PREFIX = "region-geojson:v3"
+
+# The groupings feed's server-side cache key, versioned for the same reason.
+# ``v2`` (SNOW-1788): rounded outlines; the key before it had no version.
+_GROUPINGS_CACHE_PREFIX = "bulletin_groupings:v2"
 
 # SNOW-902: how long a region-GeoJSON answer may be REUSED WITHOUT ASKING once
 # it has gone stale — the HTTP ``stale-while-revalidate`` window. Same value as
@@ -1169,7 +1174,7 @@ def _build_micro_regions_payload(country_param: str) -> dict[str, Any]:
                 "type": "Feature",
                 # SNOW-1375: RFC 7946 winding, so the map's inside edge band
                 # (a positive line-offset, an inset) lands inside every region.
-                "geometry": rfc7946_rewind(region.boundary),
+                "geometry": rfc7946_rewind(round_geometry(region.boundary)),
                 "properties": properties,
             }
         )
@@ -1241,7 +1246,7 @@ def _build_major_regions_payload(country_param: str) -> dict[str, Any]:
         features.append(
             {
                 "type": "Feature",
-                "geometry": major.boundary,
+                "geometry": round_geometry(major.boundary),
                 "properties": properties,
             }
         )
@@ -1320,7 +1325,7 @@ def _build_sub_regions_payload(country_param: str) -> dict[str, Any]:
         features.append(
             {
                 "type": "Feature",
-                "geometry": sub.boundary,
+                "geometry": round_geometry(sub.boundary),
                 "properties": properties,
             }
         )
@@ -2140,7 +2145,8 @@ def bulletin_groupings_geojson(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"error": "malformed date"}, status=400)
 
     cache_key = (
-        f"bulletin_groupings:{country_param.lower() or 'all'}:{parsed_date.isoformat()}"
+        f"{_GROUPINGS_CACHE_PREFIX}:{country_param.lower() or 'all'}"
+        f":{parsed_date.isoformat()}"
     )
 
     payload = cache.get_or_set(

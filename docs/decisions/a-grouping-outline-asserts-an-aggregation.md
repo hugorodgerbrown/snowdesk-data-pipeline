@@ -2,7 +2,7 @@
 name: a-grouping-outline-asserts-an-aggregation
 description: A BulletinGrouping row exists only where a bulletin covers two or more boundaried micro-regions; one region gets no outline
 status: current
-last-reviewed: 2026-10-01
+last-reviewed: 2027-01-01
 ---
 
 # A grouping outline asserts an aggregation
@@ -50,6 +50,11 @@ lands, at which point its rows join the same category.
   below the threshold matches that filter for ever, so a backfill using it
   re-attempts the whole Météo-France archive on every run. Any future backfill
   must carry the boundaried-region count.
+- **The stored outline is a drawing, at about 10 cm.** The writer rounds it to
+  6 decimal places (`round_geometry`, SNOW-1788), a third of a pixel at the
+  closest zoom, and the region feeds round the same way as they are built, so
+  the two lines stay together. Do not measure or match points against it; a
+  region's own `boundary` keeps full precision for that.
 - **This is not a fidelity reduction.** Nothing about the bulletin's content is
   hidden; the row was a cache of geometry the micro-region layer already
   carries. The provider's text, ratings and problems are unaffected.

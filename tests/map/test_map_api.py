@@ -53,6 +53,7 @@ from freezegun import freeze_time
 from pytest_django.fixtures import Settings
 
 from apps.bulletins.models import RegionDayRating
+from apps.bulletins.services.grouping import compute_bulletin_grouping_boundary
 from apps.bulletins.services.slf_fetcher import BulletinSource
 from apps.map import api as map_api
 from apps.map.models import Map3dDeviceTest
@@ -60,11 +61,13 @@ from apps.observations.models import FieldObservation
 from apps.regions.models import Resort
 from apps.regions.services.basemap_tiles import MICRO_BAND, blob_summary, build_blob
 from tests.factories import (
+    BulletinFactory,
     BulletinGroupingFactory,
     FieldObservationFactory,
     LocationFactory,
     MajorRegionFactory,
     MicroRegionFactory,
+    RegionBulletinFactory,
     RegionDayRatingFactory,
     ResortFactory,
     SubRegionFactory,
@@ -725,6 +728,56 @@ def test_regions_geojson_serves_rfc7946_winding_and_a_label() -> None:
         assert ring_area(feature["geometry"]["coordinates"][0]) > 0
     assert by_id["CH-4115"]["properties"]["label"] == [6.95, 46.45]
     assert "label" not in by_id["CH-4116"]["properties"]
+
+
+# SNOW-1788: a stored boundary at full precision, and as the map draws it.
+_FULL_BOUNDARY = {
+    "type": "Polygon",
+    "coordinates": [
+        [
+            [6.90000012345, 46.4, 900.0],
+            [7.00000067891, 46.4, 900.0],
+            [7.00000067891, 46.5, 900.0],
+            [6.90000012345, 46.4, 900.0],
+        ]
+    ],
+}
+_DRAWN_BOUNDARY = {
+    "type": "Polygon",
+    "coordinates": [[[6.9, 46.4], [7.000001, 46.4], [7.000001, 46.5], [6.9, 46.4]]],
+}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("url_name", "tier"),
+    [
+        ("api:regions_geojson", "micro"),
+        ("api:major_regions_geojson", "major"),
+        ("api:sub_regions_geojson", "sub"),
+    ],
+)
+def test_region_feeds_are_rounded_past_an_old_cache_entry(
+    url_name: str, tier: str
+) -> None:
+    """Each tier serves 6 decimal places, and not what was cached before it did."""
+    major = MajorRegionFactory.create(
+        prefix="CH-4", country="CH", boundary=_FULL_BOUNDARY
+    )
+    sub = SubRegionFactory.create(prefix="CH-41", major=major, boundary=_FULL_BOUNDARY)
+    region = MicroRegionFactory.create(
+        region_id="CH-4115", subregion=sub, boundary=_FULL_BOUNDARY
+    )
+    # What the same request was cached under before the version moved.
+    live_key = map_api._region_geojson_cache_key(tier, "CH")
+    assert ":v3:" in live_key
+    cache.set(live_key.replace(":v3:", ":v2:"), {"features": []}, 300)
+
+    data = Client().get(reverse(url_name) + "?country=ch").json()
+
+    assert [f["geometry"] for f in data["features"]] == [_DRAWN_BOUNDARY]
+    region.refresh_from_db()
+    assert region.boundary == _FULL_BOUNDARY
 
 
 # ---------------------------------------------------------------------------
@@ -2251,6 +2304,33 @@ def test_groupings_cache_hit_avoids_db_on_second_call() -> None:
         assert resp2.status_code == 200
         assert resp2.json() == resp1.json()
         mock_build.assert_not_called()
+
+
+@pytest.mark.django_db
+def test_groupings_feed_is_rounded_past_an_old_cache_entry() -> None:
+    """An ingested bulletin's outline is served at 6 places (SNOW-1788).
+
+    The key before SNOW-1788 had no version, so an entry under it must not
+    be what answers.
+    """
+    sub = SubRegionFactory.create(prefix="CH-41")
+    bulletin = BulletinFactory.create()
+    for region_id in ("CH-4115", "CH-4116"):
+        region = MicroRegionFactory.create(
+            region_id=region_id, subregion=sub, boundary=_FULL_BOUNDARY
+        )
+        RegionBulletinFactory.create(bulletin=bulletin, region=region)
+    grouping = compute_bulletin_grouping_boundary(bulletin)
+    assert grouping is not None
+    RegionDayRatingFactory.create(date=grouping.target_date, source_bulletin=bulletin)
+    day = grouping.target_date.isoformat()
+    cache.set(f"bulletin_groupings:all:{day}", {"features": []}, 300)
+
+    features = Client().get(_groupings_url(day)).json()["features"]
+
+    assert len(features) == 1
+    ring = features[0]["geometry"]["coordinates"][0]
+    assert {tuple(p) for p in ring} == {(6.9, 46.4), (7.000001, 46.4), (7.000001, 46.5)}
 
 
 @pytest.mark.django_db
