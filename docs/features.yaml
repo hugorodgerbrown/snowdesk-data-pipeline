@@ -51,7 +51,7 @@ groups:
       - {name: Forecast for any place, status: live, what: "Seven days, hour by hour, for every resort, village and pass"}
       - {name: Weather on the map, status: live, what: "Symbols for the day across the map, on the same date as the danger"}
       - {name: Today, status: live, who: signed in, what: "Your places today in one view: danger, weather and new snow"}
-      - {name: The Alps' week, status: live, flag: weather_page, what: "/weather/: the week by Northern, Inner and Southern Alps, storms and wind"}
+      - {name: The Alps' week, status: live, flag: weather_page, what: "/weather/: the week by Northern, Inner and Southern Alps, storms and wind; in Claude, the same map and days as a card"}
       - {name: Storm and front detection, status: gated, who: staff, what: "Daily shadow run finding storms and fronts on the storm grid"}
       - {name: Forecast from earlier runs, status: gated, who: staff, what: "Step the weather page back through older model runs"}
       - {name: Forecast against measured snow, status: gated, who: staff, what: "Each Swiss SLF station's measured new snow per day, kept a season, beside the forecast 0 to 6 days before; anyone can ask Claude for a place's"}
