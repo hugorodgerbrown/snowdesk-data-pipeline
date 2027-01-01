@@ -374,6 +374,9 @@
 
             const BASEMAP_STYLE = "https://tiles.openfreemap.org/styles/positron";
             const MAPLIBRE_TIMEOUT_MS = 8000;
+            // The basemap's labels hidden under the dots, as storm_map.js's
+            // HIDDEN_BASEMAP_LABELS: country names, border labels.
+            const HIDDEN_BASEMAP_LABELS = /country|boundary_label/;
             const TILE_SIZE = 256;
             const MAX_TILE_ZOOM = 12;
             const osmTile = (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
@@ -822,6 +825,9 @@
               state.map.on("load", () => {
                 if (state.mapFailed) return;
                 clearTimeout(state.mapTimer);
+                for (const layer of state.map.getStyle().layers || []) {
+                  if (HIDDEN_BASEMAP_LABELS.test(layer.id)) state.map.setLayoutProperty(layer.id, "visibility", "none");
+                }
                 const dry = ["==", ["get", "band"], state.dots.scale.dry];
                 const match = ["match", ["get", "band"]];
                 for (const name of Object.keys(TOKENS)) {
