@@ -52,6 +52,7 @@ from tests.factories import (
     ResortLocationFactory,
     WeatherFactory,
 )
+from tests.sheet_bands import band_testids, sheet_bands
 
 TODAY = datetime.date(2026, 1, 12)
 
@@ -1333,3 +1334,36 @@ class TestPageIsTheSheet:
         base = settings.SITE_BASE_URL.rstrip("/")
         canonical = f"{base}{resort_location.get_absolute_url()}"
         assert f'<link rel="canonical" href="{canonical}">' in html
+
+
+@pytest.mark.django_db
+class TestStripBands:
+    """Each strip is one band of the sheet (Hugo, 1 Jan 2027, option C)."""
+
+    def test_each_days_strips_are_four_bands_tinted_first(
+        self, client: Client, resort_location: Location
+    ) -> None:
+        """Temperature (with the time selector), freezing level, snow, wind."""
+        html: str = client.get(
+            _card_url(resort_location), {"date": TODAY.isoformat()}
+        ).json()["html"]
+        containers = sheet_bands(html)
+        assert len(containers) == 7
+        first = containers[0]
+        assert "sheet-bands--tint-first" in first.classes
+        assert first.testid == "weather-detail-strips"
+        owners = [band_testids(band) for band in first.bands]
+        assert len(owners) == 4
+        assert "weather-detail-strips-block-button" in owners[0]
+        assert "weather-detail-strips-temp-header" in owners[0]
+        assert "weather-detail-strips-freezing-header" in owners[1]
+        assert "weather-detail-strips-precip-header" in owners[2]
+        assert "weather-detail-strips-wind-header" in owners[3]
+
+    def test_the_forecast_page_draws_no_bands(
+        self, client: Client, resort_location: Location
+    ) -> None:
+        """The page shares the strips but not the sheet's bands."""
+        page = _page(client, resort_location)
+        assert 'data-testid="' in page
+        assert sheet_bands(page) == []

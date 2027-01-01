@@ -60,6 +60,7 @@ from tests.factories import (
     ResortFactory,
     UserFactory,
 )
+from tests.sheet_bands import band_testids, sheet_bands
 
 
 def _url(region_id: str, day: str | None = None) -> str:
@@ -1304,3 +1305,59 @@ def test_the_menu_rows_are_not_sized_as_roundels() -> None:
     css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
     rules = re.findall(r"([^{}]+)\{[^{}]*\b(?:width|height):\s*32px", css)
     assert not [r for r in rules if "data-region-sheet-proxy" in r]
+
+
+@pytest.mark.django_db
+class TestSectionBands:
+    """Each section below the peek is one band (Hugo, 1 Jan 2027, option C)."""
+
+    def test_the_bulletin_switches_and_resorts_are_sibling_bands(
+        self, client: Client
+    ) -> None:
+        """Alternation counts siblings, so every section shares one container."""
+        region = MicroRegionFactory.create()
+        _rated_today(region)
+        ResortFactory.create(region=region, name="Verbier", kind=Resort.Kind.RESORT)
+        content = _get(client, _url(region.region_id.lower())).content.decode()
+        (container,) = sheet_bands(content)
+        assert container.testid == "region-sheet-bulletin"
+        owners = [band_testids(band) for band in container.bands]
+        danger = next(i for i, ids in enumerate(owners) if "bulletin-day-danger" in ids)
+        tail = next(i for i, ids in enumerate(owners) if "bulletin-tail" in ids)
+        resorts = next(
+            i for i, ids in enumerate(owners) if "region-sheet-resorts" in ids
+        )
+        assert "avalanche-problems-heading" in owners[danger]
+        assert "panel-title-level" in owners[danger]
+        assert "metadata-strip" in owners[tail]
+        assert danger < tail < resorts
+
+    def test_the_peek_is_not_a_band(self, client: Client) -> None:
+        """The peek row names the region; it sits above the bands."""
+        region = MicroRegionFactory.create()
+        _rated_today(region)
+        content = _get(client, _url(region.region_id.lower())).content.decode()
+        (container,) = sheet_bands(content)
+        for band in container.bands:
+            assert "sheet-kind" not in band_testids(band)
+
+    def test_a_region_without_a_bulletin_still_draws_bands(
+        self, client: Client
+    ) -> None:
+        """Uncovered: the note and the resorts are bands, with no bulletin testid."""
+        region = MicroRegionFactory.create()
+        ResortFactory.create(region=region, name="Verbier", kind=Resort.Kind.RESORT)
+        content = _get(client, _url(region.region_id.lower())).content.decode()
+        containers = sheet_bands(content)
+        assert len(containers) == 1
+        assert [
+            b for b in containers[0].bands if "region-sheet-resorts" in band_testids(b)
+        ]
+
+    def test_the_bulletin_page_draws_no_bands(self, client: Client) -> None:
+        """The page shares the body but keeps its own look, rule and all."""
+        region = MicroRegionFactory.create()
+        _rated_today(region)
+        page = client.get(region.get_absolute_url()).content.decode()
+        assert sheet_bands(page) == []
+        assert "first:border-t-0" not in page

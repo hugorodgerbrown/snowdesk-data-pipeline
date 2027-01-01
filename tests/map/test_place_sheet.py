@@ -67,6 +67,7 @@ from tests.factories import (
     weather_rows_from_days,
 )
 from tests.public.test_resort_detail import _todays_bulletin
+from tests.sheet_bands import band_testids, sheet_bands
 
 
 def _resort_url(slug: str | None, day: str | None = None) -> str:
@@ -1194,3 +1195,35 @@ class TestSnowDepth:
         resort = _resort(latitude=46.0963, longitude=7.2286)
         content = _get(client, _resort_url(resort.slug)).content.decode()
         assert 'data-testid="resort-snow-depth"' not in content
+
+
+@pytest.mark.django_db
+class TestResortSectionBands:
+    """A resort's sections are the sheet's bands (Hugo, 1 Jan 2027, option C)."""
+
+    def test_region_row_and_forecast_are_sibling_bands(self, client: Client) -> None:
+        """The bulletin row leads, the forecast follows, each its own band."""
+        resort = _resort(num_lifts=34, operator_name="Téléverbier")
+        WeatherFactory.create(location=_primary_location(resort))
+        sheet = _get(client, _resort_url(resort.slug)).content.decode()
+        (container,) = sheet_bands(sheet)
+        owners = [band_testids(band) for band in container.bands]
+        region = next(i for i, ids in enumerate(owners) if "resort-region" in ids)
+        forecast = next(i for i, ids in enumerate(owners) if "resort-forecast" in ids)
+        assert region < forecast
+        assert owners[region][0] == "resort-region"
+
+    def test_the_status_ladder_sits_above_the_bands(self, client: Client) -> None:
+        """A listed resort's ladder belongs to its name, not to a band."""
+        resort = _resort(curated=False)
+        sheet = _get(client, _resort_url(resort.slug)).content.decode()
+        assert 'data-testid="place-status-ladder"' in sheet
+        (container,) = sheet_bands(sheet)
+        for band in container.bands:
+            assert "place-status-ladder" not in band_testids(band)
+
+    def test_the_resort_page_draws_no_bands(self, client: Client) -> None:
+        """The page composes the same sections its own way."""
+        resort = _resort(num_lifts=34)
+        page = client.get(resort.get_absolute_url()).content.decode()
+        assert sheet_bands(page) == []

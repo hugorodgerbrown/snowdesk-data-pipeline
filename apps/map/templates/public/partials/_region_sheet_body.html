@@ -80,55 +80,62 @@ Context:
     {# (docs/decisions/a-sheet-names-its-day-in-its-section-headers.md). #}
     {% include "public/partials/_region_sheet_peek.html" %}
 
-    {% if bulletin or covered %}
-        {# One child, so the wrapper's space-y does not respace the body's own blocks. #}
-        <div data-testid="region-sheet-bulletin">
+    {# Every section below the peek is a band of the sheet (sheet-bands in  #}
+    {# src/css/main.css; Hugo, 1 Jan 2027), every second one on the page    #}
+    {# colour, so the panel reads as blocks rather than one long page. The  #}
+    {# bands alternate only among siblings, so the switches and the resorts #}
+    {# sit in the same container as the bulletin's own sections.            #}
+    <div
+        class="sheet-bands"
+        {% if bulletin or covered %}data-testid="region-sheet-bulletin"{% endif %}
+    >
+        {% if bulletin or covered %}
             {% include "public/partials/_region_body.html" %}
-        </div>
-    {% else %}
-        {# No bulletin here, but people still report from it (SNOW-1291): a tap #}
-        {# on one of its pins lands on that report's row.                      #}
-        <div>
-            {% include "observations/partials/_on_the_ground.html" %}
-            <p class="text-sm text-text-2" data-testid="region-sheet-uncovered">
-                {% blocktrans with p=provider_name trimmed %}Avalanche data is not published by {{ p }} for this
-                    area{% endblocktrans %}
-            </p>
-        </div>
-    {% endif %}
+        {% else %}
+            {# No bulletin here, but people still report from it (SNOW-1291): a tap #}
+            {# on one of its pins lands on that report's row.                      #}
+            <div>
+                {% include "observations/partials/_on_the_ground.html" %}
+                <p class="text-sm text-text-2" data-testid="region-sheet-uncovered">
+                    {% blocktrans with p=provider_name trimmed %}Avalanche data is not published by {{ p }} for this
+                        area{% endblocktrans %}
+                </p>
+            </div>
+        {% endif %}
 
-    {# SNOW-979: under the bulletin it paints (Hugo, 23 Oct: the bulletin  #}
-    {# comes first) — only when the day has a bulletin and the region is #}
-    {# inside the terrain tiles.                                          #}
-    {# SNOW-1498: directly above it, the reader's "Alerts for this       #}
-    {# region" switch, a matching grey strip — the body's own last block #}
-    {# on the bulletin page (alerts_switch_in_sheet keeps it out of the  #}
-    {# body here). Not where the provider publishes nothing.             #}
-    {% if alert_switch or terrain_switch %}
-        <div class="space-y-2">
-            {% if alert_switch %}
-                {% include "public/partials/_region_alerts_switch.html" with slot=True %}
-            {% endif %}
-            {% if terrain_switch %}
-                {% include "public/partials/_region_sheet_terrain.html" %}
-            {% endif %}
-        </div>
-    {% endif %}
+        {# SNOW-979: under the bulletin it paints (Hugo, 23 Oct: the bulletin  #}
+        {# comes first) — only when the day has a bulletin and the region is #}
+        {# inside the terrain tiles.                                          #}
+        {# SNOW-1498: directly above it, the reader's "Alerts for this       #}
+        {# region" switch, a matching grey strip — the body's own last block #}
+        {# on the bulletin page (alerts_switch_in_sheet keeps it out of the  #}
+        {# body here). Not where the provider publishes nothing.             #}
+        {% if alert_switch or terrain_switch %}
+            <div class="space-y-2">
+                {% if alert_switch %}
+                    {% include "public/partials/_region_alerts_switch.html" with slot=True %}
+                {% endif %}
+                {% if terrain_switch %}
+                    {% include "public/partials/_region_sheet_terrain.html" %}
+                {% endif %}
+            </div>
+        {% endif %}
 
-    {% if resorts %}
-        {# Each resort a row that opens its own panel (SNOW-1161; rows since #}
-        {# Hugo's review of 25 Oct 2026, so a region lists its resorts the  #}
-        {# way a resort names its region).                                  #}
-        <section class="space-y-2" data-testid="region-sheet-resorts">
-            {% translate "Resorts in this region" as resorts_eyebrow %}
-            {% include "includes/_eyebrow.html" with text=resorts_eyebrow tag="h3" %}
-            <ul class="divide-y divide-border overflow-hidden rounded-card border border-border bg-card">
-                {% for resort in resorts %}
-                    <li>
-                        {% include "includes/_place_link_row.html" with kind="resort" title=resort.name subtitle=resort|resort_fact_summary href=resort.get_absolute_url open_id=resort.slug only %}
-                    </li>
-                {% endfor %}
-            </ul>
-        </section>
-    {% endif %}
+        {% if resorts %}
+            {# Each resort a row that opens its own panel (SNOW-1161; rows since #}
+            {# Hugo's review of 25 Oct 2026, so a region lists its resorts the  #}
+            {# way a resort names its region).                                  #}
+            <section class="space-y-2" data-testid="region-sheet-resorts">
+                {% translate "Resorts in this region" as resorts_eyebrow %}
+                {% include "includes/_eyebrow.html" with text=resorts_eyebrow tag="h3" %}
+                <ul class="divide-y divide-border overflow-hidden rounded-card border border-border bg-card">
+                    {% for resort in resorts %}
+                        <li>
+                            {% include "includes/_place_link_row.html" with kind="resort" title=resort.name subtitle=resort|resort_fact_summary href=resort.get_absolute_url open_id=resort.slug only %}
+                        </li>
+                    {% endfor %}
+                </ul>
+            </section>
+        {% endif %}
+    </div>
 </div>

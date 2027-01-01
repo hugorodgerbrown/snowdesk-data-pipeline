@@ -2,7 +2,7 @@
 name: design-system
 description: Design handover — editorial and interaction principles, icon vs ellipsis rule, design tokens, the component layer, field guidance
 status: current
-last-reviewed: 2026-12-23
+last-reviewed: 2027-01-01
 ---
 
 
@@ -420,6 +420,25 @@ and a back, and the "?" beside its × turns it over (SNOW-1757, SNOW-1766).
 5. **A warning that matters to a decision is on the front or the map too**,
    never only on the back. Exceptions are in
    [the decision record](decisions/phones-get-one-bar-by-subject.md).
+
+### Sheet section bands
+
+A long object sheet (region, resort, weather point) is drawn as full-width
+bands, one per section, every second one on the page colour (`bg`), so it
+reads as blocks and not as one long page (Hugo, 1 Jan 2027; option C of
+three mocked, over a tinted sheet and boxed blocks). The cards inside keep
+their white.
+
+1. **A band is a section.** The container is `sheet-bands`
+   (`src/css/main.css`); each direct child is one band. The peek row, and a
+   resort's status ladder, sit above the bands: they belong to the name.
+2. **Siblings alternate, so sections share one container.** A section that
+   lives in another partial joins the same parent rather than opening a
+   second run of bands.
+3. **The weather point's strips tint first** (`sheet-bands--tint-first`):
+   they follow the white week.
+4. **Pages keep their own look.** The bulletin, resort and forecast pages
+   render the same partials with no bands.
 
 ### A selected map object
 
