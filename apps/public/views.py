@@ -2076,9 +2076,7 @@ def serve_llms_full_txt(request: HttpRequest) -> HttpResponse:
         "## Regions",
         "",
     ]
-    regions = MicroRegion.objects.select_related("subregion__major").order_by(
-        "region_id"
-    )
+    regions = MicroRegion.objects.with_area().order_by("region_id")
     for region in regions:
         url = f"{base}{region.get_absolute_url()}"
         country_code = region.region_id[:2].upper()
@@ -3732,7 +3730,7 @@ def resorts_index(request: HttpRequest) -> HttpResponse:
     """
     today = timezone.localdate()
     resorts = sorted(
-        Resort.objects.select_related("region__subregion__major").order_by("name"),
+        Resort.objects.with_area().order_by("name"),
         key=lambda resort: _alphabetical_key(resort.name),
     )
     ski_resorts = [r for r in resorts if r.kind == Resort.Kind.RESORT]
@@ -3839,7 +3837,7 @@ def resort_detail(
         except ValueError as exc:
             raise Http404("Not a date") from exc
     resort = get_object_or_404(
-        Resort.all_objects.select_related("region__subregion__major", "location"),
+        Resort.all_objects.with_area().select_related("location"),
         slug=slug,
     )
     if resort.is_retired:

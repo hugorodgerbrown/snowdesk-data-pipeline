@@ -87,6 +87,33 @@ class Centre(TypedDict):
     lon: float
 
 
+def region_geometry_fields(region: str = "", *, area: bool = True) -> tuple[str, ...]:
+    """Return the lookups of a region's geometry, for ``QuerySet.defer``.
+
+    A region's outline and its offline tile list are large JSON documents,
+    and ``select_related`` decodes one copy per row it joins. A query that
+    joins a region for its name defers these.
+
+    Args:
+        region: The lookup path from the queryset's model to its
+            ``MicroRegion`` (``"region"``), or ``""`` when it is the model.
+        area: Whether the query also joins ``subregion__major``, whose
+            outlines are then included.
+
+    Returns:
+        The field lookups to pass to ``defer``.
+
+    """
+    prefix = f"{region}__" if region else ""
+    fields = [f"{prefix}boundary", f"{prefix}basemap_download"]
+    if area:
+        fields += [
+            f"{prefix}subregion__boundary",
+            f"{prefix}subregion__major__boundary",
+        ]
+    return tuple(fields)
+
+
 class MajorRegionQuerySet(models.QuerySet["MajorRegion"]):
     """Custom queryset for MajorRegion."""
 
@@ -284,6 +311,15 @@ class MicroRegionQuerySet(models.QuerySet["MicroRegion"]):
     def get_by_natural_key(self, region_id: str) -> MicroRegion:
         """Look up a MicroRegion by its region_id for fixture deserialization."""
         return self.get(region_id=region_id)
+
+    def with_area(self) -> MicroRegionQuerySet:
+        """Join each region's subregion and major region, without geometry.
+
+        For a query that names regions. Reading ``boundary`` or
+        ``basemap_download`` on a row costs a query, so one that draws a
+        region uses ``select_related`` instead.
+        """
+        return self.select_related("subregion__major").defer(*region_geometry_fields())
 
 
 class MicroRegion(BaseModel):
@@ -724,6 +760,17 @@ class ResortQuerySet(models.QuerySet):
         return self.filter(
             models.Q(location__isnull=False)
             | models.Q(latitude__isnull=False, longitude__isnull=False)
+        )
+
+    def with_area(self) -> "ResortQuerySet":
+        """Join each resort's region, subregion and major region, without geometry.
+
+        What naming a resort's region, area and country needs. Joining with
+        a plain ``select_related`` decodes three outlines and a tile list
+        per resort: 147 ms against 10 ms for 337 resorts.
+        """
+        return self.select_related("region__subregion__major").defer(
+            *region_geometry_fields("region")
         )
 
     def unlinked(self) -> "ResortQuerySet":

@@ -829,7 +829,7 @@ def nearest_resort(latitude: float, longitude: float) -> Resort | None:
     """
     best: Resort | None = None
     best_km = SCAN_NEAR_KM
-    for resort in Resort.objects.live().resorts().select_related("region", "location"):
+    for resort in Resort.objects.resorts().with_area().select_related("location"):
         pin = resort.pin_coordinates
         if pin is None:
             continue

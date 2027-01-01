@@ -168,7 +168,7 @@ def build_followed_regions(
         ).select_related("source_bulletin")
     }
     # A trip's regions come without their country, so one read joins them all.
-    regions = MicroRegion.objects.select_related("subregion__major").in_bulk(names)
+    regions = MicroRegion.objects.with_area().in_bulk(names)
     rows: list[dict[str, Any]] = []
     for pk, region in regions.items():
         rating = ratings.get(pk)

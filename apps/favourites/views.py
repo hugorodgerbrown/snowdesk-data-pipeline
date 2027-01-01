@@ -123,7 +123,7 @@ from apps.locations.models import Location
 from apps.locations.services.what3words import what3words_map_url
 from apps.public.bulletin_panels import problem_cards_for_bulletin
 from apps.public.templatetags.snowdesk_time import danger_level_digit
-from apps.regions.models import MicroRegion, Resort
+from apps.regions.models import MicroRegion, Resort, region_geometry_fields
 from apps.weather.services.nearest import nearest_forecast
 from apps.weather.services.weather_display import (
     build_weather_display,
@@ -1153,6 +1153,7 @@ def region_pin_list(request: HttpRequest) -> HttpResponse:
         Favourite.objects.for_user(request.user)
         .region_pins()
         .select_related("region")
+        .defer(*region_geometry_fields("region", area=False))
         .order_by("region__name")
     )
 
@@ -1215,8 +1216,11 @@ def places(request: HttpRequest) -> HttpResponse:
         return HttpResponse("Authentication required.", status=403)
 
     favourites = list(
-        Favourite.objects.for_user(request.user).select_related(
-            "region", "location", "resort", "resort__region"
+        Favourite.objects.for_user(request.user)
+        .select_related("region", "location", "resort", "resort__region")
+        .defer(
+            *region_geometry_fields("region", area=False),
+            *region_geometry_fields("resort__region", area=False),
         )
     )
     return _render_places(request, favourites)
@@ -1343,6 +1347,10 @@ def favourites_geojson(request: HttpRequest) -> JsonResponse:
         .placed()
         .listed()
         .select_related("resort__region", "region", "location")
+        .defer(
+            *region_geometry_fields("region", area=False),
+            *region_geometry_fields("resort__region", area=False),
+        )
     )
     response = JsonResponse(favourites_feed(favourites))
     response["Cache-Control"] = "private, no-store"
