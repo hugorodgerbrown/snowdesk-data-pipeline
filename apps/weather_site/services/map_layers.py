@@ -41,6 +41,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import math
+import threading
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -272,6 +273,9 @@ def _line_features(boundaries: Iterable[dict[str, Any] | None]) -> dict[str, Any
 # The regions' layers, by name, as (regions key, collection) in this process;
 # the shared cache holds them for every other process (see the header).
 _LOCAL: dict[str, tuple[tuple[Any, ...], dict[str, Any]]] = {}
+# One at a time: a layer's union of every region takes more memory than the web
+# service has to spare for four (SNOW-1790).
+_LOCAL_LOCK = threading.Lock()
 REGION_LAYERS_CACHE_SECONDS = 60 * 60 * 24 * 30
 REGION_LAYERS_CACHE_VERSION = "v1"
 
@@ -301,22 +305,27 @@ def _region_layer(name: str, build: Callable[[], dict[str, Any]]) -> dict[str, A
     local = _LOCAL.get(name)
     if local is not None and local[0] == key:
         return local[1]
-    # isoformat, not str(): a datetime's str() holds a space, which a cache
-    # key must not (Django warns: memcached refuses it).
-    shared_key = ":".join(
-        part.isoformat() if isinstance(part, dt.datetime) else str(part)
-        for part in ("weather-map", name, REGION_LAYERS_CACHE_VERSION, *key)
-    )
-    hit = cache.get(shared_key)
-    found: dict[str, Any]
-    if isinstance(hit, dict):
-        found = hit
-    else:
-        found = build()
-        cache.set(shared_key, found, REGION_LAYERS_CACHE_SECONDS)
-        logger.debug("Built the weather map's %s", name)
-    _LOCAL[name] = (key, found)
-    return found
+    with _LOCAL_LOCK:
+        # The request it waited for may have built this very layer.
+        local = _LOCAL.get(name)
+        if local is not None and local[0] == key:
+            return local[1]
+        # isoformat, not str(): a datetime's str() holds a space, which a cache
+        # key must not (Django warns: memcached refuses it).
+        shared_key = ":".join(
+            part.isoformat() if isinstance(part, dt.datetime) else str(part)
+            for part in ("weather-map", name, REGION_LAYERS_CACHE_VERSION, *key)
+        )
+        hit = cache.get(shared_key)
+        found: dict[str, Any]
+        if isinstance(hit, dict):
+            found = hit
+        else:
+            found = build()
+            cache.set(shared_key, found, REGION_LAYERS_CACHE_SECONDS)
+            logger.debug("Built the weather map's %s", name)
+        _LOCAL[name] = (key, found)
+        return found
 
 
 def borders() -> dict[str, Any]:

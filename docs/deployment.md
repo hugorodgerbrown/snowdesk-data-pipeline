@@ -226,6 +226,19 @@ env var, so if Render's prober sends a `Host` that isn't listed, Django answers
 `main`, which gives a free gate: confirm the staging deploy goes healthy and
 both paths answer 200, then merge the release PR.
 
+## Database connections
+
+Every thread of the web service keeps its own Postgres connection. One
+older than 10 minutes (`conn_max_age=600`) is replaced at that thread's next
+request, so the web service holds up to `threads` of them
+(`gunicorn.conf.py`, four), as many again for staging, and the scheduler and
+the task worker hold their own. Production and staging share one instance and
+its limit.
+
+Before raising `threads`, run `SHOW max_connections;` and read the peak of
+Render's active-connections graph over the last 7 days. The peak plus the added
+connections should be at most half the limit. Results: SNOW-1790.
+
 ## Renaming or moving an authentication backend logs everyone out
 
 Django stores the **dotted path** of the backend that authenticated a session

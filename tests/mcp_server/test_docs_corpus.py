@@ -9,7 +9,9 @@ listings ``resources/list`` reads match the corpora without building them.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -39,8 +41,8 @@ def fresh_corpora() -> Iterator[None]:
 def _clear_caches() -> None:
     """Forget every cached corpus and listing."""
     for cached in (
-        docs_corpus.public_corpus,
-        docs_corpus.ops_corpus,
+        docs_corpus._public_corpus,
+        docs_corpus._ops_corpus,
         docs_corpus.public_listing,
         docs_corpus.ops_listing,
     ):
@@ -367,8 +369,8 @@ class TestListings:
     def test_listing_builds_no_corpus(self) -> None:
         """Listing the ops docs neither renders a template nor indexes a word."""
         docs_corpus.ops_listing()
-        assert docs_corpus.public_corpus.cache_info().currsize == 0
-        assert docs_corpus.ops_corpus.cache_info().currsize == 0
+        assert docs_corpus._public_corpus.cache_info().currsize == 0
+        assert docs_corpus._ops_corpus.cache_info().currsize == 0
 
     def test_reading_an_entry_builds_its_corpus(self) -> None:
         """contents() reads the doc's text from the full corpus."""
@@ -376,4 +378,25 @@ class TestListings:
         content = entry.contents()
         assert content["uri"] == "docs://AGENTS"
         assert content["text"].startswith("# AGENTS.md")
-        assert docs_corpus.ops_corpus.cache_info().currsize == 1
+        assert docs_corpus._ops_corpus.cache_info().currsize == 1
+
+
+def test_requests_arriving_together_build_one_corpus(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two copies at once would not fit beside the rest in 512 MB (SNOW-1790)."""
+    _clear_caches()
+    builds: list[int] = []
+
+    def slow_docs(root: Path) -> list[Doc]:
+        """Build one doc slowly enough for the other threads to arrive."""
+        builds.append(1)
+        time.sleep(0.05)
+        return [_doc("help/one", ("Heading", "text"))]
+
+    monkeypatch.setattr(docs_corpus, "_public_docs", slow_docs)
+    with ThreadPoolExecutor(4) as pool:
+        corpora = list(pool.map(lambda _: docs_corpus.public_corpus(), range(4)))
+    _clear_caches()
+    assert len(builds) == 1
+    assert len({id(corpus) for corpus in corpora}) == 1

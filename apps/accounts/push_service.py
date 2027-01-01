@@ -52,6 +52,7 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any
 
+import requests
 from django.utils import timezone
 from django_tasks import task
 from pywebpush import WebPushException, webpush
@@ -69,6 +70,10 @@ if TYPE_CHECKING:
     from apps.bulletins.services.push_delivery import Delivery
 
 logger = logging.getLogger(__name__)
+
+# How long a push service may take to answer. Without it ``webpush`` waits for
+# ever, and a test alert is sent while its request waits.
+PUSH_TIMEOUT_SECONDS = 10
 
 # Apple's Declarative Web Push version tag — see
 # https://webkit.org/blog/16535/meet-declarative-web-push/. Fixed value;
@@ -264,6 +269,7 @@ def dispatch_push(
             vapid_claims={"sub": VAPID_CLAIM_EMAIL},
             ttl=ttl,
             headers=headers or None,
+            timeout=PUSH_TIMEOUT_SECONDS,
         )
     except WebPushException as exc:
         status = exc.response.status_code if exc.response is not None else None
@@ -279,6 +285,24 @@ def dispatch_push(
         return {
             "ok": False,
             "status": status,
+            "trusted": False,
+            "retired": False,
+            "error": str(exc),
+        }
+    except requests.RequestException as exc:
+        # No answer: a timeout or a refused connection. The push may still
+        # have arrived.
+        logger.warning(
+            "webpush got no answer for push subscription pk=%s endpoint=%.30s…: %s",
+            sub.pk,
+            sub.endpoint,
+            type(exc).__name__,
+        )
+        if counted:
+            push_health.uncount_send(sub_pk)
+        return {
+            "ok": False,
+            "status": None,
             "trusted": False,
             "retired": False,
             "error": str(exc),

@@ -117,9 +117,9 @@ logger = logging.getLogger(__name__)
 MAX_RANGE_DAYS = 366
 
 # How many locations one admin action may process. The action runs inline in
-# the request (see the ADR), and Render starts gunicorn with no --timeout in
-# render.yaml, so the default 30s applies unless the Render env group
-# overrides GUNICORN_CMD_ARGS.
+# the request (see the ADR), and holds one of the web service's four threads
+# while it does. Nothing cuts it off (SNOW-1790); the budget is 30s, which is
+# as long as somebody should wait for a page.
 #
 # Measured 2026-09-01: a cold location with a whole 2025/26 season missing
 # (one request, 304 rows written) took **3.55s** end to end against local
