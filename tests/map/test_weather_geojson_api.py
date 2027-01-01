@@ -14,6 +14,7 @@ than a comment in the view.
 from __future__ import annotations
 
 import datetime
+import gzip
 from typing import Any
 
 import pytest
@@ -24,8 +25,10 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.map.models import FeedBody
 from tests.factories import (
     FavouriteFactory,
+    FeedBodyFactory,
     LocationFactory,
     MicroRegionFactory,
     ResortFactory,
@@ -296,15 +299,34 @@ class TestCaching:
         generated_at = datetime.datetime.fromisoformat(response["X-Data-Generated-At"])
         assert abs((generated_at - older).total_seconds()) < 1
 
-    def test_the_payload_is_cached_under_the_v4_key(self) -> None:
-        """Features gained resort names, so a v3 entry must not be served."""
-        today = timezone.localdate().isoformat()
-        cache.set(f"weather-geojson:v3:{today}", ({"stale": True}, None))
+    def test_a_row_stored_by_an_older_version_is_not_served(self) -> None:
+        """A changed feature shape rebuilds the row after the deploy (SNOW-1787)."""
+        FeedBodyFactory.create(
+            feed=FeedBody.Feed.WEATHER, country="", source_version="v3:old"
+        )
 
-        payload = _get()
+        assert _get() == {"type": "FeatureCollection", "features": []}
 
-        assert "stale" not in payload
-        assert cache.get(f"weather-geojson:v4:{today}") is not None
+    def test_a_stored_row_is_sent_as_it_is(self) -> None:
+        """One query, gzipped or plain, and a 304 for a copy still held."""
+        location = LocationFactory.create(name="Mont Fort")
+        ResortLocationFactory.create(location=location)
+        WeatherFactory.create(location=location, observed_on=timezone.localdate())
+        url = reverse("api:weather_geojson")
+        plain = Client().get(url)
+
+        with CaptureQueriesContext(connection) as ctx:
+            zipped = Client().get(url, headers={"accept-encoding": "gzip"})
+        assert len(ctx) == 1
+        assert zipped["Content-Encoding"] == "gzip"
+        assert gzip.decompress(zipped.content) == plain.content
+        for name in ("Cache-Control", "X-Data-Generated-At", "ETag"):
+            assert zipped[name] == plain[name]
+
+        held = Client().get(url, headers={"if-none-match": plain["ETag"]})
+        assert held.status_code == 304
+        assert held.content == b""
+        assert held["X-Data-Generated-At"] == plain["X-Data-Generated-At"]
 
 
 @pytest.mark.django_db

@@ -174,6 +174,7 @@ def test_mcp_runnable_commands_are_pinned() -> None:
         "set_example_trip",
         "sync_waffle_flags",
         "sync_waffle_switches",
+        "warm_map_feeds",
         "warm_weather_caches",
     ]
 

@@ -1,20 +1,26 @@
 """
-apps/map/models.py — the map app's models: the 3D test results.
+apps/map/models.py — the map app's models: 3D test results and stored feeds.
 
 ``Map3dDeviceTest`` (SNOW-1456) is one run of /map/'s "Test 3D on this
 device", sent anonymously by a reader who chose to: the verdict, the
 graphics chip, the screen and each camera pass's frame times. It holds no
 user, no session and no IP, so the frame budget can be read across real
 devices without knowing whose they are.
+
+``FeedBody`` (SNOW-1787) is one map feed's encoded answer, built when new
+data arrives and served as stored
+(``docs/decisions/map-feeds-are-stored-encoded.md``).
 """
 
 from __future__ import annotations
 
+import datetime
 import logging
 import secrets
 
 from django.db import models
 
+from apps.core.json_body import JsonBody
 from apps.core.models import BaseModel
 
 logger = logging.getLogger(__name__)
@@ -144,3 +150,110 @@ class Map3dDeviceTest(BaseModel):
         return (
             f"3D device test {self.get_verdict_display()} ({self.gpu or 'unknown GPU'})"
         )
+
+
+class FeedBodyQuerySet(models.QuerySet["FeedBody"]):
+    """Custom queryset for FeedBody."""
+
+    def for_variant(
+        self, feed: str, day: datetime.date | None, country: str
+    ) -> FeedBodyQuerySet:
+        """Return the row holding one variant of one feed, if it is stored.
+
+        Args:
+            feed: The feed, a ``FeedBody.Feed`` value.
+            day: The day, or None for the whole season.
+            country: Upper-case ISO-2 code, or ``""`` for every country.
+
+        Returns:
+            A queryset of at most one row.
+
+        """
+        return self.filter(feed=feed, day=day, country=country)
+
+
+class FeedBody(BaseModel):
+    """One map feed's answer, encoded and ready to send.
+
+    A derived copy: every row can be deleted and built again. Written by
+    ``warm_map_feeds`` and by the feed's view when no row is stored
+    (``apps.map.services.feed_bodies``).
+    """
+
+    class Feed(models.TextChoices):
+        """The stored feeds, one per view."""
+
+        RATINGS = "RATINGS", "Ratings"
+        SUBDIVISIONS = "SUBDIVISIONS", "Rating sub-levels"
+        GROUPINGS = "GROUPINGS", "Bulletin outlines"
+        PROBLEM_TERRAIN = "PROBLEM_TERRAIN", "Problem terrain"
+        WEATHER = "WEATHER", "Weather"
+
+    feed = models.CharField(max_length=20, choices=Feed.choices)
+    day = models.DateField(
+        null=True, blank=True, help_text="The day answered; empty for the season."
+    )
+    country = models.CharField(
+        max_length=2, blank=True, help_text="ISO-2 code; blank for every country."
+    )
+    body = models.BinaryField(help_text="The JSON answer, gzipped.")
+    etag = models.CharField(max_length=32, help_text="The answer's weak ETag.")
+    generated_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="The freshness time the answer reports; empty when it has none.",
+    )
+    source_version = models.CharField(
+        max_length=64,
+        help_text="What the source tables looked like when this was built.",
+    )
+    built_at = models.DateTimeField(help_text="When the answer was last built.")
+    checked_at = models.DateTimeField(
+        help_text="When the answer was last compared with its source tables."
+    )
+    settled = models.BooleanField(
+        default=False,
+        help_text="No scheduled ingest can change this day, so it is not re-checked.",
+    )
+
+    objects = FeedBodyQuerySet.as_manager()
+
+    class Meta:
+        """Model metadata."""
+
+        ordering = ["-created_at"]
+        verbose_name = "stored map feed"
+        constraints = [
+            # Two constraints, because NULL days never equal one another.
+            models.UniqueConstraint(
+                fields=["feed", "day", "country"], name="unique_feed_body_day"
+            ),
+            models.UniqueConstraint(
+                fields=["feed", "country"],
+                condition=models.Q(day__isnull=True),
+                name="unique_feed_body_season",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        """Return the readable label."""
+        return self.to_string()
+
+    def to_string(self) -> str:
+        """Return a readable label: the feed, its day and its country.
+
+        Returns:
+            The label, such as ``RATINGS 2027-01-01 CH``.
+
+        """
+        day = self.day.isoformat() if self.day else "season"
+        return f"{self.feed} {day} {self.country or 'all'}"
+
+    def json_body(self) -> JsonBody:
+        """Return the stored answer in the form ``body_response`` sends.
+
+        Returns:
+            The gzipped bytes and the ETag.
+
+        """
+        return JsonBody(gzipped=bytes(self.body), etag=self.etag)

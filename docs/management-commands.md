@@ -287,6 +287,7 @@ worker logs.
 | Storm detection | `detect_storms --commit` | `0 7 * * *` (daily, 07:00 UTC) | Finds the storms one to four days ahead in the morning's storm-grid run, on the whole grid, and records them as `StormCandidate` rows for staff (SNOW-1642); nothing is sent. After the 05:30 grid fetch and the 06:00 `fetch_weather` run whose resort records it counts. Database-only. Exits non-zero when the grid exists but the run has no records. Switch `schedule_detect_storms`. |
 | Front detection | `detect_fronts --commit` | `10 7 * * *` (daily, 07:10 UTC) | Finds the warm and cold fronts in the storm grid's latest run, hour by hour, on the whole grid and every forecast day, and records each 6-hour snapshot as a `Front` row, with a `FrontRun` marker for the run, for staff (SNOW-1676); nothing is sent. After the 05:30 grid fetch and the 07:00 `detect_storms`. Database-only. Exits non-zero, writing nothing, when the run has no hours. Switch `schedule_detect_fronts`. |
 | Weather page caches | `warm_weather_caches --commit` | `25 * * * *` (hourly, :25) | Fills the weather page's caches for the latest complete run (the story and the encoded bodies of `hours.json`, `wind.json` and `air.json`), so no visitor waits for a build after new grid data, `detect_storms` or a release (SNOW-1711). A run with every cache warm builds nothing. Switch `schedule_warm_weather_caches`. |
+| Map feeds | `warm_map_feeds --commit` | `*/5 * * * *` (every five minutes), and straight after each `fetch_bulletins` | Stores the map's ratings, sub-levels, outlines, problem terrain and weather as they are sent, so no visitor waits for a build (SNOW-1787). Every five minutes because `fetch_weather` only enqueues: its stations finish later and out of order. A run with nothing changed builds nothing. Switch `schedule_warm_map_feeds`, which the run after a fetch obeys too. |
 | Snow depth | `fetch_snow_depths --commit` | `35 * * * *` (hourly, :35) | Fetches SLF's stations and the snow depth each last measured, and stores one `SnowStation` row each, for the resort page (SNOW-1725), and each Swiss depth station's measured new snow as one `SnowStationDay` per day, pruned after a season (SNOW-1782). Two requests to SLF's public measurement API per network plus IMIS's `daily-snow`: five; about 300 stations and 900 days. A reading with no depth, or an older one, keeps the depth held. Switch `schedule_fetch_snow_depths`. |
 | SAC tour render | `render_ski_tours --commit` | `30 5 * * *` (daily, 05:30 UTC) | Enqueues one task per SAC tour the reference-data service has not walked and drawn; each task renders its tour on `SourceSkiTour` and applies it to this host's `SkiTour` (SNOW-1316, SNOW-1345). Idempotent by fingerprint: a normal day finds only the tours a weekly import rewrote. An unanswered tour stores nothing and is tried the next day. |
 | Resort-link detector | `link_resort_locations --check` | `0 5 * * *` (daily, 05:00 UTC) | The only scheduled job that writes nothing (SNOW-885). Reports resorts with a coordinate but no pin `Location` (`Resort.location`, SNOW-1144) — each one a resort whose weather is not fetched, still on the map only through the transitional fallback to its mirrored coordinates (removed by SNOW-1147), with nothing else saying so — and exits NON-ZERO when there are any, so the worker log carries the alarm. Since SNOW-1144 every pin writer goes through `set_resort_pin`, so after the one-time backfill this should never fire; if it does, an operator runs `link_resort_locations --commit` by hand. |
@@ -1170,7 +1171,7 @@ uv run python manage.py detect_fronts --day 2026-12-18 --delta 2.0 --area-points
 ### `warm_weather_caches` — fill the weather page's caches
 
 SNOW-1711. The weather page's story and the encoded, gzipped bodies of
-`hours.json`, `wind.json` and `air.json` (`services/json_body.py`) are
+`hours.json`, `wind.json` and `air.json` (`apps/core/json_body.py`) are
 cached on the latest complete run's data, so new grid data, a
 `detect_storms` run or a release that bumps a cache version empties them.
 Until this command the first visitor after that waited for the build. It
@@ -1187,6 +1188,34 @@ loop (four builds, exempt from `iterate_rows`). Scheduled hourly at :25
 ```bash
 uv run python manage.py warm_weather_caches            # which caches are cold, read-only
 uv run python manage.py warm_weather_caches --commit   # fill them
+```
+
+### `warm_map_feeds` — store the map's feeds ready to send
+
+SNOW-1787. Five of the map's feeds (`/api/ratings/`,
+`/api/rating-subdivisions/`, `/api/bulletin-groupings.geojson`,
+`/api/problem-terrain/`, `/api/weather.geojson`) are `FeedBody` rows holding
+gzipped JSON ([why](decisions/map-feeds-are-stored-encoded.md)). This command
+builds each row that is missing or whose source tables have changed: the
+whole-season ratings for the four countries, every day of the map's date
+track, and today's and tomorrow's weather. Each answer ends in one state,
+tallied: `unchanged`, `settled` (a day no scheduled ingest can change, not
+compared), `to_build` (read-only), `built`, `failed`, `deleted` (a past day's
+weather). `--commit` also prints each answer it builds. A failed answer is
+logged, the others are still built, and the command exits non-zero.
+`mcp_runnable`; no row loop.
+
+**After rewriting settled days, run it with `--from`.** `fetch_bulletins
+--force`, a `fetch_bulletins` backfill, `recompute_day_ratings`,
+`rebuild_render_models`, `round_grouping_boundaries` and anything else that
+changes a past day's ratings, outlines or bulletins leaves that day's stored
+answers as they were. `--from <first changed day> --commit` compares them
+again. Wait for the tasks those commands enqueue to finish first.
+
+```bash
+uv run python manage.py warm_map_feeds                             # what is out of date, read-only
+uv run python manage.py warm_map_feeds --commit                    # build it
+uv run python manage.py warm_map_feeds --from 2026-11-01 --commit  # settled days as well
 ```
 
 ### `send_bulletin_alerts` — tell each person what changed in their places
@@ -2355,7 +2384,7 @@ incident that invalidates derived state:
   deploy that ships SNOW-1788. Rounds each `BulletinGrouping.boundary` stored
   before then to 6 decimal places; ingest rounds new ones. `mcp_runnable`; a
   second run changes nothing. Retire it once production has run it
-  (SNOW-1396's rule).
+  (SNOW-1396's rule). Follow it with `warm_map_feeds --from <day> --commit`.
 
   Flags: `--commit`.
 - `fetch_bulletins --source <src> --start-date <YYYY-MM-DD> --commit` —

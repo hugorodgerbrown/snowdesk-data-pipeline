@@ -777,8 +777,10 @@ the bucket was), and the projection draws it as it arrives — a day with no
 a mirror of the Python table held to it by a parity test; with one table
 there is nothing to mirror, and both went. `code` stays on the wire for any
 reader of the raw condition. The feed reads its rows with `hourly`
-deferred, and its cache key is `weather-geojson:v3:<day>` — a v2 entry
-cached across the deploy would carry no `icon`.
+deferred. It is stored encoded, one `FeedBody` row per day, and
+`WEATHER_FEED.version` is bumped when a feature's shape changes, so a row
+stored by an older release is built again
+([why](decisions/map-feeds-are-stored-encoded.md)).
 
 The map always draws the **day** variant — the server serves it. A map symbol summarises a whole
 calendar day, so switching every station to night icons because the reader

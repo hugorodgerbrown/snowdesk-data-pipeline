@@ -22,6 +22,7 @@ Covers:
 from __future__ import annotations
 
 import datetime
+import gzip
 from typing import Any
 
 import pytest
@@ -36,12 +37,15 @@ from apps.bulletins.models import Bulletin, RegionDayRating
 from apps.bulletins.services.day_rating import apply_bulletin_day_ratings
 from apps.bulletins.services.render_model import RENDER_MODEL_VERSION
 from apps.ingest.public import CoreZone
+from apps.map.models import FeedBody
 from apps.map.problem_terrain import (
+    PROBLEM_TERRAIN_FEED,
     build_problem_terrain_payload,
     problem_terrain_key,
 )
 from tests.factories import (
     BulletinFactory,
+    FeedBodyFactory,
     MicroRegionFactory,
     RegionBulletinFactory,
 )
@@ -369,13 +373,37 @@ class TestView:
         response = client.get(reverse("api:problem_terrain"), {"d": raw})
         assert response.status_code == 400
 
-    def test_a_payload_cached_before_core_zones_is_not_served(
-        self, client: Client
-    ) -> None:
-        """SNOW-1719 changed the shape, so the server's cache key moved."""
-        today = timezone.localdate().isoformat()
-        cache.set(f"problem-terrain:v1:{today}", {"date": today})
+    def test_a_row_stored_before_core_zones_is_not_served(self, client: Client) -> None:
+        """A changed shape bumps the feed's version, which rebuilds the row."""
+        FeedBodyFactory.create(
+            feed=FeedBody.Feed.PROBLEM_TERRAIN, country="", source_version="v1:old"
+        )
         assert client.get(reverse("api:problem_terrain")).json()["core_zones"] == {}
+
+    def test_a_stored_row_is_sent_as_it_is(self, client: Client, settings: Any) -> None:
+        """The stored answer is the builder's, in one query, with a 304."""
+        settings.TERRAIN_CLASS_TILE_URL = _TILES
+        today = timezone.localdate()
+        _bulletin(today, [MicroRegionFactory.create()])
+        url = reverse("api:problem_terrain")
+        first = client.get(url)
+        assert first.json() == build_problem_terrain_payload(today)
+
+        with CaptureQueriesContext(connection) as ctx:
+            again = client.get(url, headers={"accept-encoding": "gzip"})
+        assert len(ctx) == 1
+        assert gzip.decompress(again.content) == first.content
+        held = client.get(url, headers={"if-none-match": first["ETag"]})
+        assert held.status_code == 304
+
+    def test_a_rebuilt_render_model_changes_the_version(self, settings: Any) -> None:
+        """A rebuild writes by UPDATE and leaves updated_at where it was."""
+        settings.TERRAIN_CLASS_TILE_URL = _TILES
+        today = timezone.localdate()
+        bulletin = _bulletin(today, [MicroRegionFactory.create()])
+        before = PROBLEM_TERRAIN_FEED.source_version(today, "")
+        Bulletin.objects.filter(pk=bulletin.pk).update(render_model_version=0)
+        assert PROBLEM_TERRAIN_FEED.source_version(today, "") != before
 
     def test_publicly_cacheable_for_five_minutes(self, client: Client) -> None:
         """The URL carries the date, so a shared cache may keep it."""

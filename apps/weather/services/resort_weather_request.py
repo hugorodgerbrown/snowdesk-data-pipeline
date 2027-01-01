@@ -18,13 +18,14 @@ column, so two readers opening the resort at once enqueue one fetch.
 The task mirrors the estate into ingest (``mirror_reference_locations``), so
 the point's ``SourceLocation`` becomes fetched, then fetches that one station
 through ``fetch_station_task``'s body — the scheduled path, with its Open-Meteo
-breaker, shared slot and ``SourceWeather`` writes — and finally drops today's
-memo of the map's weather feed, so the point's symbol shows at once rather
-than after the memo expires. The scheduled ``fetch_weather`` picks the point
-up at its next run.
+breaker, shared slot and ``SourceWeather`` writes — and finally marks today's
+stored weather feed stale, so the point's symbol shows on the next request
+rather than after the next ``warm_map_feeds``. The scheduled
+``fetch_weather`` picks the point up at its next run.
 
-``weather_feed_cache_key`` names that memo; ``apps.map.api.weather_geojson``
-builds its key with it, so the two cannot drift.
+``weather_feed_stale_key`` names that mark; ``apps.map.api.weather_geojson``
+looks for it and rebuilds its row (SNOW-1787), so this app never touches the
+map's storage.
 """
 
 from __future__ import annotations
@@ -53,22 +54,22 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# v4: each feature names the resort it is the pin of (``resort_id``,
-# ``resort_name``), and a v3 entry would leave every symbol unnamed.
-WEATHER_FEED_CACHE_VERSION = 4
+# How long the mark lasts: past this the five-minute warm has long since
+# built the feed with the new weather in it.
+WEATHER_FEED_STALE_TTL_S = 900
 
 
-def weather_feed_cache_key(day: datetime.date) -> str:
-    """Return the cache key the map's weather feed is memoised under for a day.
+def weather_feed_stale_key(day: datetime.date) -> str:
+    """Return the cache key that marks a day's stored weather feed stale.
 
     Args:
         day: The site's local day the feed is for.
 
     Returns:
-        The key, e.g. ``"weather-geojson:v4:2026-12-06"``.
+        The key, e.g. ``"weather-geojson:stale:2026-12-06"``.
 
     """
-    return f"weather-geojson:v{WEATHER_FEED_CACHE_VERSION}:{day.isoformat()}"
+    return f"weather-geojson:stale:{day.isoformat()}"
 
 
 @task(priority=BULK_TASK_PRIORITY)
@@ -104,7 +105,9 @@ def fetch_requested_weather_task(location_pk: int) -> dict[str, int] | None:
         logger.info("requested weather: location=%s has no station", location_pk)
         return None
     counts = fetch_station_task.call(station_pk)
-    cache.delete(weather_feed_cache_key(timezone.localdate()))
+    cache.set(
+        weather_feed_stale_key(timezone.localdate()), True, WEATHER_FEED_STALE_TTL_S
+    )
     logger.info(
         "requested weather fetched: location=%s station=%s", location_pk, station_pk
     )

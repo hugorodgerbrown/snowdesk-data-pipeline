@@ -3,7 +3,7 @@ tests/test_schedule.py — Unit tests for schedule.py.
 
 Covers:
   - ``build_scheduler()`` returns a :class:`BlockingScheduler` with exactly
-    twenty-four jobs.
+    twenty-five jobs.
   - The jobs have the expected IDs, one per wrapped command in
     ``schedule.py``.
   - Their ``CronTrigger``s have the correct non-default field expressions.
@@ -59,9 +59,9 @@ def test_build_scheduler_returns_blocking_scheduler(
     assert isinstance(scheduler, BlockingScheduler)
 
 
-def test_scheduler_has_exactly_twenty_four_jobs(scheduler: BlockingScheduler) -> None:
-    """The scheduler has exactly twenty-four registered jobs."""
-    assert len(scheduler.get_jobs()) == 24
+def test_scheduler_has_exactly_twenty_five_jobs(scheduler: BlockingScheduler) -> None:
+    """The scheduler has exactly twenty-five registered jobs."""
+    assert len(scheduler.get_jobs()) == 25
 
 
 def test_job_ids(jobs: dict) -> None:
@@ -86,6 +86,7 @@ def test_job_ids(jobs: dict) -> None:
         "detect_storms",
         "detect_fronts",
         "warm_weather_caches",
+        "warm_map_feeds",
         "fetch_snow_depths",
         "check_ingest",
         "prepare_social_briefing",
@@ -443,6 +444,20 @@ def test_warm_weather_caches_commits() -> None:
     mock_cc.assert_called_once_with("warm_weather_caches", "--commit")
 
 
+def test_warm_map_feeds_runs_every_five_minutes(jobs: dict) -> None:
+    """Weather stations finish at any minute, so the warm is not hourly (SNOW-1787)."""
+    trigger = jobs["warm_map_feeds"].trigger
+    assert str(_get_field(trigger, "hour")) == "*"
+    assert str(_get_field(trigger, "minute")) == "*/5"
+
+
+def test_warm_map_feeds_commits() -> None:
+    """The scheduled warm stores with --commit."""
+    with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
+        schedule_module._run_warm_map_feeds()
+    mock_cc.assert_called_once_with("warm_map_feeds", "--commit")
+
+
 def test_reconcile_slope_samples_runs_the_trip_pass_after_a_route_failure() -> None:
     """A failed route pass must not skip trips; its error still surfaces."""
     from django.core.management.base import CommandError
@@ -503,21 +518,53 @@ def test_fetch_bulletins_hour_field_is_wildcard(jobs: dict) -> None:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.django_db
 def test_fetch_bulletins_calls_call_command() -> None:
-    """Firing the fetch_bulletins job runs the command with the correct args."""
+    """The fetch runs with its args, then the map's feeds are stored."""
     with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
         # Call the private job function directly so we don't need to start the
         # scheduler.
         schedule_module._run_fetch_bulletins()
 
-    mock_cc.assert_called_once_with(
-        "fetch_bulletins",
-        "--source",
-        "SLF",
-        "ALBINA",
-        "METEOFRANCE",
-        "--commit",
-    )
+    assert mock_cc.call_args_list == [
+        mock.call(
+            "fetch_bulletins",
+            "--source",
+            "SLF",
+            "ALBINA",
+            "METEOFRANCE",
+            "--commit",
+        ),
+        mock.call("warm_map_feeds", "--commit"),
+    ]
+
+
+@pytest.mark.django_db
+def test_a_failed_fetch_still_stores_the_map_feeds() -> None:
+    """One provider's failure leaves the others' bulletins to store (SNOW-1787)."""
+
+    def child(name: str, *args: str) -> None:
+        """Fail the fetch and nothing else."""
+        if name == "fetch_bulletins":
+            raise schedule_module.ScheduledCommandFailed(name, 1, "fetch failed")
+
+    with (
+        mock.patch("schedule.run_command_in_child", side_effect=child) as mock_cc,
+        pytest.raises(schedule_module.ScheduledCommandFailed, match="fetch failed"),
+    ):
+        schedule_module._run_fetch_bulletins()
+    assert mock_cc.call_args_list[-1] == mock.call("warm_map_feeds", "--commit")
+
+
+@pytest.mark.django_db
+def test_the_warm_after_a_fetch_obeys_its_own_switch() -> None:
+    """With warm_map_feeds switched off, a fetch stores no feed."""
+    from waffle.models import Switch
+
+    Switch.objects.create(name="schedule_warm_map_feeds", active=False)
+    with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
+        schedule_module._run_fetch_bulletins()
+    assert [call.args[0] for call in mock_cc.call_args_list] == ["fetch_bulletins"]
 
 
 def test_fetch_weather_trigger_type(jobs: dict) -> None:
@@ -627,6 +674,7 @@ def test_import_rest_zones_commits() -> None:
         "detect_storms",
         "detect_fronts",
         "warm_weather_caches",
+        "warm_map_feeds",
         "check_ingest",
         "prepare_social_briefing",
         "publish_social_briefing",
@@ -671,7 +719,7 @@ def test_a_missing_switch_runs_the_job_and_warns(
     """A deploy that races the sync must never stop ingest."""
     with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
         jobs["fetch_bulletins"].func()
-    mock_cc.assert_called_once()
+    assert mock_cc.call_args_list[0].args[0] == "fetch_bulletins"
     assert "schedule_fetch_bulletins is missing" in caplog.text
 
 
@@ -737,6 +785,7 @@ class TestRunCommandInChild:
         lines = ["CommandError: One or more sources failed — ALBINA: x\n"]
         with (
             mock.patch("schedule.subprocess.Popen", _popen(lines, 3)),
+            mock.patch("schedule._run_warm_map_feeds", autospec=True),
             caplog.at_level(logging.DEBUG, logger="schedule"),
         ):
             schedule_module.run_command_in_child("fetch_bulletins")
@@ -836,6 +885,7 @@ def test_a_real_child_run_is_registered_as_a_scheduler_run(
     assert rows == [("SCHEDULER", 0)]
 
 
+@pytest.mark.django_db
 class TestFetchBulletinsJobReportsOnce:
     """The fetch_bulletins job does not re-log a reported failure (SNOW-1425)."""
 
@@ -843,9 +893,14 @@ class TestFetchBulletinsJobReportsOnce:
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
         """A ReportedCommandError's exit never reaches APScheduler's ERROR log."""
+        from waffle.models import Switch
+
+        # Missing, it would warn of its own accord.
+        Switch.objects.create(name="schedule_warm_map_feeds", active=True)
         lines = ["CommandError: One or more sources failed — ALBINA: x\n"]
         with (
             mock.patch("schedule.subprocess.Popen", _popen(lines, 3)),
+            mock.patch("schedule._run_warm_map_feeds", autospec=True),
             caplog.at_level(logging.DEBUG, logger="schedule"),
         ):
             schedule_module._run_fetch_bulletins()
@@ -861,6 +916,7 @@ class TestFetchBulletinsJobReportsOnce:
         lines = ["CommandError: bad arguments\n"]
         with (
             mock.patch("schedule.subprocess.Popen", _popen(lines, 1)),
+            mock.patch("schedule._run_warm_map_feeds", autospec=True),
             pytest.raises(
                 schedule_module.ScheduledCommandFailed, match="bad arguments"
             ),
@@ -879,7 +935,7 @@ def test_a_job_recycles_a_dead_connection_before_reading_its_switch(
     """
     from waffle.models import Switch
 
-    Switch.objects.create(name="schedule_fetch_bulletins", active=True)
+    Switch.objects.create(name="schedule_fetch_weather", active=True)
     calls: list[str] = []
     real_filter = Switch.objects.filter
 
@@ -895,7 +951,7 @@ def test_a_job_recycles_a_dead_connection_before_reading_its_switch(
         mock.patch.object(Switch.objects, "filter", side_effect=_filter),
         mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc,
     ):
-        jobs["fetch_bulletins"].func()
+        jobs["fetch_weather"].func()
     mock_close.assert_called_once_with()
     assert calls == ["recycle", "switch read"]
     mock_cc.assert_called_once()

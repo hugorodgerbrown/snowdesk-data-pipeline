@@ -49,7 +49,7 @@ apps/weather_site/views.py — the weather page (SNOW-1655, SNOW-1690, SNOW-1707
   names no grid point. The page carries its URL (``point_url``) only on
   the latest complete run; an older run's sheet fetches nothing.
 * Since SNOW-1711 the first three answer from bytes encoded once per run
-  state (``services/json_body.py``), with an ETag and a five-minute private
+  state (``apps/core/json_body.py``), with an ETag and a five-minute private
   ``Cache-Control``, so a return visit fetches nothing new.
 * ``robots`` — the host's ``/robots.txt``: nothing here is for a crawler.
 
@@ -79,19 +79,18 @@ from django.conf import settings
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
-from django.utils.cache import patch_vary_headers
 from django.utils.formats import date_format
 from django.utils.translation import gettext
 from django.views.decorators.gzip import gzip_page
 from django.views.decorators.http import require_GET
 
 from apps.core import tunables
+from apps.core.json_body import JsonBody, body_response
 from apps.public.map_shared import beyond_switzerland_context
 from apps.weather_site import tunables as weather_tunables
 from apps.weather_site.services import map_layers, narrative, snowfall
 from apps.weather_site.services.air import air_body
 from apps.weather_site.services.hours import hours_body, is_covered
-from apps.weather_site.services.json_body import JsonBody
 from apps.weather_site.services.links import weather_page_url
 from apps.weather_site.services.point import point_payload
 from apps.weather_site.services.story import Story, cached_story, latest_complete_run
@@ -102,9 +101,6 @@ logger = logging.getLogger(__name__)
 # How long a browser may reuse hours.json, wind.json or air.json before it
 # asks again with its ETag (SNOW-1711). ``private``: the page is flag-gated.
 JSON_CACHE_CONTROL = "private, max-age=300"
-
-# A client that accepts gzip, as django.middleware.gzip reads the header.
-_ACCEPTS_GZIP = re.compile(r"\bgzip\b")
 
 
 def _is_staff(request: HttpRequest) -> bool:
@@ -439,16 +435,8 @@ def _body_response(request: HttpRequest, body: JsonBody | None) -> HttpResponse:
     """
     if body is None:
         raise Http404
-    if body.etag in request.headers.get("If-None-Match", ""):
-        response = HttpResponse(status=304)
-    elif _ACCEPTS_GZIP.search(request.headers.get("Accept-Encoding", "")):
-        response = HttpResponse(body.gzipped, content_type="application/json")
-        response["Content-Encoding"] = "gzip"
-    else:
-        response = HttpResponse(body.plain(), content_type="application/json")
-    response["ETag"] = body.etag
+    response = body_response(request, body)
     response["Cache-Control"] = JSON_CACHE_CONTROL
-    patch_vary_headers(response, ("Accept-Encoding",))
     return response
 
 

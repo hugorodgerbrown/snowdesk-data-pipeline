@@ -49,11 +49,11 @@ import re
 import uuid
 from collections import defaultdict
 from collections.abc import Callable, Iterable
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, cast
 
 from django.core.cache import cache
-from django.db.models import Max, OuterRef, Subquery
+from django.db.models import Max, OuterRef, QuerySet, Subquery
 from django.http import (
     Http404,
     HttpRequest,
@@ -80,13 +80,16 @@ from apps.bulletins.models import (
 from apps.bulletins.services.coverage import covered_region_ids
 from apps.bulletins.services.settled import earliest_mutable_date
 from apps.core.freshness import apply_freshness_headers
-from apps.locations.models import Location
+from apps.core.json_body import body_response
+from apps.locations.models import Location, ResortLocation
 from apps.map.area_items import area_items as build_area_items
 from apps.map.models import (
     MAP_3D_TEST_OVERLAYS,
     MAP_3D_TEST_VERDICTS,
+    FeedBody,
     Map3dDeviceTest,
 )
+from apps.map.services.feed_bodies import MapFeed, required_day, stored_body, tables
 from apps.observations.models import FieldObservation, leading_family
 from apps.observations.services.ground import public_point, report_window
 from apps.public.bulletin_panels import (
@@ -128,9 +131,9 @@ from apps.routes.services.ski_tours import (
     tour_key,
     tour_overview,
 )
-from apps.weather.models import Weather
+from apps.weather.models import SnowStation, Weather
 from apps.weather.services.fetch import FORECAST_DAYS
-from apps.weather.services.resort_weather_request import weather_feed_cache_key
+from apps.weather.services.resort_weather_request import weather_feed_stale_key
 from apps.weather.services.snow_station_links import regions_with_stations
 from apps.weather.services.weather_display import build_point_weather_days
 
@@ -157,9 +160,9 @@ _GEOJSON_CACHE_MAX_AGE = 86400
 
 # SNOW-896: server-side cache key for the three region-boundary
 # FeatureCollections. ``regions_geojson`` was the only map endpoint with no
-# server-side cache at all — its three siblings (``ratings``,
-# ``bulletin_groupings_geojson``, ``weather_geojson``) have wrapped their
-# payloads in ``cache.get_or_set`` since SNOW-191, and this one was left out.
+# server-side cache at all. (Its siblings ``ratings``,
+# ``bulletin_groupings_geojson`` and ``weather_geojson`` are stored rows
+# since SNOW-1787; region outlines change on an edit, so they stay cached.)
 # It is also the largest payload the map fetches (~180 KB for CH) and it sits
 # on the boot critical path, so every cold visitor paid a walk over every
 # MicroRegion row plus a re-serialisation of every polygon.
@@ -171,9 +174,10 @@ _GEOJSON_CACHE_MAX_AGE = 86400
 # ``v3`` (SNOW-1788): coordinates rounded to ``DRAWN_PLACES``.
 _REGION_GEOJSON_CACHE_PREFIX = "region-geojson:v3"
 
-# The groupings feed's server-side cache key, versioned for the same reason.
-# ``v2`` (SNOW-1788): rounded outlines; the key before it had no version.
-_GROUPINGS_CACHE_PREFIX = "bulletin_groupings:v2"
+# SNOW-1787: the countries the map page asks for a whole season of ratings
+# and sub-levels for, and the one it asks a single day of.
+_SEASON_COUNTRIES = ("CH", "AT", "IT", "FR")
+_DAY_COUNTRIES = ("CH",)
 
 # SNOW-902: how long a region-GeoJSON answer may be REUSED WITHOUT ASKING once
 # it has gone stale — the HTTP ``stale-while-revalidate`` window. Same value as
@@ -415,7 +419,7 @@ def _build_ratings_payload(
 
     Queries ``RegionDayRating`` filtered by the supplied date and/or
     country, encodes each rating via ``_RATING_TO_INT``, and groups by
-    ISO date string. Called lazily from ``cache.get_or_set`` in the
+    ISO date string. Called through ``RATINGS_FEED`` for the
     ``ratings`` view so the full query only runs once per cache window.
 
     The paired ``generated_at`` is the newest ``updated_at`` across the
@@ -492,7 +496,7 @@ def _parse_ratings_params(
 
 @cache_control(public=True, max_age=_DYNAMIC_CACHE_MAX_AGE)
 @vary_on_headers("Accept-Encoding")
-def ratings(request: HttpRequest) -> JsonResponse:
+def ratings(request: HttpRequest) -> HttpResponse:
     """
     Return a compact ``{date_iso: {region_id: rating_int}}`` ratings bundle.
 
@@ -508,9 +512,9 @@ def ratings(request: HttpRequest) -> JsonResponse:
     Each rating int maps to the EAWS danger scale: 0=no_rating, 1=low,
     2=moderate, 3=considerable, 4=high, 5=very_high.
 
-    Server-side ``cache.get_or_set`` keyed on ``(country, date)`` keeps DB
-    hits to one per cache window. The HTTP ``Cache-Control: public,
-    max-age=300`` header is applied by the ``@cache_control`` decorator.
+    Served from ``RATINGS_FEED``'s stored row (SNOW-1787). The HTTP
+    ``Cache-Control: public, max-age=300`` header is applied by the
+    ``@cache_control`` decorator.
 
     ``Vary: Cookie`` stays absent because nothing on this path reads
     ``request.user`` or the session. (Until SNOW-1182 that also took an
@@ -532,38 +536,15 @@ def ratings(request: HttpRequest) -> JsonResponse:
         return params
     parsed_date, country_param = params
 
-    # Version prefix bumped for SNOW-370: the cached value is now a
-    # ``(payload, generated_at)`` tuple rather than a bare dict, so a
-    # crossover deploy would otherwise unpack a legacy dict and crash.
-    cache_key = (
-        f"ratings:v2:{country_param.lower() or 'all'}:"
-        f"{parsed_date.isoformat() if parsed_date else 'season'}"
-    )
-    # Use a longer TTL for full-season payloads (no single-date
-    # column moves intra-day) and the standard 5-minute TTL for
-    # single-date responses so today's column updates promptly.
-    ttl = 300 if parsed_date else 3600
-
-    # ``cache.get_or_set`` is typed to return ``Any | None``, but the
-    # default here (a lambda that always returns a 2-tuple) guarantees a
-    # non-None result — the cast documents that guarantee to mypy.
-    cached = cast(
-        "tuple[dict[str, dict[str, int]], datetime | None]",
-        cache.get_or_set(
-            cache_key,
-            lambda: _build_ratings_payload(parsed_date, country_param),
-            timeout=ttl,
-        ),
-    )
-    payload, generated_at = cached
-    response = JsonResponse(payload)
+    row = stored_body(RATINGS_FEED, parsed_date, country_param)
+    response = body_response(request, row.json_body())
     # ``generated_at`` is None only when the query returned zero rows —
     # a rare edge case in production (empty country/date window). Fall
     # back to "now" so the client still sees a valid timestamp; the
     # empty body itself communicates the no-data state.
     apply_freshness_headers(
         response,
-        generated_at=generated_at or timezone.now(),
+        generated_at=row.generated_at or timezone.now(),
     )
     return response
 
@@ -609,9 +590,50 @@ def _build_subdivisions_payload(
     return payload, newest
 
 
+def _rating_rows(day: date | None, country: str) -> QuerySet[RegionDayRating]:
+    """Return the rating rows one variant of the two ratings feeds reads.
+
+    Args:
+        day: The day, or None for every day.
+        country: Upper-case ISO-2 code, or ``""`` for every country.
+
+    Returns:
+        The rows.
+
+    """
+    rows = RegionDayRating.objects.all()
+    if day is not None:
+        rows = rows.filter(date=day)
+    if country:
+        rows = rows.filter(region__subregion__major__country=country)
+    return rows
+
+
+# The builders are named inside lambdas so that a test may replace one.
+RATINGS_FEED = MapFeed(
+    name=FeedBody.Feed.RATINGS,
+    version=1,
+    build=lambda day, country: _build_ratings_payload(day, country),
+    fingerprint=lambda day, country: tables(_rating_rows(day, country)),
+    is_empty=lambda payload: not payload,
+    season_countries=_SEASON_COUNTRIES,
+    day_countries=_DAY_COUNTRIES,
+)
+
+SUBDIVISIONS_FEED = MapFeed(
+    name=FeedBody.Feed.SUBDIVISIONS,
+    version=1,
+    build=lambda day, country: _build_subdivisions_payload(day, country),
+    fingerprint=lambda day, country: tables(_rating_rows(day, country)),
+    is_empty=lambda payload: not payload,
+    season_countries=_SEASON_COUNTRIES,
+    day_countries=_DAY_COUNTRIES,
+)
+
+
 @cache_control(public=True, max_age=_DYNAMIC_CACHE_MAX_AGE)
 @vary_on_headers("Accept-Encoding")
-def rating_subdivisions(request: HttpRequest) -> JsonResponse:
+def rating_subdivisions(request: HttpRequest) -> HttpResponse:
     """
     Return SLF's sub-levels as ``{date_iso: {region_id: suffix}}`` (SNOW-1529).
 
@@ -642,25 +664,11 @@ def rating_subdivisions(request: HttpRequest) -> JsonResponse:
         return params
     parsed_date, country_param = params
 
-    cache_key = (
-        f"rating-subdivisions:v1:{country_param.lower() or 'all'}:"
-        f"{parsed_date.isoformat() if parsed_date else 'season'}"
-    )
-    # The ratings feed's TTLs, so the two answers for a day age together.
-    ttl = 300 if parsed_date else 3600
-    cached = cast(
-        "tuple[dict[str, dict[str, str]], datetime | None]",
-        cache.get_or_set(
-            cache_key,
-            lambda: _build_subdivisions_payload(parsed_date, country_param),
-            timeout=ttl,
-        ),
-    )
-    payload, generated_at = cached
-    response = JsonResponse(payload)
+    row = stored_body(SUBDIVISIONS_FEED, parsed_date, country_param)
+    response = body_response(request, row.json_body())
     apply_freshness_headers(
         response,
-        generated_at=generated_at or timezone.now(),
+        generated_at=row.generated_at or timezone.now(),
     )
     return response
 
@@ -793,7 +801,7 @@ def resorts_geojson(request: HttpRequest) -> JsonResponse:
 
 @cache_control(public=True, max_age=_DYNAMIC_CACHE_MAX_AGE)
 @vary_on_headers("Accept-Encoding")
-def weather_geojson(request: HttpRequest) -> JsonResponse:
+def weather_geojson(request: HttpRequest) -> HttpResponse:
     """
     Return a FeatureCollection of weather at every public ``Location``.
 
@@ -860,10 +868,10 @@ def weather_geojson(request: HttpRequest) -> JsonResponse:
     draw time, and an absent feature would be indistinguishable from a
     location we do not know about.
 
-    Server-side ``cache.get_or_set`` bounds DB hits to one per cache
-    window. Nothing on this path may read ``request.user`` or the session:
-    that would make ``SessionMiddleware`` append ``Vary: Cookie`` and
-    defeat the public caching.
+    Served from ``WEATHER_FEED``'s stored row (SNOW-1787). Nothing on
+    this path may read ``request.user`` or the session: that would make
+    ``SessionMiddleware`` append ``Vary: Cookie`` and defeat the public
+    caching.
 
     ``generated_at`` (for the freshness headers) is the OLDEST ``fetched_at``
     across the payload's rows, following ``_card_freshness``'s rule that a
@@ -879,26 +887,18 @@ def weather_geojson(request: HttpRequest) -> JsonResponse:
 
     """
     observed_on = timezone.localdate()
-    # v2: SNOW-797 renamed ``location_id`` to ``short_id`` in the payload,
-    # and a v1 entry cached across the deploy would hand the map a shape
-    # its tap handler no longer reads. v3: SNOW-1343 added each day's
-    # ``icon`` — the map no longer derives one from ``code`` — so a v2
-    # entry cached across the deploy would draw no symbol at all. v4 and
-    # its reason: ``WEATHER_FEED_CACHE_VERSION``. SNOW-1628: the key is
-    # named by the weather app, whose on-demand fetch drops it.
-    cache_key = weather_feed_cache_key(observed_on)
-    payload, generated_at = cast(
-        "tuple[dict[str, Any], datetime | None]",
-        cache.get_or_set(
-            cache_key,
-            lambda: _build_weather_payload(observed_on),
-            timeout=_DYNAMIC_CACHE_MAX_AGE,
-        ),
-    )
-    response = JsonResponse(payload)
+    # SNOW-1628: a listed resort's first weather has just been fetched, and
+    # its symbol shows on the next request. The key goes before the build, so
+    # one set while it runs is still there for the request after.
+    stale_key = weather_feed_stale_key(observed_on)
+    stale = cache.get(stale_key) is not None
+    if stale:
+        cache.delete(stale_key)
+    row = stored_body(WEATHER_FEED, observed_on, stale=stale)
+    response = body_response(request, row.json_body())
     apply_freshness_headers(
         response,
-        generated_at=generated_at or timezone.now(),
+        generated_at=row.generated_at or timezone.now(),
         unsafe_after=None,
     )
     return response
@@ -1040,6 +1040,47 @@ def _build_weather_payload(
             }
         )
     return {"type": "FeatureCollection", "features": features}, oldest_fetched_at
+
+
+def _weather_fingerprint(day: date | None, country: str) -> str:
+    """Return the fingerprint of every table the weather feed reads.
+
+    The week's weather, then what names and places a symbol: the points,
+    the resorts and their links, and the stations and regions that decide
+    which centroids are left out.
+
+    Args:
+        day: The day the map draws.
+        country: Unused: the feed has one answer for every country.
+
+    Returns:
+        The fingerprint.
+
+    """
+    return tables(
+        Weather.objects.window(required_day(day), FORECAST_DAYS),
+        Location.objects.all(),
+        ResortLocation.objects.all(),
+        Resort.all_objects.all(),
+        SnowStation.objects.all(),
+        MicroRegion.objects.all(),
+    )
+
+
+WEATHER_FEED = MapFeed(
+    name=FeedBody.Feed.WEATHER,
+    # The version its cache key had reached: v2 SNOW-797, v3 SNOW-1343,
+    # v4 the resort each pin names.
+    version=4,
+    build=lambda day, country: _build_weather_payload(required_day(day)),
+    fingerprint=_weather_fingerprint,
+    is_empty=lambda payload: not payload["features"],
+    day_countries=("",),
+    upcoming_only=True,
+    # A queryset ``update()`` that leaves ``updated_at`` alone does not move
+    # the fingerprint, so an hour bounds what it could miss.
+    rebuild_after=timedelta(hours=1),
+)
 
 
 @vary_on_headers("Accept-Encoding")
@@ -2036,7 +2077,7 @@ def places_json(request: HttpRequest) -> HttpResponse:
 
 
 @vary_on_headers("Accept-Encoding")
-def bulletin_groupings_geojson(request: HttpRequest) -> JsonResponse:
+def bulletin_groupings_geojson(request: HttpRequest) -> HttpResponse:
     """
     Return a single date's FeatureCollection of dissolved bulletin boundaries.
 
@@ -2085,10 +2126,8 @@ def bulletin_groupings_geojson(request: HttpRequest) -> JsonResponse:
     * ``?country=ch|fr|at|it`` (case-insensitive) — restrict to groupings
       whose ``countries`` list **contains** the requested country.
 
-    Server-side ``cache.get_or_set`` keyed on ``(country, date)`` mirrors
-    the ``ratings`` view so DB hits are bounded to one per cache window
-    (5 minutes, same as other dynamic endpoints) regardless of the
-    requested date's settled state.
+    Served from ``GROUPINGS_FEED``'s stored row (SNOW-1787), whether or not
+    the date is settled.
 
     ``Cache-Control`` is date-aware (SNOW-526), set via
     ``patch_cache_control`` rather than the ``@cache_control`` decorator so
@@ -2144,17 +2183,8 @@ def bulletin_groupings_geojson(request: HttpRequest) -> JsonResponse:
     except ValueError:
         return JsonResponse({"error": "malformed date"}, status=400)
 
-    cache_key = (
-        f"{_GROUPINGS_CACHE_PREFIX}:{country_param.lower() or 'all'}"
-        f":{parsed_date.isoformat()}"
-    )
-
-    payload = cache.get_or_set(
-        cache_key,
-        lambda: _build_groupings_payload(parsed_date, country_param),
-        timeout=_DYNAMIC_CACHE_MAX_AGE,
-    )
-    response = JsonResponse(payload)
+    row = stored_body(GROUPINGS_FEED, parsed_date, country_param)
+    response = body_response(request, row.json_body())
     if parsed_date < _cached_earliest_mutable_date():
         patch_cache_control(
             response, public=True, max_age=_SETTLED_CACHE_MAX_AGE, immutable=True
@@ -2265,6 +2295,23 @@ def _build_groupings_payload(
             }
         )
     return {"type": "FeatureCollection", "features": features}
+
+
+GROUPINGS_FEED = MapFeed(
+    name=FeedBody.Feed.GROUPINGS,
+    version=1,
+    build=lambda day, country: (
+        _build_groupings_payload(required_day(day), country),
+        None,
+    ),
+    # Both tables: a rating decides which bulletin's outline is drawn.
+    fingerprint=lambda day, country: tables(
+        BulletinGrouping.objects.for_date(required_day(day)),
+        _rating_rows(day, ""),
+    ),
+    is_empty=lambda payload: not payload["features"],
+    day_countries=("",),
+)
 
 
 @lowercase_region_id

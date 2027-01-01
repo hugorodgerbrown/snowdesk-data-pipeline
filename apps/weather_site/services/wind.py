@@ -39,9 +39,9 @@ from typing import Any
 
 from django.core.cache import cache
 
+from apps.core.json_body import JsonBody, cached_body
 from apps.weather.models import GridHourly
 from apps.weather_site.services.hours import _aligned_or_none, _coverage, time_axis
-from apps.weather_site.services.json_body import JsonBody, cached_body
 from apps.weather_site.services.map_layers import COORD_DECIMALS
 
 logger = logging.getLogger(__name__)

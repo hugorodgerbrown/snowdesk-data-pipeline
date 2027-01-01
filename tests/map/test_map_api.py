@@ -37,6 +37,7 @@ SNOW-1456:
 from __future__ import annotations
 
 import datetime as dt
+import gzip
 import json
 from collections.abc import Callable
 from typing import Any
@@ -229,7 +230,7 @@ def test_ratings_country_filter_case_insensitive() -> None:
 
 @pytest.mark.django_db
 def test_ratings_cache_hit_avoids_db_on_second_call() -> None:
-    """After the first call, the DB is not hit again for the same cache key."""
+    """After the first call, the stored row answers and nothing is built."""
     _make_ratings_fixture()
     client = Client()
     url = reverse("api:ratings") + "?d=2026-01-15&country=ch"
@@ -2307,12 +2308,8 @@ def test_groupings_cache_hit_avoids_db_on_second_call() -> None:
 
 
 @pytest.mark.django_db
-def test_groupings_feed_is_rounded_past_an_old_cache_entry() -> None:
-    """An ingested bulletin's outline is served at 6 places (SNOW-1788).
-
-    The key before SNOW-1788 had no version, so an entry under it must not
-    be what answers.
-    """
+def test_groupings_feed_is_rounded() -> None:
+    """An ingested bulletin's outline is served at 6 places (SNOW-1788)."""
     sub = SubRegionFactory.create(prefix="CH-41")
     bulletin = BulletinFactory.create()
     for region_id in ("CH-4115", "CH-4116"):
@@ -2324,7 +2321,6 @@ def test_groupings_feed_is_rounded_past_an_old_cache_entry() -> None:
     assert grouping is not None
     RegionDayRatingFactory.create(date=grouping.target_date, source_bulletin=bulletin)
     day = grouping.target_date.isoformat()
-    cache.set(f"bulletin_groupings:all:{day}", {"features": []}, 300)
 
     features = Client().get(_groupings_url(day)).json()["features"]
 
@@ -2335,30 +2331,53 @@ def test_groupings_feed_is_rounded_past_an_old_cache_entry() -> None:
 
 @pytest.mark.django_db
 def test_groupings_query_count() -> None:
-    """Endpoint uses a bounded number of DB queries (no N+1).
+    """A stored row is one query, with the settled threshold already known.
 
-    Two queries build the payload: the ``RegionDayRating`` filter and the
-    ``select_related`` grouping query. SNOW-526's settled-threshold check
-    (``apps.bulletins.services.settled.earliest_mutable_date()``, one aggregate
-    per registered ``BulletinSource``) is memoised at the call site
+    SNOW-526's settled-threshold check (one aggregate per registered
+    ``BulletinSource``) is memoised at the call site
     (``apps.map.api._cached_earliest_mutable_date``) for 60s, so it must NOT
-    show up here as extra queries on every request — only on a cold memo.
-    Warmed explicitly below (a direct call, not an HTTP round trip, so it
-    can't also warm the payload cache key this test measures).
+    show up here on every request — only on a cold memo, warmed below.
     """
     _make_groupings_fixture()
     url = _groupings_url("2026-01-15", country="ch")
-
-    # Clear everything, then warm ONLY the settled-threshold memo — real
-    # traffic keeps it warm too, since it's shared across every date and
-    # country for its 60s window.
+    assert Client().get(url).status_code == 200
     cache.clear()
     map_api._cached_earliest_mutable_date()
 
     with CaptureQueriesContext(connection) as ctx:
         response = Client().get(url)
     assert response.status_code == 200
-    assert len(ctx.captured_queries) <= 3
+    assert len(ctx.captured_queries) == 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("make", "url"),
+    [
+        ("_make_ratings_fixture", "/api/ratings/?d=2026-01-15&country=ch"),
+        ("_make_ratings_fixture", "/api/ratings/?country=ch"),
+        ("_make_subdivisions_fixture", "/api/rating-subdivisions/?country=ch"),
+        ("_make_groupings_fixture", "/api/bulletin-groupings.geojson?d=2026-01-15"),
+    ],
+)
+def test_a_stored_feed_is_sent_as_it_is(make: str, url: str) -> None:
+    """SNOW-1787: one answer, gzipped or plain, with the same headers and a 304."""
+    globals()[make]()
+    built = Client().get(url)
+    plain = Client().get(url)
+    zipped = Client().get(url, headers={"accept-encoding": "gzip"})
+
+    assert built.json() and plain.content == built.content
+    assert zipped["Content-Encoding"] == "gzip"
+    assert gzip.decompress(zipped.content) == plain.content
+    for name in ("ETag", "Cache-Control", "Vary"):
+        assert zipped[name] == plain[name] == built[name]
+    assert zipped.get("X-Data-Generated-At") == built.get("X-Data-Generated-At")
+
+    held = Client().get(url, headers={"if-none-match": plain["ETag"]})
+    assert held.status_code == 304
+    assert held.content == b""
+    assert held["Cache-Control"] == plain["Cache-Control"]
 
 
 # ---------------------------------------------------------------------------

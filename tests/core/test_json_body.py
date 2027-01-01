@@ -1,5 +1,5 @@
 """
-tests/weather_site/test_json_body.py — the weather JSON, encoded once (SNOW-1711).
+tests/core/test_json_body.py — a JSON answer, encoded once (SNOW-1711).
 
 ``cached_body`` encodes a payload to compact, gzipped JSON once per key and
 hands the same bytes back after; its weak ETag follows the key; a payload
@@ -14,10 +14,12 @@ from typing import Any
 
 import pytest
 from django.core.cache import cache
+from django.test import RequestFactory
 
-from apps.weather_site.services.json_body import (
+from apps.core.json_body import (
     JsonBody,
     body_key,
+    body_response,
     cached_body,
     encode,
     etag_for,
@@ -66,3 +68,28 @@ def test_no_payload_no_body() -> None:
     """A payload of None gives None and caches nothing."""
     assert cached_body("k:1", lambda: None, 60) is None
     assert cache.get(body_key("k:1")) is None
+
+
+def test_a_strong_or_weak_copy_of_the_etag_is_a_304() -> None:
+    """A proxy may drop the W/; any other ETag gets the body."""
+    body = encode("k:1", {"n": 1})
+    strong = body.etag.removeprefix("W/")
+    for held, status in ((body.etag, 304), (strong, 304), ('"other"', 200)):
+        request = RequestFactory().get("/", headers={"if-none-match": held})
+        response = body_response(request, body)
+        assert response.status_code == status
+        assert response["ETag"] == body.etag
+        assert response["Vary"] == "Accept-Encoding"
+
+
+def test_plain_json_goes_to_a_client_that_takes_no_gzip() -> None:
+    """Gzipped bytes only where the client accepts them."""
+    body = encode("k:1", {"n": 1})
+    plain = body_response(RequestFactory().get("/"), body)
+    assert plain.content == b'{"n":1}'
+    assert "Content-Encoding" not in plain
+    zipped = body_response(
+        RequestFactory().get("/", headers={"accept-encoding": "br, gzip"}), body
+    )
+    assert zipped.content == body.gzipped
+    assert zipped["Content-Encoding"] == "gzip"

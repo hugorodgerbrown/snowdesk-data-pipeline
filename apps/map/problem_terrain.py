@@ -61,18 +61,21 @@ from __future__ import annotations
 import logging
 import re
 from datetime import date
-from typing import Any, cast
+from typing import Any
 
 from django.conf import settings
-from django.core.cache import cache
-from django.http import HttpRequest, JsonResponse
+from django.db.models import Sum
+from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.cache import cache_control
 from django.views.decorators.vary import vary_on_headers
 
 from apps.bulletins.models import Bulletin, RegionBulletin, RegionDayRating
 from apps.bulletins.services.render_model import RENDER_MODEL_VERSION
+from apps.core.json_body import body_response
 from apps.ingest.public import CoreZone, TerrainRule, derived_of
+from apps.map.models import FeedBody
+from apps.map.services.feed_bodies import MapFeed, required_day, stored_body, tables
 from apps.public.bulletin_panels import get_render_model
 from track.slabs import model_applies
 
@@ -84,7 +87,7 @@ logger = logging.getLogger(__name__)
 # other region still gets no rules — and its sheet no switch.
 TERRAIN_COUNTRIES = frozenset({"CH"})
 
-# Seconds a day's payload is shared between requests, and between browsers.
+# Seconds a browser may reuse a day's answer before it asks again.
 _CACHE_TTL_S = 300
 
 # What reading a bulletin's rules needs (``get_render_model`` and its id),
@@ -287,9 +290,53 @@ def build_problem_terrain_payload(target_date: date) -> dict[str, Any]:
     return payload
 
 
+def _fingerprint(day: date | None, country: str) -> str:
+    """Return the fingerprint of every table one day's answer reads.
+
+    The day's ratings and links, and the bulletins behind both. A render
+    model is rebuilt by an ``UPDATE`` that leaves ``updated_at`` alone, so
+    the bulletins' model versions are summed as well.
+
+    Args:
+        day: The day the map shows.
+        country: Unused: the feed has one answer for every country.
+
+    Returns:
+        The fingerprint, which also moves when the tiles are switched on or
+        off and when this release reads a newer render model.
+
+    """
+    day = required_day(day)
+    bulletins = Bulletin.objects.filter(target_date=day) | Bulletin.objects.filter(
+        pk__in=RegionDayRating.objects.filter(date=day).values("source_bulletin")
+    )
+    versions = bulletins.aggregate(total=Sum("render_model_version"))["total"]
+    found = tables(
+        RegionDayRating.objects.filter(date=day),
+        RegionBulletin.objects.filter(bulletin__target_date=day),
+        bulletins,
+    )
+    tiles = bool(settings.TERRAIN_CLASS_TILE_URL)
+    return f"{found}|{versions}|{RENDER_MODEL_VERSION}|{tiles}"
+
+
+PROBLEM_TERRAIN_FEED = MapFeed(
+    name=FeedBody.Feed.PROBLEM_TERRAIN,
+    # The version its cache key had reached: v2 core zones (SNOW-1719).
+    version=2,
+    build=lambda day, country: (
+        build_problem_terrain_payload(required_day(day)),
+        None,
+    ),
+    fingerprint=_fingerprint,
+    is_empty=lambda payload: not payload["regions"],
+    day_countries=("",),
+)
+
+
 @cache_control(public=True, max_age=_CACHE_TTL_S)
 @vary_on_headers("Accept-Encoding")
-def problem_terrain(request: HttpRequest) -> JsonResponse:
+def problem_terrain(request: HttpRequest) -> HttpResponse:
     """Return every covered region's problem-terrain rules for one day.
 
     Query parameters:
@@ -314,12 +361,5 @@ def problem_terrain(request: HttpRequest) -> JsonResponse:
     else:
         target_date = timezone.localdate()
 
-    payload = cast(
-        "dict[str, Any]",
-        cache.get_or_set(
-            f"problem-terrain:v2:{target_date.isoformat()}",
-            lambda: build_problem_terrain_payload(target_date),
-            timeout=_CACHE_TTL_S,
-        ),
-    )
-    return JsonResponse(payload)
+    row = stored_body(PROBLEM_TERRAIN_FEED, target_date)
+    return body_response(request, row.json_body())

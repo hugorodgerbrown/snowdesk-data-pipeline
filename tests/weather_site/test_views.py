@@ -1310,7 +1310,7 @@ class TestTimeline:
         self, staff: Client, stormy_run: None, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """SNOW-1711: a second request copies the cached bytes; it encodes nothing."""
-        from apps.weather_site.services import json_body
+        from apps.core import json_body
 
         _hours_for_every_point()
         calls: list[str] = []

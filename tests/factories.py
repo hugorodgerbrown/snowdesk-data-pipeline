@@ -11,6 +11,7 @@ call sites.
 """
 
 import datetime
+import gzip
 import secrets
 import uuid
 from collections.abc import Mapping, Sequence
@@ -72,7 +73,7 @@ from apps.locations.models import (
     PlaceSuggestion,
     ResortLocation,
 )
-from apps.map.models import Map3dDeviceTest
+from apps.map.models import FeedBody, Map3dDeviceTest
 from apps.observations.models import FieldObservation
 from apps.regions.models import (
     MajorRegion,
@@ -2057,6 +2058,29 @@ class RestZoneFactory(factory.django.DjangoModelFactory[RestZone]):
     south = factory.LazyAttribute(lambda o: _ring_edge(o.geometry, 1, min))
     east = factory.LazyAttribute(lambda o: _ring_edge(o.geometry, 0, max))
     north = factory.LazyAttribute(lambda o: _ring_edge(o.geometry, 1, max))
+
+
+class FeedBodyFactory(factory.django.DjangoModelFactory[FeedBody]):
+    """Factory for FeedBody instances: one stored map feed answer, ``{}``.
+
+    Its ``source_version`` matches no feed, so a view or a warm builds it
+    again; a test of a current row makes one with ``warm``.
+    """
+
+    class Meta:
+        """Factory metadata."""
+
+        model = FeedBody
+
+    feed = FeedBody.Feed.RATINGS
+    day = factory.LazyFunction(django_timezone.localdate)
+    country = "CH"
+    body = factory.LazyFunction(lambda: gzip.compress(b"{}", mtime=0))
+    etag = 'W/"0"'
+    generated_at = None
+    source_version = "v0:test"
+    built_at = factory.LazyFunction(django_timezone.now)
+    checked_at = factory.LazyFunction(django_timezone.now)
 
 
 class Map3dDeviceTestFactory(factory.django.DjangoModelFactory[Map3dDeviceTest]):
