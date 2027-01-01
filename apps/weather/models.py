@@ -1376,7 +1376,7 @@ class SnowStation(BaseModel):
 
     One row per ``(network, code)``: SLF's automatic IMIS stations and its
     observer study plots. Written by ``fetch_snow_depths`` from
-    ``apps.ingest.public.fetch_snow_stations``, hourly; a station that
+    ``apps.ingest.public.fetch_station_snow``, hourly; a station that
     reports no new depth keeps its last one, and one SLF stops listing is
     kept, never deleted. Either goes stale, and a reader asks for a recent
     reading (``reporting_since``).
@@ -1498,6 +1498,116 @@ class SnowStation(BaseModel):
         return (
             f"SnowStation({self.network} {self.code} {self.label} "
             f"@{self.elevation_m:.0f}m: {depth})"
+        )
+
+    def __str__(self) -> str:
+        """Return a human-readable representation."""
+        return self.to_string()
+
+
+# ---------------------------------------------------------------------------
+# SnowStationDay (SNOW-1782)
+# ---------------------------------------------------------------------------
+
+
+class SnowStationDayQuerySet(models.QuerySet["SnowStationDay"]):
+    """Custom queryset for SnowStationDay."""
+
+    def expired(self, today: date | None = None) -> "SnowStationDayQuerySet":
+        """Return the days older than the retention window.
+
+        Kept as long as the forecast history, ``FORECAST_RECORD_RETENTION_DAYS``,
+        so a forecast can be checked against the snow for a whole season.
+
+        Args:
+            today: The day to measure from. Defaults to the local date.
+
+        Returns:
+            The expired days.
+
+        """
+        today = today or timezone.localdate()
+        cutoff = today - timedelta(days=FORECAST_RECORD_RETENTION_DAYS)
+        return self.filter(day__lt=cutoff)
+
+    def for_day(self, day: date) -> "SnowStationDayQuerySet":
+        """Return the rows for one day.
+
+        Args:
+            day: The local day.
+
+        Returns:
+            Filtered queryset.
+
+        """
+        return self.filter(day=day)
+
+
+class SnowStationDay(BaseModel):
+    """One SLF station's new snow and depth for one day (SNOW-1782).
+
+    ``SnowStation`` holds only the latest depth, and SLF's public feed keeps
+    7 days, so this keeps the daily figures for a season: one row per
+    ``(station, day)``, for Swiss stations that measure snow on the ground
+    (``SnowStation.objects.depth_capable``). Written by ``fetch_snow_depths``
+    through ``apps.weather.services.snow_depth.store_station_day``, hourly;
+    a day's row takes SLF's current figures while SLF still returns that
+    day, and is settled once it falls out of SLF's window. Pruned after
+    ``FORECAST_RECORD_RETENTION_DAYS``.
+
+    **Provenance is the station's network.** An IMIS station's new snow is
+    modelled by SLF's SNOWPACK from the measured depth, for the day the snow
+    fell; a study plot's is measured by an observer at about 07:00, for the
+    24 hours ending that morning. The ops tool ``forecast_check`` sets it
+    beside what the forecast said 0 to 6 days before.
+    """
+
+    station = models.ForeignKey(
+        SnowStation,
+        on_delete=models.CASCADE,
+        related_name="days",
+        help_text="The SLF station measured.",
+    )
+    day = models.DateField(
+        help_text=(
+            "The local day: the day the snow fell at an automatic station, the "
+            "morning of the reading at a study plot."
+        ),
+    )
+    new_snow_cm = models.FloatField(
+        null=True,
+        blank=True,
+        help_text=(
+            "New snow in the 24 hours (SLF's HN_1D), in cm: modelled from "
+            "depth at an automatic station, measured by hand at a study plot."
+        ),
+    )
+    snow_depth_cm = models.FloatField(
+        null=True,
+        blank=True,
+        help_text="Snow depth (SLF's HS), in cm.",
+    )
+
+    objects = SnowStationDayQuerySet.as_manager()
+
+    class Meta(BaseModel.Meta):
+        """Model metadata."""
+
+        ordering = ["-day", "station"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["station", "day"], name="snow_station_day_station_day"
+            ),
+        ]
+        indexes = [models.Index(fields=["day"], name="snow_station_day_day")]
+
+    def to_string(self) -> str:
+        """Return ``SnowStationDay(IMIS DAV2 2027-01-01: 12 cm new, 95 cm)``."""
+        new = "-" if self.new_snow_cm is None else f"{self.new_snow_cm:g} cm new"
+        depth = "-" if self.snow_depth_cm is None else f"{self.snow_depth_cm:g} cm"
+        return (
+            f"SnowStationDay({self.station.network} {self.station.code} "
+            f"{self.day}: {new}, {depth})"
         )
 
     def __str__(self) -> str:

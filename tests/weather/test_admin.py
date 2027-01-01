@@ -31,6 +31,7 @@ from apps.weather.admin import (
     GridHourlyAdmin,
     GridPointAdmin,
     SnowOutlookAdmin,
+    SnowStationDayAdmin,
     StormCandidateAdmin,
     WeatherAdmin,
 )
@@ -41,6 +42,7 @@ from apps.weather.models import (
     GridHourly,
     GridPoint,
     SnowOutlook,
+    SnowStationDay,
     StormCandidate,
     Weather,
 )
@@ -51,6 +53,7 @@ from tests.factories import (
     GridHourlyFactory,
     GridPointFactory,
     SnowOutlookFactory,
+    SnowStationDayFactory,
     StormCandidateFactory,
     UserFactory,
     WeatherFactory,
@@ -556,3 +559,30 @@ class TestFrontAdmin:
             reverse("admin:weather_frontrun_change", args=[marker.pk])
         )
         assert detail.status_code == 200
+
+
+@pytest.mark.django_db
+class TestSnowStationDayAdmin:
+    """SnowStationDayAdmin (SNOW-1782): read-only, written only by a fetch."""
+
+    def test_changelist_and_change_page_render(self) -> None:
+        """A superuser can list and open a day."""
+        user = UserFactory.create(is_superuser=True, is_staff=True)
+        client = Client()
+        client.force_login(user)
+        row = SnowStationDayFactory.create()
+        assert (
+            client.get(reverse("admin:weather_snowstationday_changelist")).status_code
+            == 200
+        )
+        change = reverse("admin:weather_snowstationday_change", args=[row.pk])
+        assert client.get(change).status_code == 200
+
+    def test_is_read_only(self) -> None:
+        """No hand-made or edited days, and every field is read-only."""
+        admin_view = SnowStationDayAdmin(SnowStationDay, AdminSite())
+        row = SnowStationDayFactory.create()
+        assert admin_view.has_add_permission(None) is False  # type: ignore[arg-type]
+        assert admin_view.has_change_permission(None, row) is False  # type: ignore[arg-type]
+        readonly = admin_view.get_readonly_fields(None, row)  # type: ignore[arg-type]
+        assert {"station", "day", "new_snow_cm", "snow_depth_cm"} <= set(readonly)

@@ -94,6 +94,7 @@ from apps.weather.models import (
     GridPoint,
     SnowOutlook,
     SnowStation,
+    SnowStationDay,
     StormCandidate,
     Weather,
 )
@@ -2163,6 +2164,23 @@ class SnowStationFactory(factory.django.DjangoModelFactory[SnowStation]):
     measured_at = factory.LazyFunction(
         lambda: django_timezone.now() - datetime.timedelta(hours=1)
     )
+
+
+class SnowStationDayFactory(factory.django.DjangoModelFactory[SnowStationDay]):
+    """Factory for SnowStationDay rows (SNOW-1782): one station's snow for a day.
+
+    Defaults to today at a new automatic station, 12 cm of new snow on 95 cm.
+    """
+
+    class Meta:
+        """Factory metadata."""
+
+        model = SnowStationDay
+
+    station = factory.SubFactory(SnowStationFactory)
+    day = factory.LazyFunction(django_timezone.localdate)
+    new_snow_cm = 12.0
+    snow_depth_cm = 95.0
 
 
 class GridHourlyFactory(factory.django.DjangoModelFactory[GridHourly]):

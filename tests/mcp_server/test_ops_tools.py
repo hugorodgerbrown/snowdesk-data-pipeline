@@ -38,6 +38,8 @@ from tests.factories import (
     PipelineRunFactory,
     RegionDayRatingFactory,
     ResortLocationFactory,
+    SnowStationDayFactory,
+    SnowStationFactory,
     StormCandidateFactory,
     SubRegionFactory,
     UserFactory,
@@ -831,6 +833,133 @@ class TestStormGridForecast:
     def test_is_listed(self) -> None:
         """The ops server offers it."""
         assert "storm_grid_forecast" in ops_tools.OPS_TOOLS
+
+
+@pytest.mark.django_db
+class TestForecastCheck:
+    """forecast_check: measured snow beside the forecast 0-6 days before (SNOW-1782)."""
+
+    DAY = dt.date(2027, 1, 1)
+
+    def _forecast(self, lead: int, snow: float | None, **owner: Any) -> None:
+        """Record what the run ``lead`` days before said for DAY."""
+        ForecastRecordFactory.create(
+            forecast_on=self.DAY - dt.timedelta(days=lead),
+            observed_on=self.DAY,
+            snowfall_cm=snow,
+            **owner,
+        )
+
+    def test_pairs_snow_with_each_lead_at_the_linked_location(self) -> None:
+        """The station's weather point; a missing lead is null."""
+        location = LocationFactory.create(name="Bärentälli", elevation_m=2558)
+        station = SnowStationFactory.create(
+            code="DAV2", label="Bärentälli", location=location
+        )
+        SnowStationDayFactory.create(
+            station=station, day=self.DAY, new_snow_cm=10.0, snow_depth_cm=90.0
+        )
+        self._forecast(0, 8.0, location=location)
+        self._forecast(1, 12.0, location=location)
+        self._forecast(3, None, location=location)
+        result = ops_tools.forecast_check(self.DAY)
+        [row] = result["stations"]
+        assert row["code"] == "DAV2"
+        assert (row["new_snow_cm"], row["snow_depth_cm"]) == (10.0, 90.0)
+        assert row["forecast_at"] == {
+            "kind": "location",
+            "short_id": location.short_id,
+            "name": "Bärentälli",
+            "elevation_m": 2558,
+        }
+        assert row["forecast_cm"] == [8.0, 12.0, None, None, None, None, None]
+        assert result["leads"] == [0, 1, 2, 3, 4, 5, 6]
+
+    def test_falls_back_to_the_nearest_grid_point_and_says_so(self) -> None:
+        """No linked point: the nearest grid point in the country, with distance."""
+        station = SnowStationFactory.create(latitude=46.08, longitude=7.25)
+        SnowStationDayFactory.create(station=station, day=self.DAY)
+        near = GridPointFactory.create(latitude=46.09, longitude=7.25)
+        far = GridPointFactory.create(latitude=46.5, longitude=7.25)
+        GridPointFactory.create(latitude=46.08, longitude=7.251, country="IT")
+        self._forecast(2, 20.0, location=None, grid_point=near)
+        self._forecast(2, 99.0, location=None, grid_point=far)
+        [row] = ops_tools.forecast_check(self.DAY)["stations"]
+        assert row["forecast_at"]["kind"] == "grid_point"
+        assert row["forecast_at"]["latitude"] == 46.09
+        assert row["forecast_at"]["distance_km"] == 1.1
+        assert row["forecast_cm"][2] == 20.0
+
+    def test_an_inactive_link_falls_back_to_the_grid(self) -> None:
+        """A station whose own point is not a weather point reads the grid."""
+        station = SnowStationFactory.create(
+            location=LocationFactory.create(), location_active=False
+        )
+        SnowStationDayFactory.create(station=station, day=self.DAY)
+        GridPointFactory.create()
+        [row] = ops_tools.forecast_check(self.DAY)["stations"]
+        assert row["forecast_at"]["kind"] == "grid_point"
+
+    def test_no_grid_point_leaves_every_lead_null(self) -> None:
+        """No point to read: the station is listed with nothing forecast."""
+        SnowStationDayFactory.create(day=self.DAY)
+        [row] = ops_tools.forecast_check(self.DAY)["stations"]
+        assert row["forecast_at"] == {"kind": "none"}
+        assert row["forecast_cm"] == [None] * 7
+
+    def test_totals_count_only_stations_with_both_figures(self) -> None:
+        """Per lead: stations with a measure and a forecast, and their sums."""
+        for code, measured, forecast in (
+            ("A", 10.0, 20.0),
+            ("B", 4.0, 6.0),
+            ("C", None, 30.0),
+        ):
+            location = LocationFactory.create()
+            station = SnowStationFactory.create(code=code, location=location)
+            SnowStationDayFactory.create(
+                station=station, day=self.DAY, new_snow_cm=measured
+            )
+            self._forecast(1, forecast, location=location)
+        result = ops_tools.forecast_check(self.DAY)
+        assert result["totals"][1] == {
+            "lead_days": 1,
+            "stations": 2,
+            "forecast_cm": 26.0,
+            "measured_cm": 14.0,
+        }
+        assert result["totals"][0]["stations"] == 0
+        assert result["summary"] == (
+            "3 station(s) in CH on 2027-01-01. A day ahead, 2 with both "
+            "figures: forecast 26 cm, measured 14 cm."
+        )
+
+    def test_other_days_and_countries_are_left_out(self) -> None:
+        """Only the day asked for, in the country asked for."""
+        SnowStationDayFactory.create(day=self.DAY - dt.timedelta(days=1))
+        SnowStationDayFactory.create(
+            day=self.DAY, station=SnowStationFactory.create(country="AT")
+        )
+        result = ops_tools.forecast_check(self.DAY)
+        assert result["stations"] == []
+        assert result["summary"] == "No SLF station days in CH on 2027-01-01."
+
+    def test_through_the_dispatcher(self) -> None:
+        """The handler parses the day."""
+        SnowStationDayFactory.create(day=self.DAY)
+        result = _call("forecast_check", {"day": "2027-01-01", "country": "ch"})
+        assert result["structuredContent"]["country"] == "CH"
+        assert len(result["structuredContent"]["stations"]) == 1
+
+    @pytest.mark.parametrize(
+        "bad", [{}, {"day": "1 Jan"}, {"day": "2027-01-01", "country": "CHE"}]
+    )
+    def test_bad_arguments_are_refused(self, bad: dict[str, Any]) -> None:
+        """A missing or malformed day, or a bad country, is a tool error."""
+        assert _call("forecast_check", bad)["isError"] is True
+
+    def test_is_listed(self) -> None:
+        """The ops server offers it."""
+        assert "forecast_check" in ops_tools.OPS_TOOLS
 
 
 @pytest.mark.django_db

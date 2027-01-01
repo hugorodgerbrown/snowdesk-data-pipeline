@@ -10,6 +10,16 @@ SNOW-1725. Two halves:
       a reading with no depth keeps the depth already held, and an older
       reading never replaces a newer one.
 
+  day_station_ids() -> dict[(network, code), id]
+  store_station_day(station_id, reading, commit=True) -> outcome
+      SNOW-1782: keep each station's new snow and depth by day, as
+      ``SnowStationDay``. Only Swiss stations that measure snow on the
+      ground hold days (``day_station_ids``). A missing day is created for
+      any day SLF returns, past days included, so the first run backfills
+      the week SLF holds; a held day takes SLF's current figures while SLF
+      still returns it, but a null never replaces a held figure. A day SLF
+      no longer returns is never touched.
+
   resort_snow_depths(resort, now) -> list[SnowDepth]
       The stations whose depth the resort page shows: up to two, low first.
 
@@ -37,11 +47,11 @@ from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
 
-from apps.weather.models import SnowStation
+from apps.weather.models import SnowStation, SnowStationDay
 from track.geo import haversine_km
 
 if TYPE_CHECKING:
-    from apps.ingest.public import SnowStationReading
+    from apps.ingest.public import DailySnowReading, SnowStationReading
     from apps.regions.models import Resort
 
 logger = logging.getLogger(__name__)
@@ -74,6 +84,12 @@ STATION_FIELDS = (
     "measured_at",
 )
 
+# The fields a day's write compares and copies, besides the key.
+DAY_FIELDS = ("new_snow_cm", "snow_depth_cm")
+
+# The only country whose stations hold days (SNOW-1782).
+DAY_COUNTRY = "CH"
+
 # Degrees of latitude per km, for the bounding box.
 _DEGREES_PER_KM = 1 / 111.32
 
@@ -102,7 +118,7 @@ def reading_values(reading: SnowStationReading) -> dict[str, Any]:
     """Return a station's row values from one SLF reading.
 
     Args:
-        reading: One station, as ``fetch_snow_stations`` returns it.
+        reading: One station, as ``fetch_station_snow`` returns it.
 
     Returns:
         The key (``network``, ``code``) and every ``STATION_FIELDS`` value.
@@ -184,6 +200,66 @@ def store_snow_station(values: Mapping[str, Any], *, commit: bool = True) -> str
             for name in changed:
                 setattr(station, name, merged[name])
             station.save(update_fields=[*changed, "updated_at"])
+        return "updated"
+
+
+def day_station_ids() -> dict[tuple[str, str], Any]:
+    """Return the stations that hold days, keyed by ``(network, code)``.
+
+    Swiss stations that measure snow on the ground: flat and slope IMIS
+    stations and the study plots. Ridge wind and snow-drift stations, and
+    stations outside Switzerland, hold none.
+
+    Returns:
+        ``(network, code)`` → the station's pk.
+
+    """
+    rows = (
+        SnowStation.objects.depth_capable()
+        .filter(country=DAY_COUNTRY)
+        .values_list("network", "code", "pk")
+    )
+    return {(network, code): pk for network, code, pk in rows}
+
+
+def store_station_day(
+    station_id: Any, reading: DailySnowReading, *, commit: bool = True
+) -> str:
+    """Create or refine one station's row for one day.
+
+    Args:
+        station_id: The station's pk, from ``day_station_ids``.
+        reading: The day's figures, as ``fetch_station_snow`` returns them.
+        commit: Whether to write; without it, only say what would change.
+
+    Returns:
+        ``"created"``, ``"updated"`` or ``"unchanged"``.
+
+    """
+    incoming = {
+        "new_snow_cm": reading.new_snow_cm,
+        "snow_depth_cm": reading.snow_depth_cm,
+    }
+    with transaction.atomic():
+        rows = SnowStationDay.objects.filter(station_id=station_id, day=reading.day)
+        held = (rows.select_for_update() if commit else rows).first()
+        if held is None:
+            if commit:
+                SnowStationDay.objects.create(
+                    station_id=station_id, day=reading.day, **incoming
+                )
+            return "created"
+        changed = [
+            name
+            for name in DAY_FIELDS
+            if incoming[name] is not None and getattr(held, name) != incoming[name]
+        ]
+        if not changed:
+            return "unchanged"
+        if commit:
+            for name in changed:
+                setattr(held, name, incoming[name])
+            held.save(update_fields=[*changed, "updated_at"])
         return "updated"
 
 

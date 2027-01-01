@@ -57,6 +57,7 @@ groups:
       - {name: Snow-first animated map, status: planned, tickets: [SNOW-1689], what: "The weather page as an animated map of the Alps"}
       - {name: SLF stations as weather points, status: live, what: "Swiss points placed at SLF's snow stations"}
       - {name: Measured snow depth, status: live, what: "Snow depth from nearby SLF stations on the resort page"}
+      - {name: Forecast against measured snow, status: gated, who: staff, what: "Each SLF station's daily new snow beside the forecast 0-6 days before"}
       - {name: Observed readings, status: planned, tickets: [SNOW-1372], what: "New snow, depth and ridge wind beside the forecast"}
       - {name: Storm as one event, status: planned, tickets: [SNOW-1662, SNOW-1645], what: "A storm total across its days, with model agreement"}
       - {name: Better new-snow numbers, status: planned, tickets: [SNOW-1663], what: "Snow from precipitation and temperature, not a fixed 7:1"}

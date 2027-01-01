@@ -25,7 +25,9 @@ Two families:
   ``detect_storms`` found in recent grid runs; ``storm_grid_forecast``
   (SNOW-1654) returns one run's forecast for one day at every grid point;
   ``fronts`` (SNOW-1676) lists the fronts ``detect_fronts`` found in a run,
-  each with the storms it approximately crosses.
+  each with the storms it approximately crosses; ``forecast_check``
+  (SNOW-1782) sets each SLF station's new snow on a day beside what the
+  forecast said 0 to 6 days before.
 * **Commands** — ``list_runnable_commands``, ``run_command`` (writes:
   queues an ``mcp_runnable`` command on the task worker) and
   ``get_command_task``, defined in ``apps.mcp_server.command_tools`` and
@@ -100,6 +102,8 @@ from apps.weather.models import (
     ForecastRecord,
     Front,
     FrontRun,
+    GridPoint,
+    SnowStationDay,
     StormCandidate,
     Weather,
 )
@@ -109,6 +113,7 @@ from apps.weather.services.front_detection import (
     storms_for_front,
 )
 from apps.weather.services.storm_detection import grid_countries
+from track.geo import haversine_km
 
 logger = logging.getLogger(__name__)
 
@@ -1327,6 +1332,202 @@ def _handle_storm_grid_forecast(arguments: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+# forecast_check's leads: the on-the-day forecast to six days out (SNOW-1782).
+CHECK_LEADS = tuple(range(7))
+
+
+def _nearest_grid_point(
+    points: list[GridPoint], latitude: float, longitude: float
+) -> tuple[GridPoint, float] | None:
+    """Return the grid point nearest a coordinate, and its distance in km.
+
+    Args:
+        points: The candidate points.
+        latitude: Degrees north.
+        longitude: Degrees east.
+
+    Returns:
+        ``(point, distance_km)``, or None when there are no points.
+
+    """
+    best: tuple[GridPoint, float] | None = None
+    for point in points:
+        distance = haversine_km(latitude, longitude, point.latitude, point.longitude)
+        if best is None or distance < best[1]:
+            best = (point, distance)
+    return best
+
+
+def _forecast_at(
+    row: SnowStationDay, grid: list[GridPoint]
+) -> tuple[dict[str, Any], tuple[str, Any] | None]:
+    """Return where a station's forecast is read, and the record owner's key.
+
+    Args:
+        row: The station's day, its station and location selected.
+        grid: The country's grid points, for the fallback.
+
+    Returns:
+        The ``forecast_at`` entry, and ``("location"|"grid_point", pk)``, or
+        None when there is neither a weather point nor a grid point.
+
+    """
+    station = row.station
+    location = station.location if station.location_active else None
+    if location is not None:
+        where = {
+            "kind": "location",
+            "short_id": location.short_id,
+            "name": location.name,
+            "elevation_m": _rounded(location.elevation_m, 0),
+        }
+        return where, ("location", location.pk)
+    nearest = _nearest_grid_point(grid, station.latitude, station.longitude)
+    if nearest is None:
+        return {"kind": "none"}, None
+    point, distance = nearest
+    where = {
+        "kind": "grid_point",
+        "latitude": round(point.latitude, 4),
+        "longitude": round(point.longitude, 4),
+        "elevation_m": _rounded(point.elevation_m, 0),
+        "distance_km": round(distance, 1),
+    }
+    return where, ("grid_point", point.pk)
+
+
+def _check_forecasts(
+    keys: Iterable[tuple[str, Any] | None], day: dt.date
+) -> dict[tuple[str, Any, int], float | None]:
+    """Return the forecast snowfall for ``day`` at each owner and lead.
+
+    Args:
+        keys: The owners' keys, as ``_forecast_at`` returns them.
+        day: The day forecast.
+
+    Returns:
+        ``(kind, pk, lead)`` → ``snowfall_cm``.
+
+    """
+    held = [key for key in keys if key is not None]
+    location_ids = {pk for kind, pk in held if kind == "location"}
+    grid_ids = {pk for kind, pk in held if kind == "grid_point"}
+    records = ForecastRecord.objects.filter(
+        Q(location_id__in=location_ids) | Q(grid_point_id__in=grid_ids),
+        observed_on=day,
+        lead_days__in=CHECK_LEADS,
+    ).values("location_id", "grid_point_id", "lead_days", "snowfall_cm")
+    forecasts: dict[tuple[str, Any, int], float | None] = {}
+    for record in records:
+        owner: tuple[str, Any] = (
+            ("location", record["location_id"])
+            if record["location_id"] is not None
+            else ("grid_point", record["grid_point_id"])
+        )
+        forecasts[(*owner, record["lead_days"])] = record["snowfall_cm"]
+    return forecasts
+
+
+def _check_totals(stations: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Sum forecast and measured snow per lead over stations with both."""
+    totals = []
+    for index, lead in enumerate(CHECK_LEADS):
+        pairs = [
+            (row["forecast_cm"][index], row["new_snow_cm"])
+            for row in stations
+            if row["forecast_cm"][index] is not None and row["new_snow_cm"] is not None
+        ]
+        totals.append(
+            {
+                "lead_days": lead,
+                "stations": len(pairs),
+                "forecast_cm": round(sum(f for f, _m in pairs), 1),
+                "measured_cm": round(sum(m for _f, m in pairs), 1),
+            }
+        )
+    return totals
+
+
+def forecast_check(day: dt.date, country: str = "CH") -> dict[str, Any]:
+    """Return each SLF station's new snow on ``day`` beside the forecast (SNOW-1782).
+
+    For every ``SnowStationDay`` on ``day`` whose station is in
+    ``country``: the new snow and depth SLF reported, and the
+    ``ForecastRecord.snowfall_cm`` for that day at leads 0 to 6. The forecast
+    is read at the station's weather point (``SnowStation.location``, when
+    set and active: SNOW-1726), or else at the nearest storm-grid point in
+    the country, whose distance is given. The link is the station's current
+    one. A lead with no record, or a record with no snowfall, is null.
+
+    ``totals`` sums, per lead, the forecast and the measured new snow over
+    the stations where both are known, and counts them.
+
+    Args:
+        day: The local day measured.
+        country: A two-letter ISO code.
+
+    Returns:
+        ``day``, ``country``, ``leads``, ``stations``, ``totals`` and
+        ``summary``.
+
+    """
+    country = country.upper()
+    days = list(
+        SnowStationDay.objects.for_day(day)
+        .filter(station__country=country)
+        .select_related("station", "station__location")
+        .order_by("station__network", "station__code")
+    )
+    grid = list(GridPoint.objects.in_country(country)) if days else []
+    placed = [(row, *_forecast_at(row, grid)) for row in days]
+    forecasts = _check_forecasts((key for _r, _w, key in placed), day)
+    stations = [
+        {
+            "network": row.station.network,
+            "code": row.station.code,
+            "label": row.station.label,
+            "elevation_m": _rounded(row.station.elevation_m, 0),
+            "new_snow_cm": _rounded(row.new_snow_cm),
+            "snow_depth_cm": _rounded(row.snow_depth_cm),
+            "forecast_at": where,
+            "forecast_cm": [
+                None if key is None else _rounded(forecasts.get((*key, lead)))
+                for lead in CHECK_LEADS
+            ],
+        }
+        for row, where, key in placed
+    ]
+    totals = _check_totals(stations)
+    if not stations:
+        summary = f"No SLF station days in {country} on {day}."
+    else:
+        ahead = totals[1]
+        summary = (
+            f"{len(stations)} station(s) in {country} on {day}. A day ahead, "
+            f"{ahead['stations']} with both figures: forecast "
+            f"{ahead['forecast_cm']:g} cm, measured {ahead['measured_cm']:g} cm."
+        )
+    return {
+        "day": day.isoformat(),
+        "country": country,
+        "leads": list(CHECK_LEADS),
+        "stations": stations,
+        "totals": totals,
+        "summary": summary,
+    }
+
+
+def _handle_forecast_check(arguments: dict[str, Any]) -> dict[str, Any]:
+    """Validate ``forecast_check`` arguments and call it."""
+    day = _optional_date(arguments, "day")
+    if day is None:
+        raise ToolError("'day' is required, an ISO date, e.g. '2027-01-01'.")
+    country = _optional_str(arguments, "country") or "CH"
+    if len(country) != 2:
+        raise ToolError("'country' must be a two-letter ISO code, e.g. 'CH'.")
+    return forecast_check(day, country)
+
+
 def location_estate_health() -> dict[str, Any]:
     """Return the gaps in the Location estate the fill commands close.
 
@@ -1950,6 +2151,38 @@ OPS_TOOLS: dict[str, ToolSpec] = {
             },
         },
         handler=_handle_storm_grid_forecast,
+    ),
+    "forecast_check": ToolSpec(
+        name="forecast_check",
+        description=(
+            "Set each SLF station's new snow on one day beside what the "
+            "forecast said for that day 0 to 6 days before, to check how "
+            "forecasts compare with the snow that fell. Stations: Swiss SLF "
+            "stations that measure snow on the ground, one row each with "
+            "network (IMIS: new snow modelled from measured depth, for the day "
+            "it fell; STUDY_PLOT: measured by an observer at about 07:00, for "
+            "the 24 hours ending that morning), code, label, height, new snow, "
+            "depth, where the forecast was read (the station's weather point, "
+            "or the nearest storm-grid point and its distance) and "
+            "'forecast_cm', one figure per lead in 'leads' (null where there "
+            "was no forecast). 'totals' sums, per lead, forecast and measured "
+            "snow over the stations with both. Days are kept a year."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "day": {
+                    "type": "string",
+                    "description": "The day measured, ISO, e.g. '2027-01-01'.",
+                },
+                "country": {
+                    "type": "string",
+                    "description": "Two-letter ISO code. Default: 'CH'.",
+                },
+            },
+            "required": ["day"],
+        },
+        handler=_handle_forecast_check,
     ),
     "fronts": ToolSpec(
         name="fronts",

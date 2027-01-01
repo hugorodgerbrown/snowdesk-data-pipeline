@@ -2,7 +2,7 @@
 name: mcp-server
 description: MCP /api/mcp/ and staff /api/ops/mcp/ — mcp-auth, tools, trip planning (trips scope), MCP Apps, read_doc, /claude/ connect page
 status: current
-last-reviewed: 2026-12-30
+last-reviewed: 2027-01-01
 ---
 
 # MCP server
@@ -835,6 +835,7 @@ writes below.
 | `weather_freshness` | Active locations with today's `Weather` row, the last fetch time and the last `fetch_weather` run |
 | `storm_candidates` | The storms `detect_storms` found in the grid's recent daily runs (SNOW-1642), newest run first: the countries it covers (one storm across a border, SNOW-1694), run, first and last day, pattern, whether two runs confirmed it, "N of M resorts" and the avalanche regions; filtered by `country` (the storms covering it, before the limit, `total` counting every match), `confirmed_only` and `days` (runs back, default 7, max 90) |
 | `storm_grid_forecast` | One storm grid run's forecast for one day at every grid point (SNOW-1654): `columns` and one row per point (lat, lon, elevation, country, new snow, lowest freezing level, overnight low, gusts, 700 hPa wind direction and speed, rain, then since SNOW-1664 the day's high and highest freezing level), plus per country the points at `STORM_POINT_SNOW_CM` out of its grid points (where it snows; `detect_storms` reads connected areas on the whole grid since SNOW-1694); `run` (default today), `day` (default the day after, up to six days on), `country`, `min_snow_cm` |
+| `forecast_check` | Each Swiss SLF station's new snow and depth on `day` beside what the forecast said for that day 0–6 days before (SNOW-1782): per station its network (IMIS new snow is modelled from depth, a study plot's measured by hand), code, label, height, `forecast_at` (the station's active weather point, or the nearest storm-grid point in the country and its `distance_km`, or `none`) and `forecast_cm`, one figure per lead (null where there is no record); `totals` per lead sum forecast and measured snow over stations with both; `day` (required), `country` (default `CH`) |
 | `fronts` | The warm and cold fronts `detect_fronts` found (SNOW-1676), from the newest run, or with `day` the newest on or before it: per 6-hour snapshot its kind, run, `valid_from` and `valid_to`, countries, direction, mean 850 hPa change and leading-edge points, and `matching_storms` (same run, day and country, labelled approximate; `[]` when none); filtered by `day` (the UTC day a snapshot ends), `kind` and `country` (before the limit, `total` counting every match). `storm_candidates` rows carry a `fronts` summary by kind under the same caveat |
 | `location_estate_health` | Location count by kind, and rows without elevation, without what3words, and orphaned (`LocationQuerySet.orphaned()`) |
 | `ingest_report` | What each scheduled feed pulled in over `window` (`1h`, `24h`, `7d`): per feed its state (ok, warn, red, off), figures, run strip, newest data and next run; the runs that changed something or failed; the task queue. The `/_ingest/` page's data ([`ingest-report.md`](ingest-report.md), SNOW-1423) |

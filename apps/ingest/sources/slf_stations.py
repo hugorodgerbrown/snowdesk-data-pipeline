@@ -6,11 +6,26 @@ SLF publishes its station network's measurements on a public JSON API
 the observer study plots, read each morning. No key; the data is CC BY 4.0,
 and whatever shows it credits SLF with a link.
 
-  fetch_snow_stations(base=None) -> list[SnowStationReading]
-      Four requests — each network's station list and its latest
-      measurements — merged into one reading per station: where it is, what
-      kind of station it is, and the latest snow depth it reported (``HS``,
-      in cm) with when, or none.
+  fetch_station_snow(period_days, base=None) -> SlfStationSnow
+      Five requests — each network's station list and its latest
+      measurements, and IMIS's daily snow — returned as one reading per
+      station (where it is, what kind of station it is, and the latest snow
+      depth it reported, ``HS`` in cm, with when, or none) and one
+      ``DailySnowReading`` per station and day (SNOW-1782): the new snow
+      (``HN_1D``) and depth for the day.
+
+**Daily snow** (SNOW-1782). Two series, because neither goes back far:
+
+* IMIS ``daily-snow?period_in_days=N`` returns today and the N days before
+  it, one row per station and day. ``measure_date`` is the local day the
+  snow fell (``"2027-01-01T00:00:00"``); today's row is still accumulating.
+  Its ``HN_1D`` is modelled by SNOWPACK from the measured depth. SLF keeps
+  7 days at most.
+* A study plot's ``measurements`` row is the observer's morning reading
+  (about 07:00 local, ``"…T06:00:00Z"``), with the measured ``HN_1D``: the
+  24 hours ending that morning. Only the latest reading is published, so
+  its day is the reading's local date and history builds up one day at a
+  time.
 
 Every station is returned with its IMIS ``station_type``, the ridge wind
 (``WIND``) and snow-drift (``FLOWCAPT``) stations included: a ridge reading
@@ -28,9 +43,11 @@ The base URL is ``SLF_MEASUREMENT_API_BASE_URL`` (``apps/ingest/conf.py``).
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import requests
 from django.utils.dateparse import parse_datetime
@@ -52,6 +69,13 @@ _NETWORK_PATHS = {
     NETWORK_IMIS: "imis",
     NETWORK_STUDY_PLOT: "study-plot",
 }
+
+# SLF's stations stand in Switzerland: a study plot's reading is dated in
+# Swiss local time.
+SLF_TIME_ZONE = ZoneInfo("Europe/Zurich")
+
+# The most days IMIS's daily-snow endpoint holds.
+MAX_PERIOD_DAYS = 7
 
 
 @dataclass(frozen=True)
@@ -85,16 +109,53 @@ class SnowStationReading:
     measured_at: datetime | None
 
 
+@dataclass(frozen=True)
+class DailySnowReading:
+    """One SLF station's new snow and depth for one day (SNOW-1782).
+
+    Attributes:
+        network: ``"IMIS"`` or ``"STUDY_PLOT"``.
+        code: SLF's station code, unique within its network.
+        day: The local day: for IMIS the day the snow fell, for a study
+            plot the morning the observer read it.
+        new_snow_cm: ``HN_1D``, in cm, or ``None``. Modelled from depth at
+            an IMIS station; measured by hand at a study plot.
+        snow_depth_cm: ``HS``, in cm, or ``None``.
+
+    """
+
+    network: str
+    code: str
+    day: date
+    new_snow_cm: float | None
+    snow_depth_cm: float | None
+
+
+@dataclass(frozen=True)
+class SlfStationSnow:
+    """What one fetch returns: every station, and the daily snow (SNOW-1782).
+
+    Attributes:
+        stations: One reading per station, IMIS first, then study plots.
+        days: One reading per station and day, IMIS first, then study plots.
+
+    """
+
+    stations: list[SnowStationReading]
+    days: list[DailySnowReading]
+
+
 def base_url() -> str:
     """Return the measurement API's base URL, without a trailing slash."""
     return (conf.text("SLF_MEASUREMENT_API_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
 
 
-def _get_json(url: str) -> list[dict[str, Any]]:
+def _get_json(url: str, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """GET one endpoint and return its JSON list.
 
     Args:
         url: The endpoint's full URL.
+        params: Query parameters, if any.
 
     Returns:
         The decoded list; anything else is an error.
@@ -104,7 +165,7 @@ def _get_json(url: str) -> list[dict[str, Any]]:
         ValueError: The body was not a JSON list.
 
     """
-    response = requests.get(url, timeout=REQUEST_TIMEOUT)
+    response = requests.get(url, params=params, timeout=REQUEST_TIMEOUT)
     response.raise_for_status()
     payload = response.json()
     if not isinstance(payload, list):
@@ -184,26 +245,127 @@ def parse_snow_stations(
     return readings
 
 
-def fetch_snow_stations(base: str | None = None) -> list[SnowStationReading]:
-    """Fetch every SLF station and its latest snow depth.
+def _number(value: Any) -> float | None:
+    """Return ``value`` as a float, or None when it is missing or not finite."""
+    if value is None:
+        return None
+    try:
+        number = float(value)
+    except TypeError, ValueError:
+        return None
+    return number if math.isfinite(number) else None
+
+
+def parse_imis_daily_snow(rows: list[dict[str, Any]]) -> list[DailySnowReading]:
+    """Parse IMIS ``daily-snow`` rows into one reading per station and day.
 
     Args:
+        rows: The endpoint's rows, each with ``station_code``,
+            ``measure_date`` (the local day, ``"2027-01-01T00:00:00"``),
+            ``HS`` and ``HN_1D``.
+
+    Returns:
+        One reading per row with a code and a date, in SLF's order. A null
+        ``HN_1D`` or ``HS`` stays None.
+
+    """
+    readings: list[DailySnowReading] = []
+    for row in rows:
+        code = row.get("station_code")
+        try:
+            day = date.fromisoformat(str(row.get("measure_date") or "")[:10])
+        except ValueError:
+            day = None
+        if not code or day is None:
+            logger.warning("SLF IMIS daily snow row skipped: %r", row)
+            continue
+        readings.append(
+            DailySnowReading(
+                network=NETWORK_IMIS,
+                code=str(code),
+                day=day,
+                new_snow_cm=_number(row.get("HN_1D")),
+                snow_depth_cm=_number(row.get("HS")),
+            )
+        )
+    return readings
+
+
+def parse_study_plot_days(rows: list[dict[str, Any]]) -> list[DailySnowReading]:
+    """Parse study-plot measurement rows into one reading per station and day.
+
+    The day is the reading's local date in Switzerland. Should a station
+    carry more than one row for a day, the latest reading is kept.
+
+    Args:
+        rows: The study-plot ``measurements`` rows, each with
+            ``station_code``, ``measure_date`` (UTC), ``HS`` and ``HN_1D``.
+
+    Returns:
+        One reading per station and day. A null ``HN_1D`` or ``HS`` stays
+        None; a row with no code or an unparseable date is skipped.
+
+    """
+    latest: dict[tuple[str, date], tuple[datetime, DailySnowReading]] = {}
+    for row in rows:
+        code = row.get("station_code")
+        when = parse_datetime(str(row.get("measure_date") or ""))
+        if not code or when is None or when.tzinfo is None:
+            logger.warning("SLF study plot row skipped: %r", row)
+            continue
+        day = when.astimezone(SLF_TIME_ZONE).date()
+        key = (str(code), day)
+        held = latest.get(key)
+        if held is not None and held[0] >= when:
+            continue
+        latest[key] = (
+            when,
+            DailySnowReading(
+                network=NETWORK_STUDY_PLOT,
+                code=str(code),
+                day=day,
+                new_snow_cm=_number(row.get("HN_1D")),
+                snow_depth_cm=_number(row.get("HS")),
+            ),
+        )
+    return [reading for _when, reading in latest.values()]
+
+
+def fetch_station_snow(period_days: int = 3, base: str | None = None) -> SlfStationSnow:
+    """Fetch every SLF station, its latest snow depth and its daily snow.
+
+    Args:
+        period_days: How many days before today to ask IMIS for, 1 to
+            ``MAX_PERIOD_DAYS``; today is always included.
         base: The API's base URL; ``SLF_MEASUREMENT_API_BASE_URL`` when
             omitted.
 
     Returns:
-        IMIS stations first, then study plots.
+        The stations, IMIS first, and the daily readings, IMIS first.
 
     Raises:
+        ValueError: ``period_days`` is out of range, or a response was not
+            a JSON list.
         requests.RequestException: A request failed; nothing is returned.
-        ValueError: A response was not a JSON list.
 
     """
+    if not 1 <= period_days <= MAX_PERIOD_DAYS:
+        raise ValueError(f"period_days must be 1 to {MAX_PERIOD_DAYS}: {period_days}")
     root = (base or base_url()).rstrip("/")
-    readings: list[SnowStationReading] = []
+    stations: list[SnowStationReading] = []
+    measured: dict[str, list[dict[str, Any]]] = {}
     for network, path in _NETWORK_PATHS.items():
-        stations = _get_json(f"{root}/{path}/stations")
-        measurements = _get_json(f"{root}/{path}/measurements")
-        readings.extend(parse_snow_stations(network, stations, measurements))
-    logger.info("SLF measurement API: %d stations", len(readings))
-    return readings
+        station_rows = _get_json(f"{root}/{path}/stations")
+        measured[network] = _get_json(f"{root}/{path}/measurements")
+        stations.extend(parse_snow_stations(network, station_rows, measured[network]))
+    daily = _get_json(
+        f"{root}/{_NETWORK_PATHS[NETWORK_IMIS]}/daily-snow",
+        params={"period_in_days": period_days},
+    )
+    days = parse_imis_daily_snow(daily) + parse_study_plot_days(
+        measured[NETWORK_STUDY_PLOT]
+    )
+    logger.info(
+        "SLF measurement API: %d stations, %d daily readings", len(stations), len(days)
+    )
+    return SlfStationSnow(stations=stations, days=days)
