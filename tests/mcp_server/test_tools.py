@@ -358,6 +358,93 @@ _CURATED_PROBLEM_FIELDS = {
 }
 
 
+# SLF-shaped forecaster HTML (SNOW-1793): block tags with no whitespace
+# between them, a list and a non-breaking space.
+_SLF_HTML = (
+    "<h2>Snowpack</h2><p>Weak layers&nbsp;persist.</p>"
+    "<ul><li>North&nbsp;aspects</li><li>Above 2,400 m</li></ul>"
+)
+_SLF_TEXT = "Snowpack Weak layers persist. North aspects Above 2,400 m"
+
+
+def _with_html_prose(bulletin: Bulletin) -> None:
+    """Replace a bulletin's prose with SLF-shaped HTML."""
+    bulletin.render_model["prose"].update(
+        {
+            "snowpack_structure": _SLF_HTML,
+            "weather_forecast": "<p>Sunny&nbsp;&amp; calm.</p><p>Föhn later.</p>",
+            "avalanche_activity": {
+                "highlights": "<p>Fresh&nbsp;slabs</p>",
+                "comment": "<br>",
+            },
+        }
+    )
+    bulletin.save(update_fields=["render_model"])
+
+
+@pytest.mark.django_db
+class TestProseIsPlainText:
+    """The forecaster's HTML reaches the caller as plain text (SNOW-1793)."""
+
+    def test_current_conditions_prose_and_summary_have_no_html(
+        self, region: MicroRegion
+    ) -> None:
+        """Tags and entities go, blocks are separated, in prose and summary."""
+        target_date = datetime.date(2026, 4, 8)
+        _with_html_prose(_make_bulletin(region, target_date))
+
+        result = tools.get_current_conditions(region.region_id, target_date)
+
+        prose = result["prose"]
+        assert prose["snowpack_structure"] == _SLF_TEXT
+        assert prose["weather_forecast"] == "Sunny & calm. Föhn later."
+        assert prose["avalanche_activity"] == {
+            "highlights": "Fresh slabs",
+            "comment": None,
+        }
+        assert _SLF_TEXT in result["summary"]
+        for text in (result["summary"], json.dumps(prose)):
+            assert "<" not in text
+            assert "&nbsp;" not in text
+            assert "\\u00a0" not in text
+
+    def test_bulk_current_conditions_is_cleaned_too(self, region: MicroRegion) -> None:
+        """The bulk tool answers each region as the single tool does."""
+        target_date = datetime.date(2026, 4, 8)
+        _with_html_prose(_make_bulletin(region, target_date))
+
+        result = tools.bulk_current_conditions([region.region_id], target_date)
+
+        entry = result["results"][0]
+        assert entry["prose"]["snowpack_structure"] == _SLF_TEXT
+        assert "<" not in entry["summary"]
+
+    def test_problem_comment_is_cleaned(self, region: MicroRegion) -> None:
+        """A problem's comment loses its tags and entities, blocks kept apart."""
+        target_date = datetime.date(2026, 4, 8)
+        _make_bulletin(
+            region,
+            target_date,
+            traits=[_trait([_problem(comment_html=_SLF_HTML)])],
+        )
+
+        result = tools.get_avalanche_problems(region.region_id, target_date)
+
+        assert result["problems"][0]["comment"] == _SLF_TEXT
+
+    def test_a_less_than_sign_in_prose_survives(self) -> None:
+        """A "<30°" is prose, not a tag; a comment goes whole."""
+        assert (
+            tools._prose_text("<p>Slopes <30° hold; >35° do not.</p><!-- x -->")
+            == "Slopes <30° hold; >35° do not."
+        )
+
+    @pytest.mark.parametrize("value", [None, "", "<p>&nbsp;</p>"])
+    def test_empty_prose_is_none(self, value: str | None) -> None:
+        """Nothing readable left is None, not an empty string."""
+        assert tools._prose_text(value) is None
+
+
 @pytest.mark.django_db
 class TestGetAvalancheProblems:
     """Tests for tools.get_avalanche_problems."""
@@ -2080,6 +2167,25 @@ class TestRegionInfo:
 # ---------------------------------------------------------------------------
 
 
+# A day outside every snapshot test's window: a row on it makes a region
+# "covered" (it gets a bulletin of its own some day) without touching the
+# day asked about (SNOW-1793).
+_COVERED_ON = datetime.date(2025, 12, 1)
+
+
+def _cover(*regions: MicroRegion) -> None:
+    """Give each region a rating row on ``_COVERED_ON``, so it is listed."""
+    for region in regions:
+        RegionDayRatingFactory.create(region=region, date=_COVERED_ON)
+
+
+def _rated_row(**kwargs: Any) -> RegionDayRating:
+    """Create a *rated* RegionDayRating: one a bulletin stands behind."""
+    return RegionDayRatingFactory.create(
+        source_bulletin=BulletinFactory.create(), **kwargs
+    )
+
+
 @pytest.mark.django_db
 class TestGetRegionalSnapshot:
     """Tests for tools.get_regional_snapshot."""
@@ -2105,6 +2211,7 @@ class TestGetRegionalSnapshot:
         st_anton = MicroRegionFactory.create(
             region_id="AT-07-19", name="St. Anton", subregion=at_sub
         )
+        _cover(verbier, zermatt, chur, st_anton)
         return {
             "verbier": verbier,
             "zermatt": zermatt,
@@ -2118,7 +2225,7 @@ class TestGetRegionalSnapshot:
         """country='CH' returns the three CH regions, not the AT one."""
         target_date = datetime.date(2026, 1, 15)
         for region in snapshot_regions.values():
-            RegionDayRatingFactory.create(
+            _rated_row(
                 region=region,
                 date=target_date,
                 max_rating=RegionDayRating.Rating.MODERATE,
@@ -2138,7 +2245,7 @@ class TestGetRegionalSnapshot:
         """major_region_id='CH-4' scopes to only Valais's two children."""
         target_date = datetime.date(2026, 1, 15)
         for region in snapshot_regions.values():
-            RegionDayRatingFactory.create(region=region, date=target_date)
+            _rated_row(region=region, date=target_date)
 
         result = tools.get_regional_snapshot(major_region_id="CH-4", date=target_date)
 
@@ -2152,7 +2259,7 @@ class TestGetRegionalSnapshot:
     ) -> None:
         """A region with no RegionDayRating row surfaces has_bulletin: False in-line."""
         target_date = datetime.date(2026, 1, 15)
-        RegionDayRatingFactory.create(
+        _rated_row(
             region=snapshot_regions["verbier"],
             date=target_date,
             max_rating=RegionDayRating.Rating.CONSIDERABLE,
@@ -2174,7 +2281,7 @@ class TestGetRegionalSnapshot:
     ) -> None:
         """A split-day row's min_rating and max_rating (danger_level) both surface."""
         target_date = datetime.date(2026, 1, 15)
-        RegionDayRatingFactory.create(
+        _rated_row(
             region=snapshot_regions["verbier"],
             date=target_date,
             min_rating=RegionDayRating.Rating.MODERATE,
@@ -2192,13 +2299,13 @@ class TestGetRegionalSnapshot:
     ) -> None:
         """The summary reports the with-bulletin ratio and the peak rating."""
         target_date = datetime.date(2026, 1, 15)
-        RegionDayRatingFactory.create(
+        _rated_row(
             region=snapshot_regions["verbier"],
             date=target_date,
             max_rating=RegionDayRating.Rating.HIGH,
             min_rating=RegionDayRating.Rating.HIGH,
         )
-        RegionDayRatingFactory.create(
+        _rated_row(
             region=snapshot_regions["zermatt"],
             date=target_date,
             max_rating=RegionDayRating.Rating.MODERATE,
@@ -2249,7 +2356,7 @@ class TestGetRegionalSnapshot:
     ) -> None:
         """Omitting 'date' falls back to the injected 'today' seam."""
         fixed_today = datetime.date(2026, 1, 15)
-        RegionDayRatingFactory.create(
+        _rated_row(
             region=snapshot_regions["verbier"],
             date=fixed_today,
             max_rating=RegionDayRating.Rating.LOW,
@@ -2259,6 +2366,77 @@ class TestGetRegionalSnapshot:
         result = tools.get_regional_snapshot(country="CH", today=fixed_today)
 
         assert result["date"] == "2026-01-15"
+
+    def test_region_never_rated_is_left_out(
+        self, snapshot_regions: dict[str, MicroRegion]
+    ) -> None:
+        """A region no bulletin ever names (a parent group) is not listed."""
+        target_date = datetime.date(2026, 1, 15)
+        parent = MicroRegionFactory.create(
+            region_id="CH-4100",
+            name="Valais parent",
+            subregion=snapshot_regions["verbier"].subregion,
+        )
+        _rated_row(region=snapshot_regions["verbier"], date=target_date)
+
+        result = tools.get_regional_snapshot(major_region_id="CH-4", date=target_date)
+
+        region_ids = [r["region_id"] for r in result["regions"]]
+        assert parent.region_id not in region_ids
+        assert region_ids == ["CH-4115", "CH-4116"]
+        assert result["count"] == 2
+        assert result["count_with_bulletin"] == 1
+        assert "1/2 regions with a bulletin" in result["summary"]
+
+    def test_region_rated_only_another_day_is_listed_without_a_bulletin(
+        self, snapshot_regions: dict[str, MicroRegion]
+    ) -> None:
+        """A covered region with no row today stays listed, has_bulletin False."""
+        result = tools.get_regional_snapshot(
+            major_region_id="CH-4", date=datetime.date(2026, 1, 15)
+        )
+
+        entries = {r["region_id"]: r for r in result["regions"]}
+        assert set(entries) == {"CH-4115", "CH-4116"}
+        assert entries["CH-4116"]["has_bulletin"] is False
+        assert result["count_with_bulletin"] == 0
+
+    @pytest.mark.parametrize(
+        ("max_rating", "with_bulletin"),
+        [
+            pytest.param(RegionDayRating.Rating.NO_RATING, True, id="no_rating"),
+            pytest.param(
+                RegionDayRating.Rating.MODERATE, False, id="no_source_bulletin"
+            ),
+        ],
+    )
+    def test_unrated_row_today_is_not_a_bulletin(
+        self,
+        snapshot_regions: dict[str, MicroRegion],
+        max_rating: str,
+        with_bulletin: bool,
+    ) -> None:
+        """A no_rating row, or one no bulletin stands behind, is has_bulletin False."""
+        target_date = datetime.date(2026, 1, 15)
+        RegionDayRatingFactory.create(
+            region=snapshot_regions["zermatt"],
+            date=target_date,
+            max_rating=max_rating,
+            min_rating=max_rating,
+            source_bulletin=BulletinFactory.create() if with_bulletin else None,
+        )
+        _rated_row(region=snapshot_regions["verbier"], date=target_date)
+
+        result = tools.get_regional_snapshot(major_region_id="CH-4", date=target_date)
+
+        entries = {r["region_id"]: r for r in result["regions"]}
+        assert entries["CH-4116"]["has_bulletin"] is False
+        assert entries["CH-4116"]["danger_level"] is None
+        assert result["count"] == 2
+        assert result["count_with_bulletin"] == 1
+        assert result["count_with_bulletin"] == sum(
+            1 for r in result["regions"] if r["has_bulletin"]
+        )
 
 
 class TestHandleGetRegionalSnapshotArgs:
@@ -2375,6 +2553,36 @@ class TestGetLocationWeather:
         assert "-12 to -4 °C" in result["summary"]
         assert "25 cm snow" in result["summary"]
 
+    @pytest.mark.parametrize(
+        ("wind", "gusts", "expected"),
+        [
+            pytest.param(20.0, 40.0, "wind to 20 km/h, gusts to 40 km/h", id="at"),
+            pytest.param(18.0, 70.0, "wind to 18 km/h, gusts to 70 km/h", id="70"),
+            pytest.param(20.0, 39.0, "wind to 20 km/h", id="under-floor"),
+            pytest.param(21.0, 40.0, "wind to 21 km/h", id="under-margin"),
+            pytest.param(20.0, None, "wind to 20 km/h", id="no-gusts"),
+        ],
+    )
+    def test_summary_names_gusts_only_when_much_stronger(
+        self, wind: float, gusts: float | None, expected: str
+    ) -> None:
+        """Gusts of 40 km/h and 20 above the wind are named (SNOW-1793)."""
+        location = LocationFactory.create(name="Mont Fort")
+        ResortLocationFactory.create(location=location)
+        day = datetime.date(2026, 2, 16)
+        WeatherFactory.create(
+            location=location,
+            observed_on=day,
+            wind_speed_10m_max=wind,
+            wind_gusts_10m_max=gusts,
+        )
+
+        summary = tools.get_location_weather(_sid(location), day)["summary"]
+
+        assert expected in summary
+        if expected.count("km/h") == 1:
+            assert "gusts" not in summary
+
     def test_no_row_is_a_structured_empty(self) -> None:
         """A day with no row is has_weather False, not an error."""
         location = LocationFactory.create(name="Mont Fort")
@@ -2458,7 +2666,7 @@ class TestDangerMapTools:
         """CH-4 with one bounded region and one region with no boundary."""
         major = MajorRegionFactory.create(prefix="CH-4", country="CH")
         sub = SubRegionFactory.create(prefix="CH-41", major=major)
-        return {
+        regions = {
             "verbier": MicroRegionFactory.create(
                 region_id="CH-4115", name="Verbier", subregion=sub, boundary=_SQUARE
             ),
@@ -2466,6 +2674,8 @@ class TestDangerMapTools:
                 region_id="CH-4116", name="Zermatt", subregion=sub, boundary=None
             ),
         }
+        _cover(*regions.values())
+        return regions
 
     def test_show_danger_map_adds_a_dated_bulletin_url_per_region(
         self, valais: dict[str, MicroRegion]
@@ -2547,3 +2757,22 @@ class TestDangerMapTools:
         )
         assert shown["date"] == "2026-01-15"
         assert geometry["count"] == 1
+
+    def test_both_views_leave_out_a_region_never_rated(
+        self, valais: dict[str, MicroRegion]
+    ) -> None:
+        """The map's snapshot and its geometry omit a region no bulletin names."""
+        MicroRegionFactory.create(
+            region_id="CH-4100",
+            name="Valais parent",
+            subregion=valais["verbier"].subregion,
+            boundary=_SQUARE,
+        )
+
+        shown = tools.show_danger_map(
+            major_region_id="CH-4", date=datetime.date(2026, 1, 15)
+        )
+        geometry = tools.get_danger_map_geometry(major_region_id="CH-4")
+
+        assert [r["region_id"] for r in shown["regions"]] == ["CH-4115", "CH-4116"]
+        assert [f["id"] for f in geometry["features"]] == ["CH-4115"]

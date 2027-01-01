@@ -5,7 +5,9 @@ Two endpoints, one shape, different tool catalogues:
 
 * ``mcp_endpoint`` at ``POST /api/mcp/`` — the public catalogue (bulletins,
   danger ratings, resorts, and trip planning, SNOW-1512) for any connected
-  account. The trip writes need the token to hold the ``trips`` scope too.
+  account. The trip writes need the token to hold the ``trips`` scope too,
+  and ``get_alps_week`` the ``weather_page`` flag on for the account
+  (SNOW-1794), as the weather page does.
 * ``ops_mcp_endpoint`` at ``POST /api/ops/mcp/`` (SNOW-1191) — the staff ops
   catalogue (the command run register, build info, ingest and estate
   health, and the waffle setters). A connected account that is not staff
@@ -41,6 +43,7 @@ from apps.mcp_server import protocol
 from apps.mcp_server.docs_corpus import ops_listing
 from apps.mcp_server.docs_tools import ResourceCatalogue
 from apps.mcp_server.ops_tools import OPS_TOOLS
+from apps.public.map_shared import WEATHER_PAGE_FLAG, weather_page_open
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +53,25 @@ logger = logging.getLogger(__name__)
 OPS_SERVER = protocol.ToolServer(
     "snowdesk-ops", OPS_TOOLS, ResourceCatalogue({}, ops_listing)
 )
+
+
+def _active_flags(request: HttpRequest) -> frozenset[str]:
+    """Return the flags a public tool may ask for that are on for this account.
+
+    Only ``weather_page`` so far (SNOW-1794), read as the page reads it
+    (``weather_page_open``: staff, or the flag on for the user). A rollout
+    by percentage or testing cookie is not reliable over MCP, which sends
+    no browser cookies; the flag is meant to be on for named users or
+    everyone.
+
+    Args:
+        request: The authenticated POST.
+
+    Returns:
+        The names of the flags on.
+
+    """
+    return frozenset({WEATHER_PAGE_FLAG}) if weather_page_open(request) else frozenset()
 
 
 def _answer(request: HttpRequest, server: protocol.ToolServer) -> HttpResponse:
@@ -100,9 +122,12 @@ def mcp_endpoint(request: HttpRequest) -> HttpResponse:
     # SNOW-1512: the actor, so the trip tools can read and write the
     # skier's own routes and trips, and the token's scopes, so a tool
     # needing "trips" is refused on a connection that was not granted it.
+    # SNOW-1794: the flags on for the account, so get_alps_week follows the
+    # weather page: staff, or the weather_page flag on for them.
     server = protocol.PUBLIC_SERVER._replace(
         actor=request.user,
         scopes=frozenset(request.mcp_token.scope.split()),  # type: ignore[attr-defined]
+        flags=_active_flags(request),
     )
     return _answer(request, server)
 

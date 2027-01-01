@@ -31,6 +31,7 @@ from mcp_auth.connected import disconnect
 from mcp_auth.testing import MCPAuthContract
 from oauth2_provider.models import AccessToken
 from waffle.models import Switch
+from waffle.testutils import override_flag
 
 from apps.core.models import IdempotencyRecord
 from apps.mcp_server import protocol
@@ -531,4 +532,44 @@ def test_tools_list_over_http_shows_the_trip_tools(client: Client, token: str) -
     listed = _post(client, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, token)
     names = {tool["name"] for tool in json.loads(listed.content)["result"]["tools"]}
     assert {"find_trip_options", "create_trip", "update_trip", "my_trips"} <= names
-    assert len(names) == 24
+    assert len(names) == 30
+
+
+# ---------------------------------------------------------------------------
+# get_alps_week follows the weather page (SNOW-1794)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+@override_flag("weather_page", active=False)
+def test_the_alps_week_is_refused_with_the_weather_page_flag_off(
+    client: Client, token: str
+) -> None:
+    """The flag off for the account: not available, and listed all the same."""
+    result = _call(client, token, "get_alps_week", {})
+    assert result["isError"] is True
+    assert result["content"][0]["text"] == (
+        "get_alps_week is not available on this account."
+    )
+    # The other weather tools are not gated.
+    found = _call(client, token, "get_place_forecast", {"place": "Nowhere"})
+    assert "not available on this account" not in found["content"][0]["text"]
+
+
+@pytest.mark.django_db
+@override_flag("weather_page", active=True)
+def test_the_alps_week_answers_with_the_weather_page_flag_on(
+    client: Client, token: str
+) -> None:
+    """The flag on for the account: the week, here with no run yet."""
+    result = _call(client, token, "get_alps_week", {})
+    assert result["isError"] is False
+    assert result["structuredContent"]["days"] == []
+
+
+@pytest.mark.django_db
+@override_flag("weather_page", active=False)
+def test_the_alps_week_answers_staff_with_the_flag_off(client: Client) -> None:
+    """Staff always see the weather page, so the week answers them too."""
+    result = _call(client, _token(is_staff=True), "get_alps_week", {})
+    assert result["isError"] is False

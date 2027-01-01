@@ -17,11 +17,13 @@ from django.template.loader import render_to_string
 
 from apps.weather.models import Weather
 from apps.weather.services.nearest import (
+    ForecastCandidate,
     forecast_candidates,
     forecast_label,
     nearest_candidate,
     nearest_forecast,
     nearest_forecasts,
+    preferred_candidate,
 )
 from tests.factories import (
     FavouriteFactory,
@@ -204,6 +206,123 @@ class TestNearestForecasts:
         with django_assert_num_queries(0):
             assert nearest_forecasts({}, DAY) == {}
         assert nearest_forecasts({"a": (46.0, 7.0)}, DAY) == {}
+
+
+def _candidate(pk: int, lat: float, elevation_m: float | None) -> ForecastCandidate:
+    """Return a bare candidate on the 7.4° meridian."""
+    return ForecastCandidate(
+        pk=pk, short_id=f"p{pk}", lat=lat, lon=7.4, elevation_m=elevation_m
+    )
+
+
+_BAND = (2000.0, 3000.0)
+
+
+class TestPreferredCandidate:
+    """``preferred_candidate`` — a point at tour height near a start (SNOW-1793)."""
+
+    @pytest.mark.parametrize(
+        ("elevation", "in_band"),
+        [
+            pytest.param(1999.0, False, id="just-below"),
+            pytest.param(2000.0, True, id="floor"),
+            pytest.param(3000.0, True, id="ceiling"),
+            pytest.param(3001.0, False, id="just-above"),
+            pytest.param(None, False, id="unknown"),
+        ],
+    )
+    def test_the_band_includes_its_ends_and_never_an_unknown_height(
+        self, elevation: float | None, in_band: bool
+    ) -> None:
+        """A point 5 km off beats the one at the start only when it is in band."""
+        village = _candidate(1, 46.0, 1500.0)
+        peak = _candidate(2, 46.045, elevation)
+
+        best = preferred_candidate(46.0, 7.4, [village, peak], _BAND, 10.0)
+
+        assert best is not None
+        assert best[0] == (peak if in_band else village)
+
+    def test_the_nearest_in_band_point_wins(self) -> None:
+        """Of two points in band, the nearer."""
+        near = _candidate(1, 46.02, 2500.0)
+        far = _candidate(2, 46.05, 2500.0)
+
+        best = preferred_candidate(46.0, 7.4, [far, near], _BAND, 10.0)
+
+        assert best is not None
+        assert best[0] == near
+
+    def test_beyond_the_radius_the_nearest_point_wins(self) -> None:
+        """An in-band point 11 km away loses to the nearer valley point."""
+        village = _candidate(1, 46.0, 1500.0)
+        peak = _candidate(2, 46.1, 2500.0)
+
+        best = preferred_candidate(46.0, 7.4, [village, peak], _BAND, 10.0)
+
+        assert best is not None
+        assert best[0] == village
+
+    def test_no_candidates_picks_nothing(self) -> None:
+        """An empty day borrows nothing."""
+        assert preferred_candidate(46.0, 7.4, [], _BAND, 10.0) is None
+
+
+@pytest.mark.django_db
+class TestNearestForecastsInABand:
+    """``nearest_forecasts`` with a preferred band (SNOW-1793)."""
+
+    @staticmethod
+    def _village_and_peak() -> tuple[Any, Any]:
+        """A village point at the start and a peak 5 km north, both with rows."""
+        village = LocationFactory.create(
+            name="Verbier", latitude=46.0, longitude=7.4, elevation_m=1520.0
+        )
+        peak = LocationFactory.create(
+            name="Mont Fort", latitude=46.045, longitude=7.4, elevation_m=2750.0
+        )
+        for point in (village, peak):
+            ResortLocationFactory.create(location=point)
+            WeatherFactory.create(location=point, observed_on=DAY)
+        return village, peak
+
+    def test_the_band_prefers_the_point_at_height(self) -> None:
+        """With a band the peak is borrowed; without one, the village."""
+        village, peak = self._village_and_peak()
+
+        banded = nearest_forecasts(
+            {"a": (46.0, 7.4)}, DAY, band=_BAND, band_radius_km=10.0
+        )
+        plain = nearest_forecasts({"a": (46.0, 7.4)}, DAY)
+
+        assert banded["a"].location == peak
+        assert banded["a"].elevation_m == 2750
+        assert plain["a"].location == village
+
+    def test_candidates_carry_their_height(self) -> None:
+        """The scan reads each point's height with its coordinates."""
+        self._village_and_peak()
+
+        heights = {c.elevation_m for c in forecast_candidates(DAY)}
+
+        assert heights == {1520.0, 2750.0}
+
+    def test_the_band_adds_no_query(
+        self, django_assert_num_queries: Callable[..., Any]
+    ) -> None:
+        """The band is chosen from the same scan: still six queries."""
+        self._village_and_peak()
+
+        with django_assert_num_queries(6):
+            borrowed = nearest_forecasts(
+                {"a": (46.0, 7.4), "b": (46.04, 7.4)},
+                DAY,
+                band=_BAND,
+                band_radius_km=10.0,
+            )
+            labels = [b.label for b in borrowed.values()]
+
+        assert labels == ["Mont Fort", "Mont Fort"]
 
 
 def _source(**overrides: object) -> dict[str, object]:

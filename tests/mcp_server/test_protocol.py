@@ -35,6 +35,7 @@ from apps.mcp_server.ui_resources import (
     RESOURCE_MIME_TYPE,
     UI_RESOURCES,
 )
+from apps.mcp_server.weather_tools import WEATHER_TOOLS
 from tests.factories import (
     BulletinFactory,
     MicroRegionFactory,
@@ -200,8 +201,8 @@ def test_tools_list_returns_all_registered_tools() -> None:
     response = protocol.dispatch(_request("tools/list"))
     assert response is not None
     names = {t["name"] for t in response["result"]["tools"]}
-    assert len(response["result"]["tools"]) == 24
-    assert names == set(TOOLS) | set(TRIP_TOOLS) | {
+    assert len(response["result"]["tools"]) == 30
+    assert names == set(TOOLS) | set(WEATHER_TOOLS) | set(TRIP_TOOLS) | {
         "search_docs",
         "read_doc",
         "list_docs",
@@ -212,7 +213,17 @@ def test_tools_list_returns_all_registered_tools() -> None:
         "update_trip",
         "my_trips",
     }
-    assert names - {"search_docs", "read_doc", "list_docs"} - set(TRIP_TOOLS) == {
+    assert set(WEATHER_TOOLS) == {
+        "get_alps_week",
+        "get_place_forecast",
+        "get_measured_snow",
+        "get_forecast_accuracy",
+        "get_forecast_changes",
+        "get_observations",
+    }
+    assert names - {"search_docs", "read_doc", "list_docs"} - set(TRIP_TOOLS) - set(
+        WEATHER_TOOLS
+    ) == {
         "search_regions",
         "get_current_conditions",
         "get_avalanche_problems",
@@ -689,3 +700,25 @@ def test_call_tool_runs_a_required_scope_the_token_holds() -> None:
 def test_missing_scope_message_falls_back_to_the_scope_name() -> None:
     """An unconfigured scope is named as itself."""
     assert "'nonesuch' permission" in protocol.missing_scope_message("nonesuch")
+
+
+_NEEDS_FLAG = ToolSpec(
+    name="week",
+    description="Follows a flag-gated page.",
+    input_schema={"type": "object"},
+    handler=lambda arguments: {"ran": True},
+    required_flag="weather_page",
+)
+
+
+def test_call_tool_refuses_a_required_flag_that_is_off() -> None:
+    """SNOW-1794: without the flag the tool refuses; the handler never runs."""
+    result = _dispatch_to(_server_with(_NEEDS_FLAG), "week")
+    assert result["isError"] is True
+    assert result["content"][0]["text"] == "week is not available on this account."
+
+
+def test_call_tool_runs_a_required_flag_that_is_on() -> None:
+    """With the flag bound on, the tool runs."""
+    server = _server_with(_NEEDS_FLAG, flags=frozenset({"weather_page"}))
+    assert _dispatch_to(server, "week")["structuredContent"] == {"ran": True}

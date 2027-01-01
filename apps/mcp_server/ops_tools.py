@@ -29,6 +29,8 @@ Two families:
 * **Forecast check** (SNOW-1782) — ``forecast_check`` sets, for one day,
   each Swiss depth station's measured new snow (``SnowStationDay``)
   beside what the forecast said 0 to 6 days before, with totals per lead.
+  The reading itself lives in ``apps.weather.services.forecast_check``
+  (SNOW-1794), which the public ``get_forecast_accuracy`` shares.
 * **Commands** — ``list_runnable_commands``, ``run_command`` (writes:
   queues an ``mcp_runnable`` command on the task worker) and
   ``get_command_task``, defined in ``apps.mcp_server.command_tools`` and
@@ -60,7 +62,6 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
-import math
 import os
 import platform
 import re
@@ -110,6 +111,11 @@ from apps.weather.models import (
     StormCandidate,
     Weather,
 )
+from apps.weather.services.forecast_check import (
+    CHECK_LEADS,
+    forecast_source,
+    read_forecasts,
+)
 from apps.weather.services.front_detection import (
     LINK_LABEL,
     fronts_for_storm,
@@ -158,13 +164,6 @@ GRID_COLUMNS: tuple[str, ...] = (
 )
 # The last forecast day a grid run holds, in days after the run.
 GRID_LAST_LEAD: int = 6
-
-# forecast_check's leads, in days before the measured day: 0 is the
-# on-the-day forecast, 6 the furthest a run reaches.
-CHECK_LEADS: tuple[int, ...] = tuple(range(GRID_LAST_LEAD + 1))
-
-# The Earth's mean radius, in km, for forecast_check's nearest grid point.
-EARTH_RADIUS_KM: float = 6371.0
 
 # The longest reason a waffle setter accepts; LogEntry.change_message is a
 # TextField, so this is about a readable History page, not storage.
@@ -1341,124 +1340,6 @@ def _handle_storm_grid_forecast(arguments: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-def _equirectangular_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    """Return the equirectangular distance between two points, in km.
-
-    Close enough at the scale of a 10 km grid, and cheaper than haversine
-    over every grid point in a country.
-
-    Args:
-        lat1: The first point's latitude, degrees.
-        lon1: The first point's longitude, degrees.
-        lat2: The second point's latitude, degrees.
-        lon2: The second point's longitude, degrees.
-
-    Returns:
-        The distance, in km.
-
-    """
-    mean_lat = math.radians((lat1 + lat2) / 2)
-    x = math.radians(lon2 - lon1) * math.cos(mean_lat)
-    y = math.radians(lat2 - lat1)
-    return EARTH_RADIUS_KM * math.hypot(x, y)
-
-
-def _nearest_grid_point(
-    station: SnowStation, points: list[GridPoint]
-) -> tuple[GridPoint, float] | None:
-    """Return the grid point nearest a station, and how far it is.
-
-    Args:
-        station: The station.
-        points: The candidate grid points.
-
-    Returns:
-        ``(point, distance_km)``, or None when there are no points.
-
-    """
-    best: tuple[GridPoint, float] | None = None
-    for point in points:
-        distance = _equirectangular_km(
-            station.latitude, station.longitude, point.latitude, point.longitude
-        )
-        if best is None or distance < best[1]:
-            best = (point, distance)
-    return best
-
-
-def _forecast_source(
-    station: SnowStation, grid_points: list[GridPoint]
-) -> tuple[tuple[str, int], dict[str, Any]] | None:
-    """Return where a station's forecast is read, as a lookup key and its description.
-
-    The station's current weather point when it has one, otherwise the
-    nearest grid point.
-
-    Args:
-        station: The station, its ``location`` selected.
-        grid_points: The grid points in the station's country.
-
-    Returns:
-        ``((kind, owner id), forecast_from)``, or None with neither a
-        weather point nor a grid point.
-
-    """
-    if station.location_id is not None:
-        label = station.location.name if station.location else ""
-        return (
-            ("location", station.location_id),
-            {"kind": "location", "location_id": station.location_id, "label": label},
-        )
-    nearest = _nearest_grid_point(station, grid_points)
-    if nearest is None:
-        return None
-    point, distance = nearest
-    return (
-        ("grid_point", point.pk),
-        {
-            "kind": "grid_point",
-            "grid_point_id": point.pk,
-            "distance_km": round(distance, 1),
-        },
-    )
-
-
-def _check_forecasts(
-    day: dt.date, keys: Iterable[tuple[str, int]]
-) -> dict[tuple[str, int, int], float | None]:
-    """Return the live forecast snowfall for ``day`` at each owner and lead.
-
-    Args:
-        day: The forecast day.
-        keys: ``(kind, owner id)`` pairs, kind ``location`` or ``grid_point``.
-
-    Returns:
-        ``(kind, owner id, lead)`` → snowfall in cm (None when the record
-        carries none). A missing record is absent.
-
-    """
-    keys = list(keys)
-    location_ids = {owner for kind, owner in keys if kind == "location"}
-    grid_point_ids = {owner for kind, owner in keys if kind == "grid_point"}
-    records = (
-        ForecastRecord.objects.filter(
-            source=ForecastRecord.Source.LIVE,
-            observed_on=day,
-            lead_days__in=CHECK_LEADS,
-        )
-        .filter(Q(location_id__in=location_ids) | Q(grid_point_id__in=grid_point_ids))
-        .only("location_id", "grid_point_id", "lead_days", "snowfall_cm")
-    )
-    forecasts: dict[tuple[str, int, int], float | None] = {}
-    for record in records:
-        if record.location_id is not None:
-            key = ("location", record.location_id, record.lead_days)
-        else:
-            key = ("grid_point", record.grid_point_id or 0, record.lead_days)
-        forecasts[key] = record.snowfall_cm
-    return forecasts
-
-
 def forecast_check(day: dt.date, country: str = "CH") -> dict[str, Any]:
     """Return one day's measured new snow beside the forecasts for it (SNOW-1782).
 
@@ -1495,8 +1376,8 @@ def forecast_check(day: dt.date, country: str = "CH") -> dict[str, Any]:
     grid_points = list(
         GridPoint.objects.in_country(country).only("id", "latitude", "longitude")
     )
-    sources = [_forecast_source(row.station, grid_points) for row in rows]
-    forecasts = _check_forecasts(day, (src[0] for src in sources if src))
+    sources = [forecast_source(row.station, grid_points) for row in rows]
+    forecasts = read_forecasts([day], (src[0] for src in sources if src))
     totals = {
         str(lead): {"forecast_cm": 0.0, "measured_cm": 0.0, "stations": 0}
         for lead in CHECK_LEADS
@@ -1505,7 +1386,7 @@ def forecast_check(day: dt.date, country: str = "CH") -> dict[str, Any]:
     for row, source in zip(rows, sources, strict=True):
         leads: dict[str, float | None] = {}
         for lead in CHECK_LEADS:
-            forecast = forecasts.get((*source[0], lead)) if source else None
+            forecast = forecasts.get((*source[0], day, lead)) if source else None
             leads[str(lead)] = _rounded(forecast)
             if forecast is not None and row.new_snow_cm is not None:
                 total = totals[str(lead)]

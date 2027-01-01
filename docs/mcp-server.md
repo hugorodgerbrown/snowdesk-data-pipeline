@@ -1,6 +1,6 @@
 ---
 name: mcp-server
-description: MCP /api/mcp/ and staff /api/ops/mcp/ — mcp-auth, tools, trip planning (trips scope), MCP Apps, read_doc, /claude/ connect page
+description: MCP /api/mcp/ and staff /api/ops/mcp/ — mcp-auth, tools, weather tools (weather_page flag), trip planning (trips scope), MCP Apps, /claude/
 status: current
 last-reviewed: 2027-01-01
 ---
@@ -12,6 +12,9 @@ LLM client (Claude Desktop, claude.ai's remote-MCP UI, or any other MCP
 client) can query current conditions and danger-rating history directly,
 rather than scraping rendered bulletin pages, and, since SNOW-1512, plan a
 trip with the skier turn by turn ([Trip planning tools](#trip-planning-tools)).
+Since SNOW-1794 it also reads the weather Snowdesk holds: the Alps' week,
+a place's 7-day forecast, measured snow, forecast accuracy and field
+observations ([Weather tools](#weather-tools)).
 Every tool reads, except `create_trip` and `update_trip`, which write only
 on a connection granted the separate `trips` permission. `/llms.txt`
 advertises the endpoint under its own "MCP server" section.
@@ -118,7 +121,7 @@ endpoints in `tests/mcp_server/test_views.py`.
 | `initialize` | Returns `protocolVersion`, `capabilities: {"tools": {}, "resources": {}}`, `serverInfo: {name: "snowdesk", version: <APP_VERSION>}`. |
 | `notifications/initialized` | A notification (no `id`) — accepted, no response body (`202 Accepted` — the Streamable HTTP transport requires 202; a `204` stalled Claude's connector after the handshake). |
 | `ping` | Liveness check; empty result `{}`. |
-| `tools/list` | Returns 24 tools: the seventeen below, the four [trip planning tools](#trip-planning-tools) and the three [docs tools](#documentation-tools), with `name`, `description`, `inputSchema`, `_meta` for the two MCP Apps tools, and write `annotations` for `create_trip` and `update_trip`. |
+| `tools/list` | Returns 30 tools: the seventeen below, the six [weather tools](#weather-tools), the four [trip planning tools](#trip-planning-tools) and the three [docs tools](#documentation-tools), with `name`, `description`, `inputSchema`, `_meta` for the two MCP Apps tools, and write `annotations` for `create_trip` and `update_trip`. |
 | `tools/call` | `{"name": ..., "arguments": {...}}` → a `CallToolResult` (`content`, `structuredContent`, `isError`). |
 | `resources/list` | Lists the MCP Apps `ui://` views (see [MCP Apps](#mcp-apps-danger-map-view)), then one `docs://<id>` resource per doc in the server's [corpus](#documentation-tools). |
 | `resources/read` | `{"uri": "ui://…"}` → the view's HTML plus `_meta.ui.csp`; `{"uri": "docs://…"}` → the doc as `text/markdown`; an unknown URI is `-32002`. |
@@ -185,6 +188,15 @@ when the day has no rating row yet. `danger_ratings` lists the keys of
 the render model's `danger.ratings`. Nothing here reads `raw_data`
 (SNOW-1342).
 
+**Prose is plain text** (SNOW-1793). `snowpack_structure`,
+`weather_forecast` and both parts of `avalanche_activity` (`highlights`,
+`comment`) arrive from the providers as HTML; `tools._prose_text` turns block
+tags (`<p>`, `<h2>`, `<li>`, `<br>`…) into spaces, drops the other tags,
+decodes entities such as `&nbsp;` and collapses whitespace, so an assistant
+can show the text as it is. The summary quotes the same clean text. A field
+with nothing readable left is `null`. `bulk_current_conditions` answers each
+region the same way. The website's `plain_text` is unchanged.
+
 ### `get_avalanche_problems`
 
 Returns the structured avalanche-problem list for one region on one day —
@@ -192,7 +204,8 @@ the decision-support detail behind the scalar `danger_level` returned by
 `get_current_conditions`. Sourced from the bulletin's render model —
 every problem of every `traits[]` entry, in trait order (SNOW-1342; it
 parsed the CAAML `avalancheProblems` before). `valid_time_period` is the
-trait's window; `comment` is the problem's `comment_html` as plain text;
+trait's window; `comment` is the problem's `comment_html` as plain text,
+cleaned as the conditions prose is (SNOW-1793);
 `elevation` bounds are rebuilt as the CAAML strings (`"2200"`,
 `"treeline"`) from the projected bounds and `treeline_side`.
 
@@ -290,6 +303,10 @@ only, so a private favourite pin is never addressable.
   — a structured empty, not an error. Temperatures are °C, precipitation
   mm, snowfall cm, wind km/h, heights m; precipitation_hours is hours and
   sunshine_duration is seconds. Sunrise and sunset are ISO datetime strings.
+* **Gusts in the summary** (SNOW-1793): when the day's gusts are much
+  stronger than its wind (at least 40 km/h and at least 20 km/h above the
+  sustained maximum) the summary reads `wind to 18 km/h, gusts to 70 km/h`.
+  It is the only MCP weather summary that mentions wind.
 
 ### `get_bulletin_metadata`
 
@@ -485,10 +502,25 @@ caller doesn't yet know which `region_ids` they want.
   region_id, name, danger_level, min_rating, has_bulletin}], count,
   count_with_bulletin, summary}`. `regions` is ordered by `region_id`
   (`MicroRegion.Meta.ordering`, alphabetical) and includes every region
-  in scope regardless of `display_on_map` — this is a coverage query,
-  not a map-visibility one. `danger_level` (the day's peak rating) and
-  `min_rating` are `null` when `has_bulletin` is `false` — a region with
-  no bulletin on that day is a legitimate outcome, not an error.
+  in scope that gets a bulletin of its own, regardless of
+  `display_on_map` — this is a coverage query, not a map-visibility one.
+  `danger_level` (the day's peak rating) and `min_rating` are `null` when
+  `has_bulletin` is `false` — a covered region with no bulletin on that
+  day is a legitimate outcome, not an error.
+* **Which regions are listed** (SNOW-1793). `resolvers.regions_for_scope`
+  keeps a region with at least one `RegionDayRating` row on any date (an
+  uncached `Exists`, the predicate `covered_region_ids()` gives the map).
+  A parent group no bulletin ever names is left out: 35 of Austria's 173
+  rows and 9 Swiss Jura and Mittelland rows on 1 Jan 2027. The rule reads
+  the data, not the ID's shape: in AT-03 and AT-06 it is often the parent
+  that bulletins name and the children that never appear. Five Jura
+  regions (CH-8214, 8215, 8221, 8222, 8224) that SLF names only now and
+  then stay listed, with `has_bulletin: false` on their empty days.
+* **`has_bulletin` means a rated row.** It reads
+  `RegionDayRating.objects.rated()` (a `source_bulletin` and a
+  `max_rating` other than `no_rating`), the test the season ribbon uses;
+  `count_with_bulletin` counts the same rows, and the summary's
+  "N/M regions with a bulletin" says how many have one today.
 
 **Source: `RegionDayRating`, not a per-region bulletin scan.** A naive
 implementation would call the equivalent of `get_current_conditions`
@@ -511,6 +543,111 @@ wants visibility into.
   `major_region_id` all raise a domain-level `isError` — the same
   convention as `get_current_conditions`'s unknown `region_id`
   rejection.
+
+## Weather tools
+
+SNOW-1794. Six read-only tools in `apps/mcp_server/weather_tools.py`
+(`WEATHER_TOOLS`), merged into `protocol.PUBLIC_SERVER`. Each reads a
+service a page already uses, so the connector and the site agree:
+
+| Tool | Reads | Params |
+|------|-------|--------|
+| `get_alps_week` | The weather page's week (`cached_story`, `narrative.day_title`, `snowfall.day_level`, `narrative.amount`) | none |
+| `get_place_forecast` | 7 days at each of a place's points (`resort_points_by_role`, `borrowed_base`) | `place` |
+| `get_measured_snow` | Daily `SnowStationDay` rows at the resort page's stations (`resort_snow_stations`) | `place`, `days` (optional) |
+| `get_forecast_accuracy` | Measured new snow beside live `ForecastRecord`s 1–6 days out (`apps.weather.services.forecast_check`) | `place`, `days` (default 7) |
+| `get_forecast_changes` | Each live run's `snowfall_cm` for a coming day, at the place's one point | `place`, `date` (optional) |
+| `get_observations` | Field reports near a place (`apps.observations.services.ground.reports_near`) | `place`, `days` (default 7, at most 14) |
+
+**A place** is a resort's name, through `search_places` (the best resort
+hit), or a public location's `short_id` (`resolvers.resolve_place`). A
+match on a region alone is refused, pointing to `list_locations_in_region`;
+a private pin is never found. A `short_id` a resort stands at gets the
+resort's Base, Mid and Top in `get_place_forecast`; in the other tools it
+is that exact point. **One point**, where a tool needs one, is
+`resolvers.lead_point`: the snow week's `lead_index`, the highest point in
+2,000–3,000 m, else Top, else the highest.
+
+**Borrowed forecasts.** A listed place, or an uncurated resort's Base,
+with no row of its own today reads the nearest fetched point's, as the
+resort page does (`borrowed_base`). Each point in `get_place_forecast`
+carries `borrowed_from`: `null`, or `{label, distance_km, elevation_m}`.
+
+**The weather page flag.** `get_alps_week` follows the page: it answers
+staff, and any account the `weather_page` flag is on for
+(`weather_page_open`). `ToolSpec.required_flag` names the flag;
+`mcp_endpoint` binds the flags on for the account as `ToolServer.flags`;
+`_call_tool` refuses the call before its handler runs: "get_alps_week is
+not available on this account." It is still listed. A percentage or
+testing-cookie rollout is not reliable over MCP, which sends no browser
+cookies: turn the flag on for named users or everyone. The other five
+tools are not gated.
+
+### `get_alps_week`
+
+* **Returns:** `{run, opening_day, days: [{date, past, snow_alert,
+  heading, wind_line, levels: {north|inner|south: {level, amount}}}],
+  weather_url, summary}`. `level` is `no_data`, `none`, `light`,
+  `moderate` or `heavy`; `amount` a cm range (`5–10 cm`, `up to 4 cm`) or
+  `dry`, `rain`, `no data`. `past` days come first, told "per the model".
+  `weather_url` is `weather_page_url` with `SITE_BASE_URL`'s scheme. With
+  no run, `run` is `null` and `days` is empty.
+* **Cost:** the days are cached under `mcp:alps-week:v1:` plus
+  `story_cache_key(run)`, so a repeat call does not unpickle the `Story`.
+
+### `get_place_forecast`
+
+* **Returns:** `{place: {name, country, short_id, url}, points: [{id, role,
+  name, elevation_m, borrowed_from, days: [{date, snowfall_cm,
+  temperature_max_c, temperature_min_c, gust_max_kmh, wind_direction_deg,
+  freezing_level_m}]}], summary}`. `wind_direction_deg` is the day's prevailing wind direction, not the gust's. Seven days per point, from today; a day
+  with no row is nulls. `role` is `base`, `mid`, `top`, or `point` for a
+  lone point. Reads `Weather` with `hourly` deferred.
+
+### `get_measured_snow`
+
+* **Stations:** for a resort, the resort page's (`RADIUS_KM`, its height
+  range, reported within 36 hours); for a point, the station linked to it,
+  else the nearest depth station within 12 km and 200 m of its height.
+* **Window:** every day from the record's first day (the earliest
+  `SnowStationDay`) to today, Europe/Zurich; `days` keeps the last N, and
+  a `days` longer than the record returns what it holds, never an error. One
+  query for the days, whatever the window.
+* **Returns:** `{place, record_starts, from, to, stations: [{name, network,
+  code, elevation_m, distance_km, new_snow, days: [{date, new_snow_cm,
+  snow_depth_cm}]}], reason, summary}`. `new_snow` is `modelled` (IMIS) or
+  `observed` (study plot). A day with no reading is null. With no station,
+  `reason` is `outside_switzerland` or `no_station`, each with its own
+  summary.
+
+### `get_forecast_accuracy`
+
+* **Window:** the `days` days ending yesterday (today's measurement is
+  still running), no further back than the record's start; a longer ask
+  returns what exists and the summary says where the record starts.
+* **Returns:** as `get_measured_snow`, each station with `forecast_from`
+  (its linked weather point, or the nearest grid point and its distance,
+  as the ops `forecast_check` reads it), `days: [{date, measured_cm,
+  forecast_cm: {"1".."6"}}]` and `totals` per lead over the days with both
+  figures. Live records only; a missing record is null.
+
+### `get_forecast_changes`
+
+* **Params:** `date`, an ISO date from today to today + 6; anything else
+  is an error naming the range. Without it, every coming day.
+* **Returns:** `{place, point, days: [{date, runs: [{forecast_on,
+  days_before, snowfall_cm}]}], summary}`, each day's runs earliest first,
+  at the place's one point (read from its lender when it borrows).
+
+### `get_observations`
+
+* **Returns:** `{place, days, radius_km, reports: [{types, type_labels,
+  family, observed_at, observed_on, region_id, region_name, latitude,
+  longitude, distance_km}], count, summary}`: the last `days` local days,
+  within 12 km, at most 50 reports, newest first. Coordinates are rounded
+  to 3 dp (`public_point`, the map's rule) and the distance is measured
+  from them. No user, trip, GPS fix, accuracy radius, `mine`, `submission`
+  or what3words.
 
 ## Trip planning tools
 
@@ -571,19 +708,37 @@ once, as their route. Nobody else's route is read. Each option carries:
   ([`decisions/swiss-problem-terrain-is-the-slabs-model.md`](decisions/swiss-problem-terrain-is-the-slabs-model.md)).
   A line never sampled, or outside the terrain model (outside
   Switzerland), has `exposure: null` and an `exposure_note` saying why;
-* `forecast` — the day from the nearest public forecast point to its start
-  (`weather.services.nearest.nearest_forecasts`, the trip pages' rule);
-* `ascent_m`, `time` (SAC's guide time, or a route's recorded time), `grade`
-  and `url` (SAC's guide, or the Plan page for a route).
+* `forecast` — the day from a public forecast point at tour height: the
+  nearest point between 2,000 and 3,000 m within 10 km of the start, else
+  the nearest point at any height (`nearest_forecasts` with a `band`,
+  SNOW-1793,
+  [why](decisions/tour-forecasts-prefer-a-point-at-tour-height.md)). It
+  carries `point`, `point_elevation_m`, `point_distance_km`, the day's
+  figures and `wind_gust_kmh`, and the option's `line` ends
+  "forecast at Mont Fort, 2,750 m". Trip pages keep the nearest point;
+* `ascent_m`, `descent_m`, `descent_only`, `time` (SAC's guide time, or a
+  route's recorded time), `grade` and `url` (SAC's guide, or the Plan page
+  for a route). An option that climbs 50 m or less and drops at least 100 m is
+  `descent_only`: its line reads `descent 800 m`, not `↑0 m`.
+
+**The order** (SNOW-1793): options that keep to every limit first, then
+least problem terrain (`exposure.described_share`), then distance. An
+option whose exposure is not known (no terrain record, all its steep ground
+in an unrated region, or no steep ground found but some of the line with no
+terrain data) follows those whose exposure is. `changes` states the order.
 
 **Limits reorder, never filter**
 ([why](decisions/location-first-information-model.md)): an option over the
-ascent or time limit, or with steep ground on an avoided aspect, moves
-down the list with `over_limits` saying why; none leaves it. `changes`
-says what this call's limits did to the unconstrained order, and, with
-`previous_date`, what the change of day did to each option's danger and
-problem terrain. `next_question` suggests what to ask next. The tool keeps
-no state: narrowing is a repeat call, and nothing is saved.
+ascent or time limit, or with steep ground on an avoided aspect, goes
+after those that keep to them, and none leaves the list. `over_limits`
+says which limit and by how much (`climbs 1,500 m, 300 m over your
+1,200 m`, `takes 5 h, 30 min over your 4 h 30`, `75 m of steep ground
+faces NW`, naming only the avoided aspects the line actually faces), and
+the option's line ends `Breaks your limit: …`. `changes` states the order
+and how many options break a limit, and, with `previous_date`, what the
+change of day did to each option's danger and problem terrain.
+`next_question` suggests what to ask next. The tool keeps no state:
+narrowing is a repeat call, and nothing is saved.
 
 ### `create_trip`
 
@@ -634,6 +789,10 @@ is upcoming.
   `test_the_query_count_does_not_grow_with_the_options` holds it.
 * `list_locations_in_region` and `get_location_weather` need no cap — a
   single region or a single location, a single day.
+* The weather tools answer for one place. `get_measured_snow` and
+  `get_forecast_accuracy` read at most a season (366 days) in one query
+  each; `get_observations` reads at most 14 days and returns at most 50
+  reports.
 * Most bulletin-scoped tools (`get_current_conditions`,
   `get_avalanche_problems`, `get_bulletin_metadata`, `get_bulletin_raw`,
   `list_resorts_in_region`) take a single, already-resolved `region_id`.
@@ -660,11 +819,13 @@ stateless and always advertises the metadata.
 with `_meta.ui.resourceUri = "ui://snowdesk/danger-map.html"`.
 
 * **Params:** as `get_regional_snapshot` — exactly one of `country` /
-  `major_region_id`, optional `date`.
+  `major_region_id`, optional `date`. Lists the same regions: those that
+  get a bulletin of their own (SNOW-1793).
 
 ### `get_danger_map_geometry`
 
-The region boundaries in the same scope as a GeoJSON FeatureCollection
+The boundaries of the same regions as `show_danger_map` (a region no
+bulletin ever names is left out, SNOW-1793) as a GeoJSON FeatureCollection
 (`features[].properties = {region_id, name}`, `bbox`). Carries
 `_meta.ui.visibility = ["app"]`: the host keeps it out of the model's tool
 list and only the view calls it, so ~150 KB of Swiss coordinates never

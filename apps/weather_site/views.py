@@ -92,6 +92,7 @@ from apps.weather_site.services import map_layers, narrative, snowfall
 from apps.weather_site.services.air import air_body
 from apps.weather_site.services.hours import hours_body, is_covered
 from apps.weather_site.services.json_body import JsonBody
+from apps.weather_site.services.links import weather_page_url
 from apps.weather_site.services.point import point_payload
 from apps.weather_site.services.story import Story, cached_story, latest_complete_run
 from apps.weather_site.services.wind import wind_body
@@ -354,6 +355,9 @@ def _canonical_url(request: HttpRequest) -> str:
     root. Never the request's ``Host`` header or query string, so every
     link to the page shares one card.
 
+    The rule is ``services.links.weather_page_url`` (SNOW-1794), which the
+    public MCP server's ``get_alps_week`` links with too.
+
     Args:
         request: The incoming request, for its scheme on the weather host.
 
@@ -361,10 +365,7 @@ def _canonical_url(request: HttpRequest) -> str:
         The URL.
 
     """
-    path = reverse("weather_page")
-    if settings.WEATHER_SITE_AT_PATH or not settings.WEATHER_HOST:
-        return f"{settings.SITE_BASE_URL}{path}"
-    return f"{request.scheme}://{settings.WEATHER_HOST}{path}"
+    return weather_page_url(request.scheme or "https")
 
 
 def _day_for(story: Story, request: HttpRequest) -> dt.date | None:

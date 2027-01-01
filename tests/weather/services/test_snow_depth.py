@@ -6,6 +6,8 @@ keeps the depth held) and matching stations to a resort at render: depth
 stations only, within 12 km, inside the height range, fresh, one per half
 of the range, low first.
 
+SNOW-1794: the station choice, split out as ``resort_snow_stations``.
+
 SNOW-1782: storing a station's measured day — Swiss depth stations only,
 today and yesterday refined in place, an older day created if missing and
 frozen once held.
@@ -27,6 +29,7 @@ from apps.weather.services.snow_depth import (
     height_range,
     reading_values,
     resort_snow_depths,
+    resort_snow_stations,
     station_day_values,
     store_snow_station,
     store_station_day,
@@ -218,6 +221,21 @@ def test_the_nearest_station_in_each_half_low_first() -> None:
     low = depths[0]
     assert isinstance(low, SnowDepth)
     assert (low.elevation_m, low.depth_cm, low.distance_km) == (1600, 20, 1.0)
+
+
+@pytest.mark.django_db
+def test_the_stations_are_the_ones_the_depths_are_read_from() -> None:
+    """SNOW-1794: the station choice, split out, is the page's, low first."""
+    _station(2, 2900, label="High near")
+    _station(1, 1600, label="Low near")
+    _station(6, 1700, label="Low far")
+    stations = resort_snow_stations(_resort(), NOW)
+    assert [near.station.label for near in stations] == ["Low near", "High near"]
+    assert stations[0].distance_km == pytest.approx(1.0, abs=0.05)
+    assert [d.label for d in resort_snow_depths(_resort(), NOW)] == [
+        near.station.label for near in stations
+    ]
+    assert resort_snow_stations(_resort(top_elevation_m=None), NOW) == []
 
 
 @pytest.mark.django_db

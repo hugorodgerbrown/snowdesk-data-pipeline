@@ -2010,6 +2010,16 @@ def serve_llms_txt(request: HttpRequest) -> HttpResponse:
         "`create_trip` and `update_trip` preview, then write after the user "
         'says yes, and need the separate `trips` OAuth scope ("Create and '
         'change trips"); a connection holding only `mcp` stays read-only.',
+        "- Weather (SNOW-1794): `get_alps_week` returns the weather page's "
+        "week across the Alps (each day's headline, snow by Northern, Inner "
+        "and Southern Alps, snow alerts, wind at 3,000 m) for accounts the "
+        "page is open to; `get_place_forecast` gives 7 days at each of a "
+        "place's weather points; `get_measured_snow` the daily new snow and "
+        "depth at SLF stations near a Swiss place; `get_forecast_accuracy` "
+        "measured snow beside the forecast 1 to 6 days before; "
+        "`get_forecast_changes` how a coming day's forecast changed; "
+        "`get_observations` field reports near a place, anonymised as on "
+        "the map.",
         f"- [Protected-resource metadata]({base}/.well-known/"
         "oauth-protected-resource/api/mcp/): RFC 9728 discovery document "
         "naming the authorization server for the MCP endpoint.",
