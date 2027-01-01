@@ -64,9 +64,6 @@ from tests.factories import (
 
 RUN = dt.date(2026, 12, 10)
 TODAY = dt.date(2027, 1, 1)
-NOW = dt.datetime(2027, 1, 1, 9, 0, tzinfo=dt.UTC)
-# Verbier's pin in the factory's geocoded trait.
-PIN = (46.1, 7.4)
 
 
 @pytest.fixture(autouse=True)
@@ -76,7 +73,7 @@ def _clear_cache() -> None:
 
 
 def _verbier(**kwargs: Any) -> Resort:
-    """Return a Swiss resort named Verbier, pinned at ``PIN``, 1,500–3,000 m."""
+    """Return a Swiss resort named Verbier, pinned at 46.1 N 7.4 E, 1,500–3,000 m."""
     values: dict[str, Any] = {
         "name": "Verbier",
         "geocoded": True,
