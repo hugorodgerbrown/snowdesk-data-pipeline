@@ -6,7 +6,8 @@ Renders the component library's own strips (``SNOW_STRIP_VARIANTS``) and
 checks each state's words and its screen-reader list: the two totals on a
 snowy week, "No new snow this week" only when every day is held, the
 partial week's count of days, "No snowfall figures yet", the capped "+",
-gaps as dotted slots, today marked and the past labelled "forecast".
+gaps as dotted slots, today marked, and the past read as "forecast" to a screen reader only
+(the visible label went on 1 Jan 2027).
 """
 
 from __future__ import annotations
@@ -55,7 +56,7 @@ class TestStates:
         """Both totals: the last 48 h and the 7 days before today."""
         html = render(_STRIP_SNOWY)
         assert 'data-state="snowy"' in html
-        assert totals(html) == "+14 cm last 48 h · 30 cm last 7 days"
+        assert totals(html) == "+14 cm last 48 h · 34 cm last 7 days"
 
     def test_no_snow(self) -> None:
         """Every day held and under 1 cm."""
@@ -126,10 +127,10 @@ class TestMarkup:
         assert "border-dotted" in html
         assert html.count("no figure") == 4
 
-    def test_the_past_is_labelled_forecast(self) -> None:
-        """Until station readings arrive, the seven past days are forecast."""
+    def test_the_past_is_forecast_to_a_screen_reader_only(self) -> None:
+        """No visible "forecast" label; the hidden list still says so."""
         html = render(_STRIP_SNOWY)
-        assert re.search(r'data-testid="snow-strip-forecast"\s*>\s*forecast\s*<', html)
+        assert 'data-testid="snow-strip-forecast"' not in html
         assert html.count("(forecast)") == 7
         assert html.count("(today)") == 1
 
@@ -185,7 +186,7 @@ class TestRecentSnowAfterAQuietWeek:
         )
         html = render(build_snow_strip(rows, today, now))
         assert "No new snow" not in html
-        assert totals(html) == "+4 cm last 48 h · 0 cm last 7 days"
+        assert totals(html) == "+4 cm last 48 h · 4 cm last 7 days"
 
     def test_with_no_figures_for_the_week(self) -> None:
         """Snow today and no history: the 48 h total alone."""

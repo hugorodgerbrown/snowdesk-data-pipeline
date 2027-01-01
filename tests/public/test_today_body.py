@@ -533,14 +533,14 @@ class TestSnowStrip:
         assert _strip(on_page) == _strip(in_sheet)
         assert "28 cm last 7 days" in _strip(on_page)
 
-    def test_past_days_are_labelled_forecast(
+    def test_past_days_are_forecast_to_a_screen_reader_only(
         self, client: Client, region: Any, account: Any
     ) -> None:
-        """Until station readings arrive the past days are the forecast."""
+        """No visible "forecast" label; the hidden list still says so."""
         _with_snow(region, 4.0)
         client.force_login(account.user)
         strip = _strip(client.get("/today/?day=today").content.decode())
-        assert re.search(r'data-testid="snow-strip-forecast"\s*>\s*forecast\s*<', strip)
+        assert 'data-testid="snow-strip-forecast"' not in strip
         assert strip.count("(forecast)") == 7
 
     def test_the_new_snow_line_is_unchanged(self, region: Any, account: Any) -> None:

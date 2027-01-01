@@ -3,7 +3,7 @@ tests/weather/services/test_snow_strip.py — one place's last week of snowfall.
 
 Covers ``apps.weather.services.snow_strip.build_snow_strip`` (SNOW-1574):
 the eleven-day window and its today marker, the 7-day total over the days
-before today only, the 48 h total from the hours up to now (and from the
+before today plus today up to now, the 48 h total from the hours up to now (and from the
 daily sum when a row has no hours), a gap against a zero, the four states,
 the fixed bar scale, and a place with no rows at all (no centroid). And
 ``strip_rows`` (SNOW-1750), the one query that reads the window's rows.
@@ -95,16 +95,40 @@ class TestWindow:
 
 
 class TestSevenDayTotal:
-    """The seven completed days before today."""
+    """The seven completed days before today, plus today up to now."""
 
-    def test_only_the_days_before_today(self) -> None:
-        """Today and the days ahead are not counted."""
+    def test_the_days_ahead_are_not_counted(self) -> None:
+        """Today with no hours counts whole; the days ahead do not count."""
         rows = [*_week(1, 2, 3, 4, 5, 6, 7), Row(_day(0), 40.0), Row(_day(2), 9.0)]
         strip = _strip(rows)
-        assert strip.total_7d == 28
-        assert strip.total_7d_label == "28"
+        assert strip.total_7d == 28 + 40
+        assert strip.total_7d_label == "68"
         assert strip.days[7].cm == 40.0
         assert strip.days[9].cm == 9.0
+
+    def test_today_counts_only_the_hours_before_now(self) -> None:
+        """00:00 … 10:00 today: 11 hours of 1 cm."""
+        rows = [*_week(1, 1, 1, 1, 1, 1, 1), Row(_day(0), 24.0, _hours(_day(0), 1.0))]
+        assert _strip(rows).total_7d == 7 + 11
+
+    def test_no_row_today_adds_nothing(self) -> None:
+        """A week and no today: the week alone."""
+        assert _strip(_week(1, 1, 1, 1, 1, 1, 1)).total_7d == 7
+
+    def test_a_null_today_adds_nothing(self) -> None:
+        """Today's row with no figure is not snow."""
+        assert _strip([*_week(1, 1, 1, 1, 1, 1, 1), Row(_day(0), None)]).total_7d == 7
+
+    def test_the_week_always_holds_the_48_hours(self) -> None:
+        """Both totals end now: 3 cm over the week can never sit beside +7 in 48 h."""
+        rows = [
+            *_week(0, 1, 0, 0, 0, 0, 2),
+            Row(_day(0), 6.0, _hours(_day(0), 0.5)),
+        ]
+        strip = _strip(rows)
+        assert strip.total_48h is not None and strip.total_7d is not None
+        assert strip.total_7d >= strip.total_48h
+        assert strip.total_7d == 1 + 2 + 11 * 0.5
 
 
 class TestFortyEightHours:
