@@ -2348,19 +2348,3 @@ class TestResortSnowDepth:
         )
 
         assert 'data-testid="resort-snow-depth"' not in content
-
-    def test_the_map_sheet_does_not_carry_it(self) -> None:
-        """Page only: the resort's map sheet has no snow depth."""
-        resort = self._verbier()
-        self._stations()
-
-        sheet = (
-            Client()
-            .get(
-                reverse("public:resort_sheet_partial", args=[resort.slug]),
-                HTTP_HX_REQUEST="true",
-            )
-            .content.decode()
-        )
-
-        assert "resort-snow-depth" not in sheet

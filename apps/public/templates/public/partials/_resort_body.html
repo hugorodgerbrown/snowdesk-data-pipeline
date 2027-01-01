@@ -37,6 +37,8 @@ Context (beyond what each included partial documents):
                     steps lit: Described once a fact is set).
   snow_strip, snow_strip_place — the lead point's SnowStrip, or None, and
                     the point's name and height (SNOW-1750).
+  snow_depths     — up to two SLF stations' measured depth, or []
+                    (``_resort_snow_depth.html``; Hugo, 1 Jan 2027).
   section_day, another_day — the day the bulletin and weather eyebrows
                     name (includes/_dated_eyebrow.html, Hugo, 29 Oct 2026).
 {% endcomment %}
@@ -50,6 +52,8 @@ Context (beyond what each included partial documents):
         {% if snow_strip %}
             {% include "includes/_snow_strip.html" with strip=snow_strip place=snow_strip_place only %}
         {% endif %}
+        {# Measured depth below the snowfall, as on the resort page below the weather. #}
+        {% include "public/partials/_resort_snow_depth.html" %}
         {% include "public/partials/_resort_facts.html" with folded=True %}
     </div>
 </div>

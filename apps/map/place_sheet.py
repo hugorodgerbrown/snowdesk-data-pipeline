@@ -110,6 +110,7 @@ from apps.regions.models import MicroRegion, Resort
 from apps.regions.services.point_match import region_for_point
 from apps.weather.services.nearest import nearest_forecast
 from apps.weather.services.resort_weather_request import request_resort_weather
+from apps.weather.services.snow_depth import resort_snow_depths
 from apps.weather.services.snow_strip import (
     SnowStrip,
     build_snow_strip,
@@ -373,6 +374,14 @@ def resort_sheet_partial(request: HttpRequest, slug: str) -> HttpResponse:
         # The body states the region's level itself (its bulletin callout).
         **body,
         **_resort_snow_strip(resort, body["forecast_points"]),
+        # The depth the resort page shows below its weather, below the
+        # snowfall here (Hugo, 1 Jan 2027). Today's map only, as on the page:
+        # a depth is what is on the ground now.
+        "snow_depths": (
+            resort_snow_depths(resort, timezone.now())
+            if target_date == timezone.localdate()
+            else []
+        ),
         # The day the body's dated eyebrows name (includes/_dated_eyebrow.html;
         # Hugo, 29 Oct 2026) — the sheet's only, since the page's title names it.
         "section_day": target_date,

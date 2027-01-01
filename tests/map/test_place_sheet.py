@@ -61,6 +61,7 @@ from tests.factories import (
     RegionDayRatingFactory,
     ResortFactory,
     ResortLocationFactory,
+    SnowStationFactory,
     UserFactory,
     WeatherFactory,
     weather_rows_from_days,
@@ -1129,3 +1130,67 @@ class TestSnowStrip:
         """The sheet draws no placeholder."""
         resort = _resort()
         assert _strip(_get(client, _resort_url(resort.slug)).content.decode()) == ""
+
+
+@pytest.mark.django_db
+class TestSnowDepth:
+    """The resort page's measured depth, below the snowfall (Hugo, 1 Jan 2027)."""
+
+    def _verbier(self) -> Resort:
+        """A Swiss resort, 1,500–3,300 m, with a station in each half."""
+        resort = _resort(
+            latitude=46.0963,
+            longitude=7.2286,
+            base_elevation_m=1500,
+            top_elevation_m=3300,
+        )
+        SnowStationFactory.create(
+            label="Lac des Vaux",
+            latitude=46.105,
+            longitude=7.2286,
+            elevation_m=2550,
+            snow_depth_cm=96,
+        )
+        SnowStationFactory.create(
+            label="Les Ruinettes",
+            latitude=46.10,
+            longitude=7.2286,
+            elevation_m=2200,
+            snow_depth_cm=72,
+        )
+        return resort
+
+    def test_below_the_snowfall_before_the_facts(self, client: Client) -> None:
+        """Two stations, low first, between the snow strip and About."""
+        resort = self._verbier()
+        WeatherFactory.create(
+            location=resort.resort_locations.get().location,
+            observed_on=timezone.localdate(),
+            snowfall_sum=4.0,
+        )
+        content = _get(client, _resort_url(resort.slug)).content.decode()
+        card = content.index('data-testid="resort-snow-depth"')
+        assert content.index('data-testid="snow-strip"') < card
+        assert card < content.index('data-testid="resort-facts"')
+        section = re.search(
+            r'<section[^>]*data-testid="resort-snow-depth".*?</section>',
+            content,
+            re.S,
+        )
+        assert section is not None
+        assert _text(section.group(0)) == (
+            "Snow depth • SLF Les Ruinettes 2,200 m 72 cm Lac des Vaux 2,550 m 96 cm"
+        )
+
+    def test_another_day_shows_no_depth(self, client: Client) -> None:
+        """A depth is today's: the map on another day carries none."""
+        resort = self._verbier()
+        day = timezone.localdate() - datetime.timedelta(days=1)
+        content = _get(client, _resort_url(resort.slug, day.isoformat()))
+        assert 'data-testid="resort-snow-depth"' not in content.content.decode()
+
+    def test_no_station_means_no_card(self, client: Client) -> None:
+        """Nothing in range: no empty "Snow depth"."""
+        resort = _resort(latitude=46.0963, longitude=7.2286)
+        content = _get(client, _resort_url(resort.slug)).content.decode()
+        assert 'data-testid="resort-snow-depth"' not in content

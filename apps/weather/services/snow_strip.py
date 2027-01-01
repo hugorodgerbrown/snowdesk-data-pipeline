@@ -3,8 +3,8 @@ apps/weather/services/snow_strip.py — one place's last week of snowfall.
 
 Every Today card ends with a snow strip (SNOW-1574): one bar per day from
 seven days before today to three days after it, today marked, and two
-totals — the snow in the 48 hours up to now and the snow over the seven
-completed days before today. This module turns one place's ``Weather``
+totals — the snow in the 48 hours up to now and the snow over the last
+week up to now. This module turns one place's ``Weather``
 rows into that strip and knows nothing of the card. ``strip_rows`` is the one
 query: ``apps.public.today_body`` makes it for every card's centroid and hands
 each card its rows, and the map's place sheet (SNOW-1750) for the one point
@@ -16,7 +16,12 @@ The rules
                real Alpine local date (``local_today()``, Europe/Zurich, which
                the server's UTC date can lag by a day around midnight), never
                on the day a card shows.
-  7-day total  The seven completed days before today. Today and the days
+  7-day total  The seven completed days before today, plus today's snow up
+               to now (today's hours before ``now``; the whole day's sum
+               when today's row has no hourly series). Both totals end at
+               now, so the week always holds the last 48 h (Hugo, 1 Jan
+               2027: "+7 cm last 48 h · 3 cm last 7 days" read as a
+               contradiction when the week stopped at midnight). The days
                ahead are not in it.
   48 h total   The ``hourly[].snowfall`` entries whose time falls in
                ``[now - 48 h, now)``, read from the rows of the Alpine local
@@ -135,8 +140,8 @@ class SnowStrip:
     Attributes:
         days: The eleven days, oldest first.
         total_48h: Snow in the 48 hours up to now, in cm, or None.
-        total_7d: Snow over the seven days before today, in cm, over the
-            days we hold; None when we hold none.
+        total_7d: Snow over the seven days before today, over the days we
+            hold, plus today's up to now, in cm; None when we hold no past day.
         past_known: How many of the seven past days hold a figure.
         state: ``snowy``, ``no_snow``, ``partial`` or ``no_data``.
 
@@ -239,7 +244,7 @@ def build_snow_strip(
     )
     past = [day.cm for day in days if day.kind == "past"]
     known = [cm for cm in past if cm is not None]
-    total_7d = sum(known) if known else None
+    total_7d = sum(known) + _today_so_far(by_day, now) if known else None
     if not known:
         state: StripState = "no_data"
     elif len(known) < len(past):
@@ -323,6 +328,35 @@ def _total_48h(
             total += row.snowfall_sum
             found = True
     return total if found else None
+
+
+def _today_so_far(
+    by_day: Mapping[datetime.date, SnowRow], now: datetime.datetime
+) -> float:
+    """
+    Return the snow on ``now``'s Alpine local date up to ``now``.
+
+    The row's hourly entries before ``now`` are summed; a row with no hourly
+    series counts its whole-day ``snowfall_sum``, as the 48 h total does.
+
+    Args:
+        by_day: The place's rows by day.
+        now: The current time (aware).
+
+    Returns:
+        The snow in cm; 0 when today has no row or no figure.
+
+    """
+    row = by_day.get(local_today(now))
+    if row is None:
+        return 0.0
+    hourly = row.hourly if isinstance(row.hourly, Sequence) else None
+    if not hourly:
+        return row.snowfall_sum or 0.0
+    midnight = datetime.datetime.combine(local_today(now), datetime.time(), LOCAL_TZ)
+    return sum(
+        cm for entry in hourly if (cm := _hourly_snow(entry, midnight, now)) is not None
+    )
 
 
 def _hourly_snow(

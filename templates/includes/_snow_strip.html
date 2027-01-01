@@ -5,7 +5,8 @@ every Today card (SNOW-1574) and in the map's place sheet (SNOW-1750).
 
 One column per day from seven days before today to three days after it,
 today marked, then two totals: the snow in the 48 hours up to now and the
-snow over the seven days before today. Every figure and every height comes
+snow over the last week up to now (both end now, so the week holds the
+48 h). Every figure and every height comes
 from apps.weather.services.snow_strip.build_snow_strip; this partial only
 lays them out. Heights are inline percentages on one fixed scale (30 cm
 fills a bar), as in includes/_day_strips.html, so two cards compare at a
@@ -15,8 +16,9 @@ dotted baseline, never zero. Bars are solid --color-accent, so they read
 as clearly as the danger tile on a white card; days ahead, still to come,
 are a lighter tint of it (accent at 40%).
 
-Past days are the forecast made on the day (SNOW-1337), so they are
-labelled "forecast" until station readings arrive (SNOW-1372).
+Past days are the forecast made on the day (SNOW-1337). The visible
+"forecast" label under them is gone (Hugo, 1 Jan 2027: it read as a label
+for the days ahead); the hidden list still says so for a screen reader.
 
 Eleven columns of two-letter weekdays fit a 360 px phone (about 23 px
 each), so a phone shows every day. The columns are aria-hidden; a
@@ -98,12 +100,6 @@ Context:
             </li>
         {% endfor %}
     </ol>
-    <p class="mt-1 grid grid-cols-11 gap-0.5 font-mono text-meta text-text-3" aria-hidden="true">
-        <span
-            class="col-span-7 border-t border-border pt-0.5 text-center"
-            data-testid="snow-strip-forecast"
-        >{% trans "forecast" %}</span>
-    </p>
     <ol class="sr-only">
         {% for day in strip.days %}
             <li>
