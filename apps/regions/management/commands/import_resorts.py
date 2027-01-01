@@ -1299,7 +1299,14 @@ def _apply_pin(pin: _PinChange) -> None:
         pin: The staged change.
 
     """
-    set_resort_pin(pin.resort, pin.latitude, pin.longitude)
+    location = set_resort_pin(pin.resort, pin.latitude, pin.longitude)
+    if location is not None and location.elevation_m is not None:
+        # set_resort_pin seeds the height from base_elevation_m, which can be
+        # the domain's lowest piste rather than this point (Parsenn: 810 m at
+        # Küblis against a pin at 1,554 m). Clear it, so
+        # fill_location_elevations resolves it from the terrain model.
+        location.elevation_m = None
+        location.save(update_fields=["elevation_m", "updated_at"])
     fields = [*PROVENANCE_COLUMNS, "geocoded_at", "updated_at"]
     if pin.new_region is not None:
         pin.resort.region = pin.new_region

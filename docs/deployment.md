@@ -677,7 +677,9 @@ should add 141 locations and 166 links, and delete nothing, since
 `--mode add` never deletes. More than 141 means production lacks one of the
 six rows kept from before (Mont Fort, the Schilthorn, four villages) under
 its sheet uuid: stop and check before committing.
-`fill_location_elevations` only enqueues, so the last step waits until
+The pins run leaves each placed or moved pin's height empty rather than
+the resort's base height, so `fill_location_elevations` resolves those 39
+pins too. It only enqueues, so the last step waits until
 `task_queue_health` shows its tasks drained: run earlier, it would skip the
 new points while their elevation is still null. Staging copies the points
 and pins from production and needs no step.

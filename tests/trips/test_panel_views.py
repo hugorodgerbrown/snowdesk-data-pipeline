@@ -786,6 +786,9 @@ class TestTripPanelAddTo:
         _day(1)
         _day(2)
         client.force_login(reader)
+        # Warm the per-process caches (the CSP rules) so both counts
+        # measure the list alone, whichever tests ran before this one.
+        client.get(LIST_URL, **_HTMX)
         with CaptureQueriesContext(connection) as few:
             client.get(LIST_URL, **_HTMX)
         _day(3)

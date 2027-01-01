@@ -1758,6 +1758,40 @@ class TestImportResortsPins:
         assert resort.location is not None
         assert resort.location.pk == location_pk
 
+    def test_clears_the_seeded_height_for_the_terrain_model(
+        self, tmp_path: Path
+    ) -> None:
+        """A placed pin does not keep the domain's base height as its own."""
+        resort = ResortFactory.create(
+            name="Parsenn", latitude=None, longitude=None, base_elevation_m=810
+        )
+        sheet = _sheet(
+            tmp_path,
+            [
+                {
+                    "uuid": str(resort.uuid),
+                    "name": "Parsenn",
+                    "latitude": "46.8188",
+                    "longitude": "9.8212",
+                }
+            ],
+        )
+
+        call_command(
+            "import_resorts",
+            "--file",
+            sheet,
+            "--mode",
+            "pins",
+            "--commit",
+            stdout=StringIO(),
+        )
+
+        resort.refresh_from_db()
+        assert resort.location is not None
+        # Left for fill_location_elevations, not 810 m from Küblis.
+        assert resort.location.elevation_m is None
+
     def test_leaves_a_pin_within_fifty_metres_alone(self, tmp_path: Path) -> None:
         """Rounding from a sheet round trip is not a move."""
         resort = ResortFactory.create(
