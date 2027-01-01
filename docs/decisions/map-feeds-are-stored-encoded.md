@@ -64,9 +64,12 @@ deleted ratings and outlines rewritten on their own
 - A rebuild that fails: the view logs it and sends the row it has. Only a
   variant never stored can fail the request, as it did before.
 - An outline for a settled day goes out `immutable`, so the view compares one
-  the warm has not settled yet, however recently it was checked.
+  the warm has not settled yet, however recently it was checked. While
+  bulletins are being written, one the warm has not settled goes out with the
+  5-minute header (SNOW-1789).
 - A listed resort's first weather: the task that fetches it sets
-  `weather_feed_stale_key`, and the next request rebuilds the row.
+  `weather_feed_stale_key`, and the next request to reach us rebuilds the row
+  (Cloudflare may answer for up to five minutes first).
   `apps/weather` never touches `FeedBody`, so the import still runs one way.
 
 ## Alternatives considered

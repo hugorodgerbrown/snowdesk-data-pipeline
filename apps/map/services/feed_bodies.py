@@ -340,6 +340,12 @@ def stored_body(
         return built
 
 
+def ingest_is_quiet() -> bool:
+    """Return whether no bulletin was written in the last ``INGEST_QUIET``."""
+    since = timezone.now() - INGEST_QUIET
+    return not Bulletin.objects.filter(updated_at__gt=since).exists()
+
+
 def track_days(today: datetime.date) -> list[datetime.date]:
     """Return every day on the map's date track, newest first.
 
@@ -586,7 +592,7 @@ def warm(
     """
     today = timezone.localdate()
     settled_before = earliest_mutable_date()
-    if Bulletin.objects.filter(updated_at__gt=timezone.now() - INGEST_QUIET).exists():
+    if not ingest_is_quiet():
         settled_before = datetime.date.min
     days = track_days(today)
     rated = _last_rated()

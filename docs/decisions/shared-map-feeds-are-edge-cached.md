@@ -32,8 +32,9 @@ its answer depends on its URL alone.
 
 Left out:
 
-- `/api/ski-tours.geojson` varies by language, and `/api/rest-zones.geojson`
-  by language and a per-reader flag. Cloudflare ignores `Vary` on anything but
+- `/api/ski-tours.geojson` declares `Vary: Accept-Language`, for the day the
+  site negotiates a language, and `/api/rest-zones.geojson` varies by a
+  per-reader flag as well. Cloudflare ignores `Vary` on anything but
   the encoding, so the first reader's answer would go to all.
 - `/api/community-reports.geojson` and `/api/area-items/` are per person, and
   send `private, no-store`.
@@ -59,5 +60,11 @@ Region outlines, ski summits, places and the ski network also send
 while it fetches a new one. No bulletin feed sends it.
 
 A settled day's outlines are `immutable` for 7 days
-([`date-aware-cache-policy.md`](date-aware-cache-policy.md)). Ingest never
-changes one. An operator who does purges that URL.
+([`date-aware-cache-policy.md`](date-aware-cache-policy.md)). A catch-up
+fetch moves the settled boundary past days it is still writing, so while
+bulletins are being written only a day `warm_map_feeds` has settled goes out
+`immutable`. After that the day changes only when an operator re-fetches or
+re-rounds it, or a release changes the outlines' format. The runbook says what
+to purge in each case.
+
+A newly listed resort's weather symbol can take up to 5 minutes to show.

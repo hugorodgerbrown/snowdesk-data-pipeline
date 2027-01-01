@@ -277,8 +277,9 @@ that, three of the feeds mark their errors as cacheable.
 the two differ. Change both together, then the dashboard.
 
 **Check it**, on production only: staging is not behind our zone. Ask for each
-path twice. The first answer says `MISS` (or `HIT`, if a visitor got there
-first) and the second `HIT`:
+path twice. The first answer says `MISS`, or anything but `DYNAMIC` and
+`BYPASS` if a visitor got there first (`HIT`, `EXPIRED`, `REVALIDATED`,
+`UPDATING`), and the second says `HIT`:
 
 ```bash
 D=$(date +%F); for q in "ratings/?d=$D&country=ch" "ratings/?country=ch" "rating-subdivisions/?d=$D&country=ch" "rating-subdivisions/?country=ch" "problem-terrain/?d=$D" "bulletin-groupings.geojson?d=$D" "weather.geojson" "regions.geojson?country=ch" "major-regions.geojson?country=ch" "sub-regions.geojson?country=ch" "resorts.geojson" "resorts-by-region/" "places.json" "ski-summits.json" "ski-network.geojson?overview=1" "ski-network.geojson?bbox=7.2,46.0,7.3,46.1"; do for n in 1 2; do curl -s -o /dev/null -D - "https://snowdesk.info/api/$q" | grep -i '^cf-cache-status' | tr -d '\r\n'; printf '  '; done; echo "$q"; done
@@ -297,6 +298,10 @@ settled day (`fetch_bulletins --force`), whose outlines stay at the edge for
 up to 7 days: run `warm_map_feeds --from <day> --commit` first, then purge
 `https://snowdesk.info/api/bulletin-groupings.geojson?d=<day>`. Browsers that
 already hold that answer keep it for the same 7 days.
+
+**Purge everything** (the same page) after `round_grouping_boundaries
+--commit`, or after a release that raises `GROUPINGS_FEED`'s version: both
+change every settled day's outlines.
 
 **Roll back** by turning the rule off. Every request goes to Render again at
 once.

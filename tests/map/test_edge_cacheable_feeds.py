@@ -24,11 +24,15 @@ from django.utils import timezone
 
 from tests.factories import (
     BulletinFactory,
+    BulletinGroupingFactory,
     FavouriteFactory,
+    LocationFactory,
     MajorRegionFactory,
     MicroRegionFactory,
     RegionDayRatingFactory,
     ResortFactory,
+    SkiSegmentFactory,
+    SkiTourFactory,
     SubRegionFactory,
     UserFactory,
     WeatherFactory,
@@ -50,7 +54,7 @@ EDGE_CACHED: dict[str, tuple[str, ...]] = {
     "/api/resorts-by-region/": ("",),
     "/api/places.json": ("",),
     "/api/ski-summits.json": ("",),
-    "/api/ski-network.geojson": ("?overview=1", "?bbox=7.2,46.0,7.3,46.1"),
+    "/api/ski-network.geojson": ("?overview=1", "?bbox=10.0,46.8,10.1,46.9"),
 }
 
 # A request each feed that reads its query refuses.
@@ -89,7 +93,7 @@ def _clear_cache() -> None:
 
 @pytest.fixture
 def map_data() -> None:
-    """One rated Swiss region with an outline, a resort and weather."""
+    """Something for every feed to answer with."""
     major = MajorRegionFactory.create(country="CH")
     region = MicroRegionFactory.create(subregion=SubRegionFactory.create(major=major))
     RegionDayRatingFactory.create(
@@ -99,14 +103,18 @@ def map_data() -> None:
     )
     ResortFactory.create(region=region, latitude=46.05, longitude=7.25)
     WeatherFactory.create(observed_on=timezone.localdate())
+    BulletinGroupingFactory.create(target_date=datetime.date.fromisoformat(_DAY))
+    LocationFactory.create(place=True)
+    SkiSegmentFactory.create(segment_id=0)
+    SkiTourFactory.create()
 
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("url", URLS)
 def test_an_answer_may_be_shared(map_data: None, url: str) -> None:
-    """Signed out and signed in, the same public answer and no cookie."""
+    """Signed out and as staff, the same public answer and no cookie."""
     signed_out = Client().get(url)
-    user = UserFactory.create()
+    user = UserFactory.create(is_staff=True)
     FavouriteFactory.create(user=user)
     client = Client()
     client.force_login(user)
@@ -132,6 +140,18 @@ def test_an_error_is_not_cached(url: str) -> None:
     assert response.status_code == 400
     assert "public" not in response.get("Cache-Control", "")
     assert "max-age" not in response.get("Cache-Control", "")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "path",
+    ["/api/places.json", "/api/ski-summits.json", "/api/ski-network.geojson"],
+)
+def test_a_refused_method_is_not_cached(path: str) -> None:
+    """The feeds that take GET alone answer 405 with no public header."""
+    response = Client().post(path)
+    assert response.status_code == 405
+    assert "Cache-Control" not in response
 
 
 def test_the_runbook_rule_lists_exactly_these_paths() -> None:

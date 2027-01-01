@@ -89,7 +89,13 @@ from apps.map.models import (
     FeedBody,
     Map3dDeviceTest,
 )
-from apps.map.services.feed_bodies import MapFeed, required_day, stored_body, tables
+from apps.map.services.feed_bodies import (
+    MapFeed,
+    ingest_is_quiet,
+    required_day,
+    stored_body,
+    tables,
+)
 from apps.observations.models import FieldObservation, leading_family
 from apps.observations.services.ground import public_point, report_window
 from apps.public.bulletin_panels import (
@@ -894,7 +900,8 @@ def weather_geojson(request: HttpRequest) -> HttpResponse:
     """
     observed_on = timezone.localdate()
     # SNOW-1628: a listed resort's first weather has just been fetched, and
-    # its symbol shows on the next request. The key goes before the build, so
+    # its symbol shows on the next request to reach us: Cloudflare may answer
+    # for up to five minutes first (SNOW-1789). The key goes before the build, so
     # one set while it runs is still there for the request after.
     stale_key = weather_feed_stale_key(observed_on)
     stale = cache.get(stale_key) is not None
@@ -2142,7 +2149,8 @@ def bulletin_groupings_geojson(request: HttpRequest) -> HttpResponse:
     * a settled date (before ``earliest_mutable_date()`` —
       ``apps.bulletins.services.settled`` — the earliest date any provider's
       next ingest run could still change) gets
-      ``public, max_age=604800, immutable`` — the ``sw.js`` service worker
+      ``public, max_age=604800, immutable``, unless a fetch may still be
+      writing it (``ingest_is_quiet``, SNOW-1789) — the ``sw.js`` service worker
       treats ``immutable`` as its signal to persist the response for
       offline use. The threshold itself is memoised for
       ``_SETTLED_THRESHOLD_CACHE_TIMEOUT`` seconds (a stale value can only
@@ -2194,7 +2202,10 @@ def bulletin_groupings_geojson(request: HttpRequest) -> HttpResponse:
     # has not settled yet is compared with the outlines first.
     row = stored_body(GROUPINGS_FEED, parsed_date, country_param, compare=settled)
     response = body_response(request, row.json_body())
-    if settled:
+    # Nothing takes an immutable answer back from Cloudflare or a browser, so
+    # one goes out only once the warm has settled the day, or no fetch can be
+    # part-way through it (SNOW-1789).
+    if settled and (row.settled or ingest_is_quiet()):
         patch_cache_control(
             response, public=True, max_age=_SETTLED_CACHE_MAX_AGE, immutable=True
         )
