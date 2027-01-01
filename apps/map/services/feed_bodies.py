@@ -335,9 +335,11 @@ def stored_body(
             _BUILD_LOCK.acquire()
         try:
             if waited:
-                # The request it waited for may have built this very answer.
+                # The request it waited for may have built this very answer. A
+                # stale one is built again all the same: that build may have
+                # been another feed's, or have begun before the change.
                 row = FeedBody.objects.for_variant(feed.name, day, country).first()
-                if row and not _needs_build(feed, row, stale=False, compare=compare):
+                if row and not _needs_build(feed, row, stale=stale, compare=compare):
                     return row
             return _build_and_store(feed, day, country, row)
         finally:

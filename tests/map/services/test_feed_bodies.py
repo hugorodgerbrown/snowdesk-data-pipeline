@@ -159,6 +159,21 @@ class TestStoredBody:
         assert builds == [today]
         other.release.assert_called_once_with()
 
+    def test_waiting_does_not_lose_that_a_row_is_stale(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The view has dropped its stale key by then, so nobody else would know."""
+        today = timezone.localdate()
+        _rating(today)
+        before = stored_body(RATINGS_FEED, today, "CH")
+        busy = mock.Mock()
+        busy.acquire.side_effect = lambda blocking=True: blocking
+        monkeypatch.setattr(feed_bodies, "_BUILD_LOCK", busy)
+
+        after = stored_body(RATINGS_FEED, today, "CH", stale=True)
+
+        assert after.built_at > before.built_at
+
     def test_an_empty_answer_nobody_stored_is_not_kept(self) -> None:
         """A typed date with no data adds no row."""
         row = stored_body(RATINGS_FEED, datetime.date(1999, 1, 1), "CH")
