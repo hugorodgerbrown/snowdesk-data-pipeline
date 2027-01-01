@@ -1,3 +1,4 @@
-# Deploy steps for release v129: run each once after production deploys.
+# Deploy steps for release v130: run each once after production deploys.
 # Written by bin/cut-release from the Deploy-Step: trailers in the release.
 # Read by the ops MCP tool deploy_steps_status (SNOW-1192).
+fetch_snow_depths --days 7 --commit
