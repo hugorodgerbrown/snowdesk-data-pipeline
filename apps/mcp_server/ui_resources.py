@@ -35,6 +35,9 @@ DANGER_MAP_URI = "ui://snowdesk/danger-map.html"
 #: URI of the Alps' week view (SNOW-1795), referenced by its tools' ``_meta``.
 ALPS_WEEK_URI = "ui://snowdesk/alps-week.html"
 
+#: URI of the place's snow view (SNOW-1796), referenced by its tool's ``_meta``.
+PLACE_SNOW_URI = "ui://snowdesk/place-snow.html"
+
 _UI_DIR = Path(__file__).resolve().parent / "ui"
 
 #: MapLibre is pinned to the version vendored in ``static/js`` so the view
@@ -133,5 +136,18 @@ UI_RESOURCES: dict[str, UiResource] = {
                 _OSM_RASTER_ORIGIN,
             ],
         },
+    ),
+    PLACE_SNOW_URI: UiResource(
+        uri=PLACE_SNOW_URI,
+        name="A place's snow",
+        description=(
+            "A place's snow as one chart: last week's measured new snow at the "
+            "nearest SLF station beside what was forecast 3 days before, the "
+            "forecast for the week ahead, the snow depth, today's gust and a "
+            "forecast that changed a lot."
+        ),
+        filename="place_snow.html",
+        # Inline SVG and the host's tools/call proxy only: no origin to load.
+        csp={"connectDomains": [], "resourceDomains": []},
     ),
 }
