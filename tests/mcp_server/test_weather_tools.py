@@ -315,7 +315,7 @@ class TestGetPlaceForecast:
             "temperature_max_c": 4.5,
             "temperature_min_c": -2.0,
             "gust_max_kmh": 55.0,
-            "gust_direction_deg": 290.0,
+            "wind_direction_deg": 290.0,
             "freezing_level_m": 1800.0,
         }
         assert "Top (3,300 m) 56 cm of snow" in result["summary"]

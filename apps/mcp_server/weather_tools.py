@@ -486,7 +486,7 @@ def _forecast_day(day: dt.date, row: Weather | None) -> dict[str, Any]:
             "temperature_max_c": None,
             "temperature_min_c": None,
             "gust_max_kmh": None,
-            "gust_direction_deg": None,
+            "wind_direction_deg": None,
             "freezing_level_m": None,
         }
     return {
@@ -495,7 +495,7 @@ def _forecast_day(day: dt.date, row: Weather | None) -> dict[str, Any]:
         "temperature_max_c": _rounded(row.temperature_2m_max),
         "temperature_min_c": _rounded(row.temperature_2m_min),
         "gust_max_kmh": _rounded(row.wind_gusts_10m_max, 0),
-        "gust_direction_deg": _rounded(row.wind_direction_10m_dominant, 0),
+        "wind_direction_deg": _rounded(row.wind_direction_10m_dominant, 0),
         "freezing_level_m": _rounded(row.freezing_level_height, 0),
     }
 
@@ -1221,10 +1221,10 @@ WEATHER_TOOLS: dict[str, ToolSpec] = {
     "get_place_forecast": ToolSpec(
         name="get_place_forecast",
         description=(
-            "7-day forecast at each of a place's weather points (resort, "
-            "mid-station and summit, where they exist) in one call: each "
-            "day's snowfall, high and low temperature, strongest gust and "
-            "its direction, and freezing level. A point with no forecast of "
+            "7-day forecast at each of a place's weather points (Base, Mid "
+            "and Top, where they exist) in one call: each day's snowfall, "
+            "high and low temperature, strongest gust, the day's prevailing "
+            "wind direction, and freezing level. A point with no forecast of "
             "its own borrows the nearest one and names it in 'borrowed_from'."
         ),
         input_schema={

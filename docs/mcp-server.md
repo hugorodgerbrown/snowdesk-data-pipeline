@@ -599,8 +599,8 @@ tools are not gated.
 
 * **Returns:** `{place: {name, country, short_id, url}, points: [{id, role,
   name, elevation_m, borrowed_from, days: [{date, snowfall_cm,
-  temperature_max_c, temperature_min_c, gust_max_kmh, gust_direction_deg,
-  freezing_level_m}]}], summary}`. Seven days per point, from today; a day
+  temperature_max_c, temperature_min_c, gust_max_kmh, wind_direction_deg,
+  freezing_level_m}]}], summary}`. `wind_direction_deg` is the day's prevailing wind direction, not the gust's. Seven days per point, from today; a day
   with no row is nulls. `role` is `base`, `mid`, `top`, or `point` for a
   lone point. Reads `Weather` with `hourly` deferred.
 
