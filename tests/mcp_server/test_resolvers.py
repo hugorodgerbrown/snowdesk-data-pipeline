@@ -609,3 +609,81 @@ def test_search_places_leaves_out_a_retired_resort() -> None:
     resort.save()
 
     assert resolvers.search_places("Ovronnaz") == []
+
+
+# ---------------------------------------------------------------------------
+# resolve_place / lead_point (SNOW-1794)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+class TestResolvePlace:
+    """A resort by name, a public point by short_id, never a private pin."""
+
+    def test_a_name_finds_the_best_resort(self, alpine_fixture: dict) -> None:
+        """A resort name, even misspelled, is that resort and no exact point."""
+        place = resolvers.resolve_place("Verbeir")
+        assert place.resort is not None
+        assert place.resort.name == "Verbier"
+        assert place.location is None
+        assert place.name == "Verbier"
+        assert place.country == "CH"
+        assert place.url.endswith(place.resort.get_absolute_url())
+
+    def test_a_short_id_a_resort_stands_at_is_that_point_and_resort(self) -> None:
+        """A resort's pin: the exact point, and the resort it stands for."""
+        resort = ResortFactory.create(name="Nendaz", geocoded=True)
+        place = resolvers.resolve_place(resort.location.short_id)
+        assert place.location == resort.location
+        assert place.resort == resort
+        assert place.name == "Nendaz"
+        assert place.coordinates == (46.1, 7.4)
+
+    def test_a_short_id_elsewhere_is_that_point(self) -> None:
+        """A listed place is public: the point alone, named for itself."""
+        point = LocationFactory.create(name="Champex", place=True)
+        place = resolvers.resolve_place(point.short_id)
+        assert (place.location, place.resort, place.name) == (point, None, "Champex")
+        assert place.url.endswith(point.get_absolute_url())
+        assert str(place) == f"Champex ({point.short_id})"
+
+    def test_a_private_pin_is_refused(self) -> None:
+        """A point only a favourite reaches is not public: nothing matches."""
+        private = LocationFactory.create(name="", kind="")
+        with pytest.raises(resolvers.PlaceNotFound, match="No resort or location"):
+            resolvers.resolve_place(private.short_id)
+
+    def test_a_region_only_match_points_to_list_locations(
+        self, alpine_fixture: dict
+    ) -> None:
+        """A region with no resort hit names list_locations_in_region."""
+        with pytest.raises(resolvers.PlaceNotFound) as caught:
+            resolvers.resolve_place("Bas-Valais")
+        assert "list_locations_in_region" in str(caught.value)
+        assert "CH-4115" in str(caught.value)
+
+    def test_an_unknown_place(self, alpine_fixture: dict) -> None:
+        """Nothing matches: say so."""
+        with pytest.raises(resolvers.PlaceNotFound, match="No resort"):
+            resolvers.resolve_place("Qwxzpt")
+
+
+@pytest.mark.parametrize(
+    ("points", "index"),
+    [
+        # The highest point in 2,000–3,000 m, upper-case roles as stored.
+        ([("BASE", 1500), ("MID", 2400), ("TOP", 3300)], 1),
+        ([("BASE", 1500), ("MID", 2200), ("TOP", 2900)], 2),
+        # None in the band: Top.
+        ([("BASE", 1200), ("MID", 1800), ("TOP", 3300)], 2),
+        # No Top: the highest.
+        ([("BASE", 1200), ("MID", 1800)], 1),
+        ([("BASE", None)], 0),
+        ([], 0),
+    ],
+)
+def test_lead_point_is_the_resort_pages_rule(
+    points: list[tuple[str, int | None]], index: int
+) -> None:
+    """SNOW-1794: one point, chosen as the snow week chooses it."""
+    assert resolvers.lead_point(points) == index

@@ -22,6 +22,9 @@ Entry points consumed by ``apps.mcp_server.tools``:
   from an MCP client.
 * ``named_locations_in_region(region)`` — the named public locations a
   region's resorts reach, for ``list_locations_in_region``.
+* ``resolve_place(place)`` — a resort or a public point, from a
+  ``short_id`` or a name, for the weather tools (SNOW-1794); and
+  ``lead_point``, the one-point rule they share with the resort page.
 
 The candidate universe (~1500 rows across ``Resort``, ``MicroRegion``,
 ``MajorRegion``, and ``RegionAlias``) is cheap to hold in full and is
@@ -37,16 +40,20 @@ timestamp untouched.)
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any
 
+from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Count, Max, QuerySet
+from django.db.models import Count, Max, Q, QuerySet
 from rapidfuzz import fuzz, process
 
 from apps.locations.models import Location
 from apps.mcp_server.normalise import normalise
 from apps.public.bulletin_panels import COUNTRY_NAMES
 from apps.regions.models import MajorRegion, MicroRegion, RegionAlias, Resort
+from apps.weather.services.snow_week import lead_index
 from track.geo import haversine_km
 
 # ISO-3166-1 alpha-2 codes Snowdesk has bulletin coverage for. Re-exported
@@ -542,3 +549,146 @@ def search_places(query: str, limit: int = 10) -> list[dict[str, Any]]:
             }
         )
     return results
+
+
+# ---------------------------------------------------------------------------
+# resolve_place / lead_point (SNOW-1794)
+# ---------------------------------------------------------------------------
+
+
+class PlaceNotFound(ValueError):
+    """Raised by ``resolve_place`` when the words name no resort or point.
+
+    The message is the answer the tool gives, naming what to do instead.
+    """
+
+
+@dataclass(frozen=True)
+class Place:
+    """A place the weather tools answer for: a resort, a point, or both.
+
+    ``resort`` is the resort a name found, or the one a ``short_id``'s
+    point stands for. ``location`` is the exact public point a ``short_id``
+    named, or None for a name: the point-based tools read it, and only
+    ``get_place_forecast`` widens it to the resort's points.
+    """
+
+    name: str
+    resort: Resort | None
+    location: Location | None
+
+    @property
+    def coordinates(self) -> tuple[float, float] | None:
+        """Return the place's ``(latitude, longitude)``: the point, else the pin."""
+        if self.location is not None:
+            return (self.location.latitude, self.location.longitude)
+        if self.resort is not None:
+            return self.resort.pin_coordinates
+        return None
+
+    @property
+    def country(self) -> str:
+        """Return the place's ISO country code, or "" outside coverage."""
+        if self.resort is not None:
+            return self.resort.country
+        if self.location is not None:
+            return self.location.place_country
+        return ""
+
+    @property
+    def url(self) -> str:
+        """Return the place's page on Snowdesk, absolute, or "" with none."""
+        base = settings.SITE_BASE_URL.rstrip("/")
+        if self.location is not None and self.resort is None:
+            path = self.location.get_absolute_url()
+        elif self.resort is not None:
+            path = self.resort.get_absolute_url()
+        else:
+            path = ""
+        return f"{base}{path}" if path else ""
+
+    def to_string(self) -> str:
+        """Return the place's name, and its point's short id when it has one."""
+        if self.location is not None:
+            return f"{self.name} ({self.location.short_id})"
+        return self.name
+
+    def __str__(self) -> str:
+        """Delegate to ``to_string``."""
+        return self.to_string()
+
+
+def _resorts() -> QuerySet[Resort]:
+    """Return the live resorts with what a Place reads selected."""
+    return Resort.objects.select_related("location", "region__subregion__major")
+
+
+def resolve_place(place: str) -> Place:
+    """Resolve a place the weather tools were asked about.
+
+    A public location's ``short_id`` is tried first (``resolve_location``,
+    so a private pin is never reached): it is that point, and the resort
+    it stands for, if any. Otherwise the words go through
+    ``search_places`` and the best resort hit is taken. A match on a
+    region alone is refused, pointing to ``list_locations_in_region``.
+
+    Args:
+        place: A ``short_id`` or a resort's name.
+
+    Returns:
+        The place.
+
+    Raises:
+        PlaceNotFound: Nothing matched, or only a region did.
+
+    """
+    words = place.strip()
+    location = resolve_location(words) if words else None
+    if location is not None:
+        resort = _resorts().standing_at(location).first()
+        name = location.name or (resort.name if resort is not None else "")
+        return Place(name=name or words, resort=resort, location=location)
+
+    results = search_places(words)
+    hit = next((row for row in results if row["kind"] == "resort"), None)
+    if hit is not None:
+        resort = (
+            _resorts()
+            .filter(region__region_id=hit["region_id"])
+            .filter(Q(name=hit["name"]) | Q(name_alt=hit["name"]))
+            .order_by("name", "id")
+            .first()
+        )
+        if resort is not None:
+            return Place(name=resort.name, resort=resort, location=None)
+    if results:
+        region = results[0]
+        raise PlaceNotFound(
+            f"{place!r} matches the region {region['name']} "
+            f"({region['region_id']}), not a place. Call list_locations_in_region "
+            f"with region_id {region['region_id']!r} and pass a location's "
+            "short_id, or name a resort."
+        )
+    raise PlaceNotFound(
+        f"No resort or location matches {place!r}. Name a resort, or pass a "
+        "short_id from list_locations_in_region."
+    )
+
+
+def lead_point(points: Sequence[tuple[str, int | None]]) -> int:
+    """Return the index of the one point a place's weather is read at.
+
+    ``apps.weather.services.snow_week.lead_index``, the rule the resort's
+    snow week, the map's sheet and the sticker page use: the highest point
+    in 2,000–3,000 m, else Top, else the highest, else the first. Roles
+    are lower-cased first, since that rule looks for ``"top"`` and
+    ``ResortLocation.ROLE`` values are upper case.
+
+    Args:
+        points: Each point's role and height in metres, in order.
+
+    Returns:
+        The index of the chosen point; 0 for an empty list.
+
+    """
+    return lead_index([(role.lower(), height) for role, height in points])
