@@ -53,7 +53,7 @@ from django.utils import timezone
 from freezegun import freeze_time
 from pytest_django.fixtures import Settings
 
-from apps.bulletins.models import RegionDayRating
+from apps.bulletins.models import Bulletin, RegionDayRating
 from apps.bulletins.services.grouping import compute_bulletin_grouping_boundary
 from apps.bulletins.services.slf_fetcher import BulletinSource
 from apps.map import api as map_api
@@ -2242,6 +2242,24 @@ def test_groupings_settled_date_gets_immutable_long_cache() -> None:
     assert "public" in cc
     assert "max-age=604800" in cc
     assert "immutable" in cc
+
+
+@pytest.mark.django_db
+def test_groupings_settled_date_is_not_immutable_while_bulletins_are_written() -> None:
+    """A catch-up fetch may be part-way through the day (SNOW-1789)."""
+    bulletin = BulletinFactory.create()
+    with patch(
+        "apps.bulletins.services.settled.get_sources",
+        _stub_get_sources(dt.date(2026, 1, 20)),
+    ):
+        during = Client().get(_groupings_url("2026-01-15"))
+        Bulletin.objects.filter(pk=bulletin.pk).update(
+            updated_at=timezone.now() - dt.timedelta(hours=1)
+        )
+        after = Client().get(_groupings_url("2026-01-15"))
+    assert "immutable" not in during["Cache-Control"]
+    assert "max-age=300" in during["Cache-Control"]
+    assert "immutable" in after["Cache-Control"]
 
 
 @pytest.mark.django_db

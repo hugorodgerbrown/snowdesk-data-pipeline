@@ -1,8 +1,8 @@
 ---
 name: cloudflare-edge
-description: Cloudflare in front of snowdesk.info — live rules, DNS, apex CNAME to Render, DNSSEC, bot challenge, rate limit, country switch
+description: Cloudflare in front of snowdesk.info — live rules, DNS, apex CNAME to Render, DNSSEC, challenge, rate limit, country switch, cache rule
 status: current
-last-reviewed: 2026-12-01
+last-reviewed: 2027-01-01
 ---
 
 # Runbook — Cloudflare in front of snowdesk.info
@@ -54,6 +54,12 @@ Security rules**.
 
 The expressions are in [step 6](#6-add-the-rules). Custom rules run before
 rate limiting.
+
+Cache rules are at **Caching → Cache Rules**.
+
+| # | Rule | State |
+| --- | --- | --- |
+| 4 | Cache the map's shared feeds (SNOW-1789) | To add after the release that ships SNOW-1789 |
 
 ## What never gets challenged
 
@@ -176,8 +182,8 @@ Then:
 
 ## 6. Add the rules
 
-All three are at **Security → Security rules**. Every rule covers every
-HTTP method. A challenged GET hands the browser a `cf_clearance` cookie,
+Rules 1 to 3 are at **Security → Security rules**, and each covers every
+HTTP method. Rule 4 is at **Caching → Cache Rules**. A challenged GET hands the browser a `cf_clearance` cookie,
 which the form POST that follows carries, so a person sees at most one
 challenge. `cf.client.bot` is Cloudflare's verified-bot flag. Paste each
 expression with **Edit expression**, verbatim.
@@ -239,6 +245,67 @@ A person signing in or sending feedback makes two to four requests, so only a
 single source hammering the pages trips it. It is a backstop at the edge and
 doesn't replace the per-view django-ratelimit limits.
 
+### Rule 4 — Cache the map's shared feeds (cache rule)
+
+[Why these paths and no others](../decisions/shared-map-feeds-are-edge-cached.md).
+Add it only once production runs the release that ships SNOW-1789: before
+that, three of the feeds mark their errors as cacheable.
+
+**Caching → Cache Rules → Create rule.**
+
+- Rule name: `Cache the map's shared feeds`
+- **Custom filter expression → Edit expression**:
+
+  ```
+  (http.host in {"snowdesk.info" "www.snowdesk.info"}
+   and http.request.method in {"GET" "HEAD"}
+   and http.request.uri.path in {
+     "/api/ratings/" "/api/rating-subdivisions/" "/api/problem-terrain/"
+     "/api/bulletin-groupings.geojson" "/api/weather.geojson"
+     "/api/regions.geojson" "/api/major-regions.geojson" "/api/sub-regions.geojson"
+     "/api/resorts.geojson" "/api/resorts-by-region/" "/api/places.json"
+     "/api/ski-summits.json" "/api/ski-network.geojson"})
+  ```
+
+- **Cache eligibility**: **Eligible for cache**.
+- **Edge TTL**: **Use cache-control header if present, bypass cache if not**.
+- **Browser TTL**: **Respect origin TTL**.
+- Leave the cache key alone: the query string is part of it, and has to be.
+- **Deploy**, then change the rule's state under [What is live](#what-is-live).
+
+`tests/map/test_edge_cacheable_feeds.py` holds the same list and fails when
+the two differ. Change both together, then the dashboard.
+
+**Check it**, on production only: staging is not behind our zone. Ask for each
+path twice. The first answer says `MISS`, or anything but `DYNAMIC` and
+`BYPASS` if a visitor got there first (`HIT`, `EXPIRED`, `REVALIDATED`,
+`UPDATING`), and the second says `HIT`:
+
+```bash
+D=$(date +%F); for q in "ratings/?d=$D&country=ch" "ratings/?country=ch" "rating-subdivisions/?d=$D&country=ch" "rating-subdivisions/?country=ch" "problem-terrain/?d=$D" "bulletin-groupings.geojson?d=$D" "weather.geojson" "regions.geojson?country=ch" "major-regions.geojson?country=ch" "sub-regions.geojson?country=ch" "resorts.geojson" "resorts-by-region/" "places.json" "ski-summits.json" "ski-network.geojson?overview=1" "ski-network.geojson?bbox=7.2,46.0,7.3,46.1"; do for n in 1 2; do curl -s -o /dev/null -D - "https://snowdesk.info/api/$q" | grep -i '^cf-cache-status' | tr -d '\r\n'; printf '  '; done; echo "$q"; done
+```
+
+These must never say `HIT`, however often they are asked. The last is an
+error, which carries no `Cache-Control`:
+
+```bash
+for q in "community-reports.geojson" "mcp" "ratings/?d=2026-13-99"; do for n in 1 2; do curl -s -o /dev/null -D - "https://snowdesk.info/api/$q" | grep -i '^cf-cache-status' | tr -d '\r\n'; printf '  '; done; echo "$q"; done
+```
+
+**Purge one answer** at **Caching → Configuration → Custom Purge → URL**, with
+the full URL and its query string. It is needed after a forced re-fetch of a
+settled day (`fetch_bulletins --force`), whose outlines stay at the edge for
+up to 7 days: run `warm_map_feeds --from <day> --commit` first, then purge
+`https://snowdesk.info/api/bulletin-groupings.geojson?d=<day>`. Browsers that
+already hold that answer keep it for the same 7 days.
+
+**Purge everything** (the same page) after `round_grouping_boundaries
+--commit`, or after a release that raises `GROUPINGS_FEED`'s version: both
+change every settled day's outlines.
+
+**Roll back** by turning the rule off. Every request goes to Render again at
+once.
+
 ## 7. Verify
 
 Run every check and paste the results on SNOW-1588. Use a GET with
@@ -288,7 +355,7 @@ Results: every check above passed on 30 November 2026, and DNSSEC on
 
 In order, stopping as soon as the problem is gone:
 
-1. Disable the custom rules and the rate-limiting rule.
+1. Disable the custom rules, the rate-limiting rule and the cache rule.
 2. Set `snowdesk.info`, `www` and `gpx` back to **DNS only**. Traffic goes
    straight to Render again within a minute or two. The apex CNAME can stay.
 3. Only if Cloudflare DNS itself is the problem: **turn DNSSEC off in
