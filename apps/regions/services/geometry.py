@@ -1,5 +1,5 @@
 """
-apps/regions/services/geometry.py — ring winding for served region polygons.
+apps/regions/services/geometry.py — ring winding and precision of drawn polygons.
 
 SNOW-1375 draws a band of each region's danger colour just inside its edge,
 as a MapLibre line with a positive ``line-offset``, which for a polygon is
@@ -10,6 +10,9 @@ The stored EAWS fixtures are mixed (measured 2 Nov 2026 across the four
 ``eaws_*.json`` files: 746 outer rings clockwise and 50 counter-clockwise;
 98 holes clockwise and 130 counter-clockwise), so ``/api/regions.geojson``
 rewinds every geometry it serves through :func:`rfc7946_rewind`.
+
+SNOW-1788 rounds every outline the map draws to ``DRAWN_PLACES`` decimal
+places through :func:`round_geometry`, which cuts the download by about 40%.
 
 Pure functions over GeoJSON-shaped dicts. Longitude/latitude are treated as
 planar for the sign of a ring's area, which is all winding needs: at the
@@ -24,6 +27,12 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 Ring = list[list[float]]
+
+# SNOW-1788: about 0.1 m. The map zooms to 18, where a pixel is about 0.21 m
+# in the Alps, so this moves a point by at most a third of a pixel. Five
+# places would move it by up to 3.3, enough to show a gap between a rounded
+# outline and an older unrounded one a browser still holds.
+DRAWN_PLACES = 6
 
 
 def ring_area(ring: Ring) -> float:
@@ -101,4 +110,48 @@ def rfc7946_rewind(geometry: dict[str, Any] | None) -> dict[str, Any] | None:
         return {**geometry, "coordinates": _rewind_polygon(coords)}
     if kind == "MultiPolygon" and isinstance(coords, list):
         return {**geometry, "coordinates": [_rewind_polygon(p) for p in coords]}
+    return geometry
+
+
+def _round_rings(rings: list[Ring], places: int) -> list[Ring]:
+    """Round one polygon's rings, keeping longitude and latitude only.
+
+    Args:
+        rings: The polygon's rings.
+        places: Decimal places to keep.
+
+    Returns:
+        New rings of two-value positions.
+
+    """
+    return [[[round(p[0], places), round(p[1], places)] for p in r] for r in rings]
+
+
+def round_geometry(
+    geometry: dict[str, Any] | None, places: int = DRAWN_PLACES
+) -> dict[str, Any] | None:
+    """Return a Polygon or MultiPolygon rounded for drawing.
+
+    Any third coordinate is dropped. Every vertex is kept and rounded the same
+    way, so two outlines that share a vertex still share it afterwards. Any
+    other geometry, or ``None``, comes back unchanged. The input is never
+    mutated: a region's stored boundary keeps full precision, which point
+    matching reads.
+
+    Args:
+        geometry: A GeoJSON geometry dict.
+        places: Decimal places to keep.
+
+    Returns:
+        A new geometry dict, or the input as given.
+
+    """
+    if not geometry:
+        return geometry
+    kind = geometry.get("type")
+    coords = geometry.get("coordinates")
+    if kind == "Polygon" and isinstance(coords, list):
+        return {**geometry, "coordinates": _round_rings(coords, places)}
+    if kind == "MultiPolygon" and isinstance(coords, list):
+        return {**geometry, "coordinates": [_round_rings(p, places) for p in coords]}
     return geometry

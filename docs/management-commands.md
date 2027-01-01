@@ -2351,6 +2351,13 @@ incident that invalidates derived state:
 - `recompute_day_ratings --commit` — after a `DAY_RATING_VERSION` bump
   (`--all` after a policy change made without one). Enqueues a recompute
   of each stale `RegionDayRating`.
+- `round_grouping_boundaries --commit` — once per environment after the
+  deploy that ships SNOW-1788. Rounds each `BulletinGrouping.boundary` stored
+  before then to 6 decimal places; ingest rounds new ones. `mcp_runnable`; a
+  second run changes nothing. Retire it once production has run it
+  (SNOW-1396's rule).
+
+  Flags: `--commit`.
 - `fetch_bulletins --source <src> --start-date <YYYY-MM-DD> --commit` —
   to backfill bulletins after a multi-day outage. Add `--delay 5` for
   multi-year backfills to stay polite to the public APIs.

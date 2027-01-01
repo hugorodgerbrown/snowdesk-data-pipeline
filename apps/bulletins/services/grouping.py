@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING
 
 from apps.bulletins.services.day_rating import target_day_for_valid_from
 from apps.regions.fixture_utils import boundary_from_children
+from apps.regions.services.geometry import round_geometry
 
 if TYPE_CHECKING:
     from apps.bulletins.models import Bulletin, BulletinGrouping
@@ -95,7 +96,8 @@ def compute_bulletin_grouping_boundary(
         return None
 
     children = [{"boundary": r.boundary} for r in regions]
-    dissolved = boundary_from_children(children)
+    # Rounded before it is stored: the outline is only ever drawn (SNOW-1788).
+    dissolved = round_geometry(boundary_from_children(children))
 
     countries = sorted({r.subregion.major.country for r in regions})
     target_date = bulletin.target_date or target_day_for_valid_from(bulletin.valid_from)

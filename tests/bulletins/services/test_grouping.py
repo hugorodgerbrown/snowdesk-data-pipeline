@@ -12,6 +12,8 @@ Covers:
     None, writes no row, and deletes any stale row (SNOW-1001).
   - Calling compute_bulletin_grouping_boundary twice is idempotent — updates in
     place and produces exactly one BulletinGrouping row.
+  - The stored outline has at most 6 decimal places and lies on the rounded
+    outlines of the regions it covers (SNOW-1788).
 """
 
 from __future__ import annotations
@@ -20,9 +22,12 @@ import datetime
 from datetime import UTC
 
 import pytest
+from shapely.geometry import shape
+from shapely.ops import unary_union
 
 from apps.bulletins.models import BulletinGrouping
 from apps.bulletins.services.grouping import compute_bulletin_grouping_boundary
+from apps.regions.services.geometry import round_geometry
 from tests.factories import (
     BulletinFactory,
     BulletinGroupingFactory,
@@ -267,3 +272,80 @@ class TestComputeBulletinGroupingBoundary:
         assert result2 is not None
         assert result1.pk == result2.pk
         assert BulletinGrouping.objects.count() == 1
+
+
+def _polygon(*points: tuple[float, float]) -> dict:
+    """Return a closed GeoJSON Polygon through ``points``."""
+    ring = [list(p) for p in (*points, points[0])]
+    return {"type": "Polygon", "coordinates": [ring]}
+
+
+# Full-precision corners, so rounding moves every one of them.
+_W, _M, _E = 7.00000012345, 7.05000067891, 7.10000043219
+_S, _N = 46.00000045678, 46.10000087654
+_MID_LAT = 46.05000012987
+
+_SHARED_EDGE = [
+    _polygon((_W, _S), (_M, _S), (_M, _N), (_W, _N)),
+    _polygon((_M, _S), (_E, _S), (_E, _N), (_M, _N)),
+]
+# The right-hand region's western edge has a vertex the left-hand one lacks.
+_VERTEX_ON_ONE_SIDE = [
+    _SHARED_EDGE[0],
+    _polygon((_M, _S), (_E, _S), (_E, _N), (_M, _N), (_M, _MID_LAT)),
+]
+# Two C-shapes facing each other, with a gap between them.
+_HOLE_BETWEEN = [
+    _polygon(
+        (_W, _S),
+        (_M, _S),
+        (_M, 46.03000011111),
+        (7.02000033333, 46.03000011111),
+        (7.02000033333, 46.07000022222),
+        (_M, 46.07000022222),
+        (_M, _N),
+        (_W, _N),
+    ),
+    _polygon(
+        (_M, _S),
+        (_E, _S),
+        (_E, _N),
+        (_M, _N),
+        (_M, 46.07000022222),
+        (7.08000044444, 46.07000022222),
+        (7.08000044444, 46.03000011111),
+        (_M, 46.03000011111),
+    ),
+]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("boundaries", "holes"),
+    [(_SHARED_EDGE, 0), (_VERTEX_ON_ONE_SIDE, 0), (_HOLE_BETWEEN, 1)],
+    ids=["shared-edge", "vertex-on-one-side", "hole-between"],
+)
+def test_stored_outline_is_rounded_and_lies_on_the_drawn_regions(
+    boundaries: list[dict], holes: int
+) -> None:
+    """The outline and the regions it follows are drawn as one line.
+
+    The regions are rounded as the map feed rounds them, and the two lines
+    are compared along their whole length, not vertex by vertex.
+    """
+    _, sub = _make_ch_hierarchy()
+    bulletin = BulletinFactory.create(valid_from=_VALID_FROM, valid_to=_VALID_FROM)
+    for i, boundary in enumerate(boundaries):
+        region = MicroRegionFactory.create(
+            region_id=f"CH-411{i}", subregion=sub, boundary=boundary
+        )
+        RegionBulletinFactory.create(bulletin=bulletin, region=region)
+
+    result = compute_bulletin_grouping_boundary(bulletin)
+
+    assert result is not None
+    assert result.boundary == round_geometry(result.boundary)
+    stored = shape(result.boundary)
+    assert len(stored.interiors) == holes
+    drawn = unary_union([shape(round_geometry(b)) for b in boundaries])
+    assert stored.boundary.hausdorff_distance(drawn.boundary) < 2e-6
