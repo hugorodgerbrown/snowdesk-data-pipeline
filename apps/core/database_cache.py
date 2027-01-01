@@ -79,4 +79,7 @@ class CountingDatabaseCache(DatabaseCache):
 
     def _encode(self, value: Any) -> str:
         """Encode a value as ``DatabaseCache`` stores it."""
+        # The format DatabaseCache reads. This only writes, and only the number
+        # incr worked out, so nothing untrusted is ever unpickled here.
+        # nosemgrep: python.lang.security.deserialization.pickle.avoid-pickle
         return base64.b64encode(pickle.dumps(value, self.pickle_protocol)).decode()
