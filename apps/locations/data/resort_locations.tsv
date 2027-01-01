@@ -3,10 +3,10 @@ f12cecf9-def8-43d3-b9df-80f93472f16f	0d0a2b6e-3f1f-4a9d-9f5b-1b0f6c2a7d01	BASE	y
 532151df-47a0-497b-b168-09f975f7d07d	0d0a2b6e-3f1f-4a9d-9f5b-1b0f6c2a7d06	BASE	yes	Thyon	Thyon 2000
 9cf90fc9-46b0-4ce3-bf4c-5dc9cabd2374	0d0a2b6e-3f1f-4a9d-9f5b-1b0f6c2a7d0a	BASE	yes	Silvaplana	Silvaplana
 4b0941b3-4293-4343-896a-03cd606bd744	0d0a2b6e-3f1f-4a9d-9f5b-1b0f6c2a7d0b	BASE	yes	Sils-Maria	Sils-Maria
-1b199d73-600d-4921-9b15-4b45a6d67d9b	a97a66ee-4bca-5e4b-b792-ccaca6983572	TOP	no	Mürren	Schilthorn
-5d64fb14-e65e-4c89-bad0-ffebe0fb8eb4	e82198bc-8a47-55e9-9273-586cdf9d67fe	TOP	no	Nendaz	Mont Fort
-f12cecf9-def8-43d3-b9df-80f93472f16f	e82198bc-8a47-55e9-9273-586cdf9d67fe	TOP	no	Verbier	Mont Fort
-046c746b-d810-4a94-858d-105f311790d0	e82198bc-8a47-55e9-9273-586cdf9d67fe	TOP	no	Veysonnaz	Mont Fort
+1b199d73-600d-4921-9b15-4b45a6d67d9b	3319ce8a-c47c-48e5-9c7e-75f2394f7095	TOP	no	Mürren	Schilthorn
+5d64fb14-e65e-4c89-bad0-ffebe0fb8eb4	44dc3370-a0b1-4202-b1bd-b77eb1e8fe8b	TOP	no	Nendaz	Mont Fort
+f12cecf9-def8-43d3-b9df-80f93472f16f	44dc3370-a0b1-4202-b1bd-b77eb1e8fe8b	TOP	no	Verbier	Mont Fort
+046c746b-d810-4a94-858d-105f311790d0	44dc3370-a0b1-4202-b1bd-b77eb1e8fe8b	TOP	no	Veysonnaz	Mont Fort
 0791db43-d986-42ef-a247-46b0da5b8021	3944015e-036d-5760-afc5-b823ce447d1f	TOP	no	Adelboden	Laveygrat
 cba3dc70-c1e0-4def-bbd0-cb3e332169f8	d9b299cf-0756-5f2b-acc6-168ae2d1c52a	TOP	no	Airolo	Varozzei
 06684883-d502-574e-a96f-e4fc3402cc38	4c0c4233-4b50-5ba1-a98e-fb35bfaf06c8	TOP	no	Alt St. Johann - Sellamatt	Hungbüchel
@@ -153,7 +153,7 @@ a5a714f8-1e4e-4e6c-8812-b964f677e3f5	2969fa91-ecb9-5d34-833e-8f0866a427bd	TOP	no
 2fc9653c-cbe0-510f-82ce-81b538490b6e	4ee7731b-8b29-54da-bbc7-535d929923bc	TOP	no	Stoos	Klingenstock
 0be39bee-9c0d-5f10-be00-ab2c6b4211bd	4646980f-90f5-53df-8c59-3e707a3ac161	TOP	no	Säntis - Schwägalp	Säntis
 e95120fe-c256-542a-9d08-7924d184a0fc	1a1d0d42-d6fc-528d-ab4e-b6c7167b8575	TOP	no	Sörenberg	Brienzer Rothorn
-532151df-47a0-497b-b168-09f975f7d07d	e82198bc-8a47-55e9-9273-586cdf9d67fe	TOP	no	Thyon	Mont Fort
+532151df-47a0-497b-b168-09f975f7d07d	44dc3370-a0b1-4202-b1bd-b77eb1e8fe8b	TOP	no	Thyon	Mont Fort
 e00b6a66-c07a-5500-8aa0-77e76526afb1	9d84c615-b180-5a41-83ce-10a0333166be	TOP	no	Tschiertschen	Gürgaletsch
 af062716-f033-5d12-bf91-f42203453a3c	381bf1bf-86d8-50fa-9ac3-723a38b9096e	TOP	no	Unterbäch	Top of Unter Senntum-Seefeld
 f3826e53-ef76-4039-b7aa-c5b2f39cfc8b	9d74a324-9af6-5a05-a267-f48e0151b0bf	TOP	no	Unterwasser	Chäserrugg

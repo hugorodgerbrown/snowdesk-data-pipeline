@@ -39,8 +39,8 @@ EXEMPT_RESORTS = {"Verbier", "Mürren"}
 # each resort links them in.
 KEPT_LINKS = {
     ("Verbier", "0d0a2b6e-3f1f-4a9d-9f5b-1b0f6c2a7d01", "BASE"),
-    ("Verbier", "e82198bc-8a47-55e9-9273-586cdf9d67fe", "TOP"),
-    ("Mürren", "a97a66ee-4bca-5e4b-b792-ccaca6983572", "TOP"),
+    ("Verbier", "44dc3370-a0b1-4202-b1bd-b77eb1e8fe8b", "TOP"),
+    ("Mürren", "3319ce8a-c47c-48e5-9c7e-75f2394f7095", "TOP"),
 }
 
 # The rule's numbers.
