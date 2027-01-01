@@ -67,9 +67,9 @@ def place_states(favourites: Iterable[Favourite]) -> dict[int, Resort | None]:
         return {}
     resorts = {
         resort.location_id: resort
-        for resort in Resort.objects.filter(
-            location_id__in=set(listed.values())
-        ).select_related("region", "location")
+        for resort in Resort.objects.filter(location_id__in=set(listed.values()))
+        .with_area()
+        .select_related("location")
     }
     places = set(
         Location.objects.places()

@@ -290,7 +290,7 @@ def _build_candidate_pool() -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     major_reps: dict[int, str] = {}
 
-    for region in MicroRegion.objects.select_related("subregion__major"):
+    for region in MicroRegion.objects.with_area():
         major = region.subregion.major
         parent = major.name_en or major.name_native
         major_reps.setdefault(major.pk, region.region_id)
@@ -319,7 +319,7 @@ def _build_candidate_pool() -> list[dict[str, Any]]:
                 }
             )
 
-    for resort in Resort.objects.select_related("region"):
+    for resort in Resort.objects.with_area():
         for name in _distinct_names(resort.name, resort.name_alt):
             rows.append(
                 {

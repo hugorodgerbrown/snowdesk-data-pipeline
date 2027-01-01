@@ -355,7 +355,7 @@ def resort_sheet_partial(request: HttpRequest, slug: str) -> HttpResponse:
     if target_date is None:
         return JsonResponse({"error": "bad_date"}, status=400)
     resort = get_object_or_404(
-        Resort.all_objects.select_related("region__subregion__major", "location"),
+        Resort.all_objects.with_area().select_related("location"),
         slug=slug,
     )
     if resort.is_retired:

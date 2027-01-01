@@ -771,9 +771,9 @@ def _default_region_label() -> tuple[str, str, str, str]:
 
     """
     try:
-        region = MicroRegion.objects.select_related(
-            "subregion__major"
-        ).get_by_natural_key(_DEFAULT_RIBBON_REGION_ID)
+        region = MicroRegion.objects.with_area().get_by_natural_key(
+            _DEFAULT_RIBBON_REGION_ID
+        )
     except MicroRegion.DoesNotExist:
         return "", "", "", ""
     sub = region.subregion

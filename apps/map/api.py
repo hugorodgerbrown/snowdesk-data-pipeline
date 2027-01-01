@@ -53,7 +53,7 @@ from datetime import date, datetime
 from typing import Any, cast
 
 from django.core.cache import cache
-from django.db.models import Max, OuterRef, Prefetch, Subquery
+from django.db.models import Max, OuterRef, Subquery
 from django.http import (
     Http404,
     HttpRequest,
@@ -100,6 +100,7 @@ from apps.regions.models import (
     MicroRegion,
     Resort,
     SubRegion,
+    region_geometry_fields,
 )
 from apps.regions.services.area_content import (
     RegionBox,
@@ -674,7 +675,7 @@ def resorts_by_region(request: HttpRequest) -> JsonResponse:
         }
 
     Regions without any linked resorts are omitted. Resort order is
-    determined by the ``Resort.Meta.ordering`` (alphabetical by name).
+    alphabetical by name.
 
     Args:
         request: The incoming HTTP request.
@@ -683,19 +684,17 @@ def resorts_by_region(request: HttpRequest) -> JsonResponse:
         A JsonResponse mapping region_id → list of resort names.
 
     """
-    # Walk Region → resorts via the reverse FK. One query with
-    # prefetch_related; the ``resorts`` relation is ordered alphabetically
-    # by Resort.Meta.ordering so the output order is stable.
+    # Two columns and no model instances: a region row carries its outline.
     result: dict[str, list[str]] = {}
-    # SNOW-544: the prefetch is filtered to kind=RESORT so lift-less touring
-    # terrain never reaches a surface that presents its rows as resorts.
-    regions = MicroRegion.objects.prefetch_related(
-        Prefetch("resorts", queryset=Resort.objects.resorts())
-    ).all()
-    for region in regions:
-        names = [r.name for r in region.resorts.all()]
-        if names:
-            result[region.region_id] = names
+    # SNOW-544: kind=RESORT only, so lift-less touring terrain never reaches
+    # a surface that presents its rows as resorts.
+    rows = (
+        Resort.objects.resorts()
+        .order_by("region__region_id", "name")
+        .values_list("region__region_id", "name")
+    )
+    for region_id, name in rows:
+        result.setdefault(region_id, []).append(name)
     return JsonResponse(result)
 
 
@@ -742,7 +741,8 @@ def resorts_geojson(request: HttpRequest) -> JsonResponse:
     for resort in (
         Resort.objects.resorts()
         .geocoded()
-        .select_related("region", "location")
+        .with_area()
+        .select_related("location")
         .order_by("name")
         .iterator()
     ):
@@ -2302,7 +2302,7 @@ def region_summary(request: HttpRequest, region_id: str) -> JsonResponse:
         target_date = timezone.localdate()
 
     region = get_object_or_404(
-        MicroRegion.objects.select_related("subregion__major"),
+        MicroRegion.objects.with_area(),
         region_id__iexact=region_id,
     )
 
@@ -2561,6 +2561,7 @@ def community_reports_geojson(request: HttpRequest) -> JsonResponse:
         # ``location`` joined: each report's coordinate is its Location's,
         # and a per-row fetch would grow with the number of reports.
         .select_related("region", "location")
+        .defer(*region_geometry_fields("region", area=False))
         .order_by("-observed_at", "pk")
         if window is not None
         else FieldObservation.objects.none()

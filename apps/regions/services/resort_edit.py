@@ -153,7 +153,7 @@ def nearby_resorts(
     rows = Resort.all_objects.geocoded()
     if not include_retired:
         rows = rows.live()
-    for resort in rows.select_related("region__subregion__major", "location"):
+    for resort in rows.with_area().select_related("location"):
         pin = resort.pin_coordinates
         if pin is None:
             continue

@@ -774,7 +774,7 @@ def list_resorts_in_region(region_id: str) -> dict[str, Any]:
         Resort.objects.resorts()
         .geocoded()
         .filter(region=region)
-        .select_related("region", "location")
+        .select_related("location")
     )
     # SNOW-1144: the coordinate is the resort's pin, through the one
     # accessor (transitional fallback to the mirrored columns until
@@ -993,7 +993,7 @@ def bulk_current_conditions(
     # resolve_region matches case-insensitively; so does this one query.
     regions = {
         region.region_id.upper(): region
-        for region in MicroRegion.objects.select_related("subregion__major")
+        for region in MicroRegion.objects.with_area()
         .annotate(region_id_upper=Upper("region_id"))
         .filter(region_id_upper__in={rid.upper() for rid in region_ids})
     }
@@ -1722,7 +1722,7 @@ def region_info(region_id: str) -> dict[str, Any]:
         Resort.objects.resorts()
         .geocoded()
         .filter(region=region)
-        .select_related("region", "location")
+        .select_related("location")
     )
     # SNOW-1144: the coordinate is the resort's pin, through the one
     # accessor (transitional fallback to the mirrored columns until

@@ -135,9 +135,11 @@ def _wire(value: Any) -> Any:
 
 def _resorts() -> QuerySet[Resort]:
     """Return every resort, retired ones included, with what a serialiser reads."""
-    return Resort.all_objects.select_related(
-        "region__subregion__major", "location"
-    ).prefetch_related("passes")
+    return (
+        Resort.all_objects.with_area()
+        .select_related("location")
+        .prefetch_related("passes")
+    )
 
 
 def _brief(resort: Resort) -> dict[str, Any]:
@@ -547,7 +549,7 @@ def _filtered(
 
     """
     _check_filters(region_id, kind, missing, retired)
-    resorts = Resort.all_objects.select_related("region")
+    resorts = Resort.all_objects.with_area()
     if retired == "live":
         resorts = resorts.live()
     elif retired == "retired":
@@ -742,7 +744,7 @@ def _duplicates(name: str, latitude: float, longitude: float) -> list[dict[str, 
             "why": "nearby",
             "distance_km": round(near.distance_km, 2),
         }
-    for resort in _named(Resort.all_objects.select_related("region"), name):
+    for resort in _named(Resort.all_objects.with_area(), name):
         found.setdefault(resort.pk, {**_brief(resort), "why": "similar name"})
     return list(found.values())
 
