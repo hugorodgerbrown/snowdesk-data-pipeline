@@ -96,7 +96,11 @@ The names are grouped by what they are for:
       forecast history request costs (SNOW-1646).
   SLF's stations
       ``fetch_snow_stations``, every SLF measuring station with the latest
-      snow depth it reported, as ``SnowStationReading`` (SNOW-1725).
+      snow depth it reported, as ``SnowStationReading`` (SNOW-1725), from
+      the responses ``fetch_payloads`` returns as ``SlfPayload``. Measured
+      new snow a day at a time, as ``DailySnowReading`` (SNOW-1782):
+      ``parse_study_plot_days`` over those same responses,
+      ``fetch_imis_daily_snow`` and ``fetch_study_plot_history``.
   Passes and resorts
       ``SourcePass`` and ``SourceResort``, the curated records held as the
       JSON document a client applies, and ``sync_source_documents``, which
@@ -342,8 +346,14 @@ from apps.ingest.runs import (
 )
 from apps.ingest.sources.meteofrance import pdf_session
 from apps.ingest.sources.slf_stations import (
+    DailySnowReading,
+    SlfPayload,
     SnowStationReading,
+    fetch_imis_daily_snow,
+    fetch_payloads,
     fetch_snow_stations,
+    fetch_study_plot_history,
+    parse_study_plot_days,
 )
 from apps.ingest.sources.open_meteo import (
     GRID_FORECAST_DAYS,
@@ -488,6 +498,7 @@ __all__ = [
     "BackfillResult",
     "CaamlPayloadShape",
     "CoreZone",
+    "DailySnowReading",
     "DayRating",
     "DocumentRecord",
     "Feed",
@@ -518,6 +529,7 @@ __all__ = [
     "SourceWeather",
     "SkiArchiveError",
     "SlfConflictingBulletinIdError",
+    "SlfPayload",
     "SnowStationReading",
     "SwisstopoError",
     "SweepResult",
@@ -558,7 +570,10 @@ __all__ = [
     "fetch_forecast",
     "fetch_grid_forecast",
     "fetch_previous_runs",
+    "fetch_imis_daily_snow",
+    "fetch_payloads",
     "fetch_snow_stations",
+    "fetch_study_plot_history",
     "fetch_source_location",
     "fetch_source_weather",
     "forecast_rows",
@@ -578,6 +593,7 @@ __all__ = [
     "parse_dt",
     "parse_dt_preserve_offset",
     "parse_grid_forecast",
+    "parse_study_plot_days",
     "parse_previous_runs",
     "parse_feed_limit",
     "parse_feed_since",
