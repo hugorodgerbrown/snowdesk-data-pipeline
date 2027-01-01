@@ -766,6 +766,12 @@ def _measured_summary(
     """Return each station's new snow and latest depth in a line."""
     if record_start is None:
         return f"No measured days are held yet for the stations near {place.name}."
+    if not stations[0]["days"]:
+        # The record starts after the window ends: nothing to tell yet.
+        return (
+            f"No measured days are held yet for the stations near {place.name}; "
+            f"the record starts {record_start.isoformat()}."
+        )
     parts = []
     for station in stations:
         new = [

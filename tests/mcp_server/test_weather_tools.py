@@ -448,6 +448,18 @@ class TestGetMeasuredSnow:
         assert days[4]["snow_depth_cm"] == 80.0
         assert "23 cm new snow (modelled) over 2 day(s) held" in result["summary"]
 
+    def test_a_window_before_the_record_starts(self) -> None:
+        """The record's first day is after the window: no days, no crash."""
+        _verbier()
+        low, _high = _stations()
+        SnowStationDayFactory.create(station=low, day=TODAY)
+        result = get_measured_snow("Verbier", 7, today=TODAY - dt.timedelta(days=1))
+        assert [s["days"] for s in result["stations"]] == [[], []]
+        assert result["summary"] == (
+            "No measured days are held yet for the stations near Verbier; "
+            "the record starts 2027-01-01."
+        )
+
     def test_days_shortens_the_window(self) -> None:
         """``days`` keeps only the last N days."""
         _verbier()

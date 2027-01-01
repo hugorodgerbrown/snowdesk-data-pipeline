@@ -41,6 +41,7 @@ from apps.weather.models import ForecastRecord, SnowStation
 from tests.factories import (
     ForecastRecordFactory,
     LocationFactory,
+    MicroRegionFactory,
     ResortFactory,
     ResortLocationFactory,
     SnowStationDayFactory,
@@ -467,7 +468,7 @@ class TestSummary:
             "Verbier, Mid: Ruinettes, 2,177 m: 53 cm forecast over the next 7 days."
             in summary
         )
-        assert "23 cm measured last week; 23 forecast 3 days out." in summary
+        assert "23 cm measured last week; 23 forecast at Mid 3 days out." in summary
         assert "Snow depth: 80 cm, 31 Dec." in summary
         assert "Today's strongest gust: 92 km/h gusts, W wind" in summary
         assert "the gust's own direction is not held" in summary
@@ -486,7 +487,7 @@ class TestSummary:
         summary = show_place_snow("Verbier", today=TODAY)["summary"]
         assert (
             "23 cm measured last week; on the 5 day(s) with a 3-day-out "
-            "forecast, 23 measured against 22 forecast." in summary
+            "forecast at Base, 23 measured against 22 forecast." in summary
         )
 
     def test_no_forecast_kept_for_the_measured_days(self) -> None:
@@ -494,7 +495,7 @@ class TestSummary:
         _verbier()
         _measured(_station(), [60.0] * 7)
         summary = show_place_snow("Verbier", today=TODAY)["summary"]
-        assert "no 3-day-out forecast was kept for those days" in summary
+        assert "no 3-day-out forecast at Base was kept for those days" in summary
 
     def test_a_partial_measured_week(self) -> None:
         """Measured on fewer days: how many."""
@@ -517,6 +518,46 @@ class TestSummary:
         assert "Verbier has no weather point." in result["summary"]
 
 
+@pytest.mark.django_db
+class TestEdges:
+    """A point that is not a resort's, and a record that starts today."""
+
+    def test_a_lone_point_names_no_role(self) -> None:
+        """A public point no resort stands at: "Champex, 1,470 m", no "Point"."""
+        square = {
+            "type": "Polygon",
+            "coordinates": [
+                [[7.0, 46.0], [7.6, 46.0], [7.6, 46.4], [7.0, 46.4], [7.0, 46.0]]
+            ],
+        }
+        MicroRegionFactory.create(boundary=square, centre={"lon": 7.3, "lat": 46.2})
+        champex = LocationFactory.create(name="Champex", place=True, elevation_m=1470)
+        _coming(champex, COMING_MID, 40.0, 270.0)
+        station = SnowStationFactory.create(label="Champex", location=champex)
+        _measured(station, [60.0] * 7)
+        _then(champex, THEN_MID)
+        result = show_place_snow(champex.short_id, today=TODAY)
+        [point] = result["points"]
+        assert point["role"] == "point"
+        summary = result["summary"]
+        assert summary.startswith(
+            "Champex, 1,470 m: 53 cm forecast over the next 7 days."
+        )
+        assert "Point" not in summary
+        assert "23 forecast at Champex 3 days out" in summary
+
+    def test_a_record_that_starts_today(self) -> None:
+        """The station's first day is today: an empty week, no crash."""
+        _verbier()
+        SnowStationDayFactory.create(station=_station(), day=TODAY)
+        result = show_place_snow("Verbier", today=TODAY)
+        measured = result["measured"]
+        assert measured["station"]["name"] == "Ruinettes"
+        assert [d["new_snow_cm"] for d in measured["days"]] == [None] * 7
+        assert measured["total"] is None
+        assert measured["depth"] is None
+
+
 def test_the_tool_spec() -> None:
     """The view's URI in _meta; the description names accuracy and changes."""
     spec = PLACE_SNOW_TOOLS["show_place_snow"]
@@ -528,3 +569,4 @@ def test_the_tool_spec() -> None:
     assert "forecast changes" in description
     assert "measured new snow" in description
     assert "how much snow a place has had or is getting" in description
+    assert "not at the station's own forecast point" in description
