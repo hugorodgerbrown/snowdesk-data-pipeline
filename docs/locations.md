@@ -117,7 +117,10 @@ standing example.
 `Location.kind` (`VILLAGE`/`MID`/`PEAK`) describes the place;
 `ResortLocation.role` (`BASE`/`MID`/`TOP`) describes what it is to one
 resort. They are not duplicates: one point can be a small area's top and
-Verbier's mid-station.
+Verbier's mid-station. Which Mid and Top a Swiss resort gets, and from what
+source, is one rule: [resort weather points are spaced by
+vertical](decisions/resort-weather-points-are-spaced-by-vertical.md)
+(SNOW-1786).
 
 The sections below describe what *feeds* a location. The migration tickets
 (SNOW-696, SNOW-704, SNOW-709) moved favourites and reports onto it, and

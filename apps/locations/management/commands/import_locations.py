@@ -110,6 +110,11 @@ REQUIRED_LINK_COLUMNS = ("resort_uuid", "location_uuid", "role")
 class Command(RegisteredCommand):
     """Reconcile Location and ResortLocation against the curated sheets."""
 
+    # Offered to the ops MCP server's run_command (SNOW-1786), so a deploy
+    # step can load the sheets: it reads bounded curated data and finishes in
+    # seconds. --file and --links-file are refused there (DENIED_OPTIONS).
+    mcp_runnable = True
+
     help = (
         "Reconcile the curated location estate against "
         "apps/locations/data/locations.tsv and resort_locations.tsv: add "
