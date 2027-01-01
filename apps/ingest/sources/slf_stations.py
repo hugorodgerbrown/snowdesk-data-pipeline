@@ -495,19 +495,26 @@ def fetch_study_plot_history(
 
     Returns:
         One reading per morning, each dated by the day rule. A row with a
-        date that does not parse is skipped.
+        date that does not parse is skipped. A plot SLF lists but holds no
+        recent readings for answers 404 (8 of 100 on 1 Jan 2027); it has no
+        history, so this returns nothing rather than failing the backfill.
 
     Raises:
         ValueError: The period is not one SLF answers, or the response was
             not a JSON list.
-        requests.RequestException: The request failed.
+        requests.RequestException: The request failed with anything but 404.
 
     """
     _check_period(period_days)
     root = (base or base_url()).rstrip("/")
-    rows = _get_json(
-        f"{root}/study-plot/station/{code}/measurements?period_in_days={period_days}"
-    )
+    url = f"{root}/study-plot/station/{code}/measurements?period_in_days={period_days}"
+    try:
+        rows = _get_json(url)
+    except requests.HTTPError as exc:
+        if exc.response is None or exc.response.status_code != 404:
+            raise
+        logger.warning("SLF study-plot %s has no history (404)", code)
+        return []
     readings: list[DailySnowReading] = []
     for row in rows:
         when = _parse_when(row.get("measure_date"))
