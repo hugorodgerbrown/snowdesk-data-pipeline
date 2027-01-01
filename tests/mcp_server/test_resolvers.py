@@ -25,6 +25,7 @@ from tests.factories import (
     MajorRegionFactory,
     MicroRegionFactory,
     RegionAliasFactory,
+    RegionDayRatingFactory,
     ResortFactory,
     SubRegionFactory,
 )
@@ -373,6 +374,9 @@ def scope_fixture() -> dict[str, Any]:
     st_anton = MicroRegionFactory.create(
         region_id="AT-07-19", name="St. Anton", subregion=at_sub
     )
+    # SNOW-1793: only a region some bulletin has named is in scope.
+    for covered in (verbier, zermatt, chur, st_anton):
+        RegionDayRatingFactory.create(region=covered)
     return {
         "verbier": verbier,
         "zermatt": zermatt,
@@ -446,6 +450,36 @@ def test_regions_for_scope_unknown_major_region_raises_value_error(
     """An unrecognised major_region_id raises ValueError."""
     with pytest.raises(ValueError, match="Unknown major_region_id"):
         resolvers.regions_for_scope(None, "CH-9999")
+
+
+@pytest.mark.django_db
+def test_regions_for_scope_leaves_out_a_region_never_rated(
+    scope_fixture: dict[str, Any],
+) -> None:
+    """A region with no RegionDayRating on any date is not in scope (SNOW-1793)."""
+    MicroRegionFactory.create(
+        region_id="CH-4100",
+        name="Valais parent",
+        subregion=scope_fixture["verbier"].subregion,
+    )
+
+    for scoped in (
+        resolvers.regions_for_scope("CH", None),
+        resolvers.regions_for_scope(None, "CH-4"),
+    ):
+        assert "CH-4100" not in {r.region_id for r in scoped}
+
+
+@pytest.mark.django_db
+def test_regions_for_scope_known_major_region_with_no_covered_region_is_empty(
+    scope_fixture: dict[str, Any],
+) -> None:
+    """A real major region whose regions were never rated is empty, not unknown."""
+    major = MajorRegionFactory.create(prefix="CH-8", country="CH")
+    sub = SubRegionFactory.create(prefix="CH-82", major=major)
+    MicroRegionFactory.create(region_id="CH-8214", name="Jura", subregion=sub)
+
+    assert resolvers.regions_for_scope(None, "CH-8") == []
 
 
 @pytest.mark.django_db

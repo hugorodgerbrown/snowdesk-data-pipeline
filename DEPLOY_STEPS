@@ -1,4 +1,7 @@
-# Deploy steps for release v131: run each once after production deploys.
+# Deploy steps for release v132: run each once after production deploys.
 # Written by bin/cut-release from the Deploy-Step: trailers in the release.
 # Read by the ops MCP tool deploy_steps_status (SNOW-1192).
-fetch_snow_depths --days 7 --commit
+import_resorts --mode pins --commit
+import_locations --mode add --commit
+fill_location_elevations --commit
+link_snow_station_locations --commit

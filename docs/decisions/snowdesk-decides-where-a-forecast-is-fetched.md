@@ -2,7 +2,7 @@
 name: snowdesk-decides-where-a-forecast-is-fetched
 description: Location.active() is the curated estate only; pins and trips borrow the nearest forecast (nearest_forecast, _forecast_source)
 status: current
-last-reviewed: 2026-10-28
+last-reviewed: 2027-01-01
 ---
 
 # Snowdesk decides where a forecast is fetched
@@ -34,7 +34,10 @@ that we pay for the forecast — so we should be in control."
 4. **The nearest point is chosen by distance alone.** Its height is
    stated, not used to choose: a resort's peak and its village can be a
    thousand metres apart, and the reader is better placed to judge which
-   one stands for their line than a rule would be.
+   one stands for their line than a rule would be. The MCP's tour
+   shortlist is the one exception: it prefers a point at tour height
+   ([tour-forecasts-prefer-a-point-at-tour-height](tour-forecasts-prefer-a-point-at-tour-height.md),
+   SNOW-1793).
 5. **A past trip reads the borrowed point's row for its day**, which is
    never rewritten
    ([weather-is-one-immutable-location-row](weather-is-one-immutable-location-row.md)).

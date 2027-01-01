@@ -69,6 +69,8 @@ test.
 from __future__ import annotations
 
 import datetime as dt
+import html
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -89,7 +91,7 @@ from apps.ingest.public import caaml_envelope, source_caaml
 from apps.locations.models import Location
 from apps.mcp_server import resolvers
 from apps.mcp_server.ui_resources import DANGER_MAP_URI
-from apps.public.bulletin_panels import COUNTRY_NAMES, plain_text
+from apps.public.bulletin_panels import COUNTRY_NAMES
 from apps.regions.models import MicroRegion, Resort
 from apps.weather.models import Weather
 
@@ -116,6 +118,23 @@ _RATING_RANK: dict[str, int] = {
 # tendency_lead, which are template-specific rather than general-purpose
 # prose.
 _PROSE_FIELDS = ("snowpack_structure", "weather_forecast", "avalanche_activity")
+
+# SNOW-1793: a block-level tag (opening or closing) or a <br> marks a break
+# between two runs of prose. ``plain_text`` strips it to nothing, gluing
+# "Snowpack</p><p>Weather" into "SnowpackWeather"; the MCP turns it into a
+# space first.
+_BLOCK_TAG = re.compile(
+    r"<\s*/?\s*(?:p|br|div|h[1-6]|ul|ol|li|tr|td|th|table|section|blockquote)\b[^>]*>",
+    re.IGNORECASE,
+)
+# A tag starts with a letter, "/" or "!" straight after "<", so "slopes
+# <30°" is prose and survives; a comment goes whole.
+_ANY_TAG = re.compile(r"<!--.*?-->|<[/!]?[A-Za-z][^>]*>", re.DOTALL)
+
+# The gusts the get_location_weather summary mentions (SNOW-1793): at least
+# this strong, and at least this much above the sustained wind.
+_GUST_FLOOR_KMH = 40.0
+_GUST_MARGIN_KMH = 20.0
 
 
 class ToolError(Exception):
@@ -280,6 +299,57 @@ def _handle_search_regions(arguments: dict[str, Any]) -> dict[str, Any]:
     return search_regions(query)
 
 
+def _prose_text(value: str | None) -> str | None:
+    """Return a provider's HTML prose as plain text an assistant can show as is.
+
+    Block tags become spaces, every other tag goes, entities (``&nbsp;``,
+    ``&amp;``) are decoded and whitespace collapses to single spaces
+    (SNOW-1793). MCP-only: the website's ``plain_text`` keeps its own
+    behaviour.
+
+    Args:
+        value: The HTML string, or ``None``.
+
+    Returns:
+        The plain text, or ``None`` when nothing readable is left.
+
+    """
+    if not value:
+        return None
+    text = _ANY_TAG.sub("", _BLOCK_TAG.sub(" ", value))
+    text = html.unescape(text).replace("\xa0", " ")
+    return " ".join(text.split()) or None
+
+
+def _prose_for_mcp(prose_full: dict[str, Any]) -> dict[str, Any]:
+    """Return the render model's prose fields the MCP answers, as plain text.
+
+    Args:
+        prose_full: ``render_model["prose"]``.
+
+    Returns:
+        ``snowpack_structure`` and ``weather_forecast`` as plain text or
+        ``None``; ``avalanche_activity`` as ``{highlights, comment}`` with
+        each part cleaned the same way (a part with no text is ``None``).
+
+    """
+    prose: dict[str, Any] = {
+        key: _prose_text(prose_full.get(key))
+        for key in _PROSE_FIELDS
+        if key != "avalanche_activity"
+    }
+    activity = prose_full.get("avalanche_activity")
+    if isinstance(activity, dict):
+        prose["avalanche_activity"] = {
+            part: _prose_text(activity.get(part)) for part in ("highlights", "comment")
+        }
+    else:
+        prose["avalanche_activity"] = (
+            _prose_text(activity) if isinstance(activity, str) else None
+        )
+    return prose
+
+
 # ---------------------------------------------------------------------------
 # get_current_conditions
 # ---------------------------------------------------------------------------
@@ -365,7 +435,7 @@ def _conditions_result(
     render_model: dict[str, Any] = bulletin.render_model or {}
     danger = render_model.get("danger") or {}
     prose_full = render_model.get("prose") or {}
-    prose = {key: prose_full.get(key) for key in _PROSE_FIELDS}
+    prose = _prose_for_mcp(prose_full)
     danger_level = max_rating or danger.get("key")
     return {
         "region_id": region.region_id,
@@ -563,7 +633,7 @@ def _serialise_problem(
         or None,
         "elevation": elevation,
         "aspects": list(problem.get("aspects") or []),
-        "comment": plain_text(problem.get("comment_html")) or None,
+        "comment": _prose_text(problem.get("comment_html")),
         "avalanche_size": problem.get("avalanche_size"),
     }
 
@@ -1873,7 +1943,9 @@ def get_regional_snapshot(
     """Return a per-region peak-danger snapshot for a country or major region.
 
     Answers "where should I go?" in one call: given a country (ISO-2) or a
-    ``MajorRegion.prefix``, returns one entry per covered MicroRegion with
+    ``MajorRegion.prefix``, returns one entry per MicroRegion that gets a
+    bulletin of its own on some day (SNOW-1793,
+    ``resolvers.regions_for_scope``), with
     its peak (``max_rating``) and minimum (``min_rating``) danger rating
     for the day, plus a scope-level summary. A natural companion to
     :func:`bulk_current_conditions` for the case where the caller doesn't
@@ -1898,13 +1970,14 @@ def get_regional_snapshot(
 
     Returns:
         ``{scope, date, regions, count, count_with_bulletin, summary}``.
-        ``regions`` is one entry per MicroRegion in scope, ordered by
-        ``region_id``: ``{region_id, name, danger_level, min_rating,
-        has_bulletin}``. ``danger_level`` (the peak, i.e.
-        ``RegionDayRating.max_rating``) and ``min_rating`` are ``None``
-        when ``has_bulletin`` is ``False`` — a region with no
-        ``RegionDayRating`` row for that day is a legitimate outcome, not
-        an error.
+        ``regions`` is one entry per covered MicroRegion in scope, ordered
+        by ``region_id``: ``{region_id, name, danger_level, min_rating,
+        has_bulletin}``. ``has_bulletin`` is whether the day has a *rated*
+        ``RegionDayRating`` row (``RegionDayRatingQuerySet.rated()``).
+        ``danger_level`` (the peak, i.e. ``RegionDayRating.max_rating``)
+        and ``min_rating`` are ``None`` when ``has_bulletin`` is ``False``
+        — a covered region with no bulletin that day is a legitimate
+        outcome, not an error.
 
     Raises:
         ToolError: neither or both of ``country`` / ``major_region_id``
@@ -1919,11 +1992,14 @@ def get_regional_snapshot(
 
     target_date = date or today or timezone.localdate()
 
+    # SNOW-1793: only a *rated* row is a bulletin (``rated()``, the test the
+    # season ribbon uses). A stored ``no_rating`` row, or one with no source
+    # bulletin, leaves the region listed with ``has_bulletin: False``.
     ratings_by_region_id = {
         row.region.region_id: row
-        for row in RegionDayRating.objects.filter(
-            region__in=regions, date=target_date
-        ).select_related("region")
+        for row in RegionDayRating.objects.rated()
+        .filter(region__in=regions, date=target_date)
+        .select_related("region")
     }
 
     region_entries: list[dict[str, Any]] = []
@@ -2192,6 +2268,25 @@ def get_location_weather(
     }
 
 
+def _gusts_worth_saying(wind_kmh: float | None, gusts_kmh: float | None) -> bool:
+    """Return whether a day's gusts are much stronger than its wind (SNOW-1793).
+
+    "Much stronger" is at least ``_GUST_FLOOR_KMH`` and at least
+    ``_GUST_MARGIN_KMH`` above the sustained wind.
+
+    Args:
+        wind_kmh: The day's strongest sustained wind, or ``None``.
+        gusts_kmh: The day's strongest gust, or ``None``.
+
+    Returns:
+        True when the summary should name the gusts.
+
+    """
+    if wind_kmh is None or gusts_kmh is None:
+        return False
+    return gusts_kmh >= _GUST_FLOOR_KMH and gusts_kmh - wind_kmh >= _GUST_MARGIN_KMH
+
+
 def _location_weather_summary(label: str, target_date: dt.date, row: Weather) -> str:
     """Return a one-line, LLM-quotable summary of a get_location_weather result."""
     parts = [f"{label} on {target_date.isoformat()}:"]
@@ -2202,7 +2297,10 @@ def _location_weather_summary(label: str, target_date: dt.date, row: Weather) ->
     if row.snowfall_sum is not None:
         parts.append(f"{row.snowfall_sum:.0f} cm snow,")
     if row.wind_speed_10m_max is not None:
-        parts.append(f"wind to {row.wind_speed_10m_max:.0f} km/h,")
+        wind = f"wind to {row.wind_speed_10m_max:.0f} km/h"
+        if _gusts_worth_saying(row.wind_speed_10m_max, row.wind_gusts_10m_max):
+            wind += f", gusts to {row.wind_gusts_10m_max:.0f} km/h"
+        parts.append(wind + ",")
     if row.freezing_level_height is not None:
         parts.append(f"freezing level {row.freezing_level_height:.0f} m.")
     text = " ".join(parts)
@@ -2726,13 +2824,16 @@ TOOLS: dict[str, ToolSpec] = {
         name="get_regional_snapshot",
         description=(
             "Return a per-region peak-danger snapshot for every region in a "
-            "country or major-region scope, plus a scope-level summary — "
+            "country or major-region scope that gets a bulletin of its own, "
+            "plus a scope-level summary — "
             "answers 'where should I go?' in one call instead of an N-region "
             "fan-out over get_current_conditions. Exactly one of 'country' "
             "or 'major_region_id' is required. Sourced from RegionDayRating "
             "(the same peak-rating table get_danger_history, "
             "get_danger_trend, and the map choropleth read from), not a "
-            "per-region bulletin scan."
+            "per-region bulletin scan. A listed region with no bulletin "
+            "today has has_bulletin false; count_with_bulletin counts the "
+            "regions that have one."
         ),
         input_schema={
             "type": "object",
@@ -2816,7 +2917,8 @@ TOOLS: dict[str, ToolSpec] = {
         name="show_danger_map",
         description=(
             "Show an interactive map of the day's peak avalanche danger "
-            "rating for every warning region in a country or major region. "
+            "rating for every warning region in a country or major region "
+            "that gets a bulletin of its own. "
             "Use when the user wants to see conditions on a map. Exactly one "
             "of 'country' or 'major_region_id' is required. Returns the same "
             "per-region snapshot as get_regional_snapshot, with a bulletin "
