@@ -157,9 +157,10 @@ jobs:
 
       # CVE-2026-137940 (pillow 13.0.0, no fix yet) is ignored by Hugo's call
       # on 22 Dec 2026; [testenv:audit] in tox.ini says why and when to remove
-      # it, here and there together.
+      # it, here and there together. GHSA-g75f-g53v-794x (bleach 6.4.0, no fix
+      # yet) is ignored by Hugo's call on 1 Jan 2027, on the same terms.
       - name: Audit dependencies for known CVEs
-        run: pip-audit -r /tmp/requirements-audit.txt --ignore-vuln CVE-2026-137940
+        run: pip-audit -r /tmp/requirements-audit.txt --ignore-vuln CVE-2026-137940 --ignore-vuln GHSA-g75f-g53v-794x
 
   dependency-audit-dev:
     # Detection-only counterpart to `Security audit` above, covering what the

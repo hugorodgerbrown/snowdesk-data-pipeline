@@ -9,6 +9,8 @@ last-reviewed: 2026-12-20
 
 How Snowdesk runs, how its code is layered, and what each directory and app
 owns. The rules that bind them are in [`AGENTS.md`](../AGENTS.md).
+What each feed fetches and stores, table by table, is the
+[data map](data-map.md).
 
 ## How it runs
 

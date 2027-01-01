@@ -332,6 +332,7 @@ extend-include = [
     "bin/render-plan",
     "bin/render-social-briefing",
     "bin/render-day-summary-matrix",
+    "bin/render-data-map",
     "bin/render-feature-map",
     "bin/render-testing-scenarios",
 ]

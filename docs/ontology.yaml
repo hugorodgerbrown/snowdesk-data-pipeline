@@ -62,7 +62,7 @@ concepts:
   # ---- Places ------------------------------------------------------------
   Location:
     is: A point on the map that Snowdesk keeps — latitude, longitude, height.
-    code: apps.locations.models.Location
+    code: apps.locations.models.Location; the ingest service's copy of a fetched one is SourceLocation
     facets:
       named: a curated place (has a name). Naming is a curation act.
       anonymous: no name, no kind — minted for a favourite, an observation or a trip's meeting point.
@@ -119,7 +119,7 @@ concepts:
 
   Resort:
     is: A named area people ski in or tour from, with a pin — curated facts and its own weather once it is curated.
-    code: apps.regions.models.Resort
+    code: apps.regions.models.Resort; the ingest service's copy is SourceResort
     facets:
       kind: RESORT ("Ski resort") | TOURING_TERRAIN (a pass or basin with no lifts)
       tier: CORE | STANDARD | MINOR — curated map prominence, not size
@@ -146,7 +146,7 @@ concepts:
 
   Pass:
     is: A season pass sold across several resorts (e.g. Magic Pass). Groups resorts; never decides which exist.
-    code: apps.regions.models.Pass
+    code: apps.regions.models.Pass; the ingest service's copy is SourcePass
 
   MicroRegion:
     is: The EAWS warning region a bulletin rates — the unit danger, day ratings, region pins and alerts attach to.
@@ -180,7 +180,7 @@ concepts:
 
   Bulletin:
     is: One issue of one provider's avalanche forecast, covering one or more micro-regions for one validity window and forecasting one target day.
-    code: apps.bulletins.models.Bulletin (identity + render_model); raw CAAML lives only in ingest's SourceBulletin
+    code: apps.bulletins.models.Bulletin (identity + render_model); raw CAAML lives only in ingest's SourceBulletin, and SLF's tendency (the level it expects next, not a bulletin) only in SourceTendency
     rel:
       issued_by: Provider
       covers: MicroRegion (many, via RegionBulletin)
@@ -256,12 +256,12 @@ concepts:
 
   Exposure:
     is: How many metres of a line's steep ground fall inside the day's problem aspects and heights.
-    rel: {of: [Route, Trip, SkiTour], on: TargetDay}
+    rel: {of: [Route, Trip, SkiTour], "on": TargetDay}
 
   # ---- Weather -------------------------------------------------------------
   Weather:
     is: What was known about one Location on one day, including the forecast for the days after it as known on it. Immutable once the day is past.
-    code: apps.weather.models.Weather (location, observed_on)
+    code: apps.weather.models.Weather (location, observed_on), copied from ingest's SourceWeather; SnowOutlook keeps each fetch's next 48 hours of snow for 72 hours
     rel: {about: Location}
     note: Fetched only for fetched() (curated) locations. Anything else — a listed place or an uncurated resort included — borrows one.
 
@@ -300,7 +300,7 @@ concepts:
     code: apps.weather.models.SnowStation (network, code, label, elevation_m, station_type, snow_depth_cm, measured_at)
     facets:
       network: IMIS (automatic, half-hourly) | STUDY_PLOT (an observer, daily)
-    rel: {near: Resort (matched at render by resort_snow_depths, never stored), location: Location (its weather point, SNOW-1726; set by link_snow_station_locations; owns_location when the command made it, location_active False while a silent station keeps it)}
+    rel: {near: "Resort (matched at render by resort_snow_depths, never stored)", location: "Location (its weather point, SNOW-1726; set by link_snow_station_locations; owns_location when the command made it, location_active False while a silent station keeps it)"}
     say: [snow station, station, snow depth]
     not: [Location, weather station (our map's weather points are forecast points, not stations), GridPoint]
     note: Fetched hourly by fetch_snow_depths from SLF's public measurement API (CC BY 4.0, credit SLF). Not a Location itself. SNOW-1726 links every Swiss depth station reporting in the last 14 days to a weather point — a resort point within 1 km and 100 m, or a named point of its own — forecast at the station (Location.forecast_point). docs/decisions/snow-depth-matches-at-render.md, docs/decisions/slf-stations-are-swiss-weather-points.md.
@@ -308,7 +308,7 @@ concepts:
   SnowStationDay:
     is: What one SLF snow station reported for one day — new snow in 24 hours and depth — kept a year for Swiss stations that measure snow on the ground, so a forecast can be checked against the snow that fell.
     code: apps.weather.models.SnowStationDay (station, day, new_snow_cm, snow_depth_cm)
-    rel: {station: SnowStation, compared_with: ForecastRecord (by the station's weather point, or the nearest GridPoint, in the ops tool forecast_check)}
+    rel: {station: SnowStation, compared_with: "ForecastRecord (by the station's weather point, or the nearest GridPoint, in the ops tool forecast_check)"}
     say: [measured new snow, station day]
     not: [Weather, ForecastRecord, observation (the forecast is not an observation)]
     note: SNOW-1782. Written hourly by fetch_snow_depths. An IMIS station's new snow is modelled by SLF's SNOWPACK from measured depth, for the day it fell; a study plot's is measured by an observer at about 07:00, for the 24 hours ending that morning, and stored as the day before — the station's network says which. SLF's public feed keeps 7 days, so the first run backfills a week (--days 7) and history grows from there.
@@ -326,7 +326,7 @@ concepts:
       steering wind: the speed-weighted mean of the 700 hPa wind over every significant point on every stormy day; it names the pattern
       freezing-level drop: how far the median lowest freezing level of the significant points falls from the day before the storm to its lowest day; stored, labels nothing
       resorts hit: N of M — resorts in every country the grid covers forecast STORM_RESORT_SNOW_CM (20 cm) or more on any stormy day, each read at resort_count_points
-    rel: {found_in: ForecastRecord (a GridPoint's, live, one run), counts: Resort (at resort_count_points), names: MicroRegion (of the resorts counted), continues: StormCandidate (the day before's, overlapping)}
+    rel: {found_in: "ForecastRecord (a GridPoint's, live, one run)", counts: Resort (at resort_count_points), names: MicroRegion (of the resorts counted), continues: "StormCandidate (the day before's, overlapping)"}
     say: [storm candidate, storm]
     not: [storm alert, powder alert]
     note: Written only by detect_storms, which reconciles each run as a whole on (forecast_on, first_day) (docs/decisions/storm-candidates-are-detected-on-the-grid-and-linked-through-resorts.md, docs/decisions/storms-are-connected-areas-on-the-grid.md). Thresholds are the STORM_* settings. A shadow run; the alerts are SNOW-1644.
@@ -339,7 +339,7 @@ concepts:
       leading edge: the points of one kind whose downwind neighbour, along the 700 hPa wind, is not of that kind; a front is a connected area of FRONT_AREA_POINTS (4) or more of them
       snapshot: one FRONT_STEP_HOURS interval, valid_from..valid_to; a front is not tracked from one snapshot to the next
       matching storm: a StormCandidate of the same run whose days hold the front's valid_to day and which shares a country; always called approximate
-    rel: {found_in: GridHourly (one run's hours, the latest), crosses: StormCandidate (approximate, no foreign key)}
+    rel: {found_in: "GridHourly (one run's hours, the latest)", crosses: "StormCandidate (approximate, no foreign key)"}
     say: [front, warm front, cold front, occluded front, front snapshot]
     not: [storm, pattern, front track]
     note: Written only by detect_fronts, which rewrites each run as a whole on (forecast_on, valid_to, kind, anchor) and marks it with a FrontRun (docs/decisions/fronts-are-stored-snapshots-of-the-latest-grid-run.md). Figures are the FRONT_* settings. History starts the day it shipped; a past run cannot be rebuilt.
@@ -347,7 +347,7 @@ concepts:
   ClimateBand:
     is: One of three sides of the Alps the weather page tells the week by — Northern Alps (outer ranges facing north and west), Inner Alps (valleys shielded on both sides), Southern Alps (south of the main ridge) — whichever country.
     code: apps.weather.services.climate_bands (NORTH, INNER, SOUTH, band_for); BandStory (apps/weather_site/services/story.py)
-    rel: {groups: MicroRegion (each in exactly one, by region-code prefix, held in code), holds: GridPoint (through the MicroRegion it falls in; one outside every region is in none)}
+    rel: {groups: "MicroRegion (each in exactly one, by region-code prefix, held in code)", holds: "GridPoint (through the MicroRegion it falls in; one outside every region is in none)"}
     say: [climate band, Northern Alps, Inner Alps, Southern Alps]
     not: [climate zone, band (bare), avalanche region, country]
     note: Not an avalanche region and not a country; it groups regions across borders by where the weather piles up. The weather page is weather first (snow, freezing level, wind, the calm spells between) and names a StormCandidate only on the days and bands it fell on (docs/decisions/the-weather-page-summarises-by-climate-band.md).
@@ -357,7 +357,7 @@ concepts:
     code: day_kind, DayKind, Kind (apps/weather_site/services/narrative.py)
     facets:
       kind: NORDSTAU (north-west flow, snowiest in the Northern Alps) | WESTLAGE (west flow) | SUEDSTAU (south flow, snowiest in the Southern Alps; "Föhn likely to the north" when the north is dry and gusty) | HIGH_PRESSURE (dry, every band's highest freezing level at 2,500 m or above) | DRY | RAIN | MIXED (snow that fits no flow); a day with no readings has none
-    rel: {reads: ClimateBand (each band's day), names: StormCandidate (the days it covers, as a Storm badge beside the kind, never in its place)}
+    rel: {reads: "ClimateBand (each band's day)", names: "StormCandidate (the days it covers, as a Storm badge beside the kind, never in its place)"}
     say: [day kind, north-west flow, west flow, south flow, mild high pressure, Föhn]
     not: [storm day (as a heading), pattern (for a day)]
     note: A pattern belongs to a StormCandidate; a day kind to a day. They share the storm detector's wind sectors but may differ on one day. A storm on the page is a callout, the Storm badge with its dates and country, never the heading (SNOW-1692).
@@ -499,7 +499,7 @@ concepts:
     is: A field report an account files from the map — one row per observation type, at a Location, matched to a region.
     facets:
       family: warning signs | snow surface | on the trail — ranked in that order
-    rel: {at: Location, in: MicroRegion, on: Trip (optional), by: Account}
+    rel: {at: Location, in: MicroRegion, "on": Trip (optional), by: Account}
     say: [observation, field report, report (UI copy, community reports)]
 
   # ---- People and what they keep -------------------------------------------

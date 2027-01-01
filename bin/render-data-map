@@ -1,0 +1,477 @@
+#!/usr/bin/env python3
+# bin/render-data-map — draw the Snowdesk data map from docs/data-map.yaml.
+#
+# The data map shows what Snowdesk fetches and stores for regions, resorts,
+# weather and measured snow, as a metro map: one line per feed, running from
+# its source, through the job that fetches it, into the tables it lands in, to
+# what reads it. Black bars join the lines where one table points at another.
+# Hugo asked for it (1 Jan 2027) and for it to stay in sync with the ontology:
+# docs/data-map.yaml is the registry, tests/bin/test_render_data_map.py checks
+# it against the models and docs/ontology.yaml, and this script draws it.
+#
+# Three outputs:
+#
+#   --svg PATH    the diagram alone, with its own light and dark styles, as
+#                 committed at docs/img/data-map.svg (the default path)
+#   --check       exit 1 if the committed SVG is not what the registry draws
+#   --html PATH   the whole page: diagram plus one table per line, for the
+#                 artifact; --counts adds live row counts to it
+#
+# --counts names a JSON file the caller fills from the production ops tools:
+#
+#     {"as_of": "1 January 2027, 18:06 UTC",
+#      "keys": [["1,007", "forecast points, 4× a day"], ...],
+#      "models": {"Location": "1,130 · 1,007 fetched", ...}}
+#
+# The page is never committed, because its counts go stale; the SVG is,
+# because it changes only when the registry does.
+#
+#     uv run python bin/render-data-map --svg
+#     uv run python bin/render-data-map --check
+#     uv run python bin/render-data-map --html /tmp/data-map.html \
+#         --counts /tmp/counts.json
+#
+# ruff: noqa: T201, E501
+# T201 — CLI script; print() is the intended output channel.
+# E501 — most of this file is SVG and HTML markup; rewrapping it to 88
+#        columns would damage the output for no reader.
+
+"""Data map renderer — see the header block above for full behaviour."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+from html import escape
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+logger = logging.getLogger(__name__)
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_REGISTRY = REPO_ROOT / "docs" / "data-map.yaml"
+DEFAULT_SVG = REPO_ROOT / "docs" / "img" / "data-map.svg"
+
+# Geometry, in SVG units. Columns left to right, lines top to bottom.
+COLUMN_X = (100, 335, 570, 800, 1130)
+FIRST_LINE_Y = 110
+LINE_GAP = 170
+WIDTH = 1250
+# Bars beside the Snowdesk tables column alternate between two x positions,
+# so two bars that meet the same pair of lines sit side by side.
+BAR_X = {3: (935, 995), 2: (700, 760)}
+LINE_KEYS = {"id", "name", "colour", "summary", "source", "when", "stations", "tables"}
+STATION_KEYS = {"col", "title", "lines"}
+TABLE_KEYS = {"model", "at", "row", "kept"}
+LINK_KEYS = {"field", "to", "rel", "no_rel", "col"}
+
+
+class RegistryError(ValueError):
+    """The registry's shape is wrong: a missing or unknown key, or a bad value."""
+
+
+def load_registry(path: Path) -> dict[str, Any]:
+    """Read the registry and check its shape.
+
+    Args:
+        path: The YAML file.
+
+    Returns:
+        The parsed registry.
+
+    Raises:
+        RegistryError: When a key is missing, unknown or out of range.
+
+    """
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    check_shape(data)
+    return data
+
+
+def check_shape(data: dict[str, Any]) -> None:
+    """Raise ``RegistryError`` on the first shape problem in ``data``.
+
+    Args:
+        data: A parsed registry.
+
+    Raises:
+        RegistryError: When a key is missing, unknown or out of range.
+
+    """
+    columns = data.get("columns")
+    if not isinstance(columns, list) or len(columns) != len(COLUMN_X):
+        raise RegistryError(f"columns must list {len(COLUMN_X)} headings")
+    if not data.get("lines"):
+        raise RegistryError("the registry has no lines")
+    models: set[str] = set()
+    for line in data["lines"]:
+        _check_line(line, models)
+    for link in data.get("links") or []:
+        _check_link(link)
+    for model in data.get("not_on_map") or {}:
+        if model in models:
+            raise RegistryError(f"{model} is both on the map and in not_on_map")
+
+
+def _check_line(line: dict[str, Any], models: set[str]) -> None:
+    """Check one line, its stations and its tables; add its tables to ``models``.
+
+    Args:
+        line: One entry of ``lines``.
+        models: The tables seen so far, to catch one drawn twice.
+
+    Raises:
+        RegistryError: When the line, a station or a table is malformed.
+
+    """
+    if set(line) != LINE_KEYS:
+        raise RegistryError(f"line {line.get('id')}: keys must be {sorted(LINE_KEYS)}")
+    for station in line["stations"]:
+        _check_station(line["id"], station)
+    for table in line["tables"]:
+        if set(table) != TABLE_KEYS:
+            raise RegistryError(
+                f"line {line['id']}: table keys must be {sorted(TABLE_KEYS)}"
+            )
+        if table["at"] not in {"ingest", "snowdesk"}:
+            raise RegistryError(
+                f"table {table['model']}: at must be ingest or snowdesk"
+            )
+        if table["model"] in models:
+            raise RegistryError(f"table {table['model']} is on the map twice")
+        models.add(table["model"])
+
+
+def _check_station(line_id: str, station: dict[str, Any]) -> None:
+    """Check one station's keys, column and the lines under it.
+
+    Args:
+        line_id: The id of the line it is on, for the message.
+        station: One entry of a line's ``stations``.
+
+    Raises:
+        RegistryError: When the station is malformed.
+
+    """
+    if not set(station) <= STATION_KEYS or not {"col", "title"} <= set(station):
+        raise RegistryError(f"line {line_id}: bad station {station}")
+    if station["col"] not in range(len(COLUMN_X)):
+        raise RegistryError(f"line {line_id}: column {station['col']} out of range")
+    if len(station.get("lines") or []) > 2:
+        raise RegistryError(f"station {station['title']}: at most two lines under it")
+
+
+def _check_link(link: dict[str, Any]) -> None:
+    """Check one link's keys, its relation and its column.
+
+    Args:
+        link: One entry of ``links``.
+
+    Raises:
+        RegistryError: When the link is malformed.
+
+    """
+    if not set(link) <= LINK_KEYS or not {"field", "to", "col"} <= set(link):
+        raise RegistryError(f"bad link {link}")
+    if ("rel" in link) == ("no_rel" in link):
+        raise RegistryError(f"link {link['field']}: give exactly one of rel and no_rel")
+    if link["col"] not in BAR_X:
+        raise RegistryError(f"link {link['field']}: col must be one of {sorted(BAR_X)}")
+
+
+def table_models(data: dict[str, Any]) -> dict[str, str]:
+    """Map every table on the map to the id of the line it is on.
+
+    Args:
+        data: A parsed registry.
+
+    Returns:
+        ``{model name: line id}``.
+
+    """
+    return {t["model"]: line["id"] for line in data["lines"] for t in line["tables"]}
+
+
+def _line_y(data: dict[str, Any]) -> dict[str, int]:
+    """Return each line's y coordinate, top to bottom in registry order."""
+    return {
+        line["id"]: FIRST_LINE_Y + i * LINE_GAP for i, line in enumerate(data["lines"])
+    }
+
+
+def _draw_links(data: dict[str, Any], ys: dict[str, int]) -> list[str]:
+    """Draw each link as a black bar between two lines, with its label.
+
+    Args:
+        data: A parsed registry.
+        ys: Each line's y coordinate.
+
+    Returns:
+        The SVG elements.
+
+    """
+    on_line = table_models(data)
+    out: list[str] = []
+    used: dict[int, int] = {}
+    for link in data.get("links") or []:
+        model = link["field"].partition(".")[0]
+        slot = used.get(link["col"], 0)
+        used[link["col"]] = slot + 1
+        x = BAR_X[link["col"]][slot % 2]
+        y1, y2 = sorted((ys[on_line[model]], ys[on_line[link["to"]]]))
+        if any(y1 < y < y2 for y in ys.values()):
+            out.append(f'<line class="gap" x1="{x}" y1="{y1}" x2="{x}" y2="{y2}"/>')
+        out.append(f'<line class="tr" x1="{x}" y1="{y1}" x2="{x}" y2="{y2}"/>')
+        out.extend(f'<circle class="st" cx="{x}" cy="{y}" r="11"/>' for y in (y1, y2))
+        # Odd slots sit right of their bar, labelled to the right; even ones left.
+        label_x, anchor = (x + 16, "start") if slot % 2 else (x - 16, "end")
+        out.append(
+            f'<text class="icl" x="{label_x}" y="{y2 - 43}" text-anchor="{anchor}">{escape(link["field"])}</text>'
+        )
+    return out
+
+
+def _draw_stations(data: dict[str, Any], ys: dict[str, int]) -> list[str]:
+    """Draw every station as a ring, with its title and lines under it.
+
+    Args:
+        data: A parsed registry.
+        ys: Each line's y coordinate.
+
+    Returns:
+        The SVG elements.
+
+    """
+    out: list[str] = []
+    for line in data["lines"]:
+        y = ys[line["id"]]
+        for station in line["stations"]:
+            x = COLUMN_X[station["col"]]
+            out.append(f'<circle class="st" cx="{x}" cy="{y}" r="11"/>')
+            out.append(
+                f'<text class="t" x="{x}" y="{y + 36}" text-anchor="middle">{escape(station["title"])}</text>'
+            )
+            out.extend(
+                f'<text class="s" x="{x}" y="{y + 54 + k * 17}" text-anchor="middle">{escape(sub)}</text>'
+                for k, sub in enumerate(station.get("lines") or [])
+            )
+    return out
+
+
+def render_svg(data: dict[str, Any], *, standalone: bool = True) -> str:
+    """Draw the metro diagram.
+
+    Args:
+        data: A parsed registry.
+        standalone: Embed light and dark styles, for the committed file. A
+            page that styles the classes itself passes False.
+
+    Returns:
+        The SVG document as text.
+
+    """
+    ys = _line_y(data)
+    height = FIRST_LINE_Y + (len(data["lines"]) - 1) * LINE_GAP + 120
+    names = ", ".join(line["name"].lower() for line in data["lines"])
+    out = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {height}" role="img" '
+        f'aria-label="{escape(f"Snowdesk data map: {names}, each from source to fetch to stored tables to readers; black bars join tables that point at each other.")}">'
+    ]
+    if standalone:
+        out.append(
+            "<style>"
+            "svg{--ink:#111;--mute:#5b6270;--rule:#e4e6ea;--bg:#fff;background:var(--bg)}"
+            "@media (prefers-color-scheme:dark){svg{--ink:#eef0f3;--mute:#9aa3b2;--rule:#262b33;--bg:#0e1116}}"
+            "text{font-family:Figtree,system-ui,sans-serif}"
+            ".hd{font-weight:800;font-size:14px;fill:var(--mute)}.grid{stroke:var(--rule);stroke-width:1}"
+            ".ln{font-weight:800;font-size:15px}.st{fill:var(--bg);stroke:var(--ink);stroke-width:5}"
+            ".t{font-weight:800;font-size:14px;fill:var(--ink)}.s{font-size:13px;fill:var(--mute)}"
+            ".tr{stroke:var(--ink);stroke-width:8}.gap{stroke:var(--bg);stroke-width:18}"
+            ".icl{font-weight:600;font-size:13px;fill:var(--ink)}"
+            "</style>"
+        )
+    for i, heading in enumerate(data["columns"]):
+        x = COLUMN_X[i]
+        out.append(
+            f'<text class="hd" x="{x}" y="34" text-anchor="middle">{escape(heading)}</text>'
+        )
+        out.append(f'<line class="grid" x1="{x}" y1="48" x2="{x}" y2="{height - 20}"/>')
+    for line in data["lines"]:
+        y = ys[line["id"]]
+        out.append(
+            f'<line x1="{COLUMN_X[0] - 60}" y1="{y}" x2="{COLUMN_X[-1] + 60}" y2="{y}" '
+            f'stroke="{escape(line["colour"])}" stroke-width="12" stroke-linecap="round"/>'
+        )
+        out.append(
+            f'<text class="ln" x="{COLUMN_X[0] - 60}" y="{y - 22}" fill="{escape(line["colour"])}">{escape(line["name"])}</text>'
+        )
+    out.extend(_draw_links(data, ys))
+    out.extend(_draw_stations(data, ys))
+    out.append("</svg>")
+    return "\n".join(out) + "\n"
+
+
+PAGE_CSS = """
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111,#eef0f3);--mute:light-dark(#5b6270,#9aa3b2);--rule:light-dark(#e4e6ea,#262b33)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font:600 14px/1.3 Figtree,sans-serif}
+header,main,footer{max-width:1240px;margin:0 auto;padding:0 20px}
+header{padding-top:36px}
+h1{font-weight:800;font-size:clamp(30px,4.6vw,48px);line-height:1.05;margin:0 0 12px}
+.sub{font-size:17px;max-width:68ch;margin:0 0 8px;color:var(--mute)}
+.keys{display:flex;flex-wrap:wrap;gap:12px 28px;margin:22px 0 6px;padding:0;list-style:none}
+.keys li{display:flex;flex-direction:column}.keys b{font-size:30px;font-weight:800;line-height:1.1}.keys span{font-size:14px;color:var(--mute)}
+figure{margin:18px 0 8px}figure .scroll svg{min-width:900px}
+svg{width:100%;height:auto;display:block}
+svg text{font-family:Figtree,system-ui,sans-serif}
+svg .hd{font-weight:800;font-size:14px;fill:var(--mute)}svg .grid{stroke:var(--rule);stroke-width:1}
+svg .ln{font-weight:800;font-size:15px}svg .st{fill:var(--bg);stroke:var(--ink);stroke-width:5}
+svg .t{font-weight:800;font-size:14px;fill:var(--ink)}svg .s{font-size:13px;fill:var(--mute)}
+svg .tr{stroke:var(--ink);stroke-width:8}svg .gap{stroke:var(--bg);stroke-width:18}
+svg .icl{font-weight:600;font-size:13px;fill:var(--ink)}
+figcaption{font-size:14px;color:var(--mute);max-width:80ch}
+section{border-top:10px solid var(--c);margin-top:44px;padding-top:14px}
+h2{font-weight:800;font-size:28px;line-height:1.1;margin:0 0 8px}
+.lede{font-size:17px;max-width:70ch;margin:0 0 10px}
+.meta{margin:2px 0;font-size:15px;color:var(--mute)}.meta b{color:var(--ink);margin-right:6px}
+table{border-collapse:collapse;width:100%;margin-top:14px;font-size:15px}
+th{text-align:left;font-weight:800;border-bottom:2px solid var(--ink);padding:6px 10px 6px 0}
+td{border-bottom:1px solid var(--rule);padding:8px 10px 8px 0;vertical-align:top}
+td:first-child{width:18%}td:last-child{width:11%;white-space:nowrap}
+footer{margin-top:48px;padding-bottom:40px;font-size:14px;color:var(--mute)}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start;width:auto!important;white-space:normal!important}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mute)}.stack td:empty{display:none}}
+"""
+
+STACK_SCRIPT = (
+    "new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])'))"
+    "{let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;"
+    "c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}})"
+    ".observe(document,{childList:true,subtree:true})"
+)
+
+
+def render_html(data: dict[str, Any], counts: dict[str, Any] | None = None) -> str:
+    """Draw the whole page: the diagram, then one table per line.
+
+    Args:
+        data: A parsed registry.
+        counts: Optional live figures (see the header block); adds a "Now"
+            column, the key figures row and the "as of" line.
+
+    Returns:
+        A complete HTML document.
+
+    """
+    counts = counts or {}
+    model_counts: dict[str, str] = counts.get("models") or {}
+    as_of = counts.get("as_of")
+    keys = "".join(
+        f"<li><b>{escape(str(v))}</b><span>{escape(str(label))}</span></li>"
+        for v, label in counts.get("keys") or []
+    )
+    sections = []
+    for line in data["lines"]:
+        head = (
+            "<th>Table</th><th>One row is</th>"
+            + ("<th>Now</th>" if model_counts else "")
+            + "<th>Kept</th>"
+        )
+        rows = "".join(
+            f'<tr><td class="name"><code>{escape(t["model"])}</code>{" <small>(ingest)</small>" if t["at"] == "ingest" else ""}</td>'
+            f"<td>{escape(t['row'])}</td>"
+            + (
+                f"<td>{escape(model_counts.get(t['model'], ''))}</td>"
+                if model_counts
+                else ""
+            )
+            + f"<td>{escape(t['kept'])}</td></tr>"
+            for t in line["tables"]
+        )
+        sections.append(
+            f'<section style="--c:{escape(line["colour"])}"><h2>{escape(line["name"])}</h2>'
+            f'<p class="lede">{escape(line["summary"])}</p>'
+            f'<p class="meta"><b>Source</b>{escape(line["source"])}</p>'
+            f'<p class="meta"><b>When</b>{escape(line["when"])}</p>'
+            f'<table class="stack"><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table></section>'
+        )
+    sub = "Only bulletins, weather and measured snow are fetched; regions and resorts are curated in the repo."
+    if as_of:
+        sub += f" Live figures as of {as_of}."
+    return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What Snowdesk fetches and stores</title>
+<meta name="claude:search" content="A metro-style data map of the Snowdesk pipeline. Coloured lines for avalanche bulletins, resorts, weather forecasts and measured snow run from their source through the fetch job and the tables they land in to the pages that read them, followed by a table per line listing each stored table, what one row holds and how long it is kept. Also called a data lineage or data flow diagram.">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>{PAGE_CSS}</style><script>{STACK_SCRIPT}</script></head><body>
+<header>
+<h1>Everything Snowdesk stores meets at one table: Location</h1>
+<p class="sub">{escape(sub)}</p>
+{f'<ul class="keys">{keys}</ul>' if keys else ""}
+</header>
+<main>
+<figure><div class="scroll">{render_svg(data, standalone=False)}</div>
+<figcaption>Read each line left to right. A black bar joins two tables where one points at the other: a resort sits in a region, and every weather row belongs to a Location, which may be a resort's point, a region's centre or an SLF station's point.</figcaption></figure>
+{"".join(sections)}
+</main>
+<footer>Drawn by bin/render-data-map from docs/data-map.yaml, which tests/bin/test_render_data_map.py keeps in step with the models and docs/ontology.yaml.</footer>
+</body></html>
+"""
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the command line: write the SVG, check it, or write the page.
+
+    Args:
+        argv: Arguments, for tests; defaults to ``sys.argv[1:]``.
+
+    Returns:
+        The exit code.
+
+    """
+    parser = argparse.ArgumentParser(description="Draw the Snowdesk data map.")
+    parser.add_argument("--registry", type=Path, default=DEFAULT_REGISTRY)
+    parser.add_argument(
+        "--svg", type=Path, nargs="?", const=DEFAULT_SVG, help="write the diagram"
+    )
+    parser.add_argument(
+        "--check", action="store_true", help="fail if the committed SVG is stale"
+    )
+    parser.add_argument("--html", type=Path, help="write the whole page")
+    parser.add_argument("--counts", type=Path, help="live figures for the page (JSON)")
+    args = parser.parse_args(argv)
+    data = load_registry(args.registry)
+    svg = render_svg(data)
+    if args.check:
+        current = (
+            DEFAULT_SVG.read_text(encoding="utf-8") if DEFAULT_SVG.exists() else ""
+        )
+        if current != svg:
+            print(
+                f"{DEFAULT_SVG} is stale: run bin/render-data-map --svg",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"{DEFAULT_SVG} matches the registry")
+    if args.svg:
+        args.svg.write_text(svg, encoding="utf-8")
+        print(f"wrote {args.svg}")
+    if args.html:
+        counts = (
+            json.loads(args.counts.read_text(encoding="utf-8")) if args.counts else None
+        )
+        args.html.write_text(render_html(data, counts), encoding="utf-8")
+        print(f"wrote {args.html}")
+    if not (args.check or args.svg or args.html):
+        sys.stdout.write(svg)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
