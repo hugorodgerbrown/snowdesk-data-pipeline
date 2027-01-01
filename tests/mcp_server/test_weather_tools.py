@@ -402,6 +402,17 @@ def _stations() -> tuple[SnowStation, SnowStation]:
     return low, high
 
 
+def _swiss_square() -> None:
+    """Lay a Swiss region over 46.0–46.4 N, 7.0–7.6 E, for a point's country."""
+    square = {
+        "type": "Polygon",
+        "coordinates": [
+            [[7.0, 46.0], [7.6, 46.0], [7.6, 46.4], [7.0, 46.4], [7.0, 46.0]]
+        ],
+    }
+    MicroRegionFactory.create(boundary=square, centre={"lon": 7.3, "lat": 46.2})
+
+
 @pytest.mark.django_db
 class TestGetMeasuredSnow:
     """Daily measured new snow and depth at the stations near a place."""
@@ -467,18 +478,39 @@ class TestGetMeasuredSnow:
 
     def test_a_point_reads_its_linked_station(self) -> None:
         """A short_id that no resort stands at reads the station linked to it."""
-        square = {
-            "type": "Polygon",
-            "coordinates": [
-                [[7.0, 46.0], [7.6, 46.0], [7.6, 46.4], [7.0, 46.4], [7.0, 46.0]]
-            ],
-        }
-        MicroRegionFactory.create(boundary=square, centre={"lon": 7.3, "lat": 46.2})
+        _swiss_square()
         point = LocationFactory.create(name="Champex", place=True, elevation_m=1470)
         station = SnowStationFactory.create(label="Champex", location=point)
         SnowStationDayFactory.create(station=station, day=TODAY)
         result = get_measured_snow(point.short_id, today=TODAY)
         assert [s["name"] for s in result["stations"]] == ["Champex"]
+
+    def test_a_point_reads_the_nearest_station_at_its_height(self) -> None:
+        """No linked station: the nearest within 12 km and 200 m of its height."""
+        _swiss_square()
+        point = LocationFactory.create(
+            name="Champex", place=True, latitude=46.03, longitude=7.11, elevation_m=1500
+        )
+        SnowStationFactory.create(
+            label="Too high", latitude=46.031, longitude=7.11, elevation_m=1800
+        )
+        SnowStationFactory.create(
+            label="Further", latitude=46.08, longitude=7.11, elevation_m=1600
+        )
+        SnowStationFactory.create(
+            label="Nearer", latitude=46.04, longitude=7.11, elevation_m=1400
+        )
+        result = get_measured_snow(point.short_id, today=TODAY)
+        assert [s["name"] for s in result["stations"]] == ["Nearer"]
+
+    def test_a_point_of_unknown_height_needs_a_linked_station(self) -> None:
+        """No height and no link: no station."""
+        _swiss_square()
+        point = LocationFactory.create(name="Champex", place=True, latitude=46.03)
+        SnowStationFactory.create(latitude=46.031, longitude=7.4)
+        assert get_measured_snow(point.short_id, today=TODAY)["reason"] == (
+            "no_station"
+        )
 
     def test_the_handler_checks_days(self) -> None:
         """``days`` must be a whole number in range."""
