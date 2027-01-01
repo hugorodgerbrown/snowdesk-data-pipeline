@@ -11,11 +11,13 @@ from __future__ import annotations
 import gzip
 import json
 from typing import Any
+from unittest import mock
 
 import pytest
 from django.core.cache import cache
 from django.test import RequestFactory
 
+from apps.core import json_body
 from apps.core.json_body import (
     JsonBody,
     body_key,
@@ -62,6 +64,25 @@ def test_the_body_is_built_once_and_reused() -> None:
     assert second == first
     assert calls == [1]
     assert cache.get(body_key("k:1")) == first
+
+
+def test_a_request_that_waited_uses_what_the_other_built(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Requests arriving together build one body, not one each (SNOW-1790)."""
+    other = encode("k:1", {"n": 1})
+    held = mock.Mock()
+
+    def acquire(blocking: bool = True) -> bool:
+        """Be held at first; by the time it is free the body is cached."""
+        if blocking:
+            cache.set(body_key("k:1"), other, 60)
+        return blocking
+
+    held.acquire.side_effect = acquire
+    monkeypatch.setattr(json_body, "_BUILD_LOCK", held)
+    assert cached_body("k:1", lambda: pytest.fail("built again"), 60) == other
+    held.release.assert_called_once_with()
 
 
 def test_no_payload_no_body() -> None:

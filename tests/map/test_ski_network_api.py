@@ -16,12 +16,14 @@ Covers:
 from __future__ import annotations
 
 from typing import Any
+from unittest import mock
 
 import pytest
 from django.core.cache import cache
 from django.test import Client
 from django.urls import reverse
 
+from apps.core import json_body
 from apps.map import api
 from tests.factories import SkiSegmentFactory
 
@@ -123,3 +125,28 @@ def test_the_overview_is_the_whole_network_without_ids(client: Client) -> None:
     )
     assert again.status_code == 304
     cache.clear()
+
+
+def test_a_second_overview_request_encodes_nothing(
+    client: Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The bytes are kept: encoding them took a second each time (SNOW-1790)."""
+    cache.clear()
+    SkiSegmentFactory.create()
+    url = reverse("api:ski_network_geojson")
+    first = client.get(url, {"overview": "1"}, headers={"Accept-Encoding": "gzip"})
+    monkeypatch.setattr(json_body, "encode", mock.Mock(side_effect=AssertionError))
+    monkeypatch.setattr(api, "JsonResponse", mock.Mock(side_effect=AssertionError))
+    again = client.get(url, {"overview": "1"}, headers={"Accept-Encoding": "gzip"})
+    assert again.content == first.content
+    assert again["Content-Encoding"] == "gzip"
+    assert "stale-while-revalidate" in again["Cache-Control"]
+    cache.clear()
+
+
+def test_an_empty_overview_gets_no_stale_window(client: Client) -> None:
+    """Nothing imported yet is not an answer to keep for a day."""
+    cache.clear()
+    response = client.get(reverse("api:ski_network_geojson"), {"overview": "1"})
+    assert response.json()["features"] == []
+    assert "stale-while-revalidate" not in response["Cache-Control"]

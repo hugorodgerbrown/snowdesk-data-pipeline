@@ -34,6 +34,13 @@ It makes no page faster. Two requests that both need the processor share it. A
 single long call into C, such as encoding one large answer as JSON, holds
 Python's lock until it returns.
 
+So the threads alone were not enough: with that same answer in flight, the
+health check's 95th percentile was still 799 ms. The two whole-country ski
+overviews were decoded, encoded and compressed again on every request, about a
+second of processor time each. They are now kept as the bytes a request sends
+(`network_overview`, `tour_overview`, through `cached_body` in
+`apps/core/json_body.py`). **Keep an answer of a megabyte or more encoded.**
+
 ## What the code must hold to
 
 - **Module-level state is shared between requests.** Fill it through
@@ -52,7 +59,8 @@ Python's lock until it returns.
   back loses a count when two requests do it at once. Django's database cache
   does that in `incr`, which the rate limits use, so production's cache is
   `apps.core.database_cache.CountingDatabaseCache`.
-- **Each thread holds a database connection** (`conn_max_age`). Raise `threads` only after checking the limit
+- **Each thread holds a database connection** (`conn_max_age`). Raise `threads`
+  only after checking the limit
   ([`deployment.md`](../deployment.md#database-connections)).
 
 ## Audit, 1 January 2027

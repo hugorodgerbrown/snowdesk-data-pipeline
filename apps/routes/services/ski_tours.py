@@ -64,6 +64,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
 from django.core.cache import cache
@@ -71,6 +72,7 @@ from django.db.models import Count, F, Max, QuerySet
 from django.db.models.fields.json import KT
 from django.utils.translation import get_language
 
+from apps.core.json_body import JsonBody, body_key, cached_body
 from apps.routes.models import Route, SkiTour
 from apps.routes.services.drawn import draft_route
 from apps.routes.services.shares import write_route_copy
@@ -210,60 +212,98 @@ def overview_geometry(geometry: dict[str, Any]) -> dict[str, Any] | None:
     return {"type": "MultiLineString", "coordinates": lines}
 
 
-def tour_overview() -> list[dict[str, Any]]:
-    """Return every tour as a thinned line Feature, cached until they change.
+def overview_collection(features: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Return an overview's FeatureCollection, or None when it draws nothing."""
+    if not features:
+        return None
+    return {"type": "FeatureCollection", "truncated": False, "features": features}
 
-    SNOW-1285. What a map zoomed out past the per-view load draws, and is
-    tapped on: the line, cut into its legs (``leg_parts``, SNOW-1310), and
-    only what a tap reads (its uuid, its summit's key) and the leg's
-    ``climbing``. The panel and the
-    list ask the server for the rest. Not localised, so one copy serves
-    every language.
+
+def summit_features(chosen: Iterable[Summit]) -> list[dict[str, Any]]:
+    """Return these summits as GeoJSON point Features.
+
+    Args:
+        chosen: The summits to draw.
 
     Returns:
-        The Features, in SAC id order.
+        One Feature per summit, its id ``summit:<key>``.
+
+    """
+    return [
+        {
+            "type": "Feature",
+            "id": f"summit:{summit.key}",
+            "geometry": {"type": "Point", "coordinates": [summit.lon, summit.lat]},
+            "properties": summit.as_properties(),
+        }
+        for summit in chosen
+    ]
+
+
+def _tour_features() -> list[dict[str, Any]]:
+    """Return every tour as thinned line Features, in SAC id order.
+
+    The line is cut into its legs (``leg_parts``, SNOW-1310) and carries only
+    what a tap reads (its uuid, its summit's key) and the leg's ``climbing``.
+    """
+    features: list[dict[str, Any]] = []
+    tours = drawn_tours(SkiTour.objects.order_by("sac_id")).only(
+        "source_uuid",
+        "geometry",
+        "name",
+        "names",
+        "target_name",
+        "target_altitude_m",
+        "ascent_m",
+        "descent_m",
+    )
+    for tour in tours.iterator(chunk_size=200):
+        # SNOW-1310: a Feature per leg, each thinned on its own.
+        for climbing, line in leg_parts(layer_render(tour), tour.geometry):
+            geometry = overview_geometry({"type": "LineString", "coordinates": line})
+            if geometry is None:
+                continue
+            features.append(
+                {
+                    "type": "Feature",
+                    "geometry": geometry,
+                    "properties": {
+                        "kind": "tour",
+                        "uuid": str(tour.source_uuid),
+                        "summit": tour_key(tour),
+                        "climbing": climbing,
+                    },
+                }
+            )
+    return features
+
+
+def tour_overview() -> JsonBody | None:
+    """Return every tour and summit as one encoded FeatureCollection, cached.
+
+    SNOW-1285. What a map zoomed out past the per-view load draws, and is
+    tapped on. The panel and the list ask the server for the rest. Not
+    localised, so one copy serves every language.
+
+    Kept as the bytes a request sends (SNOW-1790), as ``network_overview`` is.
+
+    Returns:
+        The body, or None when there is nothing to draw.
 
     """
     key = _tours_stamp(_OVERVIEW_CACHE_KEY)
-    cached: list[dict[str, Any]] | None = cache.get(key)
-    if cached is None:
-        cached = []
-        tours = drawn_tours(SkiTour.objects.order_by("sac_id")).only(
-            "source_uuid",
-            "geometry",
-            "name",
-            "names",
-            "target_name",
-            "target_altitude_m",
-            "ascent_m",
-            "descent_m",
-        )
-        for tour in tours.iterator(chunk_size=200):
-            # SNOW-1310: a Feature per leg, each thinned on its own.
-            for climbing, line in leg_parts(layer_render(tour), tour.geometry):
-                geometry = overview_geometry(
-                    {"type": "LineString", "coordinates": line}
-                )
-                if geometry is None:
-                    continue
-                cached.append(
-                    {
-                        "type": "Feature",
-                        "geometry": geometry,
-                        "properties": {
-                            "kind": "tour",
-                            "uuid": str(tour.source_uuid),
-                            "summit": tour_key(tour),
-                            "climbing": climbing,
-                        },
-                    }
-                )
+
+    def build() -> dict[str, Any] | None:
+        """Build the answer, and delete the copy it replaces."""
         previous = cache.get(_OVERVIEW_CURRENT_KEY)
         if previous and previous != key:
-            cache.delete(previous)
-        cache.set(key, cached, _SUMMITS_CACHE_SECONDS)
+            cache.delete_many([previous, body_key(previous)])
         cache.set(_OVERVIEW_CURRENT_KEY, key, _SUMMITS_CACHE_SECONDS)
-    return cached
+        return overview_collection(
+            [*_tour_features(), *summit_features(summits().values())]
+        )
+
+    return cached_body(key, build, _SUMMITS_CACHE_SECONDS)
 
 
 def localised(values: dict[str, str], fallback: str) -> str:
