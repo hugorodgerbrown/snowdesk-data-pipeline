@@ -1061,7 +1061,11 @@ link to the place's page. Not flag-gated. The tool is in
 
 The per-point reads use `forecast_check.read_forecasts` directly:
 `get_forecast_accuracy` reads each station's own forecast, not a point's,
-and `get_forecast_changes` reads one point.
+and `get_forecast_changes` reads one point. So the card's 3-day-out
+figure can differ from `get_forecast_accuracy`'s for the same days: the
+tool's description says so, and the summary names the point ("23 forecast
+at Mid 3 days out"). A point no resort stands at is named without a role
+("Champex · 2,540 m").
 
 ### The view
 

@@ -47,6 +47,7 @@ from apps.mcp_server.ui_resources import PLACE_SNOW_URI
 from apps.mcp_server.weather_tools import (
     _PLACE_SCHEMA,
     FORECAST_DAYS,
+    LONE_ROLE,
     _forecast_day,
     _forecast_points,
     _place_json,
@@ -441,16 +442,36 @@ def show_place_snow(
 
 
 def _point_name(point: dict[str, Any], place_name: str) -> str:
-    """Return ``"Mid: Les Ruinettes, 2,177 m"``."""
-    name = point["name"]
-    label = point["label"]
-    where = f"{label}: {name}" if name and name != place_name else label
+    """Return ``"Mid: Les Ruinettes, 2,177 m"``.
+
+    A point that is not a resort's has no role to name: ``"2,540 m"``, or
+    its own name when it differs from the place's.
+    """
+    name = point["name"] if point["name"] != place_name else ""
+    if point["role"] == LONE_ROLE:
+        where = name
+    else:
+        where = f"{point['label']}: {name}" if name else point["label"]
     height = point["elevation_m"]
-    return f"{where}, {height:,} m" if height is not None else where
+    parts = [where, f"{height:,} m" if height is not None else ""]
+    return ", ".join(part for part in parts if part)
 
 
-def _paired_text(point: dict[str, Any], measured: dict[str, Any]) -> str | None:
-    """Return the measured-against-forecast line, or None without a measurement."""
+def _forecast_at(point: dict[str, Any], place_name: str) -> str:
+    """Return where a point's forecast was read, for the summary: ``"at Mid"``."""
+    if point["role"] != LONE_ROLE:
+        return f"at {point['label']}"
+    return f"at {point['name'] or place_name}"
+
+
+def _paired_text(
+    point: dict[str, Any], measured: dict[str, Any], place_name: str
+) -> str | None:
+    """Return the measured-against-forecast line, or None without a measurement.
+
+    The forecast is the shown point's, not the station's own (as
+    ``get_forecast_accuracy`` reads it), so the line names the point.
+    """
     total = measured["total"]
     if total is None:
         return None
@@ -461,13 +482,15 @@ def _paired_text(point: dict[str, Any], measured: dict[str, Any]) -> str | None:
         else f"on {total['days']} of the last {PAST_DAYS} days"
     )
     head = f"{total['cm']} cm measured {days}"
+    at = _forecast_at(point, place_name)
     if not paired["days"]:
-        return f"{head}; no 3-day-out forecast was kept for those days"
+        return f"{head}; no 3-day-out forecast {at} was kept for those days"
     if paired["days"] == total["days"]:
-        return f"{head}; {paired['forecast_cm']} forecast 3 days out"
+        return f"{head}; {paired['forecast_cm']} forecast {at} 3 days out"
     return (
-        f"{head}; on the {paired['days']} day(s) with a 3-day-out forecast, "
-        f"{paired['measured_cm']} measured against {paired['forecast_cm']} forecast"
+        f"{head}; on the {paired['days']} day(s) with a 3-day-out forecast "
+        f"{at}, {paired['measured_cm']} measured against "
+        f"{paired['forecast_cm']} forecast"
     )
 
 
@@ -487,10 +510,9 @@ def place_snow_summary(result: dict[str, Any]) -> str:
         lines.append(f"{place['name']} has no weather point.")
     else:
         point = points[result["default_point"]]
-        lines.append(
-            f"{place['name']}, {_point_name(point, place['name'])}: "
-            f"{point['title']['text']}."
-        )
+        where = _point_name(point, place["name"])
+        head = f"{place['name']}, {where}" if where else place["name"]
+        lines.append(f"{head}: {point['title']['text']}.")
     station = measured["station"]
     if station is None:
         lines.append(measured["message"])
@@ -505,7 +527,9 @@ def place_snow_summary(result: dict[str, Any]) -> str:
             f"{station['distance_km']:g} km away; new snow {kind})."
         )
         if points:
-            paired = _paired_text(points[result["default_point"]], measured)
+            paired = _paired_text(
+                points[result["default_point"]], measured, place["name"]
+            )
             lines.append(
                 f"{paired}." if paired else "No new snow measurement last week."
             )
@@ -554,7 +578,10 @@ PLACE_SNOW_TOOLS: dict[str, ToolSpec] = {
             "it got closer (how the forecast changes). Use when the user asks "
             "how much snow a place has had or is getting, or whether its "
             "forecast can be trusted. Covers each of the place's points (Base, "
-            "Mid, Top). Measured snow is Switzerland only."
+            "Mid, Top). Measured snow is Switzerland only. The 3-day-out "
+            "forecast is read at the point shown, not at the station's own "
+            "forecast point as get_forecast_accuracy reads it, so the two can "
+            "differ."
         ),
         input_schema={
             "type": "object",
