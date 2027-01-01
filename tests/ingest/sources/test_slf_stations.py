@@ -225,10 +225,11 @@ def test_parse_study_plot_days_takes_the_latest_reading_per_station() -> None:
 
 
 def test_a_null_new_snow_stays_null_and_a_bad_date_is_skipped() -> None:
-    """HN_1D null is kept as None; a row whose date does not parse is dropped."""
+    """HN_1D null is kept as None; a malformed or impossible date is dropped."""
     rows = [
         {"station_code": "1AD0", "measure_date": "2027-01-01T06:00:00Z", "HS": 8.0},
         {"station_code": "2BO", "measure_date": "yesterday", "HN_1D": 3.0},
+        {"station_code": "3CO", "measure_date": "2027-02-30T06:00:00Z", "HN_1D": 3.0},
         {"station_code": "", "measure_date": "2027-01-01T06:00:00Z", "HN_1D": 3.0},
     ]
     (reading,) = parse_study_plot_days(rows)
@@ -239,6 +240,7 @@ def test_a_null_new_snow_stays_null_and_a_bad_date_is_skipped() -> None:
             {"station_code": "ADE2", "measure_date": "2026-12-31T00:00:00", "HS": 78},
             {"station_code": "ADE3", "measure_date": None, "HN_1D": 1},
             {"station_code": "ADE4", "measure_date": "31.12.2026", "HN_1D": 1},
+            {"station_code": "ADE6", "measure_date": "2026-13-01T00:00:00", "HN_1D": 1},
             {
                 "station_code": "ADE5",
                 "measure_date": "2026-12-31T00:00:00",

@@ -53,7 +53,11 @@ from zoneinfo import ZoneInfo
 from django.db import transaction
 from django.utils import timezone
 
-from apps.weather.models import SnowStation, SnowStationDay
+from apps.weather.models import (
+    FORECAST_RECORD_RETENTION_DAYS,
+    SnowStation,
+    SnowStationDay,
+)
 from track.geo import haversine_km
 
 if TYPE_CHECKING:
@@ -253,7 +257,8 @@ def store_station_day(
 
     Returns:
         ``"created"``, ``"updated"``, ``"unchanged"`` or ``"skipped"`` — the
-        last for a station that is not a Swiss depth station we hold.
+        last for a station that is not a Swiss depth station we hold, or a
+        day older than the season kept (it would only be pruned again).
 
     """
     station = (
@@ -262,9 +267,9 @@ def store_station_day(
         .only("pk")
         .first()
     )
-    if station is None:
-        return "skipped"
     day: date = values["day"]
+    if station is None or day < today - timedelta(days=FORECAST_RECORD_RETENTION_DAYS):
+        return "skipped"
     with transaction.atomic():
         rows = SnowStationDay.objects.filter(station=station, day=day)
         held = (rows.select_for_update() if commit else rows).first()

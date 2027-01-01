@@ -181,6 +181,26 @@ def _get_json(url: str) -> list[dict[str, Any]]:
     return payload
 
 
+def _parse_when(value: Any) -> datetime | None:
+    """Parse an SLF ``measure_date``; ``None`` when it is missing or impossible.
+
+    ``parse_datetime`` returns ``None`` for a malformed string but raises on a
+    well-formed impossible one (month 13), and one such row must not abort a
+    run: it is skipped like any other bad date.
+
+    Args:
+        value: The raw ``measure_date``.
+
+    Returns:
+        The date-time, or ``None``.
+
+    """
+    try:
+        return parse_datetime(str(value or ""))
+    except ValueError:
+        return None
+
+
 def latest_depths(
     measurements: list[dict[str, Any]],
 ) -> dict[str, tuple[float, datetime]]:
@@ -199,7 +219,7 @@ def latest_depths(
     for row in measurements:
         code = row.get("station_code")
         depth = row.get("HS")
-        when = parse_datetime(str(row.get("measure_date") or ""))
+        when = _parse_when(row.get("measure_date"))
         if not code or depth is None or when is None:
             continue
         held = latest.get(code)
@@ -375,7 +395,7 @@ def parse_study_plot_days(measurements: list[dict[str, Any]]) -> list[DailySnowR
     latest: dict[str, tuple[datetime, dict[str, Any]]] = {}
     for row in measurements:
         code = row.get("station_code")
-        when = parse_datetime(str(row.get("measure_date") or ""))
+        when = _parse_when(row.get("measure_date"))
         if not code or when is None:
             logger.warning("SLF study-plot reading skipped: %r", row)
             continue
@@ -419,7 +439,7 @@ def parse_imis_daily_snow(rows: list[dict[str, Any]]) -> list[DailySnowReading]:
     readings: list[DailySnowReading] = []
     for row in rows:
         code = row.get("station_code")
-        when = parse_datetime(str(row.get("measure_date") or ""))
+        when = _parse_when(row.get("measure_date"))
         if not code or when is None:
             logger.warning("SLF IMIS daily-snow row skipped: %r", row)
             continue
@@ -490,7 +510,7 @@ def fetch_study_plot_history(
     )
     readings: list[DailySnowReading] = []
     for row in rows:
-        when = parse_datetime(str(row.get("measure_date") or ""))
+        when = _parse_when(row.get("measure_date"))
         if when is None:
             logger.warning("SLF study-plot %s reading skipped: %r", code, row)
             continue

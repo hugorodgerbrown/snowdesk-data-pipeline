@@ -1602,6 +1602,8 @@ class SnowStationDay(BaseModel):
                 fields=["station", "day"], name="snow_station_day_station_day"
             ),
         ]
+        # expired() runs hourly and for_day() reads one day across stations.
+        indexes = [models.Index(fields=["day"], name="snow_station_day_day")]
 
     def to_string(self) -> str:
         """Return ``SnowStationDay(IMIS DAV2, 2026-12-25: +12 cm new, 80 cm)``."""

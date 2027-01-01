@@ -356,6 +356,16 @@ def test_store_day_skips_ridge_foreign_and_unknown_stations() -> None:
 
 
 @pytest.mark.django_db
+def test_store_day_skips_a_day_older_than_the_season() -> None:
+    """A day past the kept season is skipped rather than written and pruned."""
+    SnowStationFactory.create(code="VER2")
+    stale = TODAY - dt.timedelta(days=366)
+    assert store_station_day(_day(day=stale), today=TODAY) == "skipped"
+    kept = TODAY - dt.timedelta(days=365)
+    assert store_station_day(_day(day=kept), today=TODAY) == "created"
+
+
+@pytest.mark.django_db
 def test_store_day_accepts_a_swiss_study_plot() -> None:
     """A study plot, which has no IMIS type, is a depth station."""
     SnowStationFactory.create(

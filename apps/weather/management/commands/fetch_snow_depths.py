@@ -140,7 +140,10 @@ class Command(RegisteredCommand):
         try:
             payloads = fetch_payloads()
             readings = fetch_snow_stations(payloads=payloads)
-            day_readings = self._fetch_days(payloads, readings, days, verbosity)
+            # A preview prints no line per row (command rule 2).
+            day_readings = self._fetch_days(
+                payloads, readings, days, verbosity if commit else 0
+            )
         except (requests.RequestException, ValueError) as exc:
             logger.error("fetch_snow_depths: SLF request failed: %s", exc)
             self.tally("failed", 1)
