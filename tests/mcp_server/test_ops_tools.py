@@ -24,7 +24,7 @@ from waffle.models import Flag, Sample, Switch
 from apps.bulletins.models import Bulletin, PipelineRun, RegionDayRating
 from apps.core.models import CommandRun
 from apps.mcp_server import ops_tools, protocol
-from apps.weather.models import ForecastRecord, GridPoint
+from apps.weather.models import ForecastRecord, GridPoint, SnowStation
 from tests.factories import (
     BulletinFactory,
     CommandRunFactory,
@@ -38,6 +38,8 @@ from tests.factories import (
     PipelineRunFactory,
     RegionDayRatingFactory,
     ResortLocationFactory,
+    SnowStationDayFactory,
+    SnowStationFactory,
     StormCandidateFactory,
     SubRegionFactory,
     UserFactory,
@@ -831,6 +833,156 @@ class TestStormGridForecast:
     def test_is_listed(self) -> None:
         """The ops server offers it."""
         assert "storm_grid_forecast" in ops_tools.OPS_TOOLS
+
+
+@pytest.mark.django_db
+class TestForecastCheck:
+    """forecast_check: a day's measured new snow beside its forecasts (SNOW-1782)."""
+
+    DAY = dt.date(2026, 12, 25)
+
+    def _forecast(self, lead: int, snow: float | None, **owner: Any) -> None:
+        """Record a live forecast of ``snow`` cm for DAY made ``lead`` days before."""
+        ForecastRecordFactory.create(
+            forecast_on=self.DAY - dt.timedelta(days=lead),
+            observed_on=self.DAY,
+            snowfall_cm=snow,
+            **owner,
+        )
+
+    def test_pairs_measured_snow_with_leads_through_the_linked_location(self) -> None:
+        """A linked station reads its weather point's records, leads 0 to 6."""
+        place = LocationFactory.create(name="Weissfluhjoch")
+        station = SnowStationFactory.create(
+            code="SLF2", label="Weissfluhjoch", elevation_m=2549.6, location=place
+        )
+        SnowStationDayFactory.create(
+            station=station, day=self.DAY, new_snow_cm=9.74, snow_depth_cm=64.0
+        )
+        for lead, snow in ((0, 8.14), (1, 14.7), (3, 3.8), (4, 0.0)):
+            self._forecast(lead, snow, location=place)
+        self._forecast(5, 99.0, location=place, source=ForecastRecord.Source.BACKFILL)
+        result = ops_tools.forecast_check(self.DAY)
+        assert (result["day"], result["country"]) == ("2026-12-25", "CH")
+        assert result["stations"] == [
+            {
+                "network": "IMIS",
+                "code": "SLF2",
+                "label": "Weissfluhjoch",
+                "elevation_m": 2550,
+                "new_snow_cm": 9.7,
+                "snow_depth_cm": 64.0,
+                "forecast_from": {
+                    "kind": "location",
+                    "location_id": place.pk,
+                    "label": "Weissfluhjoch",
+                },
+                "leads": {
+                    "0": 8.1,
+                    "1": 14.7,
+                    "2": None,
+                    "3": 3.8,
+                    "4": 0.0,
+                    "5": None,
+                    "6": None,
+                },
+            }
+        ]
+        assert result["totals"]["1"] == {
+            "forecast_cm": 14.7,
+            "measured_cm": 9.7,
+            "stations": 1,
+        }
+        assert "forecast 14.7 cm, measured 9.7 cm" in result["summary"]
+
+    def test_an_unlinked_station_falls_back_to_the_nearest_grid_point(self) -> None:
+        """With no weather point, the nearest same-country grid point, with its distance."""
+        station = SnowStationFactory.create(latitude=46.0, longitude=7.0, location=None)
+        SnowStationDayFactory.create(station=station, day=self.DAY)
+        near = GridPointFactory.create(latitude=46.09, longitude=7.0)
+        GridPointFactory.create(latitude=46.5, longitude=7.0)
+        GridPointFactory.create(latitude=46.0, longitude=7.001, country="IT")
+        self._forecast(2, 20.0, location=None, grid_point=near)
+        [row] = ops_tools.forecast_check(self.DAY)["stations"]
+        assert row["forecast_from"] == {
+            "kind": "grid_point",
+            "grid_point_id": near.pk,
+            "distance_km": 10.0,
+        }
+        assert row["leads"]["2"] == 20.0
+        assert row["leads"]["1"] is None
+
+    def test_no_forecast_source_gives_nulls(self) -> None:
+        """No link and no grid point in the country: every lead is null."""
+        SnowStationDayFactory.create(
+            station=SnowStationFactory.create(location=None), day=self.DAY
+        )
+        [row] = ops_tools.forecast_check(self.DAY)["stations"]
+        assert row["forecast_from"] is None
+        assert set(row["leads"].values()) == {None}
+
+    def test_totals_count_only_pairs_with_both_figures(self) -> None:
+        """A null measurement or a null forecast leaves the station out of a lead's total."""
+        places = [LocationFactory.create() for _ in range(3)]
+        measured = (10.0, None, 4.0)
+        for n, (place, snow) in enumerate(zip(places, measured, strict=True)):
+            SnowStationDayFactory.create(
+                station=SnowStationFactory.create(code=f"S{n}", location=place),
+                day=self.DAY,
+                new_snow_cm=snow,
+            )
+        self._forecast(1, 12.0, location=places[0])
+        self._forecast(1, 30.0, location=places[1])
+        self._forecast(1, None, location=places[2])
+        self._forecast(0, 5.0, location=places[2])
+        totals = ops_tools.forecast_check(self.DAY)["totals"]
+        assert totals["1"] == {"forecast_cm": 12.0, "measured_cm": 10.0, "stations": 1}
+        assert totals["0"] == {"forecast_cm": 5.0, "measured_cm": 4.0, "stations": 1}
+        assert totals["6"] == {"forecast_cm": 0.0, "measured_cm": 0.0, "stations": 0}
+
+    def test_leaves_out_foreign_and_ridge_stations_and_other_days(self) -> None:
+        """Only depth stations in the country, on the day; ordered by network then code."""
+        for code, fields in (
+            ("WND", {"station_type": "WIND"}),
+            ("AUT", {"country": "AT"}),
+            ("B", {}),
+            ("A", {"network": SnowStation.Network.STUDY_PLOT, "station_type": ""}),
+            ("C", {}),
+        ):
+            SnowStationDayFactory.create(
+                station=SnowStationFactory.create(code=code, **fields), day=self.DAY
+            )
+        SnowStationDayFactory.create(
+            station=SnowStation.objects.get(code="C"),
+            day=self.DAY - dt.timedelta(days=1),
+        )
+        result = ops_tools.forecast_check(self.DAY, "ch")
+        assert [r["code"] for r in result["stations"]] == ["B", "C", "A"]
+        assert ops_tools.forecast_check(self.DAY, "AT")["stations"][0]["code"] == "AUT"
+
+    def test_an_empty_day_says_so(self) -> None:
+        """No measured days: an empty list and a plain summary."""
+        result = ops_tools.forecast_check(self.DAY)
+        assert result["stations"] == []
+        assert result["summary"] == "No measured days for CH on 2026-12-25."
+
+    def test_through_the_dispatcher(self) -> None:
+        """The handler parses the day and defaults the country."""
+        SnowStationDayFactory.create(day=self.DAY)
+        result = _call("forecast_check", {"day": "2026-12-25"})
+        assert result["structuredContent"]["country"] == "CH"
+        assert len(result["structuredContent"]["stations"]) == 1
+
+    @pytest.mark.parametrize(
+        "bad", [{}, {"day": "25 Dec"}, {"day": "2026-12-25", "country": "CHE"}]
+    )
+    def test_bad_arguments_are_refused(self, bad: dict[str, Any]) -> None:
+        """A missing or malformed day, or a long country code, is a tool error."""
+        assert _call("forecast_check", bad)["isError"] is True
+
+    def test_is_listed(self) -> None:
+        """The ops server offers it."""
+        assert "forecast_check" in ops_tools.OPS_TOOLS
 
 
 @pytest.mark.django_db
