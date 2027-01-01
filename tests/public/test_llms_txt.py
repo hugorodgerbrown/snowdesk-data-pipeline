@@ -142,6 +142,21 @@ def test_llms_mcp_section_mentions_trip_planning() -> None:
     assert "`trips` OAuth scope" in mcp
 
 
+def test_llms_mcp_section_mentions_the_weather_tools() -> None:
+    """SNOW-1794: the MCP entry names the six weather tools."""
+    body = _body()
+    mcp = body[body.index("## MCP server") : body.index("## Legal")]
+    for tool in (
+        "get_alps_week",
+        "get_place_forecast",
+        "get_measured_snow",
+        "get_forecast_accuracy",
+        "get_forecast_changes",
+        "get_observations",
+    ):
+        assert f"`{tool}`" in mcp, tool
+
+
 def test_llms_links_are_absolute_and_host_pinned() -> None:
     """Every Markdown link uses an absolute URL built from SITE_BASE_URL.
 

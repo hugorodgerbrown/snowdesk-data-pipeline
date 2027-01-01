@@ -54,7 +54,8 @@ groups:
       - {name: The Alps' week, status: live, flag: weather_page, what: "/weather/: the week by Northern, Inner and Southern Alps, storms and wind"}
       - {name: Storm and front detection, status: gated, who: staff, what: "Daily shadow run finding storms and fronts on the storm grid"}
       - {name: Forecast from earlier runs, status: gated, who: staff, what: "Step the weather page back through older model runs"}
-      - {name: Forecast against measured snow, status: gated, who: staff, what: "Each Swiss SLF station's measured new snow per day, kept a season, beside the forecast 0 to 6 days before"}
+      - {name: Forecast against measured snow, status: gated, who: staff, what: "Each Swiss SLF station's measured new snow per day, kept a season, beside the forecast 0 to 6 days before; anyone can ask Claude for a place's"}
+      - {name: Ask Claude about the weather, status: live, what: "The Alps' week (where the weather page is open), a place's 7 days at every height, measured snow, how the forecast did and changed, and field observations nearby"}
       - {name: Likely snow beside the forecast, status: planned, tickets: [SNOW-1783], what: "The week's snow shows what usually comes of a forecast, with a range"}
       - {name: Snow-first animated map, status: planned, tickets: [SNOW-1689], what: "The weather page as an animated map of the Alps"}
       - {name: SLF stations as weather points, status: live, what: "Swiss points placed at SLF's snow stations"}

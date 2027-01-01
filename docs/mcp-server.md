@@ -1,6 +1,6 @@
 ---
 name: mcp-server
-description: MCP /api/mcp/ and staff /api/ops/mcp/ — mcp-auth, tools, trip planning (trips scope), MCP Apps, read_doc, /claude/ connect page
+description: MCP /api/mcp/ and staff /api/ops/mcp/ — mcp-auth, tools, weather tools (Alps week, place forecast, measured snow, forecast accuracy, observations; weather_page flag gate), trip planning (trips scope), MCP Apps, read_doc, /claude/ connect page
 status: current
 last-reviewed: 2027-01-01
 ---
@@ -12,6 +12,9 @@ LLM client (Claude Desktop, claude.ai's remote-MCP UI, or any other MCP
 client) can query current conditions and danger-rating history directly,
 rather than scraping rendered bulletin pages, and, since SNOW-1512, plan a
 trip with the skier turn by turn ([Trip planning tools](#trip-planning-tools)).
+Since SNOW-1794 it also reads the weather Snowdesk holds: the Alps' week,
+a place's 7-day forecast, measured snow, forecast accuracy and field
+observations ([Weather tools](#weather-tools)).
 Every tool reads, except `create_trip` and `update_trip`, which write only
 on a connection granted the separate `trips` permission. `/llms.txt`
 advertises the endpoint under its own "MCP server" section.
@@ -118,7 +121,7 @@ endpoints in `tests/mcp_server/test_views.py`.
 | `initialize` | Returns `protocolVersion`, `capabilities: {"tools": {}, "resources": {}}`, `serverInfo: {name: "snowdesk", version: <APP_VERSION>}`. |
 | `notifications/initialized` | A notification (no `id`) — accepted, no response body (`202 Accepted` — the Streamable HTTP transport requires 202; a `204` stalled Claude's connector after the handshake). |
 | `ping` | Liveness check; empty result `{}`. |
-| `tools/list` | Returns 24 tools: the seventeen below, the four [trip planning tools](#trip-planning-tools) and the three [docs tools](#documentation-tools), with `name`, `description`, `inputSchema`, `_meta` for the two MCP Apps tools, and write `annotations` for `create_trip` and `update_trip`. |
+| `tools/list` | Returns 30 tools: the seventeen below, the six [weather tools](#weather-tools), the four [trip planning tools](#trip-planning-tools) and the three [docs tools](#documentation-tools), with `name`, `description`, `inputSchema`, `_meta` for the two MCP Apps tools, and write `annotations` for `create_trip` and `update_trip`. |
 | `tools/call` | `{"name": ..., "arguments": {...}}` → a `CallToolResult` (`content`, `structuredContent`, `isError`). |
 | `resources/list` | Lists the MCP Apps `ui://` views (see [MCP Apps](#mcp-apps-danger-map-view)), then one `docs://<id>` resource per doc in the server's [corpus](#documentation-tools). |
 | `resources/read` | `{"uri": "ui://…"}` → the view's HTML plus `_meta.ui.csp`; `{"uri": "docs://…"}` → the doc as `text/markdown`; an unknown URI is `-32002`. |
@@ -512,6 +515,110 @@ wants visibility into.
   convention as `get_current_conditions`'s unknown `region_id`
   rejection.
 
+## Weather tools
+
+SNOW-1794. Six read-only tools in `apps/mcp_server/weather_tools.py`
+(`WEATHER_TOOLS`), merged into `protocol.PUBLIC_SERVER`. Each reads a
+service a page already uses, so the connector and the site agree:
+
+| Tool | Reads | Params |
+|------|-------|--------|
+| `get_alps_week` | The weather page's week (`cached_story`, `narrative.day_title`, `snowfall.day_level`, `narrative.amount`) | none |
+| `get_place_forecast` | 7 days at each of a place's points (`resort_points_by_role`, `borrowed_base`) | `place` |
+| `get_measured_snow` | Daily `SnowStationDay` rows at the resort page's stations (`resort_snow_stations`) | `place`, `days` (optional) |
+| `get_forecast_accuracy` | Measured new snow beside live `ForecastRecord`s 1–6 days out (`apps.weather.services.forecast_check`) | `place`, `days` (default 7) |
+| `get_forecast_changes` | Each live run's `snowfall_cm` for a coming day, at the place's one point | `place`, `date` (optional) |
+| `get_observations` | Field reports near a place (`apps.observations.services.ground.reports_near`) | `place`, `days` (default 7, at most 14) |
+
+**A place** is a resort's name, through `search_places` (the best resort
+hit), or a public location's `short_id` (`resolvers.resolve_place`). A
+match on a region alone is refused, pointing to `list_locations_in_region`;
+a private pin is never found. A `short_id` a resort stands at gets the
+resort's Base, Mid and Top in `get_place_forecast`; in the other tools it
+is that exact point. **One point**, where a tool needs one, is
+`resolvers.lead_point`: the snow week's `lead_index`, the highest point in
+2,000–3,000 m, else Top, else the highest.
+
+**Borrowed forecasts.** A listed place, or an uncurated resort's Base,
+with no row of its own today reads the nearest fetched point's, as the
+resort page does (`borrowed_base`). Each point in `get_place_forecast`
+carries `borrowed_from`: `null`, or `{label, distance_km, elevation_m}`.
+
+**The weather page flag.** `get_alps_week` follows the page: it answers
+staff, and any account the `weather_page` flag is on for
+(`weather_page_open`). `ToolSpec.required_flag` names the flag;
+`mcp_endpoint` binds the flags on for the account as `ToolServer.flags`;
+`_call_tool` refuses the call before its handler runs: "get_alps_week is
+not available on this account." It is still listed. A percentage or
+testing-cookie rollout is not reliable over MCP, which sends no browser
+cookies: turn the flag on for named users or everyone. The other five
+tools are not gated.
+
+### `get_alps_week`
+
+* **Returns:** `{run, opening_day, days: [{date, past, snow_alert,
+  heading, wind_line, levels: {north|inner|south: {level, amount}}}],
+  weather_url, summary}`. `level` is `no_data`, `none`, `light`,
+  `moderate` or `heavy`; `amount` a cm range (`5–10 cm`, `up to 4 cm`) or
+  `dry`, `rain`, `no data`. `past` days come first, told "per the model".
+  `weather_url` is `weather_page_url` with `SITE_BASE_URL`'s scheme. With
+  no run, `run` is `null` and `days` is empty.
+* **Cost:** the days are cached under `mcp:alps-week:v1:` plus
+  `story_cache_key(run)`, so a repeat call does not unpickle the `Story`.
+
+### `get_place_forecast`
+
+* **Returns:** `{place: {name, country, short_id, url}, points: [{id, role,
+  name, elevation_m, borrowed_from, days: [{date, snowfall_cm,
+  temperature_max_c, temperature_min_c, gust_max_kmh, gust_direction_deg,
+  freezing_level_m}]}], summary}`. Seven days per point, from today; a day
+  with no row is nulls. `role` is `base`, `mid`, `top`, or `point` for a
+  lone point. Reads `Weather` with `hourly` deferred.
+
+### `get_measured_snow`
+
+* **Stations:** for a resort, the resort page's (`RADIUS_KM`, its height
+  range, reported within 36 hours); for a point, the station linked to it,
+  else the nearest depth station within 12 km and 200 m of its height.
+* **Window:** every day from the record's first day (the earliest
+  `SnowStationDay`) to today, Europe/Zurich; `days` keeps the last N. One
+  query for the days, whatever the window.
+* **Returns:** `{place, record_starts, from, to, stations: [{name, network,
+  code, elevation_m, distance_km, new_snow, days: [{date, new_snow_cm,
+  snow_depth_cm}]}], reason, summary}`. `new_snow` is `modelled` (IMIS) or
+  `observed` (study plot). A day with no reading is null. With no station,
+  `reason` is `outside_switzerland` or `no_station`, each with its own
+  summary.
+
+### `get_forecast_accuracy`
+
+* **Window:** the `days` days ending yesterday (today's measurement is
+  still running), no further back than the record's start; a longer ask
+  returns what exists and the summary says where the record starts.
+* **Returns:** as `get_measured_snow`, each station with `forecast_from`
+  (its linked weather point, or the nearest grid point and its distance,
+  as the ops `forecast_check` reads it), `days: [{date, measured_cm,
+  forecast_cm: {"1".."6"}}]` and `totals` per lead over the days with both
+  figures. Live records only; a missing record is null.
+
+### `get_forecast_changes`
+
+* **Params:** `date`, an ISO date from today to today + 6; anything else
+  is an error naming the range. Without it, every coming day.
+* **Returns:** `{place, point, days: [{date, runs: [{forecast_on,
+  days_before, snowfall_cm}]}], summary}`, each day's runs earliest first,
+  at the place's one point (read from its lender when it borrows).
+
+### `get_observations`
+
+* **Returns:** `{place, days, radius_km, reports: [{types, type_labels,
+  family, observed_at, observed_on, region_id, region_name, latitude,
+  longitude, distance_km}], count, summary}`: the last `days` local days,
+  within 12 km, at most 50 reports, newest first. Coordinates are rounded
+  to 3 dp (`public_point`, the map's rule) and the distance is measured
+  from them. No user, trip, GPS fix, accuracy radius, `mine`, `submission`
+  or what3words.
+
 ## Trip planning tools
 
 SNOW-1512. Four tools in `apps/mcp_server/trip_tools.py`, merged into the
@@ -634,6 +741,10 @@ is upcoming.
   `test_the_query_count_does_not_grow_with_the_options` holds it.
 * `list_locations_in_region` and `get_location_weather` need no cap — a
   single region or a single location, a single day.
+* The weather tools answer for one place. `get_measured_snow` and
+  `get_forecast_accuracy` read at most a season (366 days) in one query
+  each; `get_observations` reads at most 14 days and returns at most 50
+  reports.
 * Most bulletin-scoped tools (`get_current_conditions`,
   `get_avalanche_problems`, `get_bulletin_metadata`, `get_bulletin_raw`,
   `list_resorts_in_region`) take a single, already-resolved `region_id`.
