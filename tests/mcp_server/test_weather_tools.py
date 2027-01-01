@@ -270,11 +270,17 @@ def _week_rows(location: Any, first: dt.date, snow: float) -> None:
         )
 
 
+def _set_height(resort: Resort, metres: int) -> None:
+    """Give a resort's pin a height."""
+    assert resort.location is not None
+    resort.location.elevation_m = metres
+    resort.location.save()
+
+
 def _three_points() -> tuple[Resort, Any, Any]:
     """Return Verbier with a Base (its pin, 1,500 m), a Mid and a Top."""
     resort = _verbier()
-    resort.location.elevation_m = 1500
-    resort.location.save()
+    _set_height(resort, 1500)
     mid = LocationFactory.create(name="Les Ruinettes", elevation_m=2200)
     top = LocationFactory.create(name="Mont Fort", elevation_m=3300)
     ResortLocationFactory.create(
@@ -333,8 +339,7 @@ class TestGetPlaceForecast:
         lender = ResortFactory.create(
             name="Lender", latitude=46.12, longitude=7.4, curated=True
         )
-        lender.location.elevation_m = 1800
-        lender.location.save()
+        _set_height(lender, 1800)
         _week_rows(lender.location, timezone.localdate(), 4.0)
         _verbier(curated=False)
         [point] = get_place_forecast("Verbier")["points"]

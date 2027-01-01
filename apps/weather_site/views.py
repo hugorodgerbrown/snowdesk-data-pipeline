@@ -365,7 +365,7 @@ def _canonical_url(request: HttpRequest) -> str:
         The URL.
 
     """
-    return weather_page_url(request.scheme)
+    return weather_page_url(request.scheme or "https")
 
 
 def _day_for(story: Story, request: HttpRequest) -> dt.date | None:

@@ -633,7 +633,8 @@ class TestResolvePlace:
     def test_a_short_id_a_resort_stands_at_is_that_point_and_resort(self) -> None:
         """A resort's pin: the exact point, and the resort it stands for."""
         resort = ResortFactory.create(name="Nendaz", geocoded=True)
-        place = resolvers.resolve_place(resort.location.short_id)
+        assert resort.location is not None
+        place = resolvers.resolve_place(str(resort.location.short_id))
         assert place.location == resort.location
         assert place.resort == resort
         assert place.name == "Nendaz"
