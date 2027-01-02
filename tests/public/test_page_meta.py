@@ -107,6 +107,8 @@ def sharing_pages(db: None) -> dict[str, str]:
         # it lands on is the next entry.
         "terms_of_service": reverse("public:terms_of_service"),
         "how_to_read_bulletin": reverse("public:how_to_read_bulletin"),
+        # SNOW-1797. How accurate snow forecasts are.
+        "forecast_accuracy": reverse("public:forecast_accuracy"),
         "resort": resort.get_absolute_url(),
         # SNOW-1150. The resorts index is a search landing page and the hub
         # every resort page hangs off, so it carries a full card.

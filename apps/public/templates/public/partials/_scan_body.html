@@ -127,7 +127,7 @@ Context:
         {% if body.snow %}
             <section data-testid="scan-snow">
                 {% card padding="px-4 py-5" %}
-                {% include "includes/_snow_week_chart.html" with snow_week=body.snow single=True hide_key=body.snow_hide_key only %}
+                {% include "includes/_snow_week_chart.html" with snow_week=body.snow single=True hide_key=body.snow_hide_key accuracy_link=True only %}
                 {% endcard %}
             </section>
         {% endif %}

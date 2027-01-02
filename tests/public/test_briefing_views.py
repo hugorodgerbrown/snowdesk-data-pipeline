@@ -264,6 +264,9 @@ class TestBriefingSlide:
         assert "Snow this week" in html
         assert "data-briefing-snow-week" in html
         assert html.count('data-testid="snow-week-row"') == 3
+        # SNOW-1797: the bars fade, but an image carries no link.
+        assert "border-dashed" in html
+        assert "snow-week-accuracy-link" not in html
         assert html.index('data-role="top"') < html.index('data-role="base"')
         assert "Source: Open-Meteo forecast, updated 06:00" in html
         assert "Hourly forecast" not in html

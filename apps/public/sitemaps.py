@@ -431,6 +431,8 @@ class StaticViewSitemap(OriginSitemap):
         # SNOW-1150: the resorts index — today's board changes daily.
         "public:resorts": ("daily", 0.8),
         "public:how_to_read_bulletin": ("monthly", 0.5),
+        # SNOW-1797: how accurate snow forecasts are.
+        "public:forecast_accuracy": ("monthly", 0.5),
         "public:help": ("monthly", 0.5),
         "public:compare": ("monthly", 0.5),
         # SNOW-1606: Snowdesk in Claude and other assistants.

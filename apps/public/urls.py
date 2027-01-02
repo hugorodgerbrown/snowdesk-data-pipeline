@@ -37,6 +37,9 @@ URL structure:
   /alerts/<date>/                              Permanent redirect to
                                                /today/<date>/ (SNOW-1328's
                                                old landing page).
+  /forecast-accuracy/                           How accurate snow forecasts
+                                               are: a dated December 2026
+                                               snapshot (SNOW-1797).
   /help/                                        Plain-language "how it works"
                                                help page (SNOW-456).
   /compare/                                     Public comparison of the
@@ -199,6 +202,9 @@ urlpatterns = [
         views.how_to_read_bulletin,
         name="how_to_read_bulletin",
     ),
+    # SNOW-1797: how accurate snow forecasts are. Ahead of the generic
+    # <region_id:region_id>/ patterns, like "help".
+    path("forecast-accuracy/", views.forecast_accuracy, name="forecast_accuracy"),
     # Plain-language "how it works" help page (SNOW-456) — registered before
     # the generic <region_id:region_id>/ patterns so "help" never resolves
     # as a region id.

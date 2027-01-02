@@ -1157,6 +1157,25 @@ def how_to_read_bulletin(request: HttpRequest) -> HttpResponse:
     return render(request, "public/how_to_read_bulletin.html", _build_guide_examples())
 
 
+def forecast_accuracy(request: HttpRequest) -> HttpResponse:
+    """
+    Render the /forecast-accuracy/ page (SNOW-1797).
+
+    A dated December 2026 snapshot of how our snow forecasts turned out: what
+    a forecast 1, 3 and 6 days out became, and one week against SLF's
+    measuring stations. The figures are static markup in the template; a
+    later ticket draws them from measured snow. "Snow this week" links here.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        The rendered page.
+
+    """
+    return render(request, "public/forecast_accuracy.html")
+
+
 def help_page(request: HttpRequest) -> HttpResponse:
     """
     Render the /help page.
@@ -1951,6 +1970,9 @@ def serve_llms_txt(request: HttpRequest) -> HttpResponse:
         f"- [How to read a bulletin]({link('public:how_to_read_bulletin')}): "
         "reference guide to the EAWS danger scale, avalanche problems, and "
         "the aspect/elevation rose.",
+        f"- [How accurate are snow forecasts?]({link('public:forecast_accuracy')}): "
+        "how snowfall forecast 1 to 6 days out compared with what came, "
+        "December 2026.",
         f"- [Example bulletin]({link('public:examples_random')}): a randomly "
         "selected bulletin rendered in the canonical layout.",
         "",
