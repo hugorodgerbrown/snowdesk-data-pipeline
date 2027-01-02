@@ -11,6 +11,8 @@ Covers:
     layer behind it (a masked backdrop blur); the map keeps its solid bar.
   - Nothing positioned inside the map adds the top inset again: the header
     has already absorbed it. Only viewport-measured values do.
+  - Beside the map's sidebar (from 640px) the body clears the bar, under
+    a full-width strip that keeps iOS 26 from blurring the top edge.
   - What else hangs from the top of the screen clears the bar too: the
     danger calendar sheet and the mutation-queue toast banner.
 
@@ -128,3 +130,22 @@ class TestTheStylesheet:
         ).read_text(encoding="utf-8")
         assert "fixed inset-x-0 top-0" in banner
         assert "pb-3 pt-status-bar" in banner
+
+    def test_beside_the_sidebar_the_body_clears_the_status_bar(self) -> None:
+        """
+        From 640px the header is a column, so the map reaches the top edge.
+
+        The body pads by the inset, and a fixed full-width strip fills the
+        status bar, opaque, so WebKit skips iOS 26's top-edge blur (Hugo's
+        iPad mini, 2 Jan 2027).
+        """
+        css = _uncommented(MAIN_CSS)
+        body = css.split(":root[data-side-nav] body {", 1)[1].split("}", 1)[0]
+        assert "padding-top: env(safe-area-inset-top, 0px)" in body
+
+        strip = css.split(":root[data-side-nav] body::before {", 1)[1]
+        strip = strip.split("}", 1)[0]
+        assert "position: fixed" in strip
+        assert "inset: 0 0 auto 0" in strip
+        assert "height: env(safe-area-inset-top, 0px)" in strip
+        assert "background-color: var(--color-card)" in strip

@@ -3268,10 +3268,28 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
     --side-nav-w: calc(72px + env(safe-area-inset-left, 0px));
   }
 
+  /* With the header stood on end, the map reaches the top of the screen, and
+     its top row (12px down) would sit under the installed iOS app's clock.
+     The body starts below the status bar instead, and a solid strip the
+     sidebar's colour fills the bar, full width: WebKit skips iOS 26's
+     top-edge blur only for a fixed, opaque, full-width box there (see the
+     sticky nav in static/css/map.css). The inset is 0 in a browser tab and
+     on Android, so nothing changes there (Hugo's iPad mini, 2 Jan 2027). */
   :root[data-side-nav] body {
+    padding-top: env(safe-area-inset-top, 0px);
     padding-left: var(--side-nav-w);
     /* The strip the column has still to slide over. */
     background-color: var(--color-card);
+  }
+
+  :root[data-side-nav] body::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto 0;
+    height: env(safe-area-inset-top, 0px);
+    background-color: var(--color-card);
+    z-index: calc(var(--z-popup) + 2);
+    pointer-events: none;
   }
 
   :root[data-side-nav] body > footer[data-testid="site-footer"] {
@@ -3299,7 +3317,8 @@ details[open] > .snowdesk-panel-summary .snowdesk-panel-chevron {
   }
 
   /* The first-visit intro covers the whole screen, this included. */
-  :root[data-side-nav]:has(#map-intro:not([hidden])) body > .site-nav {
+  :root[data-side-nav]:has(#map-intro:not([hidden])) body > .site-nav,
+  :root[data-side-nav]:has(#map-intro:not([hidden])) body::before {
     z-index: 0;
   }
 

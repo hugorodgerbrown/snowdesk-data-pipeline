@@ -98,8 +98,9 @@
    Over the canvas (3, the season ribbon's level), under the control
    columns (4) and the utility cluster (6), whose menus may open over it. */
 /* The map's chrome measures its top inset from the map's own top edge, which
-   sits under the header. The header clears the iOS status bar itself
-   (.site-nav in src/css/main.css), so no rule positioned inside the map adds
+   sits under the header, or, beside the sidebar, under the body's own
+   status bar padding. Either clears the iOS status bar (.site-nav and
+   "The sidebar" in src/css/main.css), so no rule positioned inside the map adds
    env(safe-area-inset-top); only viewport-measured rules (--map-sheet-top,
    --map-edge-inset-top) do. */
 .route-rail {
