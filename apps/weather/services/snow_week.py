@@ -18,6 +18,11 @@ The rules
   Total      A point's week is today to +6: yesterday is not in it. A day
              with no row, or whose ``snowfall_sum`` is None, is a gap — an
              empty slot, never zero snow — and the total sums the days held.
+  Lead       A day's ``lead`` is how many days after today it is: 0 today,
+             1 tomorrow, None for yesterday. From tomorrow the card draws
+             a dashed outline at the forecast figure and a fill that pales
+             with the lead (``LEAD_FILLS``), because a forecast several
+             days out usually comes in lower (SNOW-1797).
   Rain       A day with at least ``RAIN_MIN_MM`` of precipitation but under
              ``NEW_SNOW_MIN_CM`` of snow is ``rain`` at that point.
   Lead       The highest point between ``SKI_AREA_MIN_M`` and
@@ -82,6 +87,19 @@ WEEK_FULL_CM: float = 20.0
 # The precipitation, in mm, that makes a snowless day a rain day.
 RAIN_MIN_MM: float = 1.0
 
+# The fill of a forecast bar by its lead, today (0) to six days out, palest
+# last (SNOW-1797, the steps Hugo chose on 2 Jan 2027). Literal class names,
+# so Tailwind's scanner finds them; a lead past the end takes the last.
+LEAD_FILLS: tuple[str, ...] = (
+    "bg-accent/40",
+    "bg-accent/35",
+    "bg-accent/30",
+    "bg-accent/25",
+    "bg-accent/20",
+    "bg-accent/15",
+    "bg-accent/10",
+)
+
 DayKind = Literal["fallen", "forecast"]
 WeekState = Literal["snowy", "no_snow", "partial", "no_data"]
 
@@ -130,6 +148,7 @@ class WeekDay:
         height: The bar's height as a CSS percentage ("50%"), or "".
         capped: The snowfall reached ``WEEK_FULL_CM``; the bar is full.
         weekday: The day's short weekday ("Mon").
+        lead: Days after today (0 today), or None for yesterday.
 
     """
 
@@ -141,6 +160,19 @@ class WeekDay:
     height: str
     capped: bool
     weekday: str
+    lead: int | None = None
+
+    @property
+    def is_uncertain(self) -> bool:
+        """Return whether the day is tomorrow or later: dashed and fading."""
+        return self.lead is not None and self.lead >= 1
+
+    @property
+    def forecast_fill(self) -> str:
+        """Return the bar's fill class for its lead, or "" for yesterday."""
+        if self.lead is None:
+            return ""
+        return LEAD_FILLS[min(self.lead, len(LEAD_FILLS) - 1)]
 
     @property
     def is_gap(self) -> bool:
@@ -373,6 +405,7 @@ def _day(day: datetime.date, today: datetime.date, row: WeekRow | None) -> WeekD
         height=height,
         capped=capped,
         weekday=date_format(day, "D"),
+        lead=(day - today).days if day >= today else None,
     )
 
 

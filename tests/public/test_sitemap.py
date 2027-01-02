@@ -513,6 +513,7 @@ def test_sitemap_is_not_empty_out_of_season(client: Client) -> None:
     assert reverse("public:home") in body
     assert reverse("public:map") in body
     assert reverse("public:how_to_read_bulletin") in body
+    assert reverse("public:forecast_accuracy") in body
 
 
 # ---------------------------------------------------------------------------

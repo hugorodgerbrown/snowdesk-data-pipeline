@@ -1,0 +1,225 @@
+{% extends "public/base.html" %}
+{% comment %}
+apps/public/templates/public/forecast_accuracy.html — how accurate snow
+forecasts are (SNOW-1797). "Snow this week" links here from its
+"How accurate are forecasts?" line.
+
+A dated December 2026 snapshot, laid out like how_to_read_bulletin.html: a
+title, an intro, two sections each with one chart and a one-line takeaway,
+then "How sure". The figures are the 31 Dec 2026 analysis of production
+forecast history (740 high-Alps grid points, 16–31 Dec) and one week against
+132 SLF measuring stations (24–30 Dec); the charts are hand-drawn SVG copied
+from that analysis, hex only in SVG fill and stroke. A later ticket draws
+them from measured snow (SnowStationDay) instead.
+{% endcomment %}
+{% load i18n components %}
+
+{% block page_meta %}
+    {% trans "How accurate are snow forecasts?" as page_name %}
+    {% trans "Snowfall forecast several days out usually comes in lower: what our forecasts 1, 3 and 6 days out turned into, and a week against SLF measuring stations, December 2026." as page_description %}
+    {% include "includes/_page_meta.html" with title=page_name|add:" · Snowdesk" description=page_description %}
+{% endblock page_meta %}
+
+{% block content %}
+    <main class="{% page_shell_classes %}">
+        {% trans "How accurate are snow forecasts?" as page_heading %}
+        {% include "includes/_page_title.html" with text=page_heading class_extra="mb-2" data_testid="accuracy-heading" %}
+        <p class="text-sm text-text-3 mb-10" data-testid="accuracy-intro">
+            {% blocktrans trimmed %}
+                Snowfall forecast several days out usually comes in lower. December 2026: our forecasts at 740 high-Alps
+                points, 16–31 Dec, and one week against 132 SLF measuring stations.
+            {% endblocktrans %}
+        </p>
+
+        <section class="mb-10 text-sm leading-relaxed text-text-2" data-testid="accuracy-forecast">
+            {% translate "What a forecast turns into" as forecast_label %}
+            {% include "includes/_eyebrow.html" with text=forecast_label class_extra="mb-6" %}
+            {% translate "What a forecast of 0 to 40 cm turned into, 1, 3 and 6 days out, against the forecast itself." as chart1_label %}
+            <div class="mb-3 rounded-card border border-border bg-card p-4">
+                <svg
+                    viewBox="0 0 380 300"
+                    class="w-full h-auto"
+                    role="img"
+                    aria-label="{{ chart1_label }}"
+                    data-testid="accuracy-chart-forecast"
+                    font-family="DM Sans, system-ui, sans-serif"
+                    font-size="11"
+                >
+                    <line class="stroke-border" x1="40" x2="370" y1="270.0" y2="270.0" />
+                    <text class="fill-text-3" x="34" y="274.0" text-anchor="end">0</text>
+                    <text class="fill-text-3" x="40.0" y="286" text-anchor="middle">0</text>
+                    <line class="stroke-border" x1="40" x2="370" y1="205.0" y2="205.0" />
+                    <text class="fill-text-3" x="34" y="209.0" text-anchor="end">10</text>
+                    <text class="fill-text-3" x="122.5" y="286" text-anchor="middle">10</text>
+                    <line class="stroke-border" x1="40" x2="370" y1="140.0" y2="140.0" />
+                    <text class="fill-text-3" x="34" y="144.0" text-anchor="end">20</text>
+                    <text class="fill-text-3" x="205.0" y="286" text-anchor="middle">20</text>
+                    <line class="stroke-border" x1="40" x2="370" y1="75.0" y2="75.0" />
+                    <text class="fill-text-3" x="34" y="79.0" text-anchor="end">30</text>
+                    <text class="fill-text-3" x="287.5" y="286" text-anchor="middle">30</text>
+                    <line class="stroke-border" x1="40" x2="370" y1="10.0" y2="10.0" />
+                    <text class="fill-text-3" x="34" y="14.0" text-anchor="end">40</text>
+                    <text class="fill-text-3" x="370.0" y="286" text-anchor="middle">40</text>
+                    <polygon
+ class="fill-snow-1"                        points="56.5,221.9 77.125,205.0 105.175,182.9 139.0,138.05 182.725,91.25 238.0,49.0 334.52500000000003,28.19999999999999 334.52500000000003,241.4 238.0,232.95 182.725,258.3 139.0,270.0 105.175,270.0 77.125,270.0 56.5,270.0"
+                       
+                        opacity=".28"
+                    />
+                    <line
+ class="stroke-text-1"                        x1="40.0"
+                        y1="270.0"
+                        x2="370.0"
+                        y2="10.0"
+                       
+                        stroke-dasharray="4 4"
+                        opacity=".5"
+                    />
+                    <text class="fill-text-2" x="287.5" y="55.5" transform="rotate(-38 287.5 55.5)">
+                        {% translate "as forecast" %}
+                    </text>
+                    <polyline
+ class="stroke-snow-4"                        fill="none"
+                        stroke-width="3"
+                       
+                        points="55.675,262.85 75.475,251.8 105.175,232.95 140.64999999999998,209.55 181.07500000000002,182.9 241.29999999999998,149.1 337.0,93.85"
+                    />
+                    <text class="fill-snow-4" x="342.0" y="97.85" font-weight="700">{% translate "1 day" %}</text>
+                    <polyline
+ class="stroke-snow-3"                        fill="none"
+                        stroke-width="3"
+                       
+                        points="55.675,264.15 76.30000000000001,255.7 104.35,244.65 140.64999999999998,225.15 183.54999999999998,205.0 239.65,201.75 337.0,143.25"
+                    />
+                    <text class="fill-snow-3" x="342.0" y="157.25" font-weight="700">{% translate "3 days" %}</text>
+                    <polyline
+ class="stroke-snow-2"                        fill="none"
+                        stroke-width="3"
+                       
+                        points="56.5,266.75 77.125,254.4 105.175,247.9 139.0,228.4 182.725,198.5 238.0,160.15 334.52500000000003,147.15"
+                    />
+                    <text class="fill-snow-2" x="339.52500000000003" y="145.15" font-weight="700">
+                        {% translate "6 days" %}
+                    </text>
+                    <text class="fill-text-2" x="210.0" y="298" text-anchor="middle">{% translate "Forecast, cm" %}</text>
+                    <text class="fill-text-2" x="11" y="135.0" transform="rotate(-90 11 135.0)" text-anchor="middle">
+                        {% translate "Came, cm" %}
+                    </text>
+                </svg>
+            </div>
+            <p class="mb-3 font-mono text-meta text-text-3">{% translate "Shading: 8 in 10 outcomes, 6 days out." %}</p>
+            <p data-testid="accuracy-forecast-takeaway">
+                {% blocktrans trimmed %}
+                    <b class="text-text-1">About half to two-thirds</b> of what's shown 3–6 days out falls, and
+                    three-quarters the day before. Dry days 5–6 days out end up with about 2 cm.
+                {% endblocktrans %}
+            </p>
+        </section>
+
+        <section class="mb-10 text-sm leading-relaxed text-text-2" data-testid="accuracy-measured">
+            {% translate "Against measured snow" as measured_label %}
+            {% include "includes/_eyebrow.html" with text=measured_label class_extra="mb-6" %}
+            {% translate "Average new snow measured at Swiss SLF stations each day from 24 to 30 December, with what the forecast said 6, 3 and 1 days before." as chart2_label %}
+            <div class="mb-3 rounded-card border border-border bg-card p-4">
+                <p class="mb-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-meta text-text-3">
+                    <span class="inline-flex items-center gap-1.5"><svg
+                            class="size-2"
+                            viewBox="0 0 8 8"
+                            aria-hidden="true"
+                        >
+                            <rect class="fill-snow-dry" width="8" height="8" rx="2" />
+                        </svg>{% translate "measured" %}</span>
+                    <span class="inline-flex items-center gap-1.5"><svg
+                            class="size-2"
+                            viewBox="0 0 8 8"
+                            aria-hidden="true"
+                        >
+                            <circle class="fill-snow-2" cx="4" cy="4" r="4" />
+                        </svg>{% translate "6 days" %}</span>
+                    <span class="inline-flex items-center gap-1.5"><svg
+                            class="size-2"
+                            viewBox="0 0 8 8"
+                            aria-hidden="true"
+                        >
+                            <circle class="fill-snow-3" cx="4" cy="4" r="4" />
+                        </svg>{% translate "3 days" %}</span>
+                    <span class="inline-flex items-center gap-1.5"><svg
+                            class="size-2"
+                            viewBox="0 0 8 8"
+                            aria-hidden="true"
+                        >
+                            <circle class="fill-snow-4" cx="4" cy="4" r="4" />
+                        </svg>{% translate "1 day" %}</span>
+                </p>
+                <svg
+                    viewBox="0 0 380 240"
+                    class="w-full h-auto"
+                    role="img"
+                    aria-label="{{ chart2_label }}"
+                    data-testid="accuracy-chart-measured"
+                    font-family="DM Sans, system-ui, sans-serif"
+                    font-size="11"
+                >
+                    <line class="stroke-border" x1="30" x2="374" y1="200.0" y2="200.0" />
+                    <text class="fill-text-3" x="24" y="204.0" text-anchor="end">0</text>
+                    <line class="stroke-border" x1="30" x2="374" y1="120.83333333333333" y2="120.83333333333333" />
+                    <text class="fill-text-3" x="24" y="124.83333333333333" text-anchor="end">10</text>
+                    <line class="stroke-border" x1="30" x2="374" y1="41.66666666666666" y2="41.66666666666666" />
+                    <text class="fill-text-3" x="24" y="45.66666666666666" text-anchor="end">20</text>
+                    <rect class="fill-snow-dry" x="38" y="194.45833333333334" width="24" height="5.541666666666657" rx="3" />
+                    <text class="fill-text-3" x="50" y="215" text-anchor="middle">{% translate "24 Dec" %}</text>
+                    <rect class="fill-snow-dry" x="86" y="123.20833333333334" width="24" height="76.79166666666666" rx="3" />
+                    <text class="fill-text-3" x="98" y="215" text-anchor="middle">{% translate "25 Dec" %}</text>
+                    <rect class="fill-snow-dry" x="134" y="181.0" width="24" height="19.0" rx="3" />
+                    <text class="fill-text-3" x="146" y="215" text-anchor="middle">{% translate "26 Dec" %}</text>
+                    <rect class="fill-snow-dry" x="182" y="198.41666666666666" width="24" height="1.5833333333333428" rx="3" />
+                    <text class="fill-text-3" x="194" y="215" text-anchor="middle">{% translate "27 Dec" %}</text>
+                    <rect class="fill-snow-dry" x="230" y="165.16666666666666" width="24" height="34.83333333333334" rx="3" />
+                    <text class="fill-text-3" x="242" y="215" text-anchor="middle">{% translate "28 Dec" %}</text>
+                    <rect class="fill-snow-dry" x="278" y="195.25" width="24" height="4.75" rx="3" />
+                    <text class="fill-text-3" x="290" y="215" text-anchor="middle">{% translate "29 Dec" %}</text>
+                    <rect class="fill-snow-dry" x="326" y="200.0" width="24" height="0.0" rx="3" />
+                    <text class="fill-text-3" x="338" y="215" text-anchor="middle">{% translate "30 Dec" %}</text>
+                    <circle class="fill-snow-2 stroke-card" cx="50" cy="200.0" r="5" stroke-width="1.5" />
+                    <circle class="fill-snow-2 stroke-card" cx="98" cy="200.0" r="5" stroke-width="1.5" />
+                    <circle class="fill-snow-2 stroke-card" cx="146" cy="200.0" r="5" stroke-width="1.5" />
+                    <circle class="fill-snow-2 stroke-card" cx="194" cy="199.20833333333334" r="5" stroke-width="1.5" />
+                    <circle class="fill-snow-2 stroke-card" cx="242" cy="197.625" r="5" stroke-width="1.5" />
+                    <circle class="fill-snow-2 stroke-card" cx="290" cy="200.0" r="5" stroke-width="1.5" />
+                    <circle class="fill-snow-2 stroke-card" cx="338" cy="162.79166666666666" r="5" stroke-width="1.5" />
+                    <circle class="fill-snow-3 stroke-card" cx="50" cy="40.87499999999997" r="5" stroke-width="1.5" />
+                    <circle class="fill-snow-3 stroke-card" cx="98" cy="169.91666666666666" r="5" stroke-width="1.5" />
+                    <circle class="fill-snow-3 stroke-card" cx="146" cy="200.0" r="5" stroke-width="1.5" />
+                    <circle class="fill-snow-3 stroke-card" cx="194" cy="165.95833333333334" r="5" stroke-width="1.5" />
+                    <circle class="fill-snow-3 stroke-card" cx="242" cy="199.20833333333334" r="5" stroke-width="1.5" />
+                    <circle class="fill-snow-3 stroke-card" cx="290" cy="199.20833333333334" r="5" stroke-width="1.5" />
+                    <circle class="fill-snow-3 stroke-card" cx="338" cy="193.66666666666666" r="5" stroke-width="1.5" />
+                    <circle class="fill-snow-4 stroke-card" cx="50" cy="145.375" r="5" stroke-width="1.5" />
+                    <circle class="fill-snow-4 stroke-card" cx="98" cy="83.625" r="5" stroke-width="1.5" />
+                    <circle class="fill-snow-4 stroke-card" cx="146" cy="200.0" r="5" stroke-width="1.5" />
+                    <circle class="fill-snow-4 stroke-card" cx="194" cy="177.04166666666666" r="5" stroke-width="1.5" />
+                    <circle class="fill-snow-4 stroke-card" cx="242" cy="190.5" r="5" stroke-width="1.5" />
+                    <circle class="fill-snow-4 stroke-card" cx="290" cy="200.0" r="5" stroke-width="1.5" />
+                    <circle class="fill-snow-4 stroke-card" cx="338" cy="192.875" r="5" stroke-width="1.5" />
+                </svg>
+            </div>
+            <p data-testid="accuracy-measured-takeaway">
+                {% blocktrans trimmed %}
+                    <b class="text-text-1">Christmas came a day late and half the size.</b> Three days out: 20 cm on the
+                    24th. It fell on the 25th: 10 cm. Over the week, one day out said 27 cm; 18 cm fell.
+                {% endblocktrans %}
+            </p>
+        </section>
+
+        <section class="mb-10 text-sm leading-relaxed text-text-3" data-testid="accuracy-how-sure">
+            {% translate "How sure" as how_sure_label %}
+            {% include "includes/_eyebrow.html" with text=how_sure_label class_extra="mb-3" %}
+            <p>
+                {% blocktrans trimmed %}
+                    The shrink shows at every lead, in every country and at every height, so it's a pattern, not one
+                    storm. How much it shrinks rests on about four storms. Southerly storms held best, westerly worst.
+                    We now record measured snow daily and will update this page from it.
+                {% endblocktrans %}
+            </p>
+        </section>
+    </main>
+{% endblock content %}

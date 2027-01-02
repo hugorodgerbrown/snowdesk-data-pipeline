@@ -8,6 +8,12 @@ page's heading, card and provenance; the briefing's snow slide
 ``.briefing-snow-week``, so the page and the slide share one set of bars
 on one scale. The rules for the bars and states are in _snow_week.html.
 
+SNOW-1797: from tomorrow a bar has a dashed outline at the forecast figure
+and a fill that pales with its lead (``WeekDay.forecast_fill``), because a
+forecast several days out usually comes in lower. The "How accurate are
+forecasts?" link under the key shows only when the caller passes
+``accuracy_link`` (resort card, scan page): the briefing slide is an image.
+
 Context:
   snow_week — a SnowWeek (apps/weather/services/snow_week.py).
   single    — optional: one point only (the sticker's scan page, SNOW-1773).
@@ -15,6 +21,8 @@ Context:
               total are left out, so the total is said once.
   hide_key  — optional: leave out the colour key (the scan page, when no
               bar is yesterday's).
+  accuracy_link — optional: end with the "How accurate are forecasts?"
+              link (SNOW-1797).
 {% endcomment %}
 <p class="flex flex-wrap items-baseline gap-x-3 gap-y-1" data-testid="snow-week-lead">
     {% if snow_week.state == "no_snow" %}
@@ -92,9 +100,10 @@ Context:
                                     data-testid="snow-week-cm"
                                 >{{ day.cm_label }}{% if day.capped %}+{% endif %}</span>
                                 <div
-                                    class="w-full rounded-t-sm {% if day.kind == 'fallen' %}bg-accent{% else %}bg-accent/40{% endif %}"
+                                    class="w-full rounded-t-sm {% if day.kind == 'fallen' %}bg-accent{% else %}{{ day.forecast_fill }}{% endif %}{% if day.is_uncertain %} border border-b-0 border-dashed border-accent{% endif %}"
                                     style="height: {{ day.height }}"
                                     data-testid="snow-week-bar"
+                                    {% if day.is_uncertain %}data-uncertain{% endif %}
                                 >
                                 </div>
                             {% elif day.rain %}
@@ -123,6 +132,15 @@ Context:
         </p>
     {% endif %}
 </div>
+{% if accuracy_link %}
+    <p class="mt-2 font-mono text-meta">
+        <a
+            href="{% url 'public:forecast_accuracy' %}"
+            class="text-accent underline underline-offset-2 hover:text-accent-hover"
+            data-testid="snow-week-accuracy-link"
+        >{% translate "How accurate are forecasts?" %}</a>
+    </p>
+{% endif %}
 <ul class="sr-only">
     {% for point in snow_week.rows %}
         <li>

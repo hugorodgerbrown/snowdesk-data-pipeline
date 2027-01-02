@@ -27,6 +27,7 @@ import pytest
 from apps.weather.services.snow_outlook import outlook_from_rows
 from apps.weather.services.snow_strip import MIN_BAR_PCT, build_snow_strip
 from apps.weather.services.snow_week import (
+    LEAD_FILLS,
     WEEK_FULL_CM,
     SnowWeek,
     WeekPointInput,
@@ -103,6 +104,26 @@ class TestWindow:
         days = _week(_point("top", SNOWY)).days
         assert [day.kind for day in days] == ["fallen"] + ["forecast"] * 7
         assert [day.is_today for day in days] == [False, True] + [False] * 6
+
+    def test_lead_counts_days_after_today(self) -> None:
+        """SNOW-1797: yesterday has no lead, today is 0, then 1 to 6."""
+        days = _week(_point("top", SNOWY)).days
+        assert [day.lead for day in days] == [None, 0, 1, 2, 3, 4, 5, 6]
+
+    def test_only_tomorrow_onwards_is_uncertain(self) -> None:
+        """The dashed outline starts tomorrow; yesterday and today are firm."""
+        days = _week(_point("top", SNOWY)).days
+        assert [day.is_uncertain for day in days] == [False, False] + [True] * 6
+
+    def test_the_fill_pales_with_the_lead(self) -> None:
+        """Each day's fill is its lead's step, palest six days out."""
+        days = _week(_point("top", SNOWY)).days
+        assert days[0].forecast_fill == ""
+        assert [day.forecast_fill for day in days[1:]] == list(LEAD_FILLS)
+        assert LEAD_FILLS[0] == "bg-accent/40"
+        assert LEAD_FILLS[-1] == "bg-accent/10"
+        opacities = [int(fill.rsplit("/", 1)[1]) for fill in LEAD_FILLS]
+        assert opacities == sorted(opacities, reverse=True)
 
     def test_weekdays_are_short_names(self) -> None:
         """The axis reads Mon, Tue … from yesterday."""

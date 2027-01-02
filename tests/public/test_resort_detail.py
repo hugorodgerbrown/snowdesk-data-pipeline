@@ -1026,7 +1026,40 @@ class TestResortSnowWeek:
         assert all('data-kind="forecast"' in day for day in days[1:])
         bars = re.findall(r'class="w-full rounded-t-sm ([^"]+)"', top)
         assert bars[0] == "bg-accent"
-        assert all(bar == "bg-accent/40" for bar in bars[1:])
+        assert bars[1] == "bg-accent/40"
+
+    def test_tomorrow_onwards_is_dashed_and_fades(self) -> None:
+        """SNOW-1797: a dashed outline at the figure, the fill paler each day."""
+        card = _section(
+            Client().get(self._verbier().get_absolute_url()).content.decode(),
+            "snow-week",
+        )
+        top = _section(card, "snow-week-row")
+        bars = re.findall(r'class="w-full rounded-t-sm ([^"]+)"', top)
+        assert "border-dashed" not in bars[0]
+        assert "border-dashed" not in bars[1]
+        assert bars[2:] == [
+            f"{fill} border border-b-0 border-dashed border-accent"
+            for fill in (
+                "bg-accent/35",
+                "bg-accent/30",
+                "bg-accent/25",
+                "bg-accent/20",
+                "bg-accent/15",
+                "bg-accent/10",
+            )
+        ]
+        assert top.count("data-uncertain") == 6
+
+    def test_the_card_links_to_forecast_accuracy(self) -> None:
+        """SNOW-1797: "How accurate are forecasts?" under the key."""
+        card = _section(
+            Client().get(self._verbier().get_absolute_url()).content.decode(),
+            "snow-week",
+        )
+        link = _section(card, "snow-week-accuracy-link")
+        assert f'href="{reverse("public:forecast_accuracy")}"' in link
+        assert "How accurate are forecasts?" in link
 
     def test_a_rain_day_says_rain(self) -> None:
         """The village's snowless wet days read rain."""

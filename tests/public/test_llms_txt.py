@@ -49,6 +49,8 @@ def test_llms_lists_core_pages() -> None:
     assert "## Pages" in body
     assert "Avalanche map" in body
     assert "How to read a bulletin" in body
+    assert "How accurate are snow forecasts?" in body
+    assert "/forecast-accuracy/" in body
 
 
 def test_llms_names_the_resorts_index_without_swiss() -> None:

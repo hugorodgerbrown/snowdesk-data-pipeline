@@ -39,7 +39,7 @@ Context:
     {% translate "Snow this week · forecast" as snow_week_heading %}
     {% include "includes/_eyebrow.html" with text=snow_week_heading heading_id="snow-week-heading" class_extra="mb-3" only %}
     {% card padding="px-4 py-5 sm:px-6" %}
-    {% include "includes/_snow_week_chart.html" with snow_week=snow_week only %}
+    {% include "includes/_snow_week_chart.html" with snow_week=snow_week accuracy_link=True only %}
     {% if snow_week.lead.url %}
         <div class="mt-4">
             {% translate "Hourly forecast" as hourly_link_text %}

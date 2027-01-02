@@ -306,6 +306,9 @@ class TestScanPage:
         assert 'data-testid="snow-week-point-total"' not in html
         assert "(3,292 m)" in html
         assert "</span>yesterday</span>" not in html
+        # SNOW-1797: the accuracy link under the chart.
+        assert 'data-testid="snow-week-accuracy-link"' in html
+        assert reverse("public:forecast_accuracy") in html
         # The week's weather at the village, one row under it.
         assert 'data-testid="scan-week"' in html
         assert html.count('data-testid="scan-weather-day"') == 7
